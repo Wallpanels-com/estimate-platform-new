@@ -148,7 +148,7 @@ async def sync_messages(db,c,job):
     d=(await c.get('/conversations/'+p['id']+'/messages',params))['messages'];items=d['messages']
     cutoff=now()-timedelta(days=settings.SALES_HISTORY_DAYS)
     for item in items:
-        await save(db,'messages',item,parent=p['id'])
+        await save(db,'messages',{**item,'contactId':item.get('contactId') or p.get('contactId')},parent=p['id'])
         if item.get('messageType')=='TYPE_CALL' and item.get('status') in ('completed','connected') and (stamp(item.get('dateAdded')) or now())>=cutoff:
             trans=await get_record(db,'transcripts',item['id'])
             if not trans or not trans.payload.get('segments'):
@@ -186,6 +186,9 @@ async def sync_transcript(db,c,job):
     return await read_ghl_transcript(db,c,job)
 
 async def process_job(db,c,job):
+    if job.kind=='preestimate':
+        from .preestimates import process
+        return await process(db,job)
     if job.kind=='discover':
         cid=job.payload['id']
         data=await c.get('/conversations/search',{'locationId':loc(),'contactId':cid,'limit':100})
@@ -215,11 +218,11 @@ async def poll_resources(c):
                 row.next_run=now()+timedelta(seconds=60 if not isinstance(e,GhlError) or e.status!=429 else 120)
                 await db.commit()
 
-async def poll_jobs(c, analysis_only=False, asr_only=False, urgent_only=False):
+async def poll_jobs(c, analysis_only=False, asr_only=False, urgent_only=False, preestimate_only=False):
     # Priority work first; preserve durable job state across restarts and failures.
-    for _ in range(1 if analysis_only or asr_only or urgent_only else 12):
+    for _ in range(1 if analysis_only or asr_only or urgent_only or preestimate_only else 12):
         async with AsyncSessionLocal() as db:
-            job=await db.scalar(select(SalesJob).where(SalesJob.location_id==loc(),SalesJob.next_run<=now(),(SalesJob.priority>=20 if analysis_only and not settings.SALES_AI_ARCHIVE_AUTOMATIC else True),SalesJob.kind=='asr' if asr_only else SalesJob.kind=='analysis' if analysis_only else SalesJob.kind.notin_(['analysis','asr']), (SalesJob.priority>=40 if urgent_only else SalesJob.priority<40) if not (analysis_only or asr_only) else True).order_by(SalesJob.priority.desc(),SalesJob.next_run).limit(1).with_for_update(skip_locked=True))
+            job=await db.scalar(select(SalesJob).where(SalesJob.location_id==loc(),SalesJob.next_run<=now(),(SalesJob.priority>=20 if analysis_only and not settings.SALES_AI_ARCHIVE_AUTOMATIC else True),SalesJob.kind=='preestimate' if preestimate_only else SalesJob.kind=='asr' if asr_only else SalesJob.kind=='analysis' if analysis_only else SalesJob.kind.notin_(['analysis','asr','preestimate']), (SalesJob.priority>=40 if urgent_only else SalesJob.priority<40) if not (analysis_only or asr_only or preestimate_only) else True).order_by(SalesJob.priority.desc(),SalesJob.next_run).limit(1).with_for_update(skip_locked=True))
             if not job:break
             key=job.key
             try:
@@ -231,6 +234,12 @@ async def poll_jobs(c, analysis_only=False, asr_only=False, urgent_only=False):
                 job.attempts+=1
                 job.error=str(e) if isinstance(e,GhlError) else 'Processing unavailable; retry scheduled.'
                 job.next_run=now()+timedelta(seconds=min(86400,120*2**min(job.attempts,9)))
+                if job.kind=='preestimate':
+                    from app.models.sales import SalesEstimateDraft
+                    receipt=await db.get(SalesEstimateDraft,(loc(),job.payload['fingerprint']))
+                    if receipt:
+                        receipt.status='error';receipt.updated_at=now();receipt.payload={'error':'Draft creation failed; retry is scheduled.'}
+                    if job.attempts>=5:await db.delete(job)
                 await db.commit()
 
 async def poll_analysis(c):
@@ -241,6 +250,10 @@ async def poll_urgent(c):
 
 async def poll_transcriptions(c):
     await poll_jobs(c, asr_only=True)
+
+async def poll_preestimates(c):
+    if settings.SALES_PREESTIMATE_ENABLED:
+        await poll_jobs(c, preestimate_only=True)
 
 async def run_worker():
     if not (settings.SALES_SYNC_ENABLED and settings.SALES_GHL_TOKEN and loc()):return
@@ -275,6 +288,7 @@ async def run_worker():
                         group.create_task(poll_loop(poll_analysis))
                         group.create_task(poll_loop(poll_transcriptions))
                         group.create_task(poll_loop(poll_urgent))
+                        group.create_task(poll_loop(poll_preestimates))
                 finally:
                     await c.close()
                     await lock.execute(text('SELECT pg_advisory_unlock(731940116)'));await lock.commit()

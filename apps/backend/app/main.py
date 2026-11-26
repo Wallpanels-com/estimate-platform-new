@@ -10,6 +10,7 @@ from app.core.schema_version import current_revision
 from app.core.database import engine, Base, AsyncSessionLocal
 from app.api.v1 import auth, estimates, voice, files, pdf, pricing, zones, pricebook, users, governance, backups, hr
 from app.api.v1 import sales
+from app.api.v1 import sales_preestimates
 from app.services import audit  # register transaction-level audit hooks
 
 
@@ -91,6 +92,7 @@ app.include_router(governance.router, prefix="/api/v1")
 app.include_router(backups.router, prefix="/api/v1")
 app.include_router(hr.router, prefix="/api/v1")
 app.include_router(sales.router, prefix="/api/v1")
+app.include_router(sales_preestimates.router, prefix="/api/v1")
 
 
 @app.get("/health")

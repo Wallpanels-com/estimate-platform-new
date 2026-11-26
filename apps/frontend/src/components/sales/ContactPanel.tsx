@@ -5,6 +5,7 @@ import { Modal, Button, ErrorNotice, Loading } from "../ui";
 import type { ContactDetail, Lookups } from "./types";
 import { useSalesText, when, userName, stageName, Blank } from "./shared";
 import ReviewCard from "./ReviewCard";
+import PreEstimates from "./PreEstimates";
 import ChatTimeline, { CallsList } from "./ChatTimeline";
 import { GhlLinks, GhlOpportunityLink } from "./GhlLinks";
 
@@ -41,6 +42,7 @@ export default function ContactPanel({
     ["history", s("История", "History")],
     ["calls", s("Звонки и транскрипты", "Calls & transcripts")],
     ["analysis", s("Разбор ИИ", "AI review")],
+    ["preestimates", "AI pre-estimates"],
     ["deals", s("Сделки и задачи", "Deals & tasks")],
   ];
   return (
@@ -109,6 +111,9 @@ export default function ContactPanel({
               </nav>
               {tab === "history" && (
                 <ChatTimeline detail={d} lookups={lookups} clientName={name} />
+              )}
+              {tab === "preestimates" && (
+                <PreEstimates key={id} contactId={id} />
               )}
               {tab === "calls" && <CallsList detail={d} lookups={lookups} />}
               {tab === "analysis" && (

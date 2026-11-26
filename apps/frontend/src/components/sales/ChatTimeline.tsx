@@ -13,6 +13,7 @@ import type { ContactDetail, GhlRecord, Lookups } from "./types";
 import { Blank, useSalesText, userName, when } from "./shared";
 import Recording from "./Recording";
 import Transcript from "./Transcript";
+import { ImportNoteButton } from "./PreEstimates";
 function transcriptFor(d: ContactDetail, id: string) {
   const voice = d.calls.find((c) => c.messageId === id && c.transcript);
   return voice
@@ -325,6 +326,12 @@ export default function ChatTimeline({
                         : "—"}
                     </time>
                     {!internal && m.status && <span>{m.status}</span>}
+                    {internal && (
+                      <ImportNoteButton
+                        kind={m._id.startsWith("note:") ? "notes" : "messages"}
+                        id={m._id.replace(/^note:/, "")}
+                      />
+                    )}
                   </footer>
                 </article>
               )}

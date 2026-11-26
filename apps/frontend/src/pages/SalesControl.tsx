@@ -37,6 +37,7 @@ import ReviewCard from "../components/sales/ReviewCard";
 import Numbers from "../components/sales/Numbers";
 import DealTable from "../components/sales/DealTable";
 import Reports from "../components/sales/Reports";
+import PreEstimates from "../components/sales/PreEstimates";
 import "./sales-control.css";
 
 export default function SalesControl() {
@@ -146,6 +147,7 @@ function SalesWorkspace() {
     ["activity", s("Последние диалоги", "Recent conversations"), Activity],
     ["deals", s("Все сделки", "All opportunities"), BriefcaseBusiness],
     ["reviews", s("Разборы ИИ", "AI reviews"), Bot],
+    ["preestimates", "AI pre-estimates", BriefcaseBusiness],
     ["leads", s("Потерянные сделки", "Lost opportunities"), AlertTriangle],
     ["reports", s("Отчёты", "Reports"), BarChart3],
     ["numbers", s("Номера", "Numbers"), Phone],
@@ -504,7 +506,9 @@ function SalesWorkspace() {
           )}
         </p>
       )}
-      {activeQuery.isLoading ? (
+      {tab === "preestimates" ? (
+        <PreEstimates />
+      ) : activeQuery.isLoading ? (
         <Loading />
       ) : activeQuery.error ? (
         <ErrorNotice>{errorMessage(activeQuery.error)}</ErrorNotice>

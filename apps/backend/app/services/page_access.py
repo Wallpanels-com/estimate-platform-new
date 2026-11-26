@@ -63,6 +63,8 @@ async def authorize_request(user, db, request):
     if path == '/sales' or path.startswith('/sales/'):
         if not can_view_sales(user):
             raise HTTPException(403, 'Sales Control is available only to the platform owner.')
+        if method == 'POST' and (path in ('/sales/preestimates/test', '/sales/preestimates/source') or re.fullmatch(r'/sales/preestimates/[a-f0-9]{64}/retry', path)):
+            return  # Owner-private local estimator writes; upstream CRM stays read-only.
         if method not in ('GET', 'HEAD'):
             raise HTTPException(405, 'Sales Control is read-only.')
         return

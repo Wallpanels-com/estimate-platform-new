@@ -112,3 +112,50 @@ network delays add latency. Opportunity deletions require a full successful scan
 Messages within the imported date window, contact notes/tasks, numbers and users
 are retired locally only after successful complete reconciliation. No webhook or
 CRM setting is changed by the portal.
+
+## Private AI pre-estimate pilot
+
+`SALES_PREESTIMATE_ENABLED=true` enables a **strictly owner-only** pilot; there is
+no employee rollout switch. All generated estimates use the existing immutable
+`private_preview_owner` marker, which survives copying and Pre/Final branches.
+Lists, Trash, direct reads/writes, photographs and PDF/document endpoints enforce
+this marker independently. Existing employee permissions are unchanged.
+
+New/updated internal comments and contact notes dated on or after the explicit
+UTC `SALES_PREESTIMATE_START_AT` enter a separate durable queue. Startup does not
+convert the archive. Under a yellow note the owner can explicitly import older
+notes. **Sales Control → AI pre-estimates** lists imports and includes a test-note
+form; the same list is available within a client. CRM access remains read-only.
+Only the three narrow local POST actions (test, source, retry) are permitted.
+
+`SALES_PREESTIMATE_GROQ_API_KEY` is a server secret, independent of review/ASR keys.
+`SALES_PREESTIMATE_MODEL` defaults to `openai/gpt-oss-20b`. Groq structured output
+uses an explicit schema plus server validation of complete source-line coverage
+and exact numeric/material evidence. Arithmetic uses Decimal on the server.
+Numbers are never filled from a price book when absent. Missing units are flagged;
+question-mark prices and conflicting totals are TBD and excluded from the confirmed
+subtotal. Source text and review notes remain available. The client name comes
+from CRM records, never model inference; test submissions have an explicit test name.
+Provider limits pause this queue only. Failed extraction retries with backoff,
+then remains visible for manual retry; it never silently produces a partial draft.
+
+Migration 0017 adds import receipts only. Each `(location, source kind, source ID,
+note text)` has one deterministic fingerprint. Concurrent submits and worker
+restarts cannot create duplicate estimates. An edited note gets a new receipt and
+new draft; already reviewed/manual edits are never overwritten. Removed or changed
+source revisions still waiting in the queue are skipped. Deleting a draft does not
+regenerate it; restore it from Trash.
+
+The first pilot includes a **64-photo snapshot**, not a live Drive synchronizer,
+from owner-provided folder `10mF-lWYNMzv179vFdScvznnN-dizEBFB` and its subfolders.
+`app/data/sales_photos/catalog.json` records original Drive IDs/URLs, categories
+and visually checked descriptions. The model selects only IDs in this catalogue.
+Each selected photo is copied into that estimate's private persistent image folder.
+These are illustrative design references. Missing relevant images are flagged
+instead of substituted with unrelated photos. To extend the pilot library, add
+verified JPEGs and descriptions to this catalogue; no Drive sharing is changed.
+
+Operational validation includes real Groq parsing, PostgreSQL duplicate-submit
+and automatic-hook checks, 9-position kitchen/bar example, employee denial for
+register/detail/image/PDF access, and responsive browser checks. The test fixture
+is an owner-private draft; no CRM test notes or employee accounts are created.

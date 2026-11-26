@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     SALES_AI_DAILY_LIMIT: int = 0
     SALES_ASR_DAILY_LIMIT: int = 0
     SALES_AI_ARCHIVE_AUTOMATIC: bool = False
+    SALES_PREESTIMATE_ENABLED: bool = False
+    SALES_PREESTIMATE_START_AT: str = ""
+    SALES_PREESTIMATE_GROQ_API_KEY: str = Field(default="", repr=False)
+    SALES_PREESTIMATE_MODEL: str = "openai/gpt-oss-20b"
     FRONTEND_DIST: str = ""
     AGENTATION_USER_ID: UUID | None = None
     ACCESS_MANAGER_USER_ID: UUID | None = None

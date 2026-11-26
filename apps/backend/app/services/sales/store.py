@@ -34,6 +34,10 @@ async def save(db,kind,payload,ident=None,parent=None,occurred=None):
     ident=str(ident or payload.get('id') or payload.get('_id') or payload.get('sid') or payload.get('phoneNumber') or '')
     if not ident: raise ValueError('Missing upstream identity')
     if payload.get('locationId') and payload['locationId']!=loc(): raise ValueError('Wrong GHL location')
+    previous = None
+    if settings.SALES_PREESTIMATE_ENABLED and kind in ('notes', 'messages'):
+        old = await get_record(db, kind, ident)
+        previous = dict(old.payload) if old else None
     when=now()
     values=dict(location_id=loc(),kind=kind,external_id=ident,contact_id=payload.get('contactId'),parent_id=parent,
         occurred_at=stamp(occurred or payload.get('lastMessageDate') or payload.get('dateAdded') or payload.get('createdAt')),
@@ -42,6 +46,9 @@ async def save(db,kind,payload,ident=None,parent=None,occurred=None):
     update={k:getattr(stmt.excluded,k) for k in values if k not in ('location_id','kind','external_id','changed_at')}
     update['changed_at']=case((SalesRecord.payload!=stmt.excluded.payload,when),else_=SalesRecord.changed_at)
     await db.execute(stmt.on_conflict_do_update(index_elements=['location_id','kind','external_id'],set_=update))
+    if settings.SALES_PREESTIMATE_ENABLED and kind in ('notes', 'messages'):
+        from .preestimates import maybe_queue
+        await maybe_queue(db, kind, payload, ident, previous)
     return ident
 
 async def get_record(db,kind,ident):

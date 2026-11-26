@@ -1,4 +1,4 @@
-"""Read-only GHL mirror. No foreign keys to, or mutations of, estimator records."""
+"""Read-only GHL mirror and owner-private estimate import receipts."""
 from datetime import datetime
 from sqlalchemy import String, DateTime, Boolean, Integer, Index, Text, JSON
 from sqlalchemy.dialects.postgresql import JSONB
@@ -58,3 +58,19 @@ class SalesAnalysis(Base):
     model: Mapped[str] = mapped_column(String(100))
     payload: Mapped[dict] = mapped_column(JSON_PAYLOAD)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class SalesEstimateDraft(Base):
+    __tablename__ = 'sales_estimate_drafts'
+    location_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), primary_key=True)
+    source_kind: Mapped[str] = mapped_column(String(32))
+    source_id: Mapped[str] = mapped_column(String(128))
+    contact_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    client_name: Mapped[str | None] = mapped_column(String(300))
+    source_text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32), default='queued')
+    estimate_id: Mapped[str | None] = mapped_column(String(36))
+    payload: Mapped[dict] = mapped_column(JSON_PAYLOAD, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

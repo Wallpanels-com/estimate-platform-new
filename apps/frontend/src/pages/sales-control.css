@@ -1002,3 +1002,64 @@
     padding: 8px;
   }
 }
+
+/* Private imports reuse the Sales Control stack and surface geometry. */
+.sales-preestimates,
+.sales-import-list,
+.sales-import-test form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.sales-import-intro h2 {
+  font-size: 18px;
+}
+.sales-import-intro p {
+  margin-top: 8px;
+}
+.sales-import-test {
+  border: 1px solid var(--border);
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 16px;
+}
+.sales-import-test summary,
+.sales-estimate-import summary {
+  cursor: pointer;
+}
+.sales-import-test form {
+  margin-top: 16px;
+}
+.sales-import-test label {
+  display: grid;
+  gap: 8px;
+}
+.sales-import-test textarea {
+  resize: vertical;
+  min-height: 160px;
+}
+.sales-import-test input,
+.sales-import-test textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.sales-estimate-import {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sales-estimate-import pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sales-estimate-import ul {
+  padding-left: 20px;
+}
+.sales-estimate-import details,
+.sales-estimate-import footer {
+  margin-top: 12px;
+}
+.sales-import-action {
+  width: 100%;
+  margin-top: 8px;
+}
