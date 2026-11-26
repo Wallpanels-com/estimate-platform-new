@@ -221,7 +221,7 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
                 "Автоматическое создание выключено",
                 "Automatic creation is disabled",
               )}{" "}
-          · {s("Фото в пилотной библиотеке", "Pilot reference photos")}:{" "}
+          · {s("Фото в библиотеке", "Reference library photos")}:{" "}
           {query.data?.photo_count ?? "—"}
         </p>
       </div>

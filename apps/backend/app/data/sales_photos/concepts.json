@@ -1,0 +1,732 @@
+[
+  {
+    "key": "kitchen",
+    "label": "kitchen cabinets",
+    "prompt": "a kitchen with upper and lower cabinetry",
+    "terms": [
+      "kitchen",
+      "кухня",
+      "кухни",
+      "кухне",
+      "кухон"
+    ],
+    "kind": "subject",
+    "priority": 1
+  },
+  {
+    "key": "island",
+    "label": "kitchen island",
+    "prompt": "a kitchen island with a built-in cabinet base",
+    "terms": [
+      "island",
+      "остров"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "fridge",
+    "label": "refrigerator panels",
+    "prompt": "a refrigerator concealed behind matching kitchen cabinet door panels",
+    "terms": [
+      "fridge",
+      "refrigerator",
+      "холодильник"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "table",
+    "label": "table base",
+    "prompt": "a dining table with a visible pedestal base and legs",
+    "terms": [
+      "table",
+      "стол",
+      "стола",
+      "столы",
+      "tabletop"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "bar",
+    "label": "home bar cabinetry",
+    "prompt": "a home bar with lower cabinets, open display shelves and bottles",
+    "terms": [
+      "bar",
+      "бар",
+      "wet bar",
+      "coffee station",
+      "минибар"
+    ],
+    "kind": "subject",
+    "priority": 3
+  },
+  {
+    "key": "wine",
+    "label": "wine cabinetry",
+    "prompt": "a wine cellar with bottle storage racks and glass doors",
+    "terms": [
+      "wine",
+      "винный",
+      "вина"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "glass",
+    "label": "glass cabinet doors",
+    "prompt": "a display cabinet with glass doors and illuminated shelves",
+    "terms": [
+      "glass doors",
+      "glass cabinet",
+      "стеклянные двер"
+    ],
+    "kind": "subject",
+    "priority": 2
+  },
+  {
+    "key": "shelves",
+    "label": "shelving",
+    "prompt": "built-in display shelving in a living room",
+    "terms": [
+      "shelves",
+      "shelving",
+      "bookshelf",
+      "полки",
+      "полок",
+      "стеллаж"
+    ],
+    "kind": "subject",
+    "priority": 2
+  },
+  {
+    "key": "cabinet",
+    "label": "cabinetry",
+    "prompt": "built-in storage cupboards and cabinets",
+    "terms": [
+      "cabinet",
+      "cabinets",
+      "cabinetry",
+      "шкаф",
+      "шкафы"
+    ],
+    "kind": "subject",
+    "priority": 0
+  },
+  {
+    "key": "tall",
+    "label": "tall cabinetry",
+    "prompt": "floor to ceiling tall kitchen cabinets",
+    "terms": [
+      "tall",
+      "высокие шкаф"
+    ],
+    "kind": "subject",
+    "priority": 1
+  },
+  {
+    "key": "tv",
+    "label": "TV wall",
+    "prompt": "a living room television wall with built-in cabinets and wall panels",
+    "terms": [
+      "tv",
+      "television",
+      "телевизор",
+      "тв"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "fireplace",
+    "label": "fireplace wall",
+    "prompt": "a fireplace wall with stone cladding or wood panels",
+    "terms": [
+      "fireplace",
+      "камин"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "wall",
+    "label": "wall panels",
+    "prompt": "decorative wood wall paneling in a room",
+    "terms": [
+      "wall panels",
+      "wall panel",
+      "paneling",
+      "стеновые панели",
+      "панели",
+      "wall cladding",
+      "wall covering",
+      "accent wall",
+      "feature wall",
+      "стеновая панель",
+      "стену"
+    ],
+    "kind": "subject",
+    "priority": 1
+  },
+  {
+    "key": "slats",
+    "label": "slatted wall panels",
+    "prompt": "a wall clad with vertical wooden slats",
+    "terms": [
+      "slat",
+      "slats",
+      "slatted",
+      "рееч",
+      "рейки"
+    ],
+    "kind": "subject",
+    "priority": 3
+  },
+  {
+    "key": "living",
+    "label": "living room",
+    "prompt": "a living room with a sofa and built-in furniture",
+    "terms": [
+      "living",
+      "lounge",
+      "гостиная",
+      "гостиной"
+    ],
+    "kind": "subject",
+    "priority": 1
+  },
+  {
+    "key": "bedroom",
+    "label": "bedroom",
+    "prompt": "a bedroom with a bed and decorative headboard wall",
+    "terms": [
+      "bedroom",
+      "спальня",
+      "спальни",
+      "спальне"
+    ],
+    "kind": "subject",
+    "priority": 1
+  },
+  {
+    "key": "headboard",
+    "label": "headboard wall",
+    "prompt": "a bed headboard wall with decorative wood panels",
+    "terms": [
+      "headboard",
+      "изголов"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "kids",
+    "label": "kids room",
+    "prompt": "a childrens bedroom with colorful furniture and a bed",
+    "terms": [
+      "kids",
+      "child",
+      "children",
+      "kid",
+      "детская",
+      "детской"
+    ],
+    "kind": "subject",
+    "priority": 3
+  },
+  {
+    "key": "bunk",
+    "label": "bunk bed",
+    "prompt": "a childrens bedroom with built-in bunk beds",
+    "terms": [
+      "bunk",
+      "двухъярус"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "bathroom",
+    "label": "bathroom",
+    "prompt": "a bathroom with vanity, mirror, bathtub and shower",
+    "terms": [
+      "bathroom",
+      "bath",
+      "ванная",
+      "ванной",
+      "санузел",
+      "powder room",
+      "washroom",
+      "restroom",
+      "туалет"
+    ],
+    "kind": "subject",
+    "priority": 1
+  },
+  {
+    "key": "vanity",
+    "label": "bathroom vanity",
+    "prompt": "a bathroom vanity cabinet with a sink and wall mirror",
+    "terms": [
+      "vanity",
+      "тумба",
+      "раковина"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "mirror",
+    "label": "mirror",
+    "prompt": "a decorative large wall mirror",
+    "terms": [
+      "mirror",
+      "зеркало",
+      "зеркала"
+    ],
+    "kind": "subject",
+    "priority": 2
+  },
+  {
+    "key": "closet",
+    "label": "walk-in closet",
+    "prompt": "a walk-in wardrobe closet with hanging clothes and storage drawers",
+    "terms": [
+      "closet",
+      "wardrobe",
+      "гардероб",
+      "dressing room",
+      "гардеробная"
+    ],
+    "kind": "subject",
+    "priority": 3
+  },
+  {
+    "key": "laundry",
+    "label": "laundry cabinetry",
+    "prompt": "a laundry room with washer dryer and storage cabinets",
+    "terms": [
+      "laundry",
+      "прачеч"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "mudroom",
+    "label": "entryway cabinetry",
+    "prompt": "an entryway mudroom with built-in coat storage and a bench",
+    "terms": [
+      "mudroom",
+      "entryway",
+      "entry",
+      "прихож"
+    ],
+    "kind": "subject",
+    "priority": 3
+  },
+  {
+    "key": "office",
+    "label": "home office",
+    "prompt": "a home office with a desk and built-in shelving",
+    "terms": [
+      "office",
+      "desk",
+      "офис",
+      "кабинет"
+    ],
+    "kind": "subject",
+    "priority": 3
+  },
+  {
+    "key": "stairs",
+    "label": "staircase",
+    "prompt": "an interior staircase with decorative walls and a railing",
+    "terms": [
+      "stairs",
+      "stair",
+      "staircase",
+      "лестниц"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "railing",
+    "label": "stair railing",
+    "prompt": "a staircase with a glass or metal balustrade",
+    "terms": [
+      "railing",
+      "balustrade",
+      "перила"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "door",
+    "label": "interior doors",
+    "prompt": "interior wood doors flush with wall panels",
+    "terms": [
+      "doors",
+      "door",
+      "двери",
+      "дверь"
+    ],
+    "kind": "subject",
+    "priority": 0
+  },
+  {
+    "key": "pocket",
+    "label": "pocket cabinet doors",
+    "prompt": "a kitchen cabinet with retractable pocket doors",
+    "terms": [
+      "pocket doors"
+    ],
+    "kind": "subject",
+    "priority": 2
+  },
+  {
+    "key": "ceiling",
+    "label": "ceiling panels",
+    "prompt": "a ceiling with decorative wood panels",
+    "terms": [
+      "ceiling",
+      "потолок",
+      "потолоч"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "exterior",
+    "label": "house exterior",
+    "prompt": "the exterior facade of a modern house",
+    "terms": [
+      "exterior",
+      "facade",
+      "outdoor",
+      "фасад",
+      "экстерьер",
+      "outdoors"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "patio",
+    "label": "patio",
+    "prompt": "an outdoor patio terrace with seating and a pergola",
+    "terms": [
+      "patio",
+      "terrace",
+      "pergola",
+      "терраса"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "dining",
+    "label": "dining room",
+    "prompt": "a dining room with a dining table and chairs",
+    "terms": [
+      "dining",
+      "столовая"
+    ],
+    "kind": "subject",
+    "priority": 2
+  },
+  {
+    "key": "bench",
+    "label": "bench seating",
+    "prompt": "a built-in seating bench with storage",
+    "terms": [
+      "bench",
+      "банкетка",
+      "скамья"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "dresser",
+    "label": "dresser",
+    "prompt": "a bedroom dresser with drawers",
+    "terms": [
+      "dresser",
+      "комод"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "niche",
+    "label": "wall niche",
+    "prompt": "recessed wall niches with display shelves",
+    "terms": [
+      "niche",
+      "ниша",
+      "ниши"
+    ],
+    "kind": "subject",
+    "priority": 3
+  },
+  {
+    "key": "sofa",
+    "label": "sofa",
+    "prompt": "a living room couch sofa",
+    "terms": [
+      "sofa",
+      "couch",
+      "диван"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "bed",
+    "label": "bed",
+    "prompt": "a bedroom bed frame",
+    "terms": [
+      "bed",
+      "кровать",
+      "кровати"
+    ],
+    "kind": "subject",
+    "priority": 2
+  },
+  {
+    "key": "shower",
+    "label": "shower",
+    "prompt": "a bathroom glass shower enclosure",
+    "terms": [
+      "shower",
+      "душ"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "tub",
+    "label": "bathtub",
+    "prompt": "a freestanding bathtub in a bathroom",
+    "terms": [
+      "tub",
+      "bathtub",
+      "ванна"
+    ],
+    "kind": "subject",
+    "priority": 4
+  },
+  {
+    "key": "dressing",
+    "label": "dressing table",
+    "prompt": "a bedroom dressing makeup table and mirror",
+    "terms": [
+      "makeup",
+      "dressing table",
+      "туалетный столик"
+    ],
+    "kind": "subject",
+    "priority": 5
+  },
+  {
+    "key": "wood",
+    "label": "wood finish",
+    "prompt": "wood grain furniture and wall panels",
+    "terms": [
+      "wood",
+      "oak",
+      "walnut",
+      "дерево",
+      "дуб",
+      "орех",
+      "дерев"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "marble",
+    "label": "marble finish",
+    "prompt": "marble or veined stone surfaces",
+    "terms": [
+      "marble",
+      "stone",
+      "мрамор",
+      "камень",
+      "камен"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "white",
+    "label": "white finish",
+    "prompt": "white cabinetry and furniture",
+    "terms": [
+      "white",
+      "белый",
+      "белые",
+      "белая"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "black",
+    "label": "black finish",
+    "prompt": "black cabinetry and furniture",
+    "terms": [
+      "black",
+      "черный",
+      "чёрный",
+      "черные",
+      "чёрные"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "dark",
+    "label": "dark finish",
+    "prompt": "dark brown cabinetry and furniture",
+    "terms": [
+      "dark",
+      "темный",
+      "тёмный"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "light",
+    "label": "light wood finish",
+    "prompt": "light natural wood cabinetry",
+    "terms": [
+      "light wood",
+      "светлое дерево",
+      "светлый дуб"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "led",
+    "label": "LED lighting",
+    "prompt": "furniture with integrated LED lighting",
+    "terms": [
+      "led",
+      "illuminated",
+      "lighting",
+      "подсвет"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "brass",
+    "label": "brass accents",
+    "prompt": "brass or gold metal accents on furniture",
+    "terms": [
+      "brass",
+      "gold",
+      "латунь",
+      "золото"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "grey",
+    "label": "gray finish",
+    "prompt": "gray cabinetry and furniture",
+    "terms": [
+      "gray",
+      "grey",
+      "серый",
+      "серые"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "beige",
+    "label": "beige finish",
+    "prompt": "beige cabinetry and furniture",
+    "terms": [
+      "beige",
+      "cream",
+      "бежев"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "green",
+    "label": "green finish",
+    "prompt": "green cabinetry and furniture",
+    "terms": [
+      "green",
+      "зелён",
+      "зелен"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "blue",
+    "label": "blue finish",
+    "prompt": "blue cabinetry and furniture",
+    "terms": [
+      "blue",
+      "синий",
+      "синие"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "fluted",
+    "label": "fluted finish",
+    "prompt": "furniture with fluted or ribbed surfaces",
+    "terms": [
+      "fluted",
+      "ribbed",
+      "рифлен",
+      "рифлён"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "modern",
+    "label": "modern style",
+    "prompt": "minimalist modern interior design",
+    "terms": [
+      "modern",
+      "minimalist",
+      "современный",
+      "минимал"
+    ],
+    "kind": "finish",
+    "priority": 0
+  },
+  {
+    "key": "classic",
+    "label": "classic style",
+    "prompt": "traditional classic ornate interior design",
+    "terms": [
+      "classic",
+      "traditional",
+      "классич"
+    ],
+    "kind": "finish",
+    "priority": 0
+  }
+]

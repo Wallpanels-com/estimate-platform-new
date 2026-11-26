@@ -11,7 +11,9 @@ from app.core.config import settings
 from app.models.sales import SalesEstimateDraft as Draft, SalesJob
 from app.models.estimate import Estimate
 from app.services.sales.store import loc, now, get_record, enqueue, digest
-from app.services.sales.preestimates import queue_draft, internal_note, note_text, photo_catalog
+from app.services.sales.preestimates import queue_draft, internal_note, note_text
+
+from app.services.sales.photo_library import library_status
 
 router=APIRouter(prefix='/sales/preestimates',tags=['Private AI pre-estimates'],dependencies=[Depends(get_current_user)])
 
@@ -30,7 +32,7 @@ async def listing(contact_id: str | None=Query(None,max_length=64),page:int=Quer
     ids=[uuid.UUID(r.estimate_id) for r in rows if r.estimate_id]
     estimates={str(e.id):e for e in (await db.scalars(select(Estimate).where(Estimate.id.in_(ids)))).all()} if ids else {}
     return {'enabled':settings.SALES_PREESTIMATE_ENABLED,'automatic_since':settings.SALES_PREESTIMATE_START_AT,
-        'photo_count':len(photo_catalog()),'total':total,'page':page,'page_size':30,
+        **library_status(),'total':total,'page':page,'page_size':30,
         'items':[{'id':r.fingerprint,'source_kind':r.source_kind,'source_id':r.source_id,'contact_id':r.contact_id,
             'client_name':r.client_name,'source_text':r.source_text,'status':r.status,
             'estimate_id':r.estimate_id if r.estimate_id in estimates else None,

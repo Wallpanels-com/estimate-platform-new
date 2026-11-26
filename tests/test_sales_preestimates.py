@@ -56,12 +56,14 @@ class GroundedExtraction(TestCase):
         self.assertTrue(p.candidate('messages',{'messageType':'TYPE_INTERNAL_COMMENT','body':'Kitchen 17 x 1200'}))
         self.assertEqual(p.verified({'is_estimate':False,'rows':[]},'Appointment at 4',[]),([],[]))
 
-    def test_photos_are_local_valid_and_described(self):
+    def test_bundled_photos_are_valid_and_full_catalog_is_described(self):
         from PIL import Image
         catalog=p.photo_catalog();self.assertGreater(len(catalog),0)
         for photo in catalog:
             self.assertTrue(photo['description']);self.assertTrue(photo['url'].startswith('https://drive.google.com/'))
-            with Image.open(p.ASSETS/(photo['id']+'.jpg')) as image:image.verify()
+            path=p.ASSETS/(photo['id']+'.jpg')
+            if path.exists():
+                with Image.open(path) as image:image.verify()
 
 
 class ImportWorkflow(IsolatedAsyncioTestCase):
@@ -89,14 +91,18 @@ class ImportWorkflow(IsolatedAsyncioTestCase):
         owner=O(id=uuid.uuid4(),is_active=True,name='Owner',email='owner',page_access=None)
         employee=O(id=uuid.uuid4(),is_active=True,page_access=None)
         text='Kitchen cabinets - 17,6 Lin x 1200 = 21120'
-        entry=row();entry['photo_id']=p.photo_catalog()[18]['id']
+        entry=row();entry['photo_id']=next(x['id'] for x in p.photo_catalog() if (p.ASSETS/(x['id']+'.jpg')).is_file())
         rows,warnings=p.verified({'is_estimate':True,'rows':[entry]},text,p.photo_catalog())
         tbd={**rows[0],'name':'Pocket doors','quantity':None,'unit_price':None,'total':'3000','is_tbd':True}
         receipt=SalesEstimateDraft(location_id='test',fingerprint='a'*64,source_kind='test',source_id='test',source_text=text,client_name='CRM Client',status='queued',payload={},created_at=p.now(),updated_at=p.now())
         with tempfile.TemporaryDirectory() as directory,patch.object(settings,'STORAGE_PATH',directory),patch.object(settings,'ACCESS_MANAGER_USER_ID',owner.id):
+            cached=Path(directory)/'downloaded.jpg'
+            cached.write_bytes((p.ASSETS/(entry['photo_id']+'.jpg')).read_bytes())
+            rows[0]['photo_path']=str(cached)
             with Session(engine) as session:
                 db=AsyncSessionAdapter(session);session.add(receipt)
                 await p.create_estimate(db,receipt,owner,rows+[tbd],warnings);session.commit();eid=uuid.UUID(receipt.estimate_id)
+            cached.unlink()  # The estimate must own a durable copy, independent of Drive/cache.
             with Session(engine) as session:
                 est=session.get(Estimate,eid)
                 self.assertEqual(est.title,'CRM Client');self.assertEqual(est.type,'pre');self.assertEqual(est.status,'draft')
@@ -139,7 +145,7 @@ class PhotoShortlist(TestCase):
         for text,category in [('Kitchen cabinetry, bar shelves, island','Kitchens'),('Кухня шкафы остров','Kitchens'),('TV wall panels for living room','Tv walls')]:
             photos=p.catalog_for_text(text)
             self.assertLessEqual(len(photos),20)
-            self.assertIn(category,[photo['category'] for photo in photos])
+            self.assertTrue(any(category.lower().rstrip('s') in photo['category'].lower() for photo in photos))
 
 class OptionalHeadingFields(TestCase):
     def test_heading_null_units_and_omitted_explicit_quantity(self):

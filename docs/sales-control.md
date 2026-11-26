@@ -146,14 +146,43 @@ new draft; already reviewed/manual edits are never overwritten. Removed or chang
 source revisions still waiting in the queue are skipped. Deleting a draft does not
 regenerate it; restore it from Trash.
 
-The first pilot includes a **64-photo snapshot**, not a live Drive synchronizer,
-from owner-provided folder `10mF-lWYNMzv179vFdScvznnN-dizEBFB` and its subfolders.
-`app/data/sales_photos/catalog.json` records original Drive IDs/URLs, categories
-and visually checked descriptions. A bounded caption-based shortlist reduces token use; the model selects only IDs in this catalogue.
-Each selected photo is copied into that estimate's private persistent image folder.
-These are illustrative design references. Missing relevant images are flagged
-instead of substituted with unrelated photos. To extend the pilot library, add
-verified JPEGs and descriptions to this catalogue; no Drive sharing is changed.
+The full library snapshot contains **3,508 photos across 116 folders** from
+owner-provided Drive folder `10mF-lWYNMzv179vFdScvznnN-dizEBFB`, recursively
+paginated through every nested folder. All 3,508 images were successfully downloaded
+and decoded during the import on 2026-11-26; four video files are excluded.
+`app/data/sales_photos/library.json` records Drive IDs, original URLs, full folder
+paths, modification dates, thumbnail hashes and offline CLIP visual scores.
+`concepts.json` describes the visual search vocabulary. Existing pilot JPEGs remain
+as a small bundled cache; the full library does not add thousands of photos to Git.
+
+Scope extraction and photo selection are separate. Each zone searches **every
+indexed photo**, using subject/finish visual scores and folder/name evidence.
+Identical copies are deduplicated within candidate lists. Up to four available
+candidates per zone are visually inspected by Groq
+`SALES_PREESTIMATE_PHOTO_MODEL` (default `qwen/qwen3.8-27b`), in labelled contact
+sheets. The model may select exactly one image or decline an unsuitable match.
+The server validates all selections against that zone's actual candidate list.
+Rate limits retry the import; they do not silently attach an unverified reference.
+
+Selected references are fetched from Drive by allowlisted catalogue ID with
+restricted HTTPS redirects, download/pixel limits, decoding and JPEG normalization.
+A bounded persistent cache avoids repeated downloads. The selected photo is copied
+into the estimate's private persistent image folder, so later Drive changes do not
+break already-created estimates. Unavailable or unsuitable images are flagged for
+manual selection. References are illustrative, never exact customer designs.
+
+This is a complete **dated snapshot**, not an ongoing Drive synchronization service.
+New files added to Drive after indexing require refreshing the recursively paginated
+manifest and rebuilding the index. Repeatable offline builder:
+`python scripts/index_sales_photos.py MANIFEST THUMBNAILS OUTPUT` (optional local
+`open_clip_torch` dependency; no Torch dependency in the deployed server).
+The builder refuses incomplete inventories or missing thumbnails. No Drive sharing
+or source files are changed. The API exposes photo/folder counts and `indexed_at`.
+
+AI line items use the same stored estimate/zone/line-item entities as manually
+entered positions. LF and SF quantities use their normal calculation types; other
+positions use manual totals. The UI button itself is not automated. Prices and
+materials come only from the sales note; no automatic price-book substitution occurs.
 
 Operational validation includes real Groq parsing, PostgreSQL duplicate-submit
 and automatic-hook checks, 9-position kitchen/bar example, employee denial for

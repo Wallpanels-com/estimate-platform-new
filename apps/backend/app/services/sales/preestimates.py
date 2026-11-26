@@ -23,38 +23,11 @@ from app.services.photo_pair_trial import PRIVATE_KEY
 from app.services.page_access import can_view_sales
 from .store import now, loc, digest, stamp, enqueue, get_record
 
-ASSETS = Path(__file__).resolve().parents[2] / 'data' / 'sales_photos'
-
-
-def photo_catalog():
-    path = ASSETS / 'catalog.json'
-    return json.loads(path.read_text()) if path.exists() else []
+from .photo_library import ASSETS, photo_catalog, ranked_photos, assign_photos, prune_cache
 
 
 def catalog_for_text(text):
-    """Bound prompt size using actual caption terms; the model makes the final choice."""
-    catalogue = photo_catalog()
-    words = set(re.findall(r'[a-zа-яё]{3,}', text.lower()))
-    synonyms = {
-        'fridge': 'refrigerator', 'cabinets': 'cabinetry', 'cabinet': 'cabinetry',
-        'led': 'illuminated', 'oak': 'wood', 'walnut': 'wood',
-        'кухня': 'kitchen', 'кухни': 'kitchen', 'кухне': 'kitchen',
-        'кухонные': 'kitchen', 'шкафы': 'cabinetry', 'шкаф': 'cabinetry',
-        'остров': 'island', 'бар': 'bar', 'полки': 'shelves', 'зеркало': 'mirror',
-        'спальня': 'bedroom', 'гостиная': 'living', 'камин': 'fireplace',
-        'лестница': 'staircase', 'дуб': 'wood', 'подсветкой': 'illuminated',
-    }
-    words.update(synonyms[w] for w in list(words) if w in synonyms)
-    def score(photo):
-        tokens=set(re.findall(r'[a-z]{3,}', (photo['category']+' '+photo['description']).lower()))
-        return len(words & tokens)
-    ranked=sorted(catalogue,key=score,reverse=True)
-    if ranked and score(ranked[0]) > 0:
-        return ranked[:16]
-    # Unknown vocabulary: one representative per category keeps broad coverage.
-    categories={}
-    for photo in catalogue:categories.setdefault(photo['category'],photo)
-    return list(categories.values())[:20]
+    return ranked_photos(text, 16)
 
 
 def note_text(payload):
@@ -222,7 +195,7 @@ async def extract(text):
     lines = [x.strip() for x in text.splitlines() if x.strip()]
     if len(text)>20000 or not 1<=len(lines)<=100:
         raise ValueError('Note exceeds 20,000 characters / 100 lines; split the note.')
-    catalog = catalog_for_text(text)
+    catalog = []  # Photos are selected independently per zone after scope extraction.
     async with httpx.AsyncClient(timeout=httpx.Timeout(75,connect=8),follow_redirects=False) as client:
         response = await client.post('https://api.groq.com/openai/v1/chat/completions',
             headers={'Authorization':'Bearer '+settings.SALES_PREESTIMATE_GROQ_API_KEY},
@@ -276,6 +249,7 @@ async def create_estimate(db,receipt,owner,rows,warnings):
     groups={}
     for row in rows:groups.setdefault(row['zone'],[]).append(row)
     photos={p['id']:p for p in photo_catalog()}
+    attached=[]
     for position,(label,items) in enumerate(groups.items()):
         zone=EstimateZone(id=uuid.uuid4(),estimate_id=estimate.id,sort_order=position,zone_type=items[0]['zone_type'],label=label,
             notes='\n'.join(i['source'] for i in items))
@@ -295,11 +269,13 @@ async def create_estimate(db,receipt,owner,rows,warnings):
             estimate.subtotal+=total
         selected=next((photos[i['photo_id']] for i in items if i['photo_id'] in photos),None)
         if selected:
-            source=ASSETS / (selected['id']+'.jpg')
+            cached=next((i['photo_path'] for i in items if i.get('photo_id')==selected['id'] and i.get('photo_path')),None)
+            source=Path(cached) if cached else ASSETS / (selected['id']+'.jpg')
             if source.is_file():
                 target=Path(settings.STORAGE_PATH)/'images'/str(estimate.id)/str(zone.id)/'reference.jpg'
                 target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
                 db.add(EstimateImage(estimate_id=estimate.id,zone_id=zone.id,slot=1,file_path=str(target),original_name='Reference — '+selected['category']+'.jpg'))
+                attached.append({'zone':label,'photo_id':selected['id']})
             else:warnings.append(label+': reference image unavailable.')
         else:warnings.append(label+': no matching reference image; choose manually.')
     estimate.final_total=estimate.subtotal
@@ -307,7 +283,7 @@ async def create_estimate(db,receipt,owner,rows,warnings):
     await db.flush()
     receipt.estimate_id=str(estimate.id);receipt.status='ready';receipt.updated_at=now()
     receipt.payload={'warnings':warnings,'zones':len(groups),'items':len(rows),'total':str(estimate.subtotal),'model':settings.SALES_PREESTIMATE_MODEL,
-        'photos':[{ 'zone':label, 'photo_id':next((i['photo_id'] for i in items if i['photo_id']),None)} for label,items in groups.items()]}
+        'photos':attached,'photo_model':settings.SALES_PREESTIMATE_PHOTO_MODEL}
 
 
 async def process(db,job):
@@ -332,10 +308,12 @@ async def process(db,job):
         job.next_run=usage.next_run;return False
     try:
         rows,warnings=await extract(receipt.source_text)
+        if rows:
+            await assign_photos(rows,warnings)
     except (ProviderError,ValueError,httpx.HTTPError,KeyError,IndexError) as error:
         job.attempts+=1
         delay=error.delay if isinstance(error,ProviderError) and error.status==429 else min(3600,30*2**min(job.attempts,7))
-        message=str(error) if isinstance(error,ProviderError) else 'Could not safely parse all note lines. Retry or revise the note.'
+        message=str(error) if isinstance(error,ProviderError) else 'Could not safely prepare the note and reference photos. Retry or revise the note.'
         receipt.status='error';receipt.updated_at=now();receipt.payload={'error':message}
         job.error=message;job.next_run=now()+timedelta(seconds=delay)
         if isinstance(error,ProviderError) and error.status==429:
@@ -352,4 +330,5 @@ async def process(db,job):
     if not rows:
         receipt.status='skipped';receipt.payload={'reason':'No estimate work items found.','warnings':warnings};receipt.updated_at=now();return True
     await create_estimate(db,receipt,owner,rows,warnings)
+    prune_cache()
     return True
