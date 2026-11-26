@@ -31,6 +31,32 @@ def photo_catalog():
     return json.loads(path.read_text()) if path.exists() else []
 
 
+def catalog_for_text(text):
+    """Bound prompt size using actual caption terms; the model makes the final choice."""
+    catalogue = photo_catalog()
+    words = set(re.findall(r'[a-zа-яё]{3,}', text.lower()))
+    synonyms = {
+        'fridge': 'refrigerator', 'cabinets': 'cabinetry', 'cabinet': 'cabinetry',
+        'led': 'illuminated', 'oak': 'wood', 'walnut': 'wood',
+        'кухня': 'kitchen', 'кухни': 'kitchen', 'кухне': 'kitchen',
+        'кухонные': 'kitchen', 'шкафы': 'cabinetry', 'шкаф': 'cabinetry',
+        'остров': 'island', 'бар': 'bar', 'полки': 'shelves', 'зеркало': 'mirror',
+        'спальня': 'bedroom', 'гостиная': 'living', 'камин': 'fireplace',
+        'лестница': 'staircase', 'дуб': 'wood', 'подсветкой': 'illuminated',
+    }
+    words.update(synonyms[w] for w in list(words) if w in synonyms)
+    def score(photo):
+        tokens=set(re.findall(r'[a-z]{3,}', (photo['category']+' '+photo['description']).lower()))
+        return len(words & tokens)
+    ranked=sorted(catalogue,key=score,reverse=True)
+    if ranked and score(ranked[0]) > 0:
+        return ranked[:16]
+    # Unknown vocabulary: one representative per category keeps broad coverage.
+    categories={}
+    for photo in catalogue:categories.setdefault(photo['category'],photo)
+    return list(categories.values())[:20]
+
+
 def note_text(payload):
     value = str(payload.get('body') or payload.get('bodyText') or payload.get('text') or '')
     value = re.sub(r'<(?:br\s*/?|/p|/div|/li)>', '\n', value, flags=re.I)
@@ -81,12 +107,12 @@ class Row(BaseModel):
     zone: str
     zone_type: Literal['cabinet', 'wall', 'mirror']
     quantity: str | None
-    unit: Literal['LF', 'SF', 'ea']
+    unit: Literal['LF', 'SF', 'ea'] | None
     unit_price: str | None
     total_price: str | None
     width: str | None
     height: str | None
-    dimension_unit: Literal['ft', 'in', 'm', 'cm']
+    dimension_unit: Literal['ft', 'in', 'm', 'cm'] | None
     material: str | None
     uncertain: bool
     photo_id: str | None
@@ -132,6 +158,16 @@ def verified(raw, text, catalog):
             raise ValueError('Invalid item name')
         if item.material and item.material not in source:
             raise ValueError('Unverified material')
+        # Recover explicit quantity/unit/rate expressions if the model omits a field.
+        expression = re.findall(r'(?<![\d.,])([0-9]+(?:[.,][0-9]+)?)\s*(sq\s*ft|sf|lin|lf|linear\s*feet)\b\s*[x×*@]\s*\$?([0-9]+(?:[.,][0-9]+)?)(?![\d.,])', source, re.I)
+        extracted_unit = item.unit
+        if len(expression) == 1:
+            amount(item.quantity, source, quantity=True)
+            amount(item.unit_price, source)
+            quantity_text, unit_text, rate_text = expression[0]
+            item.quantity = quantity_text
+            item.unit_price = rate_text
+            extracted_unit = 'SF' if unit_text.lower().startswith(('sq','sf')) else 'LF'
         q = amount(item.quantity, source, quantity=True)
         rate = amount(item.unit_price, source)
         written = amount(item.total_price, source)
@@ -146,10 +182,10 @@ def verified(raw, text, catalog):
         total = calculated if calculated is not None else Decimal(written) if written is not None else None
         mismatch = calculated is not None and written is not None and calculated != Decimal(written)
         uncertain = item.uncertain or '?' in source or bool(re.search(r'\b(?:approx|approximately|maybe|примерно|около)\b|~',source,re.I)) or mismatch
-        unit = item.unit
-        unit_unknown = False
-        if item.unit in ('LF','SF'):
-            evidence = r'\b(?:lin|lf|linear|пог|lm)\b' if item.unit=='LF' else r'\b(?:sf|sq\s*ft|square\s*feet)\b'
+        unit = extracted_unit or 'ea'
+        unit_unknown = extracted_unit is None
+        if unit in ('LF','SF'):
+            evidence = r'\b(?:lin|lf|linear|пог|lm)\b' if unit=='LF' else r'\b(?:sf|sq\s*ft|square\s*feet)\b'
             if not re.search(evidence, source, re.I):
                 unit = 'ea'
                 unit_unknown = True
@@ -160,6 +196,9 @@ def verified(raw, text, catalog):
         dimensions = {}
         for field in ('width','height'):
             value = amount(getattr(item,field), source, quantity=True)
+            if value is not None and item.dimension_unit is None:
+                warnings.append(f'{item.name}: dimension unit is missing; verify {field}.')
+                continue
             if value is not None:
                 factor = {'ft':Decimal(1),'in':Decimal(1)/12,'m':Decimal('3.280839895'),'cm':Decimal('0.03280839895')}[item.dimension_unit]
                 dimensions[field] = (Decimal(value)*factor).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
@@ -183,7 +222,7 @@ async def extract(text):
     lines = [x.strip() for x in text.splitlines() if x.strip()]
     if len(text)>20000 or not 1<=len(lines)<=100:
         raise ValueError('Note exceeds 20,000 characters / 100 lines; split the note.')
-    catalog = photo_catalog()
+    catalog = catalog_for_text(text)
     async with httpx.AsyncClient(timeout=httpx.Timeout(75,connect=8),follow_redirects=False) as client:
         response = await client.post('https://api.groq.com/openai/v1/chat/completions',
             headers={'Authorization':'Bearer '+settings.SALES_PREESTIMATE_GROQ_API_KEY},

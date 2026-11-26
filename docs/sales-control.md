@@ -149,7 +149,7 @@ regenerate it; restore it from Trash.
 The first pilot includes a **64-photo snapshot**, not a live Drive synchronizer,
 from owner-provided folder `10mF-lWYNMzv179vFdScvznnN-dizEBFB` and its subfolders.
 `app/data/sales_photos/catalog.json` records original Drive IDs/URLs, categories
-and visually checked descriptions. The model selects only IDs in this catalogue.
+and visually checked descriptions. A bounded caption-based shortlist reduces token use; the model selects only IDs in this catalogue.
 Each selected photo is copied into that estimate's private persistent image folder.
 These are illustrative design references. Missing relevant images are flagged
 instead of substituted with unrelated photos. To extend the pilot library, add

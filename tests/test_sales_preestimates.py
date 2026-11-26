@@ -133,3 +133,18 @@ class NumericRoles(TestCase):
         rows,warnings=p.verified({'is_estimate':True,'rows':[entry]},'Lower cabinetry - 4 x 550 = 2200',[])
         self.assertTrue(rows[0]['unit_unknown']);self.assertEqual(rows[0]['unit'],'ea')
         self.assertFalse(rows[0]['is_tbd']);self.assertEqual(rows[0]['total'],'2200.00');self.assertTrue(warnings)
+
+class PhotoShortlist(TestCase):
+    def test_prompt_is_bounded_and_relevant_for_english_and_russian(self):
+        for text,category in [('Kitchen cabinetry, bar shelves, island','Kitchens'),('Кухня шкафы остров','Kitchens'),('TV wall panels for living room','Tv walls')]:
+            photos=p.catalog_for_text(text)
+            self.assertLessEqual(len(photos),20)
+            self.assertIn(category,[photo['category'] for photo in photos])
+
+class OptionalHeadingFields(TestCase):
+    def test_heading_null_units_and_omitted_explicit_quantity(self):
+        heading=row();heading.update(kind='heading',name='Living room:',zone='Living room',zone_type='wall',quantity=None,unit=None,unit_price=None,total_price=None,dimension_unit=None)
+        entry=row();entry.update(source_lines=[2],name='TV wall oak panels',zone='Living room',zone_type='wall',quantity=None,unit=None,unit_price='50',total_price='4000',width='10',height='8',material='oak')
+        rows,_=p.verified({'is_estimate':True,'rows':[heading,entry]},'Living room:\nTV wall oak panels, 10 ft wide x 8 ft high, 80 sq ft x 50 = 4000',[])
+        self.assertEqual(rows[0]['quantity'],'80.00');self.assertEqual(rows[0]['unit'],'SF')
+        self.assertEqual(rows[0]['dimensions'],{'width':Decimal('10'),'height':Decimal('8')})
