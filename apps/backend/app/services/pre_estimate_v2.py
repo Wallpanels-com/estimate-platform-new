@@ -610,17 +610,6 @@ def overview(c, est, page, factor, total, zones):
         13,
         color=MUTED,
     )
-    layout = getattr(est, 'pdf_layout', None) or {}
-    if (not page.continued and layout.get('private_preview_owner')
-            and layout.get('sales_note_import') and est.prepared_by):
-        # Private AI pilot only: attribution is independent of the account owning access.
-        author_lines = _wrap(f'Prepared by {est.prepared_by}', 540, 12, 'WP-Regular')
-        shown = author_lines[:2]
-        if len(author_lines) > 2:
-            shown[-1] = shown[-1].rstrip() + '...'
-        for index, value in enumerate(shown):
-            text(c, value, W - M, 492 + (len(shown) - 1 - index) * 16,
-                 12, color=MUTED, right=True)
     if page.columns:
         column_entries(c, page, factor)
     else:
