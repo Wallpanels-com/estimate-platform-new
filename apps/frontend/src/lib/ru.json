@@ -1201,5 +1201,22 @@
   "Click to remove from the pair. One photo must remain selected.": "Нажмите, чтобы убрать из пары. Одно фото должно остаться выбранным.",
   "Remove a selected photo before choosing another.": "Сначала уберите одно из выбранных фото.",
   "Add as the second slide photo": "Добавить вторым фото на слайд",
-  "Choose up to two stars. 1 is left or top; 2 is right or bottom. Layout is automatic.": "Выберите до двух звёздочек. 1 — слева или сверху, 2 — справа или снизу. Размещение автоматическое."
+  "Choose up to two stars. 1 is left or top; 2 is right or bottom. Layout is automatic.": "Выберите до двух звёздочек. 1 — слева или сверху, 2 — справа или снизу. Размещение автоматическое.",
+  "Replace photo {0}": "Заменить фото {0}",
+  "Use reference: {0}": "Выбрать фото: {0}",
+  "Replace photo · {0}": "Заменить фото · {0}",
+  "Add photo · {0}": "Добавить фото · {0}",
+  "Upload from computer": "Загрузить с компьютера",
+  "JPEG, PNG, WebP · up to 20 MB": "JPEG, PNG, WebP · до 20 МБ",
+  "From Google Drive": "Из Google Диска",
+  "Suggestions for this zone. Click a photo to save it.": "Подходящие фото для этой зоны. Нажмите на фото, чтобы сохранить.",
+  "Refine photo suggestions": "Уточнить подбор фото",
+  "Refine: wood, white, glass…": "Уточнить: дерево, белый, стекло…",
+  "Find photos": "Найти фото",
+  "Could not load photo suggestions.": "Не удалось загрузить подборку фото.",
+  "No matching references. Try another description, upload a photo, or paste one.": "Подходящие фото не найдены. Уточните описание, загрузите фото или вставьте из буфера.",
+  "Retry": "Повторить",
+  "This reference is unavailable. Choose another photo or upload your own.": "Это фото недоступно. Выберите другое или загрузите своё.",
+  "Previous": "Назад",
+  "Next": "Далее"
 }

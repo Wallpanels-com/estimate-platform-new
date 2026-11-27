@@ -182,7 +182,7 @@ class NoteAuthor(IsolatedAsyncioTestCase):
             author=await p.author_for(O(),O(source_kind='test'),self.owner)
         self.assertEqual(author['author_name'],'Owner');get.assert_not_awaited()
 
-    async def test_persisted_author_and_list_label_do_not_grant_access(self):
+    async def test_crm_draft_is_shared_with_original_note_author(self):
         engine=create_engine('sqlite://');self.addCleanup(engine.dispose);Base.metadata.create_all(engine)
         receipt=SalesEstimateDraft(location_id='test',fingerprint='b'*64,source_kind='messages',source_id='note',source_text='Kitchen 1200',client_name='Test client',status='queued',payload={},created_at=p.now(),updated_at=p.now())
         with patch.object(settings,'ACCESS_MANAGER_USER_ID',self.owner.id),patch.object(p,'get_record',AsyncMock(side_effect=[O(payload={'userId':'jenny'}),O(payload={'name':'Jenny Cartner'})])):
@@ -196,7 +196,8 @@ class NoteAuthor(IsolatedAsyncioTestCase):
                 self.assertEqual(est.user_id,self.owner.id)
                 self.assertEqual(est.pdf_layout['sales_note_import']['author_id'],'jenny')
                 self.assertTrue(can_read(est.pdf_layout,self.owner))
-                self.assertFalse(can_read(est.pdf_layout,O(id=uuid.uuid4(),is_active=True)))
+                self.assertNotIn(PRIVATE_KEY, est.pdf_layout)
+                self.assertTrue(can_read(est.pdf_layout,O(id=uuid.uuid4(),is_active=True)))
 
     async def test_repeat_source_repairs_only_old_private_pilot_authorship(self):
         receipt=O(status='ready',estimate_id=str(uuid.uuid4()),source_kind='messages',source_id='note',fingerprint='b'*64,payload={'total':'1200','photos':['original']})

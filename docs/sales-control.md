@@ -113,13 +113,16 @@ Messages within the imported date window, contact notes/tasks, numbers and users
 are retired locally only after successful complete reconciliation. No webhook or
 CRM setting is changed by the portal.
 
-## Private AI pre-estimate pilot
+## Shared AI pre-estimates — released 2026-11-27
 
-`SALES_PREESTIMATE_ENABLED=true` enables a **strictly owner-only** pilot; there is
-no employee rollout switch. All generated estimates use the existing immutable
-`private_preview_owner` marker, which survives copying and Pre/Final branches.
-Lists, Trash, direct reads/writes, photographs and PDF/document endpoints enforce
-this marker independently. Existing employee permissions are unchanged.
+`SALES_PREESTIMATE_ENABLED=true` enables automatic CRM-note drafts for the team.
+New CRM drafts use the normal shared register and existing `estimates` page grants.
+Migration 0018 releases existing original CRM drafts only when their stored source
+and fingerprint match a ready import receipt. It leaves owner test-form fixtures,
+unrelated private previews and unmatched provenance untouched. It changes neither
+prices nor authors. The Sales Control management/analytics page and test/retry
+controls remain owner-only; sales staff write notes in CRM and review the resulting
+drafts in their ordinary estimate register. No employee grants are broadened.
 
 New/updated internal comments and contact notes dated on or after the explicit
 UTC `SALES_PREESTIMATE_START_AT` enter a separate durable queue. Startup does not
@@ -142,7 +145,7 @@ subtotal. Source text and review notes remain available. The client name comes
 from CRM records, never model inference; test submissions have an explicit test name.
 `Prepared by` and the register's creator label come from the source note's CRM
 `userId`, resolved against the synchronized CRM user directory. They are independent
-of `user_id` and `private_preview_owner`, which remain the immutable preview owner.
+of `user_id` and `private_preview_owner`, which determine storage ownership independently of the displayed author. Only test-form drafts retain the private marker.
 Authorship is never inferred from note text, contact assignment or the viewer.
 The author is displayed in the estimate register, not in the proposal presentation.
 Unknown authors remain blank with a review warning. Test-form drafts use the
@@ -204,7 +207,7 @@ and automatic-hook checks, 9-position kitchen/bar example, employee denial for
 register/detail/image/PDF access, and responsive browser checks. The test fixture
 is an owner-private draft; no CRM test notes or employee accounts are created.
 
-### AI consumption in the private pre-estimate pilot
+### AI consumption
 
 Successful verified extractions are cached by location, source text, model and prompt.
 Verified per-zone photo decisions are cached by scope/material, model and library
@@ -223,3 +226,23 @@ partial estimates; cached complete work can still proceed. The owner-only import
 API returns `ai_usage` (tokens, reservations, requests, cache hits, daily limit).
 Invalid parsing and other non-rate failures stop after two automated attempts.
 There is no automatic paid fallback model, price-book substitution or global rollout.
+
+
+### Zone photo picker
+
+All users with existing estimate access can use Add/Replace photo: upload a file,
+paste an actual clipboard image, or select a reference from the indexed Drive library.
+The dialog searches the current zone label and line items, optionally refining by
+finish/description, with eight thumbnails per page and at most 48 relevant candidates.
+It does not browse all 3,508 images at once and makes no Groq calls. Unknown scopes
+show an empty state instead of arbitrary pictures. Index relevance is approximate;
+photos remain illustrative references for human selection.
+
+Zone-scoped authenticated endpoints reuse estimate page/private-preview checks.
+Thumbnails use a read-only check without holding the editing lock during downloads.
+Only catalogue IDs are accepted; image type/size and redirect hosts are validated.
+Selecting copies the cached original through the normal persistent upload, revision,
+branch and audit path. A failed download preserves the current slot. Local upload
+and clipboard also replace the selected slot; the old reference is not deleted before
+successful saving. Modal requests are bounded, images cached, and user selection
+requires a successfully loaded thumbnail. No source Drive files/sharing are modified.

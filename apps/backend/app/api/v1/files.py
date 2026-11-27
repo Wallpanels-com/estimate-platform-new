@@ -1,7 +1,12 @@
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 import uuid, os, aiofiles
+import asyncio
+import io
+import httpx
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.datastructures import Headers
 
 from app.core.database import get_db
 from app.core.config import settings
@@ -15,6 +20,87 @@ from app.core.estimate_routes import EstimateRoute
 router = APIRouter(prefix="/estimates/{estimate_id}/zones/{zone_id}", tags=["files"], route_class=EstimateRoute)
 
 ALLOWED_IMG = {"image/jpeg", "image/png", "image/webp"}
+
+
+@router.get('/photo-library')
+async def photo_choices(estimate_id: uuid.UUID, zone_id: uuid.UUID,
+                        q: str = Query('', max_length=160), page: int = Query(1, ge=1, le=6),
+                        db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from app.api.v1.zones import load_zone
+    from app.services.sales.photo_library import ranked_photos
+    zone = await load_zone(estimate_id, zone_id, current_user, db)
+    scope = (zone.label or zone.room_name or zone.zone_type) + ': ' + '; '.join(
+        i.name + ' ' + (getattr(i, 'description', None) or '')[:500] for i in zone.line_items)
+    photos = ranked_photos(scope + ('; ' + q if q else ''), 48, relevant_only=True)
+    return {'items': [{k: p[k] for k in ('id', 'name', 'category')} for p in photos[(page-1)*8:page*8]],
+            'page': page, 'total': len(photos), 'page_size': 8}
+
+
+async def reference_file(ident):
+    from app.services.sales.photo_library import photo_catalog, photo_file
+    photo = next((p for p in photo_catalog() if p['id'] == ident), None)
+    if photo is None:
+        raise HTTPException(404, 'Reference photo not found.')
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8, connect=4), follow_redirects=False) as client:
+            path = await asyncio.wait_for(photo_file(photo, client), timeout=20)
+    except TimeoutError:
+        path = None
+    if path is None:
+        raise HTTPException(503, 'This reference is unavailable. Choose another photo or upload your own.')
+    return photo, path
+
+
+def thumbnail(path):
+    from PIL import Image, ImageOps
+    with Image.open(path) as source:
+        image = ImageOps.contain(source.convert('RGB'), (480, 360))
+        output = io.BytesIO()
+        image.save(output, 'JPEG', quality=78)
+        return output.getvalue()
+
+
+@router.get('/photo-library/{photo_id}')
+async def reference_thumbnail(estimate_id: uuid.UUID, zone_id: uuid.UUID, photo_id: str,
+                              db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    # Thumbnail network requests must not hold the estimate's editing row lock.
+    await verify_reference_zone(estimate_id, zone_id, current_user, db)
+    _, path = await reference_file(photo_id)
+    content = await asyncio.to_thread(thumbnail, path)
+    from app.services.sales.photo_library import prune_cache
+    await asyncio.to_thread(prune_cache)
+    return Response(content, media_type='image/jpeg')
+
+
+async def verify_reference_zone(estimate_id, zone_id, user, db):
+    from app.services.photo_pair_trial import require_read
+    row = (await db.execute(select(Estimate.pdf_layout).join(EstimateZone).where(
+        Estimate.id == estimate_id, EstimateZone.id == zone_id, Estimate.deleted_at.is_(None)))).first()
+    if row is None:
+        raise HTTPException(404, 'Zone not found')
+    require_read(row.pdf_layout, user)
+
+
+class ReferenceInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    photo_id: str = Field(pattern=r'^[A-Za-z0-9_-]{10,128}$')
+
+
+@router.post('/images/{slot}/reference', response_model=ImageOut)
+async def attach_reference(estimate_id: uuid.UUID, zone_id: uuid.UUID, slot: int, data: ReferenceInput,
+                           db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if slot not in (1, 2, 3, 4):
+        raise HTTPException(400, 'Slot must be 1-4')
+    await verify_zone(estimate_id, zone_id, current_user, db)
+    photo, path = await reference_file(data.photo_id)
+    # Normal upload path owns a durable copy and preserves revision/history semantics.
+    content = await asyncio.to_thread(path.read_bytes)
+    upload = UploadFile(io.BytesIO(content), filename=('Reference — ' + photo['category'])[:240] + '.jpg',
+                        headers=Headers({'content-type': 'image/jpeg'}))
+    try:
+        return await upload_image(estimate_id, zone_id, slot, upload, db, current_user)
+    finally:
+        await upload.close()
 
 
 async def verify_zone(estimate_id: uuid.UUID, zone_id: uuid.UUID, user: User, db: AsyncSession):

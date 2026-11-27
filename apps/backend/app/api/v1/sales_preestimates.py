@@ -17,12 +17,12 @@ from app.services.sales.preestimates import queue_draft, internal_note, note_tex
 from app.services.sales.photo_library import library_status
 from app.services.sales.ai_usage import usage_status
 
-router=APIRouter(prefix='/sales/preestimates',tags=['Private AI pre-estimates'],dependencies=[Depends(get_current_user)])
+router=APIRouter(prefix='/sales/preestimates',tags=['AI pre-estimates'],dependencies=[Depends(get_current_user)])
 
 
 def require_enabled():
     if not settings.SALES_PREESTIMATE_ENABLED:
-        raise HTTPException(409,'AI pre-estimate pilot is disabled.')
+        raise HTTPException(409,'AI pre-estimates are disabled.')
 
 
 @router.get('')

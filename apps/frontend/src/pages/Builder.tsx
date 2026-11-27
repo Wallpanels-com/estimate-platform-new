@@ -594,6 +594,19 @@ export default function Builder() {
                   "Zone presentation photo saved",
                 )
               }
+              onReference={(slot, photoId) =>
+                mutate(
+                  () =>
+                    request(
+                      `/estimates/${id}/zones/${zone.id}/images/${slot}/reference`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({ photo_id: photoId }),
+                      },
+                    ),
+                  "Photo uploaded",
+                )
+              }
               onUpload={(slot, file) =>
                 mutate(async () => {
                   const body = new FormData();

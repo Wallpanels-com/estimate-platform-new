@@ -1,4 +1,4 @@
-"""Private owner pilot. CRM text is evidence, never executable instructions."""
+"""Shared CRM drafts; owner test-form drafts stay private. Text is evidence only."""
 import html
 import json
 import re
@@ -316,7 +316,7 @@ async def create_estimate(db,receipt,owner,rows,warnings):
     estimate=Estimate(id=uuid.uuid4(),user_id=owner.id,type='pre',status='draft',title=name,client_name=name,
         prepared_by=author['author_name'],created_by_name=author['author_name'],
         updated_by_name=author['author_name'],subtotal=Decimal(0),final_total=Decimal(0),manual_override=False,
-        pdf_layout={PRIVATE_KEY:str(owner.id),'sales_note_import':{'fingerprint':receipt.fingerprint,'source_kind':receipt.source_kind,'source_id':receipt.source_id,'contact_id':receipt.contact_id,**author}},
+        pdf_layout={**({PRIVATE_KEY:str(owner.id)} if receipt.source_kind == 'test' else {}),'sales_note_import':{'fingerprint':receipt.fingerprint,'source_kind':receipt.source_kind,'source_id':receipt.source_id,'contact_id':receipt.contact_id,**author}},
         notes='AI draft — review required. Reference photos are illustrative.\n\nOriginal note:\n'+receipt.source_text)
     db.add(estimate)
     groups={}

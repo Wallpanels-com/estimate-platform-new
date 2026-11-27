@@ -6,9 +6,11 @@ import { ModalPresence, Button, Confirm, Modal, useNotice } from "./ui";
 import ActionMenu from "./ActionMenu";
 import ProtectedImage from "./ProtectedImage";
 import PastePhoto from "./PastePhoto";
+import PhotoPicker from "./PhotoPicker";
 export default function Photos({
   zone,
   onUpload,
+  onReference,
   onDelete,
   busy,
   finalMode = false,
@@ -22,6 +24,7 @@ export default function Photos({
 }: {
   zone: Zone;
   onUpload: (slot: number, file: File) => Promise<boolean>;
+  onReference: (slot: number, photoId: string) => Promise<boolean>;
   onDelete: (slot: number) => void;
   busy: boolean;
   finalMode?: boolean;
@@ -38,8 +41,7 @@ export default function Photos({
   const [view, setView] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const notify = useNotice();
-  const input = useRef<HTMLInputElement>(null);
-  const uploadSlot = useRef(1);
+  const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const uploadLock = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -67,11 +69,10 @@ export default function Photos({
   }
   function choose(slot: number) {
     if (disabled) return;
-    uploadSlot.current = slot;
-    input.current?.click();
+    setPickerSlot(slot);
   }
   async function upload(slot: number, file?: File) {
-    if (!file || disabled || uploadLock.current) return;
+    if (!file || disabled || uploadLock.current) return false;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
       return notify("Choose a JPEG, PNG, or WebP image.", true);
     if (file.size > 20 * 1024 * 1024)
@@ -80,9 +81,12 @@ export default function Photos({
     setUploading(true);
     setSaved(false);
     try {
-      setSaved(await onUpload(slot, file));
+      const result = await onUpload(slot, file);
+      setSaved(result);
+      return result;
     } catch {
       notify("Photo could not be saved. Please try again.", true);
+      return false;
     } finally {
       uploadLock.current = false;
       setUploading(false);
@@ -123,9 +127,16 @@ export default function Photos({
                 <Expand size={17} aria-hidden="true" />
               </button>
               <div className="photo-controls">
-                <span title={photo.original_name || undefined}>
-                  {t("Photo")} {photo.slot}
-                </span>
+                <button
+                  type="button"
+                  className="photo-replace"
+                  disabled={disabled}
+                  onClick={() => choose(photo.slot)}
+                  aria-label={t("Replace photo {0}", photo.slot)}
+                >
+                  <Upload size={13} aria-hidden="true" />
+                  {t("Replace photo")}
+                </button>
                 <div className="photo-actions">
                   {finalMode ? (
                     <button
@@ -266,18 +277,19 @@ export default function Photos({
             ? t("Photo saved. It will remain after you close this tab.")
             : null}
       </p>
-      <input
-        ref={input}
-        className="file-input"
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        aria-label={t("Upload zone photo")}
-        disabled={disabled}
-        onChange={(e) => {
-          upload(uploadSlot.current, e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
+      <ModalPresence>
+        {pickerSlot !== null ? (
+          <PhotoPicker
+            basePath={`/estimates/${zone.estimate_id}/zones/${zone.id}`}
+            zoneLabel={zone.label || t("Zone photos")}
+            scopeKey={`${zone.label}|${zone.line_items.map((item) => `${item.name} ${item.description || ""}`).join(";")}`}
+            replacing={zone.images.some((photo) => photo.slot === pickerSlot)}
+            onUpload={(file) => onUpload(pickerSlot, file)}
+            onReference={(photoId) => onReference(pickerSlot, photoId)}
+            onClose={() => setPickerSlot(null)}
+          />
+        ) : null}
+      </ModalPresence>
       <p className="rail-footnote">
         {t("Up to 4 photos · JPEG, PNG, WebP")}
         <br />

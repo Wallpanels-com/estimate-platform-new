@@ -72,10 +72,7 @@ export function ImportNoteButton({
           ? s("В очереди AI pre-estimates", "Queued in AI pre-estimates")
           : action.isPending
             ? s("Добавляем…", "Adding…")
-            : s(
-                "Создать приватный pre-estimate",
-                "Create private pre-estimate",
-              )}
+            : s("Создать pre-estimate", "Create pre-estimate")}
       </Button>
       {action.error && <ErrorNotice>{errorMessage(action.error)}</ErrorNotice>}
     </div>
@@ -202,14 +199,14 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
       <div className="sales-import-intro">
         <h2>
           {s(
-            "AI pre-estimates · только для тебя",
-            "AI pre-estimates · private pilot",
+            "AI pre-estimates · для команды",
+            "AI pre-estimates · team drafts",
           )}
         </h2>
         <p>
           {s(
-            "Новые внутренние заметки с расчётами создают приватные черновики. Проверь зоны, размеры, цены и фотографии перед использованием.",
-            "New internal pricing notes create private drafts. Review zones, measurements, prices and photos before use.",
+            "Новые внутренние заметки с расчётами создают черновики в общем списке смет. Проверь зоны, размеры, цены и фотографии перед использованием.",
+            "New internal pricing notes create drafts in the shared estimate register. Review zones, measurements, prices and photos before use.",
           )}
         </p>
         <p className="sales-muted">
@@ -227,7 +224,12 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
       </div>
       {!contactId && (
         <details className="sales-import-test">
-          <summary>{s("Проверить на своей заметке", "Test a note")}</summary>
+          <summary>
+            {s(
+              "Проверить на своей заметке · только для тебя",
+              "Test a note · owner only",
+            )}
+          </summary>
           <form
             onSubmit={(e) => {
               e.preventDefault();

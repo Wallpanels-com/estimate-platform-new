@@ -51,7 +51,7 @@ def matches(term, text):
     return bool(re.search(r'(?<!\w)' + re.escape(term) + (r'' if re.search('[а-яё]', term) else r'(?!\w)'), text))
 
 
-def ranked_photos(text, limit=16):
+def ranked_photos(text, limit=16, relevant_only=False):
     """Score every image, never just the first files in a folder or a pilot subset."""
     data, concepts = library()
     lowered = text.lower()
@@ -80,8 +80,17 @@ def ranked_photos(text, limit=16):
         folder_context = any(matches(t, photo['category'].lower()) for c in room_concepts for t in c['terms'])
         return visual + detail + min(lexical, 5) * .003 + (.065 if folder_context else 0)
 
+    # Human picker is bounded to plausible matches, not an unfiltered library browser.
+    best_visual = max((max(p['scores'][i] for i in subjects) for p in data['photos']), default=0) if subjects else 0
     result, seen = [], set()
     for photo in sorted(data['photos'], key=score, reverse=True):
+        if relevant_only:
+            if subjects:
+                visual = max(photo['scores'][i] for i in subjects)
+                if visual < max(.18, best_visual - .07):
+                    continue
+            elif not query_words.intersection(words(photo['category'] + ' ' + photo['description'])):
+                continue
         # Identical files in several folders should not fill all candidate slots.
         fingerprint = photo['sha256']
         if fingerprint in seen:
