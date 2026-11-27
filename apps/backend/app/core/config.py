@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     SALES_PREESTIMATE_GROQ_API_KEY: str = Field(default="", repr=False)
     SALES_PREESTIMATE_MODEL: str = "openai/gpt-oss-20b"
     SALES_PREESTIMATE_PHOTO_MODEL: str = "qwen/qwen3.8-27b"
+    SALES_PREESTIMATE_DAILY_TOKEN_LIMIT: int = Field(default=50000, ge=0)
     FRONTEND_DIST: str = ""
     AGENTATION_USER_ID: UUID | None = None
     ACCESS_MANAGER_USER_ID: UUID | None = None

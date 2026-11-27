@@ -18,6 +18,7 @@ import httpx
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 from app.core.config import settings
+from .ai_usage import ProviderError, completion, cache_key, read_cache, write_cache, cache_hit
 
 ASSETS = Path(__file__).resolve().parents[2] / 'data' / 'sales_photos'
 MAX_BYTES = 8 * 1024 * 1024
@@ -199,10 +200,8 @@ PHOTO_SYSTEM = '''Choose one illustrative reference photo for each estimate zone
 
 
 async def vision_request(client, payload):
-    from .preestimates import ProviderError
     for attempt in range(3):
-        response = await client.post('https://api.groq.com/openai/v1/chat/completions', timeout=75,
-            headers={'Authorization': 'Bearer ' + settings.SALES_PREESTIMATE_GROQ_API_KEY}, json=payload)
+        response = await completion(client, payload)
         if response.is_success:
             return response
         error = ProviderError(response.status_code, response.headers.get('retry-after'))
@@ -221,6 +220,7 @@ async def assign_photos(rows, warnings):
         groups.setdefault(row['zone'], []).append(row)
     prepared = []
     semaphore = asyncio.Semaphore(4)
+    catalog = {p['id']: p for p in photo_catalog()}
     async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8), follow_redirects=False) as client:
         async def fetch(photo):
             async with semaphore:
@@ -228,10 +228,25 @@ async def assign_photos(rows, warnings):
 
         for label, items in groups.items():
             scope = label + ': ' + '; '.join(i['name'] + ('; ' + i['material'] if i['material'] else '') for i in items)
+            key = cache_key('zone-photo', [settings.SALES_PREESTIMATE_PHOTO_MODEL, PHOTO_SYSTEM,
+                library()[0]['indexed_at'], re.sub(r'\s+', ' ', scope).strip().casefold()])
+            saved = read_cache(key)
+            if isinstance(saved, dict) and 'photo_id' in saved:
+                selected = saved['photo_id']
+                if selected is None:
+                    cache_hit()
+                    continue
+                if selected in catalog:
+                    path = await photo_file(catalog[selected], client)
+                    if path:
+                        for item in items:
+                            item['photo_id'], item['photo_path'] = selected, str(path)
+                        cache_hit()
+                        continue
             candidates = await asyncio.gather(*(fetch(p) for p in ranked_photos(scope, 6)))
             candidates = [(p, path) for p, path in candidates if path is not None][:4]
             if candidates:
-                prepared.append({'label': label, 'items': items, 'scope': scope, 'candidates': candidates})
+                prepared.append({'label': label, 'items': items, 'scope': scope, 'candidates': candidates, 'cache_key': key})
             else:
                 warnings.append(label + ': library photos could not be loaded; choose manually.')
         for group in prepared:
@@ -259,6 +274,7 @@ async def assign_photos(rows, warnings):
                 seen.add(index)
                 group = batch[index]
                 if candidate is None:
+                    write_cache(group['cache_key'], {'photo_id': None})
                     continue
                 if type(candidate) is not int or not 0 <= candidate < len(group['candidates']):
                     raise ValueError('Invalid reference selection')
@@ -266,3 +282,4 @@ async def assign_photos(rows, warnings):
                 for item in group['items']:
                     item['photo_id'] = photo['id']
                     item['photo_path'] = str(path)
+                write_cache(group['cache_key'], {'photo_id': photo['id']})

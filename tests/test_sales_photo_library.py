@@ -98,6 +98,10 @@ class RemoteImages(IsolatedAsyncioTestCase):
 
 
 class VisualSelection(IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory=tempfile.TemporaryDirectory();self.addCleanup(directory.cleanup)
+        patcher=patch.object(settings,'STORAGE_PATH',directory.name);patcher.start();self.addCleanup(patcher.stop)
+
     async def select(self, decisions=None, status=200):
         photo = next(x for x in p.photo_catalog() if (p.ASSETS / (x['id'] + '.jpg')).exists())
         path = p.ASSETS / (photo['id'] + '.jpg')
@@ -117,6 +121,14 @@ class VisualSelection(IsolatedAsyncioTestCase):
         self.assertEqual(rows[0]['photo_id'], rows[1]['photo_id'])
         self.assertIsNone(rows[2]['photo_id'])
         self.assertTrue(Path(rows[0]['photo_path']).exists())
+
+    async def test_same_scope_reuses_verified_photo_without_ai_or_search(self):
+        rows = await self.select([[{'zone': 0, 'candidate': 0}], [{'zone': 0, 'candidate': None}]])
+        original = [r['photo_id'] for r in rows]
+        with patch.object(httpx.AsyncClient, 'post', AsyncMock(side_effect=AssertionError('Unnecessary AI call'))), patch.object(p, 'ranked_photos') as search:
+            await p.assign_photos(rows, [])
+            search.assert_not_called()
+        self.assertEqual([r['photo_id'] for r in rows], original)
 
     async def test_invented_duplicated_or_missing_decisions_rejected(self):
         for decisions in [[{'zone': 0, 'candidate': 99}],

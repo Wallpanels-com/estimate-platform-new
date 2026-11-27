@@ -10,10 +10,12 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.models.sales import SalesEstimateDraft as Draft, SalesJob
 from app.models.estimate import Estimate
+from app.models.user import User
 from app.services.sales.store import loc, now, get_record, enqueue, digest
-from app.services.sales.preestimates import queue_draft, internal_note, note_text
+from app.services.sales.preestimates import queue_draft, internal_note, note_text, refresh_legacy_author
 
 from app.services.sales.photo_library import library_status
+from app.services.sales.ai_usage import usage_status
 
 router=APIRouter(prefix='/sales/preestimates',tags=['Private AI pre-estimates'],dependencies=[Depends(get_current_user)])
 
@@ -32,7 +34,7 @@ async def listing(contact_id: str | None=Query(None,max_length=64),page:int=Quer
     ids=[uuid.UUID(r.estimate_id) for r in rows if r.estimate_id]
     estimates={str(e.id):e for e in (await db.scalars(select(Estimate).where(Estimate.id.in_(ids)))).all()} if ids else {}
     return {'enabled':settings.SALES_PREESTIMATE_ENABLED,'automatic_since':settings.SALES_PREESTIMATE_START_AT,
-        **library_status(),'total':total,'page':page,'page_size':30,
+        **library_status(),'ai_usage':usage_status(),'total':total,'page':page,'page_size':30,
         'items':[{'id':r.fingerprint,'source_kind':r.source_kind,'source_id':r.source_id,'contact_id':r.contact_id,
             'client_name':r.client_name,'source_text':r.source_text,'status':r.status,
             'estimate_id':r.estimate_id if r.estimate_id in estimates else None,
@@ -62,12 +64,15 @@ class SourceInput(BaseModel):
 
 
 @router.post('/source',status_code=202)
-async def source_note(data:SourceInput,db:AsyncSession=Depends(get_db)):
+async def source_note(data:SourceInput,db:AsyncSession=Depends(get_db),user:User=Depends(get_current_user)):
     require_enabled()
     row=await get_record(db,data.kind,data.id)
     if not row or not row.active or not internal_note(data.kind,row.payload):
         raise HTTPException(404,'Internal note not found.')
     fingerprint=await queue_draft(db,data.kind,data.id,note_text(row.payload),row.contact_id)
+    receipt=await db.get(Draft,(loc(),fingerprint),with_for_update=True)
+    if receipt:
+        await refresh_legacy_author(db,receipt,user)
     return {'id':fingerprint}
 
 

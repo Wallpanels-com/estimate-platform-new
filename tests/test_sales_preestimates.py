@@ -22,7 +22,7 @@ from test_estimate_branches import AsyncSessionAdapter
 
 
 def row(**kw):
-    return dict(source_lines=[1],kind='item',name='Kitchen cabinets',zone='Kitchen',zone_type='cabinet',quantity='17,6',unit='LF',unit_price='1200',total_price='21120',width=None,height=None,dimension_unit='ft',material=None,uncertain=False,photo_id=None,**kw)
+    return dict(source_lines=[1],source_quote=None,kind='item',name='Kitchen cabinets',zone='Kitchen',zone_type='cabinet',quantity='17,6',unit='LF',unit_price='1200',total_price='21120',width=None,height=None,dimension_unit='ft',material=None,uncertain=False,photo_id=None,**kw)
 
 
 class GroundedExtraction(TestCase):
@@ -154,3 +154,71 @@ class OptionalHeadingFields(TestCase):
         rows,_=p.verified({'is_estimate':True,'rows':[heading,entry]},'Living room:\nTV wall oak panels, 10 ft wide x 8 ft high, 80 sq ft x 50 = 4000',[])
         self.assertEqual(rows[0]['quantity'],'80.00');self.assertEqual(rows[0]['unit'],'SF')
         self.assertEqual(rows[0]['dimensions'],{'width':Decimal('10'),'height':Decimal('8')})
+
+
+class NoteAuthor(IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.owner=O(id=uuid.uuid4(),name='Owner',email='owner',is_active=True)
+
+    async def test_crm_author_is_resolved_from_note_user_not_contact_assignee(self):
+        for kind in ('messages','notes'):
+            receipt=O(source_kind=kind,source_id='note')
+            source=O(payload={'userId':'jenny','assignedTo':'other','body':'Prepared by someone else'})
+            staff=O(active=False,payload={'firstName':'Jenny','lastName':'Cartner'})
+            with patch.object(p,'get_record',AsyncMock(side_effect=[source,staff])) as get:
+                author=await p.author_for(O(),receipt,self.owner)
+            self.assertEqual(author,{'author_id':'jenny','author_name':'Jenny Cartner','author_source':'crm'})
+            self.assertEqual(get.call_args_list[1].args[1:],('users','jenny'))
+
+    async def test_missing_crm_author_does_not_become_owner_or_assignee(self):
+        for payload in ({'assignedTo':'jenny'}, {'userId':'missing'}):
+            values=[O(payload=payload)]+([None] if payload.get('userId') else [])
+            with patch.object(p,'get_record',AsyncMock(side_effect=values)):
+                author=await p.author_for(O(),O(source_kind='notes',source_id='note'),self.owner)
+            self.assertIsNone(author['author_name'])
+
+    async def test_manual_test_uses_authenticated_test_account(self):
+        with patch.object(p,'get_record',AsyncMock()) as get:
+            author=await p.author_for(O(),O(source_kind='test'),self.owner)
+        self.assertEqual(author['author_name'],'Owner');get.assert_not_awaited()
+
+    async def test_persisted_author_and_list_label_do_not_grant_access(self):
+        engine=create_engine('sqlite://');self.addCleanup(engine.dispose);Base.metadata.create_all(engine)
+        receipt=SalesEstimateDraft(location_id='test',fingerprint='b'*64,source_kind='messages',source_id='note',source_text='Kitchen 1200',client_name='Test client',status='queued',payload={},created_at=p.now(),updated_at=p.now())
+        with patch.object(settings,'ACCESS_MANAGER_USER_ID',self.owner.id),patch.object(p,'get_record',AsyncMock(side_effect=[O(payload={'userId':'jenny'}),O(payload={'name':'Jenny Cartner'})])):
+            with Session(engine) as session:
+                session.add(receipt)
+                await p.create_estimate(AsyncSessionAdapter(session),receipt,self.owner,[],[])
+                session.commit()
+                est=session.get(Estimate,uuid.UUID(receipt.estimate_id))
+                self.assertEqual(est.prepared_by,'Jenny Cartner')
+                self.assertEqual(est.created_by_name,'Jenny Cartner')
+                self.assertEqual(est.user_id,self.owner.id)
+                self.assertEqual(est.pdf_layout['sales_note_import']['author_id'],'jenny')
+                self.assertTrue(can_read(est.pdf_layout,self.owner))
+                self.assertFalse(can_read(est.pdf_layout,O(id=uuid.uuid4(),is_active=True)))
+
+    async def test_repeat_source_repairs_only_old_private_pilot_authorship(self):
+        receipt=O(status='ready',estimate_id=str(uuid.uuid4()),source_kind='messages',source_id='note',fingerprint='b'*64,payload={'total':'1200','photos':['original']})
+        provenance={'fingerprint':receipt.fingerprint,'source_kind':'messages','source_id':'note'}
+        estimate=O(deleted_at=None,user_id=self.owner.id,prepared_by='Owner',created_by_name='Owner',updated_by_name='Owner',subtotal=1200,
+                   pdf_layout={PRIVATE_KEY:str(self.owner.id),'sales_note_import':provenance})
+        db=O(get=AsyncMock(return_value=estimate))
+        author={'author_id':'jenny','author_name':'Jenny Cartner','author_source':'crm'}
+        with patch.object(p,'author_for',AsyncMock(return_value=author)) as resolve:
+            await p.refresh_legacy_author(db,receipt,self.owner)
+            await p.refresh_legacy_author(db,receipt,self.owner)
+            resolve.assert_awaited_once()
+        self.assertEqual(estimate.prepared_by,'Jenny Cartner');self.assertEqual(estimate.created_by_name,'Jenny Cartner')
+        self.assertEqual(estimate.user_id,self.owner.id);self.assertEqual(estimate.subtotal,1200)
+        self.assertEqual(receipt.payload['photos'],['original'])
+        self.assertEqual(estimate.updated_by_name,'Owner')
+
+    async def test_legacy_repair_does_not_touch_other_author_or_nonprivate_estimate(self):
+        receipt=O(status='ready',estimate_id=str(uuid.uuid4()),source_kind='messages',source_id='note',fingerprint='b'*64)
+        for marker,name in [(None,'Owner'),(str(self.owner.id),'Manual author')]:
+            estimate=O(deleted_at=None,user_id=self.owner.id,prepared_by=name,created_by_name=name,
+                       pdf_layout={PRIVATE_KEY:marker,'sales_note_import':{'fingerprint':receipt.fingerprint,'source_kind':'messages','source_id':'note'}})
+            with patch.object(p,'author_for',AsyncMock()) as resolve:
+                await p.refresh_legacy_author(O(get=AsyncMock(return_value=estimate)),receipt,self.owner)
+                resolve.assert_not_awaited()

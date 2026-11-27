@@ -130,12 +130,26 @@ Only the three narrow local POST actions (test, source, retry) are permitted.
 
 `SALES_PREESTIMATE_GROQ_API_KEY` is a server secret, independent of review/ASR keys.
 `SALES_PREESTIMATE_MODEL` defaults to `openai/gpt-oss-20b`. Groq structured output
-uses an explicit schema plus server validation of complete source-line coverage
-and exact numeric/material evidence. Arithmetic uses Decimal on the server.
+uses an explicit schema plus server validation of complete source-fragment coverage
+and numeric/material evidence. Multiple items may share a single line. Each item
+quotes an exact, non-overlapping original fragment, so a sales person does not need
+a note template. Original fragments remain visible in the saved positions. English
+and Russian written numbers (including common decimals and halves) are normalized
+locally for evidence checks; invented values are rejected. Arithmetic uses Decimal on the server.
 Numbers are never filled from a price book when absent. Missing units are flagged;
 question-mark prices and conflicting totals are TBD and excluded from the confirmed
 subtotal. Source text and review notes remain available. The client name comes
 from CRM records, never model inference; test submissions have an explicit test name.
+`Prepared by` and the register's creator label come from the source note's CRM
+`userId`, resolved against the synchronized CRM user directory. They are independent
+of `user_id` and `private_preview_owner`, which remain the immutable preview owner.
+Authorship is never inferred from note text, contact assignment or the viewer.
+Unknown authors remain blank with a review warning. Test-form drafts use the
+owner account that submitted the test. Author ID/name/source are saved in import
+provenance. Re-importing an already-ready source repairs legacy owner-labelled
+pilot drafts only when provenance and the private-owner marker match and attribution
+has not been changed; positions, prices, photos and access remain intact.
+
 Provider limits pause this queue only. Failed extraction retries with backoff,
 then remains visible for manual retry; it never silently produces a partial draft.
 
@@ -188,3 +202,23 @@ Operational validation includes real Groq parsing, PostgreSQL duplicate-submit
 and automatic-hook checks, 9-position kitchen/bar example, employee denial for
 register/detail/image/PDF access, and responsive browser checks. The test fixture
 is an owner-private draft; no CRM test notes or employee accounts are created.
+
+### AI consumption in the private pre-estimate pilot
+
+Successful verified extractions are cached by location, source text, model and prompt.
+Verified per-zone photo decisions are cached by scope/material, model and library
+revision. Cache replay still validates numeric evidence and loads the chosen image;
+it makes no AI request. Partial photo progress survives retries. Cache files are
+private to server storage, expire after 30 days and are limited to 1,000 entries.
+These are result caches, not learning from human edits or model fine-tuning.
+
+`SALES_PREESTIMATE_DAILY_TOKEN_LIMIT` defaults to 50,000 tokens for this feature only
+(0 explicitly disables the budget). A persistent UTC-day ledger reserves a conservative
+input/image/output allowance before each provider request, then records actual
+provider token usage. Unknown/timeout usage keeps the conservative charge; provider
+429 responses cost zero. A process crash conservatively retains its reservation
+until the daily reset. Budget exhaustion pauses the durable queue without creating
+partial estimates; cached complete work can still proceed. The owner-only import
+API returns `ai_usage` (tokens, reservations, requests, cache hits, daily limit).
+Invalid parsing and other non-rate failures stop after two automated attempts.
+There is no automatic paid fallback model, price-book substitution or global rollout.
