@@ -1218,5 +1218,8 @@
   "Retry": "Повторить",
   "This reference is unavailable. Choose another photo or upload your own.": "Это фото недоступно. Выберите другое или загрузите своё.",
   "Previous": "Назад",
-  "Next": "Далее"
+  "Next": "Далее",
+  "Use photo {0} in this zone’s presentation": "Использовать фото {0} в презентации этой зоны",
+  "Selected for this zone’s presentation": "Выбрано для презентации этой зоны",
+  "Use in this zone’s presentation": "Выбрать для презентации этой зоны"
 }

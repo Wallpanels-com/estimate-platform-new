@@ -44,7 +44,7 @@ class Pairs(TestCase):
         portal._portal_profile['module']='hr'
         self.assertFalse(pair.available(portal))
         est,_,_=fixture(); est.type='pre'
-        self.assertIs(pair.presentation_view(est,user()),est)
+        self.assertEqual(pair.presentation_view(est,user()).zones[0]._presentation_slots, [1])
 
     def test_private_marker_survives_new_final(self):
         owner=user(); other=user()

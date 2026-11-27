@@ -125,9 +125,12 @@ class Media:
         cache = {}
         for zone in zones:
             assets = []
-            for image in sorted(
-                getattr(zone, "images", []) or [], key=lambda im: im.slot
-            ):
+            images = sorted(getattr(zone, "images", []) or [], key=lambda im: im.slot)
+            slots = getattr(zone, "_presentation_slots", None)
+            if slots is not None:
+                by_slot = {image.slot: image for image in images}
+                images = [by_slot[slot] for slot in slots if slot in by_slot]
+            for image in images:
                 path = str(getattr(image, "file_path", "") or "")
                 if path not in cache:
                     try:
@@ -164,6 +167,8 @@ class Media:
         self.reference_location = "cover"
 
     def zone(self, zone):
+        if getattr(zone, "_presentation_slots", None) is not None:
+            return self.by_zone[id(zone)]
         return [a for a in self.by_zone[id(zone)] if a.key not in self.shared]
 
     def has_shared(self, zone):
@@ -866,7 +871,7 @@ def generate_pre_estimate(est, output_path):
     c.setTitle(f'{est.client_name or est.title or "Project"} | Pre-Estimate')
     c.setAuthor(est.prepared_by or "WallPanels")
     c.setSubject("Preliminary interior scope and investment / Design V2")
-    pre_title(c, W, H)
+    pre_title(c, W, H, est)
     c.showPage()
     for page in pages:
         slide_background(c, W, H)

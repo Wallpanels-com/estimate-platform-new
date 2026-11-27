@@ -46,10 +46,12 @@ def background(c, width, height):
     except (OSError, ValueError) as error:
         raise ValueError("The proposal background is missing or damaged.") from error
 
-def pre_title(c, width, height):
+def pre_title(c, width, height, estimate=None):
     try:
         title = PRE_TITLE if getattr(c, "_proposal_brand", "wallpanels") == "wallpanels" else profile(c._proposal_brand).assets / "pre-shared-title.png"
         contained(c, title, 0, 0, width, height)
+        if estimate is not None and getattr(estimate, 'cover_image_id', None):
+            title_photo(c, estimate, width, height, fallback=False)
     except (OSError, ValueError) as error:
         raise ValueError("The shared Pre-estimate cover is missing or damaged.") from error
 
@@ -57,11 +59,15 @@ def final_title(c, estimate, width, height, template=FINAL_TITLE):
     if brand_key(estimate) != "wallpanels":
         template = profile(brand_key(estimate)).assets / "final-title-template.png"
     contained(c, template, 0, 0, width, height)
+    title_photo(c, estimate, width, height)
+
+
+def title_photo(c, estimate, width, height, fallback=True):
     photos = list(getattr(estimate, 'images', []) or [])
     for zone in getattr(estimate, 'zones', []) or []:
         photos.extend(getattr(zone, 'images', []) or [])
     chosen = next((p for p in photos if str(p.id) == str(getattr(estimate, 'cover_image_id', None))), None)
-    if chosen is None:
+    if chosen is None and fallback:
         chosen = next(iter(photos), None)
     if chosen:
         # Fill only the title's photo frame with a centered crop; zone photos

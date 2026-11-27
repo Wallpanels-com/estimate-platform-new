@@ -56,7 +56,7 @@ def select_pair(estimate, zone, slots):
 
 
 def presentation_view(estimate, user):
-    if not available(user) or getattr(estimate, 'type', None) != 'final':
+    if not available(user):
         return estimate
     view = _View(estimate)
     view.zones = []

@@ -94,11 +94,9 @@ class FinalZonePhotoEndpoint(IsolatedAsyncioTestCase):
         self.assertIsNotNone(est.updated_at)
         db.commit.assert_awaited_once()
 
-    async def test_rejects_pre_foreign_zone_and_unoccupied_slot(self):
-        for kind in ("pre", "foreign-zone", "empty-slot"):
+    async def test_rejects_foreign_zone_and_unoccupied_slot(self):
+        for kind in ("foreign-zone", "empty-slot"):
             est, zone, _ = fixture()
-            if kind == "pre":
-                est.type = "pre"
             db = Obj(commit=AsyncMock())
             with patch.object(estimates, "load_estimate", AsyncMock(return_value=est)):
                 with self.assertRaises(HTTPException) as raised:

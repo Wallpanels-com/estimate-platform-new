@@ -206,13 +206,11 @@ class ZonePhotoRequest(BaseModel):
 @router.put("/{estimate_id}/zones/{zone_id}/presentation-photo", response_model=EstimateOut)
 async def set_zone_photo(estimate_id: uuid.UUID, zone_id: uuid.UUID, data: ZonePhotoRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     est = await load_estimate(estimate_id, current_user, db)
-    if est.type != 'final':
-        raise HTTPException(400, 'Presentation photos are selected in Final Estimate.')
     if est.source_estimate_id:
         est = await synchronize(db, est)
     zone = next((zone for zone in est.zones if zone.id == zone_id), None)
     if zone is None:
-        raise HTTPException(404, 'Zone not found in this Final Estimate.')
+        raise HTTPException(404, 'Zone not found in this estimate.')
     try:
         select_photo(est, zone, data.slot)
     except ValueError as error:
@@ -233,8 +231,6 @@ async def set_zone_photo_pair(estimate_id: uuid.UUID, zone_id: uuid.UUID, data: 
     if not available(current_user):
         raise HTTPException(403, 'Presentation photos require access to estimates.')
     est = await load_estimate(estimate_id, current_user, db)
-    if est.type != 'final':
-        raise HTTPException(400, 'Presentation photos are selected in Final Estimate.')
     if est.source_estimate_id:
         est = await synchronize(db, est)
     zone = next((z for z in est.zones if z.id == zone_id), None)
@@ -251,10 +247,8 @@ async def set_zone_photo_pair(estimate_id: uuid.UUID, zone_id: uuid.UUID, data: 
 @router.put("/{estimate_id}/cover-photo", response_model=EstimateOut)
 async def set_cover(estimate_id: uuid.UUID, data: CoverRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     est = await load_estimate(estimate_id, current_user, db)
-    if est.type != 'final':
-        raise HTTPException(400, 'Cover photos are selected in Final Estimate.')
     if str(data.image_id) not in {str(i.id) for i in est.images}:
-        raise HTTPException(400, 'Choose a photo from this Final Estimate.')
+        raise HTTPException(400, 'Choose a photo from this estimate.')
     est.cover_image_id = str(data.image_id)
     touch(est, current_user)
     est.updated_at = datetime.now(timezone.utc)

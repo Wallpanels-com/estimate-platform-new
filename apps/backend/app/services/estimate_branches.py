@@ -149,6 +149,16 @@ async def clone(db, src, mode):
             db.add(MODELS[kind](id=ident, estimate_id=dst.id, **data))
             st["maps"][kind][str(obj.id)] = str(ident)
         await db.flush()
+    # Copy presentation choices through the cloned zone/image IDs in both modes.
+    from .photo_pair_trial import KEY as PAIR_KEY
+    layout = dict(dst.pdf_layout or {})
+    for key in ("final_zone_photos", PAIR_KEY):
+        choices = (src.pdf_layout or {}).get(key, {})
+        mapped = {st["maps"]["zones"][zid]: choice for zid, choice in choices.items() if zid in st["maps"]["zones"]}
+        if mapped:
+            layout[key] = mapped
+    dst.pdf_layout = layout or None
+    dst.cover_image_id = st["maps"]["images"].get(str(src.cover_image_id)) if src.cover_image_id else None
     from .presentation_notes import KEY as NOTES_KEY, remap
     inherited_notes = remap(src, st["maps"]["zones"], inherited=True)
     if inherited_notes:

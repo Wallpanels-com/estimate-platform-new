@@ -175,7 +175,7 @@ export default function Builder() {
         estimate.updated_at,
         Number(estimate.markup_pct || 0),
         Number(estimate.discount_pct || 0),
-        pdfMode === "final" ? "final-corporate-v15" : "pre-corporate-v10",
+        pdfMode === "final" ? "final-corporate-v15" : "pre-corporate-v11",
         proposalBrand,
         presentationVisibility.show_grand_total,
         presentationVisibility.show_calculations,

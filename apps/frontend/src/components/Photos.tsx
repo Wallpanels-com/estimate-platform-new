@@ -131,7 +131,7 @@ export default function Photos({
                   {t("Photo")} {photo.slot}
                 </span>
                 <div className="photo-actions">
-                  {finalMode ? (
+                  {onSelectCover ? (
                     <button
                       type="button"
                       className="photo-presentation-choice"
@@ -151,7 +151,7 @@ export default function Photos({
                       <strong aria-hidden="true">T</strong>
                     </button>
                   ) : null}
-                  {finalMode ? (
+                  {onSelectPresentationPhotos || onSelectPresentationPhoto ? (
                     <button
                       type="button"
                       className="photo-presentation-choice"
@@ -173,7 +173,7 @@ export default function Photos({
                                 : t("Not selected"),
                             )
                           : t(
-                              "Use photo {0} in this zone’s Final Estimate",
+                              "Use photo {0} in this zone’s presentation",
                               photo.slot,
                             )
                       }
@@ -188,8 +188,8 @@ export default function Photos({
                             )
                           : t(
                               photo.slot === selectedSlot
-                                ? "Selected for this zone’s Final Estimate"
-                                : "Use in this zone’s Final Estimate",
+                                ? "Selected for this zone’s presentation"
+                                : "Use in this zone’s presentation",
                             )
                       }
                       disabled={
@@ -296,11 +296,9 @@ export default function Photos({
         {t("Up to 4 photos · JPEG, PNG, WebP")}
         <br />
         {t(
-          finalMode && pairMode
+          pairMode
             ? "Choose up to two stars. 1 is left or top; 2 is right or bottom. Layout is automatic."
-            : finalMode
-              ? "T selects the title photo. The star selects this zone’s slide photo."
-              : "Included in this zone’s PDF.",
+            : "T selects the title photo. The star selects this zone’s slide photo.",
         )}
       </p>
       <ModalPresence>
