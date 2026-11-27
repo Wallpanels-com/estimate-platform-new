@@ -144,6 +144,8 @@ from CRM records, never model inference; test submissions have an explicit test 
 `userId`, resolved against the synchronized CRM user directory. They are independent
 of `user_id` and `private_preview_owner`, which remain the immutable preview owner.
 Authorship is never inferred from note text, contact assignment or the viewer.
+Private AI V2 proposal PDFs also show this name on the first overview page;
+the shared PDF layout for other estimates is unchanged.
 Unknown authors remain blank with a review warning. Test-form drafts use the
 owner account that submitted the test. Author ID/name/source are saved in import
 provenance. Re-importing an already-ready source repairs legacy owner-labelled
