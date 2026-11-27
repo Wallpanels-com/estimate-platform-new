@@ -25,7 +25,7 @@ class PhotoOptimization(TestCase):
             original = photo.read_bytes()
             art = Path(folder) / 'art.jpg'; art.write_bytes(original)
             png = Path(folder) / 'drawing.png'; Image.new('RGBA', (3000, 40)).save(png)
-            est = Obj(images=[], zones=[Obj(images=[Obj(file_path=photo), Obj(file_path=png)])])
+            est = Obj(images=[], zones=[Obj(id=uuid.uuid4(), images=[Obj(slot=1, file_path=photo), Obj(slot=2, file_path=png)])])
             def render(est, _):
                 self.assertEqual(packing.image_reader(art).getSize(), (3000, 1800))
                 self.assertEqual(packing.image_reader(png).getSize(), (3000, 40))

@@ -176,6 +176,9 @@ export default function Builder() {
         Number(estimate.markup_pct || 0),
         Number(estimate.discount_pct || 0),
         pdfMode === "final" ? "final-corporate-v15" : "pre-corporate-v11",
+        pdfMode === "pre" && me?.flattened_pdf_trial_estimate_id === estimate.id
+          ? ["flat-pages-2560-q84-v1", me.id]
+          : null,
         proposalBrand,
         presentationVisibility.show_grand_total,
         presentationVisibility.show_calculations,

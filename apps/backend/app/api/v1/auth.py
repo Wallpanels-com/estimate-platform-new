@@ -88,6 +88,8 @@ def user_profile(user: User) -> UserOut:
     profile.presentation_notes_enabled = notes_available(user)
     from app.services.photo_pair_trial import available as pair_available
     profile.photo_pair_trial_enabled = pair_available(user)
+    from app.services.flattened_pdf_trial import trial_estimate_id
+    profile.flattened_pdf_trial_estimate_id = trial_estimate_id(user)
     profile.agentation_enabled = bool(user.is_active and settings.AGENTATION_USER_ID and user.id == settings.AGENTATION_USER_ID)
     identity = getattr(user, '_portal_profile', None)
     if identity is not None:

@@ -106,7 +106,9 @@ def render_for_user(user, renderer, estimate, destination):
         from .zone_ranges import presentation_view
         from .presentation_notes import presentation_view as notes_view
         from .photo_pair_trial import presentation_view as pair_view
-        return renderer(pair_view(notes_view(presentation_view(estimate, user), user), user), destination)
+        result = renderer(pair_view(notes_view(presentation_view(estimate, user), user), user), destination)
+        from .flattened_pdf_trial import prepare_for_user
+        return prepare_for_user(user, estimate, result)
     finally:
         _photo_export.reset(token)
 

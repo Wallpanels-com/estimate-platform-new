@@ -15,6 +15,7 @@ from app.models.user import User
 from app.models.estimate import Estimate, EstimateZone, PdfFile
 from app.services.pdf_service import generate_pdf
 from app.services.pdf_optimization import render_for_user, photo_optimization_enabled
+from app.services.flattened_pdf_trial import enabled as flat_trial_enabled, VERSION as FLAT_VERSION
 from app.services.final_estimate_service import generate_final_estimate, FinalEstimatePdfError
 from app.services.passport_service import generate_passport
 from app.services.pre_estimate_service import generate_pre_estimate, design_version
@@ -189,7 +190,7 @@ async def pre_estimate(
         path, media_type="application/pdf",
         filename=f"Pre-Estimate - {profile(brand_key(estimate)).label} - {client}.pdf",
         content_disposition_type="attachment" if download else "inline",
-        headers={"Cache-Control": "no-store", "X-PDF-Photo-Mode": "optimized-2560-q95" if photo_optimization_enabled(current_user) else "original", "X-Pre-Estimate-Design": design_version(), "X-Proposal-Brand": brand_key(estimate)},
+        headers={"Cache-Control": "no-store", "X-PDF-Photo-Mode": "optimized-2560-q95" if photo_optimization_enabled(current_user) else "original", "X-Pre-Estimate-Design": design_version(), "X-PDF-Page-Mode": FLAT_VERSION if flat_trial_enabled(current_user, estimate) else "editable", "X-Proposal-Brand": brand_key(estimate)},
         background=BackgroundTask(temporary.cleanup),
     )
 

@@ -23,3 +23,4 @@ openpyxl==3.1.5
 pypdf==6.10.0
 boto3==1.35.99
 tzdata==2026.6
+pypdfium2==5.15.2
