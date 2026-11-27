@@ -127,16 +127,9 @@ export default function Photos({
                 <Expand size={17} aria-hidden="true" />
               </button>
               <div className="photo-controls">
-                <button
-                  type="button"
-                  className="photo-replace"
-                  disabled={disabled}
-                  onClick={() => choose(photo.slot)}
-                  aria-label={t("Replace photo {0}", photo.slot)}
-                >
-                  <Upload size={13} aria-hidden="true" />
-                  {t("Replace photo")}
-                </button>
+                <span title={photo.original_name || undefined}>
+                  {t("Photo")} {photo.slot}
+                </span>
                 <div className="photo-actions">
                   {finalMode ? (
                     <button
@@ -250,6 +243,15 @@ export default function Photos({
                   />
                 </div>
               </div>
+              <Button
+                className="photo-replace full-width"
+                disabled={disabled}
+                onClick={() => choose(photo.slot)}
+                aria-label={t("Replace photo {0}", photo.slot)}
+              >
+                <Upload size={15} aria-hidden="true" />
+                {t("Replace photo")}
+              </Button>
             </div>
           ))}
       </div>

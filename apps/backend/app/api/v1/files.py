@@ -137,7 +137,9 @@ async def upload_image(
     existing = await db.execute(
         select(EstimateImage).where(EstimateImage.zone_id == zone_id, EstimateImage.slot == slot)
     )
+    replaced_ids = set()
     for img in existing.scalars().all():
+        replaced_ids.add(str(img.id))
         # Retain previous bytes for history and backup recovery.
         await db.delete(img)
 
@@ -162,6 +164,8 @@ async def upload_image(
     db.add(img)
     await db.flush()
     est = await load_estimate(estimate_id, current_user, db)
+    if est.cover_image_id in replaced_ids:
+        est.cover_image_id = str(img.id)
     touch(est, current_user)
     await db.commit()
     return img

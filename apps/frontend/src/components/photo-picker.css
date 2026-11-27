@@ -108,14 +108,7 @@
   color: var(--danger);
 }
 .photo-replace {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  padding: 4px 0;
-  background: none;
-  color: var(--bronze-dark);
-  font-size: 12px;
+  margin-top: 8px;
 }
 @media (max-width: 600px) {
   .photo-picker-sources {

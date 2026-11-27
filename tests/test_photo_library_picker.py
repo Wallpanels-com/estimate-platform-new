@@ -59,7 +59,9 @@ class PickerPersistence(IsolatedAsyncioTestCase):
             eid,zid=uuid.uuid4(),uuid.uuid4()
             with Session(engine) as session:
                 est=Estimate(id=eid,user_id=uuid.uuid4(),type='pre',subtotal=43770,final_total=43770)
-                old=EstimateImage(estimate_id=eid,zone_id=zid,slot=1,file_path='retained-original.jpg')
+                old=EstimateImage(id=uuid.uuid4(),estimate_id=eid,zone_id=zid,slot=1,file_path='retained-original.jpg')
+                est.cover_image_id = str(old.id)
+                est.pdf_layout = {'final_zone_photo_pairs_trial': {str(zid): [1]}}
                 session.add_all([est,EstimateZone(id=zid,estimate_id=eid,label='Kitchen'),old]);session.commit()
                 with patch.object(files,'load_estimate',AsyncMock(return_value=est)), patch.object(files,'reference_file',AsyncMock(return_value=({'category':'Kitchen'},source))):
                     await files.attach_reference(eid,zid,1,files.ReferenceInput(photo_id='known_photo_id'),AsyncSessionAdapter(session),O(name='Employee'))
@@ -70,6 +72,8 @@ class PickerPersistence(IsolatedAsyncioTestCase):
                 self.assertTrue(Path(images[0].file_path).is_file())
                 self.assertEqual(session.get(Estimate,eid).subtotal,43770)
                 self.assertEqual(session.get(Estimate,eid).updated_by_name,'Employee')
+                self.assertEqual(session.get(Estimate,eid).cover_image_id, str(images[0].id))
+                self.assertEqual(session.get(Estimate,eid).pdf_layout['final_zone_photo_pairs_trial'][str(zid)], [1])
                 with Image.open(io.BytesIO(files.thumbnail(images[0].file_path))) as im:
                     self.assertLessEqual(im.width,480);self.assertLessEqual(im.height,360)
 
