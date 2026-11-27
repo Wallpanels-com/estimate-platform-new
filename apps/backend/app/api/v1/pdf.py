@@ -14,8 +14,8 @@ from app.core.config import settings
 from app.models.user import User
 from app.models.estimate import Estimate, EstimateZone, PdfFile
 from app.services.pdf_service import generate_pdf
-from app.services.pdf_optimization import render_for_user, photo_optimization_enabled
-from app.services.flattened_pdf_trial import enabled as flat_trial_enabled, VERSION as FLAT_VERSION
+from app.services.pdf_optimization import photo_optimization_enabled
+from app.services.flattened_pdf import render_presentation, VERSION as FLAT_VERSION
 from app.services.final_estimate_service import generate_final_estimate, FinalEstimatePdfError
 from app.services.passport_service import generate_passport
 from app.services.pre_estimate_service import generate_pre_estimate, design_version
@@ -44,7 +44,7 @@ class _FinalEstimateView:
 
 async def _render_final(estimate, output_dir, user=None):
     try:
-        return await run_in_threadpool(render_for_user, user, generate_final_estimate, _FinalEstimateView(estimate), output_dir)
+        return await run_in_threadpool(render_presentation, user, generate_final_estimate, _FinalEstimateView(estimate), output_dir)
     except FinalEstimatePdfError as error:
         raise HTTPException(status_code=422 if str(error) == PHOTO_REQUIRED else 503, detail=str(error)) from error
 
@@ -95,7 +95,10 @@ async def generate(
         if mode == 'final':
             await _render_final(estimate, output_dir, current_user)
         else:
-            await run_in_threadpool(render_for_user, current_user, generate_pre_estimate, estimate, Path(output_dir) / 'pre-estimate.pdf')
+            try:
+                await run_in_threadpool(render_presentation, current_user, generate_pre_estimate, estimate, Path(output_dir) / 'pre-estimate.pdf')
+            except FinalEstimatePdfError as error:
+                raise HTTPException(status_code=503, detail=str(error)) from error
     endpoint = f"/api/v1/pdf/{estimate_id}/{mode}-estimate"
     return {"status": "ready", "preview_url": endpoint, "download_url": endpoint + "?download=true"}
 
@@ -178,7 +181,7 @@ async def pre_estimate(
         raise HTTPException(404, "Estimate not found")
     temporary = tempfile.TemporaryDirectory(prefix="wallpanels-proposal-")
     try:
-        path = await run_in_threadpool(render_for_user, current_user, generate_pre_estimate, estimate, Path(temporary.name) / "proposal.pdf")
+        path = await run_in_threadpool(render_presentation, current_user, generate_pre_estimate, estimate, Path(temporary.name) / "proposal.pdf")
     except FinalEstimatePdfError as error:
         temporary.cleanup()
         raise HTTPException(status_code=503, detail=str(error)) from error
@@ -190,7 +193,7 @@ async def pre_estimate(
         path, media_type="application/pdf",
         filename=f"Pre-Estimate - {profile(brand_key(estimate)).label} - {client}.pdf",
         content_disposition_type="attachment" if download else "inline",
-        headers={"Cache-Control": "no-store", "X-PDF-Photo-Mode": "optimized-2560-q95" if photo_optimization_enabled(current_user) else "original", "X-Pre-Estimate-Design": design_version(), "X-PDF-Page-Mode": FLAT_VERSION if flat_trial_enabled(current_user, estimate) else "editable", "X-Proposal-Brand": brand_key(estimate)},
+        headers={"Cache-Control": "no-store", "X-PDF-Photo-Mode": "optimized-2560-q95" if photo_optimization_enabled(current_user) else "original", "X-Pre-Estimate-Design": design_version(), "X-PDF-Page-Mode": FLAT_VERSION, "X-Proposal-Brand": brand_key(estimate)},
         background=BackgroundTask(temporary.cleanup),
     )
 
@@ -263,6 +266,6 @@ async def final_estimate(
         path, media_type="application/pdf",
         filename=f"Final Estimate - {profile(brand_key(estimate)).label} - {client}.pdf",
         content_disposition_type="attachment" if download else "inline",
-        headers={"Cache-Control": "no-store", "X-PDF-Photo-Mode": "optimized-2560-q95" if photo_optimization_enabled(current_user) else "original", "X-WallPanels-Company-Pages": str(profile(brand_key(estimate)).company_pages), "X-Proposal-Brand": brand_key(estimate)},
+        headers={"Cache-Control": "no-store", "X-PDF-Photo-Mode": "optimized-2560-q95" if photo_optimization_enabled(current_user) else "original", "X-PDF-Page-Mode": FLAT_VERSION, "X-WallPanels-Company-Pages": str(profile(brand_key(estimate)).company_pages), "X-Proposal-Brand": brand_key(estimate)},
         background=BackgroundTask(temporary.cleanup),
     )

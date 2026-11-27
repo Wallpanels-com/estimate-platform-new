@@ -31,10 +31,15 @@ const {readFileSync} = await import('node:fs');
 const builder = readFileSync('apps/frontend/src/pages/Builder.tsx', 'utf8');
 assert.match(builder, /presentationVisibility\.show_grand_total/);
 assert.match(builder, /presentationVisibility\.show_calculations/);
-assert.match(builder, /pdfMode === "pre" && me\?\.flattened_pdf_trial_estimate_id === estimate\.id/);
-assert.match(builder, /\["flat-pages-2560-q84-v1", me\.id\]/);
-const flatSnapshot = await load({...pre, revision: JSON.stringify(['r1', 'flat-pages-2560-q84-v1', 'owner'])});
-assert.notEqual(flatSnapshot, shown, 'Activating the scoped fixed-page pilot invalidates the editable PDF snapshot');
+assert.match(builder, /"flat-pages-2560-q84-v2"/);
+assert.doesNotMatch(builder, /flattened_pdf_trial_estimate_id/);
+for (const mode of ['pre', 'final']) {
+  const original = await load({...pre, mode});
+  const source = {...pre, mode, revision: JSON.stringify(['r1', 'flat-pages-2560-q84-v2'])};
+  const flatSnapshot = await load(source);
+  assert.notEqual(flatSnapshot, original, 'Fixed-page rollout invalidates cached editable PDFs in both modes');
+  assert.equal(await load(source), flatSnapshot, 'Preview and download share the fixed-page snapshot');
+}
 const visibilityLoader = pdf.createEstimatePdfLoader(async source => new Blob([source.revision]));
 for (const mode of ['pre', 'final']) {
   for (const brand of ['wallpanels', 'verona']) {

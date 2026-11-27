@@ -41,7 +41,6 @@ class UserOut(BaseModel):
     can_manage_access: bool = False
     presentation_notes_enabled: bool = False
     photo_pair_trial_enabled: bool = False
-    flattened_pdf_trial_estimate_id: str | None = None
     zone_ranges_enabled: bool = False
     sales_control_enabled: bool = False
     portal_managed: bool = False

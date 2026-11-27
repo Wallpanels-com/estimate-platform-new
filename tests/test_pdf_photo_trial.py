@@ -65,7 +65,9 @@ class OptimizedDelivery(IsolatedAsyncioTestCase):
             self.assertIsNotNone(packing._photo_export.get())
             path = Path(path)
             if path.is_dir(): path = path / 'fixture.pdf'
-            path.write_bytes(b'%PDF-test')
+            canvas = Canvas(str(path), invariant=1)
+            canvas.drawString(20, 30, 'Photo export fixture')
+            canvas.save()
             return str(path)
         with patch.object(settings, 'PDF_PHOTO_OPTIMIZATION_ENABLED', True), patch.object(pdf, 'generate_pre_estimate', renderer), patch.object(pdf, 'generate_final_estimate', renderer):
             for user in (owner, Obj(id=uuid.uuid4(), is_active=True)):

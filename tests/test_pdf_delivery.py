@@ -12,10 +12,18 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps/backend"))
 from app.api.v1 import pdf
+from app.services import flattened_pdf
 from fastapi import HTTPException
 
 
 class PdfDelivery(IsolatedAsyncioTestCase):
+    def setUp(self):
+        # Routing assertions use marker bytes. Real rasterization is covered by
+        # test_flattened_pdf across accounts, modes, brands and both delivery paths.
+        mock = patch.object(flattened_pdf, 'prepare_pdf', side_effect=lambda path: path)
+        mock.start()
+        self.addCleanup(mock.stop)
+
     async def test_missing_photo_blocks_both_preview_and_download(self):
         from app.services.final_zone_photos import PHOTO_REQUIRED
 

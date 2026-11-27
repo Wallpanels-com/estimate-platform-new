@@ -3,7 +3,6 @@ export interface User {
   zone_ranges_enabled?: boolean;
   presentation_notes_enabled?: boolean;
   photo_pair_trial_enabled?: boolean;
-  flattened_pdf_trial_estimate_id?: string | null;
   sales_control_enabled?: boolean;
   portal_managed?: boolean;
   id: string;

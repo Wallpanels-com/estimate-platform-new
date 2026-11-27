@@ -1,4 +1,4 @@
-"""Image-only PDF pilot: the owner and one explicitly approved Pre-estimate.
+"""Image-only PDF delivery for every Pre-estimate and Final Estimate.
 
 Render the already composed PDF, including its corporate appendix. A new PDF
 contains exactly one RGB image per page and no source text, fonts or annotations.
@@ -13,22 +13,9 @@ from pypdf import PdfWriter
 from pypdf.generic import (
     DictionaryObject, NameObject, NumberObject, DecodedStreamObject,
 )
-from .page_access import can_view_sales
-
-TRIAL_ESTIMATE_ID = '807afe33-90f9-486b-9c96-6d73e7fd3ee1'
-VERSION = 'flat-pages-2560-q84-v1'
+VERSION = 'flat-pages-2560-q84-v2'
 # PDFium must not run concurrently in threads, even on different documents.
 _PDFIUM_LOCK = Lock()
-
-
-def trial_estimate_id(user):
-    return TRIAL_ESTIMATE_ID if can_view_sales(user) else None
-
-
-def enabled(user, estimate):
-    return (trial_estimate_id(user) is not None
-            and str(getattr(estimate, 'id', '')) == TRIAL_ESTIMATE_ID
-            and getattr(estimate, 'type', None) == 'pre')
 
 
 def flatten_pdf(source, destination):
@@ -38,13 +25,13 @@ def flatten_pdf(source, destination):
         raise ValueError('Flattened output must not overwrite the source PDF.')
     try:
         with _PDFIUM_LOCK:
-            # Lazy import: ordinary exports do not initialize the native renderer.
+            # Initialize the native renderer only when exporting a presentation.
             import pypdfium2 as pdfium
             with pdfium.PdfDocument(source) as document:
                 if not len(document):
                     raise ValueError('The PDF contains no pages.')
                 writer = PdfWriter()
-                writer.add_metadata({'/Producer': 'WallPanels fixed-page PDF', '/Title': 'Pre-Estimate'})
+                writer.add_metadata({'/Producer': 'WallPanels fixed-page PDF', '/Title': 'Estimate'})
                 for index in range(len(document)):
                     with closing(document[index]) as page:
                         width, height = page.get_size()
@@ -88,13 +75,17 @@ def flatten_pdf(source, destination):
         raise
 
 
-def prepare_for_user(user, estimate, source):
-    if not enabled(user, estimate):
-        return source
+def prepare_pdf(source):
     from .final_estimate_service import FinalEstimatePdfError
     destination = Path(source).with_name(Path(source).stem + '-flat.pdf')
     try:
         return flatten_pdf(source, destination)
     except Exception as error:
-        # Never silently deliver an editable PDF when this pilot is requested.
+        # Never silently deliver editable layers when rendering fails.
         raise FinalEstimatePdfError('The fixed-page PDF could not be prepared. Please try downloading again.') from error
+
+
+def render_presentation(user, renderer, estimate, destination):
+    """Shared delivery boundary, after client pages and corporate slides are composed."""
+    from .pdf_optimization import render_for_user
+    return prepare_pdf(render_for_user(user, renderer, estimate, destination))
