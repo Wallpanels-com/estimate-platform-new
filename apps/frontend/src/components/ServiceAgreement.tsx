@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw, Undo2, Plus, Trash2, Eye } from "lucide-react";
+import { RefreshCw, Undo2, Plus, Trash2 } from "lucide-react";
 import { Modal, Button, Field, ErrorNotice, Loading } from "./ui";
 import {
   request,
@@ -287,6 +287,7 @@ export default function ServiceAgreement({
     ["details", "Agreement details"],
     ["payments", "Payment schedule"],
     ["text", "Agreement text"],
+    ["preview", "Preview"],
   ];
   const sections = Array.from(new Set(data?.template.map((b) => b.section)));
   const fieldLabels: [keyof Fields, string][] = [
@@ -317,17 +318,6 @@ export default function ServiceAgreement({
               <RefreshCw size={15} />
               {t("Update from estimate")}
             </Button>
-            <Button
-              disabled={busy || !data.snapshot}
-              aria-pressed={tab === "preview"}
-              onClick={() => void showPreview()}
-              title={t(
-                "Preview the current agreement text and saved estimate pages",
-              )}
-            >
-              <Eye size={15} />
-              {t("Preview")}
-            </Button>
           </div>
           <nav className="agreement-tabs" aria-label={t("Service Agreement")}>
             {tabs.map(([key, label]) => (
@@ -335,7 +325,10 @@ export default function ServiceAgreement({
                 type="button"
                 key={key}
                 aria-current={tab === key ? "page" : undefined}
-                onClick={() => setTab(key)}
+                disabled={key === "preview" && (busy || !data.snapshot)}
+                onClick={() =>
+                  key === "preview" ? void showPreview() : setTab(key)
+                }
               >
                 {t(label)}
               </button>
@@ -670,7 +663,7 @@ export default function ServiceAgreement({
                       </div>
                       <Field label={t("When payment is due")}>
                         <textarea
-                          rows={1}
+                          rows={3}
                           value={p.condition}
                           maxLength={3000}
                           onChange={(e) =>
