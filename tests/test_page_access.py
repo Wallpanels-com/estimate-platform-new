@@ -76,6 +76,22 @@ class PageAccess(IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException): await access.authorize_request(user(['quick_estimate']),O(),request('/estimates','POST',{'type':'pre'}))
         await access.authorize_request(user(['quick_estimate']),O(),request('/estimates','POST',{'type':'quick'}))
 
+    async def test_shared_agreement_keeps_record_grants_and_private_estimates(self):
+        ident = uuid.uuid4()
+        for kind in ('pre', 'final', 'quick'):
+            row = O(type=kind, deleted_at=None, pdf_layout={})
+            db = O(execute=AsyncMock(return_value=O(first=lambda: row)))
+            for method, suffix in [('GET', ''), ('PUT', ''), ('POST', '/preview')]:
+                req = request(f'/estimates/{ident}/service-agreement{suffix}', method)
+                await access.authorize_request(user(['estimates']), db, req)
+                with self.assertRaises(HTTPException):
+                    await access.authorize_request(user(['hr']), db, req)
+                row.pdf_layout = {'private_preview_owner': str(uuid.uuid4())}
+                with self.assertRaises(HTTPException) as error:
+                    await access.authorize_request(user(['estimates']), db, req)
+                self.assertEqual(error.exception.status_code, 404)
+                row.pdf_layout = {}
+
     async def test_owner_cannot_be_locked_out_and_stale_access_edits_are_rejected(self):
         owner=user([]); owner.updated_at=datetime.now(timezone.utc)
         db=O(execute=AsyncMock(return_value=O(scalar_one_or_none=lambda:owner)),commit=AsyncMock())

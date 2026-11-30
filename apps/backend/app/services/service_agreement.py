@@ -1,7 +1,7 @@
-"""Account-scoped Service Agreement pilot. Drafts and versions live with the estimate.
+"""Shared Service Agreements with explicit, frozen estimate snapshots.
 
-An explicit capture freezes both kinds of scope PDF. Export never refreshes fields,
-prices or attachments, and the pilot cannot affect another user's PDF delivery.
+Drafts and versions live with the estimate. Exports never refresh fields,
+prices or attachments; access follows the existing estimate permissions.
 """
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -25,16 +25,23 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak
 
 from app.core.config import settings
 
-OWNER = 'e59e7e56-883c-4767-9331-804a46d1664b'
-PROJECT = '807afe33-90f9-486b-9c96-6d73e7fd3ee1'
+LEGACY_PROJECT = '807afe33-90f9-486b-9c96-6d73e7fd3ee1'
+# Retain the persisted key and capability flag for existing drafts/clients.
 KEY = 'service_agreement_pilot'
 ASSETS = Path(__file__).resolve().parents[2] / 'assets/agreements'
 
 
 def available(user, estimate=None):
-    return bool(getattr(user, 'is_active', False) and str(getattr(user, 'id', '')) == OWNER
-                and (estimate is None or str(estimate.id) == PROJECT
-                     or str(getattr(estimate, 'source_estimate_id', '')) == PROJECT))
+    from .page_access import allowed_pages
+    if not getattr(user, 'is_active', False):
+        return False
+    identity = getattr(user, '_portal_profile', None)
+    if identity is not None and identity.get('module') not in (None, 'estimating'):
+        return False
+    pages = set(allowed_pages(user))
+    if estimate is None or getattr(estimate, 'type', None) == 'quick':
+        return bool(pages.intersection({'estimates', 'quick_estimate'}))
+    return 'estimates' in pages
 
 
 @lru_cache(maxsize=1)

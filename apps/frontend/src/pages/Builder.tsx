@@ -148,10 +148,7 @@ export default function Builder() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy, saveFailed, hasDrafts]);
-  const agreementTrial =
-    !!me?.service_agreement_trial_enabled &&
-    (estimate?.id === "807afe33-90f9-486b-9c96-6d73e7fd3ee1" ||
-      estimate?.source_estimate_id === "807afe33-90f9-486b-9c96-6d73e7fd3ee1");
+  const agreementEnabled = !!me?.service_agreement_trial_enabled && !!estimate;
   const agreementState = estimate?.pdf_layout?.service_agreement_pilot as
     { document?: { enabled?: boolean }; saved_at?: string } | undefined;
   const pdfMode: EstimatePdfMode = estimate?.type === "final" ? "final" : "pre";
@@ -189,7 +186,7 @@ export default function Builder() {
         pdfMode === "final" ? "final-corporate-v15" : "pre-corporate-v11",
         "flat-pages-2560-q84-v2",
         proposalBrand,
-        agreementTrial ? agreementState?.saved_at : null,
+        agreementEnabled ? agreementState?.saved_at : null,
         presentationVisibility.show_prices,
         presentationVisibility.show_grand_total,
         presentationVisibility.show_calculations,
@@ -992,7 +989,7 @@ export default function Builder() {
             <div className="presentation-controls">
               <div
                 className={
-                  agreementTrial ? "presentation-brand-actions" : undefined
+                  agreementEnabled ? "presentation-brand-actions" : undefined
                 }
               >
                 <ProposalBrandSwitch
@@ -1005,7 +1002,7 @@ export default function Builder() {
                     );
                   }}
                 />
-                {agreementTrial && (
+                {agreementEnabled && (
                   <Button
                     aria-label={t("Service Agreement")}
                     title={t("Edit Service Agreement")}
@@ -1167,7 +1164,7 @@ export default function Builder() {
         ) : null}
       </ModalPresence>
       <ModalPresence>
-        {agreementForm && agreementTrial ? (
+        {agreementForm && agreementEnabled ? (
           <ServiceAgreement
             estimateId={estimate.id}
             mode={pdfMode}

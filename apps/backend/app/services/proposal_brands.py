@@ -54,8 +54,8 @@ def initial_layout(estimate):
     from .photo_pair_trial import PRIVATE_KEY
     if (getattr(estimate, 'pdf_layout', None) or {}).get(PRIVATE_KEY):
         result[PRIVATE_KEY] = estimate.pdf_layout[PRIVATE_KEY]
-    from .service_agreement import KEY, PROJECT
-    if str(getattr(estimate, "id", "")) == PROJECT and (estimate.pdf_layout or {}).get(KEY):
+    from .service_agreement import KEY
+    if (getattr(estimate, "pdf_layout", None) or {}).get(KEY):
         from copy import deepcopy
         result[KEY] = deepcopy(estimate.pdf_layout[KEY])
     return result or None

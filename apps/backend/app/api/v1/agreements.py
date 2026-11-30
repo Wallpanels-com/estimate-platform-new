@@ -1,4 +1,4 @@
-"""Private pilot endpoints; uses the estimate's existing permission/revision guard."""
+"""Service Agreement endpoints; use the estimate's existing permission/revision guard."""
 from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Annotated, Literal
@@ -39,7 +39,7 @@ def response(est):
     doc = sa.Document.model_validate(current.get('document') or {})
     snapshot = current.get('snapshot') or {}
     baseline = snapshot.get('fingerprints', {}).get(str(est.id))
-    if baseline is None and snapshot.get('estimate_id', sa.PROJECT) == str(est.id):
+    if baseline is None and snapshot.get('estimate_id', sa.LEGACY_PROJECT) == str(est.id):
         baseline = snapshot.get('fingerprint')
     return {'id': str(est.id), 'revision': est.revision, 'document': doc.model_dump(mode='json'),
             'template': sa.template(), 'autofilled': bool(current.get('autofill')),

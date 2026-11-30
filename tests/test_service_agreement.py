@@ -1,4 +1,4 @@
-"""Private agreement gate, reversible fill, frozen scope, payments and PDF assembly."""
+"""Shared agreement permissions, reversible fill, frozen scope, payments and PDF assembly."""
 from copy import deepcopy
 from datetime import date
 from decimal import Decimal
@@ -25,23 +25,56 @@ from fastapi import HTTPException
 class Agreement(TestCase):
     def fixture(self):
         est = estimate([zone(count=3)])
-        est.id = uuid.UUID(sa.PROJECT);est.source_estimate_id=None
+        est.id = uuid.uuid4();est.source_estimate_id=None
         est.type='pre';est.prepared_by='QA';est.client_name='Test Client'
         est.estimate_date=date(2026,11,30);est.pdf_layout={}
-        user=SimpleNamespace(id=uuid.UUID(sa.OWNER),is_active=True)
+        user=SimpleNamespace(id=uuid.uuid4(),is_active=True)
         return est,user
 
-    def test_gate_exact_user_and_project(self):
-        est,user=self.fixture()
-        self.assertTrue(sa.available(user,est))
-        self.assertFalse(sa.available(SimpleNamespace(id=uuid.uuid4(),is_active=True),est))
-        user.is_active=False;self.assertFalse(sa.available(user,est));user.is_active=True
-        est.id=uuid.uuid4();self.assertFalse(sa.available(user,est))
-        est.source_estimate_id=uuid.UUID(sa.PROJECT);self.assertTrue(sa.available(user,est))
+    def test_all_accounts_and_estimates_follow_existing_page_grants(self):
+        est, user = self.fixture()
+        for mode in ('pre', 'final', 'quick'):
+            est.type = mode
+            for role in ('admin', 'sales', 'user'):
+                user.id = uuid.uuid4(); user.role = role; est.id = uuid.uuid4()
+                user.page_access = ['estimates']
+                self.assertTrue(sa.available(user, est))
+        user.is_active = False
+        self.assertFalse(sa.available(user, est)); user.is_active = True
+        for grants in ([], ['hr'], ['price_book']):
+            user.page_access = grants
+            self.assertFalse(sa.available(user))
+            self.assertFalse(sa.available(user, est))
+        user.page_access = ['quick_estimate']; est.type = 'quick'
+        self.assertTrue(sa.available(user, est))
+        est.type = 'pre'; self.assertFalse(sa.available(user, est))
+        user._portal_profile = {'pages': ['estimates'], 'module': 'estimating'}
+        self.assertTrue(sa.available(user, est))
+        user._portal_profile['module'] = 'hr'
+        self.assertFalse(sa.available(user, est))
         with patch('app.api.v1.agreements.load_estimate',new_callable=AsyncMock) as query:
             with self.assertRaises(HTTPException) as error:
-                asyncio.run(load(est.id,SimpleNamespace(id=uuid.uuid4(),is_active=True),None))
+                asyncio.run(load(est.id, user, None))
             self.assertEqual(error.exception.status_code,404);query.assert_not_called()
+        del user._portal_profile; user.page_access = ['estimates']; est.deleted_at = None
+        with patch('app.api.v1.agreements.load_estimate', AsyncMock(return_value=est)) as query:
+            self.assertIs(asyncio.run(load(est.id, user, None)), est)
+            query.assert_awaited_once()
+        est.deleted_at = date.today()
+        with patch('app.api.v1.agreements.load_estimate', AsyncMock(return_value=est)):
+            with self.assertRaises(HTTPException): asyncio.run(load(est.id, user, None))
+
+    def test_final_inherits_each_projects_own_agreement_without_aliasing(self):
+        from app.services.proposal_brands import initial_layout
+        first, _ = self.fixture(); second, _ = self.fixture()
+        first.pdf_layout[sa.KEY] = {'document': sa.Document(fields=sa.Fields(client='First')).model_dump(mode='json')}
+        second.pdf_layout[sa.KEY] = {'document': sa.Document(fields=sa.Fields(client='Second')).model_dump(mode='json')}
+        layout = initial_layout(first)
+        self.assertEqual(layout[sa.KEY], first.pdf_layout[sa.KEY])
+        self.assertEqual(initial_layout(second)[sa.KEY]['document']['fields']['client'], 'Second')
+        layout[sa.KEY]['document']['fields']['client'] = 'Edited final'
+        self.assertEqual(first.pdf_layout[sa.KEY]['document']['fields']['client'], 'First')
+        first.pdf_layout = {}; self.assertNotIn(sa.KEY, initial_layout(first) or {})
 
     def test_fill_never_invents_and_undo_keeps_manual_changes(self):
         est,_=self.fixture();before=deepcopy(est)
@@ -169,6 +202,10 @@ class Agreement(TestCase):
                 normal.assert_not_called()
                 normal.return_value=Path(folder)/'normal.pdf'
                 render_presentation(SimpleNamespace(id=uuid.uuid4(),is_active=True),generate_pre_estimate,est,Path(folder)/'other.pdf')
+                normal.assert_not_called()
+                # Existing estimates without an enabled agreement keep normal exports.
+                est.pdf_layout[sa.KEY]['document']['enabled'] = False
+                render_presentation(user,generate_pre_estimate,est,Path(folder)/'disabled.pdf')
                 normal.assert_called_once()
 
     def test_long_manual_text_flows_safely_and_is_escaped(self):
