@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { API_ORIGIN, TOKEN_KEY, errorMessage } from "../lib/api";
 import { tokenStorage } from "../lib/portal";
+import { agreementPreviewPdf } from "../lib/agreementPreviewPdf";
 
 /** Prepare the exact current draft while editing; never publish an older response. */
 export default function useAgreementPreview({
@@ -18,6 +19,7 @@ export default function useAgreementPreview({
   mode: string;
   paused: boolean;
 }) {
+  const images = useRef(new Map<string, Uint8Array>());
   const body = JSON.stringify(document);
   const key = JSON.stringify([path, body, snapshot, revision, mode]);
   const [result, setResult] = useState<{ key: string; url: string } | null>(
@@ -53,7 +55,10 @@ export default function useAgreementPreview({
                 "Content-Type": "application/json",
                 "If-Match": revision || "",
               },
-              body,
+              body: JSON.stringify({
+                document,
+                known_pages: Array.from(images.current.keys()),
+              }),
               signal: AbortSignal.any([
                 controller.signal,
                 AbortSignal.timeout(180000),
@@ -68,8 +73,15 @@ export default function useAgreementPreview({
                 : "Could not prepare the agreement preview.",
             );
           }
-          const blob = await response.blob();
-          if (!disposed) setResult({ key, url: URL.createObjectURL(blob) });
+          const payload = await response.json();
+          if (!disposed) {
+            const { blob, images: updated } = agreementPreviewPdf(
+              payload,
+              images.current,
+            );
+            images.current = updated;
+            setResult({ key, url: URL.createObjectURL(blob) });
+          }
         } catch (error) {
           if (!disposed) setFailure({ key, message: errorMessage(error) });
         }

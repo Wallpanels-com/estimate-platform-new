@@ -5,6 +5,7 @@ contains exactly one RGB image per page and no source text, fonts or annotations
 Source estimates, uploaded images and corporate assets are never modified.
 """
 from io import BytesIO
+from base64 import b64encode
 from collections import OrderedDict
 from hashlib import sha256
 from time import monotonic
@@ -129,6 +130,33 @@ def flatten_pdf(source, destination, *, cache_pages=False):
     except Exception:
         destination.unlink(missing_ok=True)
         raise
+
+
+def preview_pages(source, known_pages=()):
+    """Send only changed JPEG pages; reconstruct the same fixed-page PDF locally."""
+    import pypdfium2 as pdfium
+    known = set(known_pages)
+    pages, images = [], {}
+    with _PDFIUM_LOCK:
+        reader = PdfReader(source)
+        with pdfium.PdfDocument(source) as document:
+            for index in range(len(document)):
+                with closing(document[index]) as page:
+                    width, height = page.get_size()
+                    if width <= 0 or height <= 0:
+                        raise ValueError('The PDF contains an invalid page size.')
+                    key = _page_key(reader.pages[index])
+                    value = _cached_page(key)
+                    if value is None:
+                        value = _render_page(page, width, height)
+                        _cache_page(key, value)
+                    jpeg, pixel_width, pixel_height = value
+                    image_id = sha256(jpeg).hexdigest()
+                    pages.append({'image': image_id, 'width': width, 'height': height,
+                                  'pixelWidth': pixel_width, 'pixelHeight': pixel_height})
+                    if image_id not in known and image_id not in images:
+                        images[image_id] = b64encode(jpeg).decode('ascii')
+    return {'pages': pages, 'images': images}
 
 
 def prepare_pdf(source, *, cache_pages=False):

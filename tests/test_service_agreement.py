@@ -84,7 +84,7 @@ class Agreement(TestCase):
         self.assertEqual(result['revision'], 'pre-revision')
 
     def test_preview_releases_edit_lock_and_uses_current_unsaved_draft(self):
-        from app.api.v1.agreements import preview_agreement
+        from app.api.v1.agreements import preview_agreement, PreviewDraft
         est, user = self.fixture()
         est.revision = 'current-revision'
         est.pdf_layout[sa.KEY] = {'snapshot': {'id': 'frozen'}, 'document': sa.Document().model_dump(mode='json')}
@@ -106,6 +106,13 @@ class Agreement(TestCase):
                 self.assertEqual(est.pdf_layout, before)
                 await result.background()
                 self.assertFalse(Path(result.path).exists())
+            db.rollback.reset_mock()
+            with patch('app.api.v1.agreements.load', AsyncMock(return_value=est)), patch.object(sa, 'compose', side_effect=compose), patch('app.services.flattened_pdf.preview_pages', return_value={'pages': [], 'images': {}}) as pages:
+                result = await preview_agreement(est.id, PreviewDraft(document=draft, known_pages=['a'*64]), 'pre', db, user)
+                self.assertEqual(result.headers['content-type'], 'application/json')
+                self.assertEqual(pages.call_args.args[1], ['a'*64])
+                self.assertEqual(est.pdf_layout, before)
+                await result.background()
         asyncio.run(check())
 
     def test_template_fields_match_formatted_pdf(self):

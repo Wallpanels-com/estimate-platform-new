@@ -1,14 +1,14 @@
 """Private pilot endpoints; uses the estimate's existing permission/revision guard."""
 from copy import deepcopy
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Annotated, Literal
 import tempfile
 import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.estimate import Estimate
@@ -113,12 +113,19 @@ async def save_agreement(estimate_id: uuid.UUID, data: Save, db: AsyncSession = 
     return response(await load_estimate(est.id, user, db))
 
 
+class PreviewDraft(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    document: sa.Document
+    known_pages: list[Annotated[str, StringConstraints(pattern=r'^[a-f0-9]{64}$')]] = Field(default_factory=list, max_length=512)
+
+
 @router.post('/{estimate_id}/service-agreement/preview')
-async def preview_agreement(estimate_id: uuid.UUID, data: sa.Document, mode: Literal['pre', 'final'] = 'pre',
+async def preview_agreement(estimate_id: uuid.UUID, data: sa.Document | PreviewDraft, mode: Literal['pre', 'final'] = 'pre',
                             db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     est = await load(estimate_id, user, db)
     current = sa.state(est)
-    current['document'] = data.model_dump(mode='json')
+    draft = data.document if isinstance(data, PreviewDraft) else data
+    current['document'] = draft.model_dump(mode='json')
     if not current.get('snapshot'):
         raise HTTPException(422, 'Save with the agreement enabled to prepare the estimate pages first.')
     # Release the read-only preview's row lock before rendering in the background.
@@ -127,8 +134,13 @@ async def preview_agreement(estimate_id: uuid.UUID, data: sa.Document, mode: Lit
     await db.rollback()
     temporary = tempfile.TemporaryDirectory(prefix='agreement-preview-')
     try:
-        from app.services.flattened_pdf import prepare_pdf
+        from app.services.flattened_pdf import prepare_pdf, preview_pages
         path = await run_in_threadpool(sa.compose, current, mode, Path(temporary.name)/'agreement.pdf')
+        if isinstance(data, PreviewDraft):
+            payload = await run_in_threadpool(preview_pages, path, data.known_pages)
+            return JSONResponse(payload, headers={'Cache-Control': 'no-store',
+                'X-Estimate-ID': ident, 'X-Estimate-Revision': revision},
+                background=BackgroundTask(temporary.cleanup))
         path = await run_in_threadpool(prepare_pdf, path, cache_pages=True)
     except Exception:
         temporary.cleanup()

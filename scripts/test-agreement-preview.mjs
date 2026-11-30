@@ -23,7 +23,7 @@ try {
   let props={path:'/estimates/one/service-agreement',document:{fields:{client:'A'}},snapshot:'s1',revision:'r1',mode:'pre',paused:false};
   const render=async changes=>{props={...props,...changes};await act(async()=>root.render(h(Harness,props)))};
   const flush=async()=>act(async()=>view.open());
-  const reply=async(index,ok=true)=>act(async()=>calls[index].resolve({ok,json:async()=>({detail:'Try again'}),blob:async()=>new Blob([calls[index].init.body])}));
+  const reply=async(index,ok=true)=>act(async()=>calls[index].resolve({ok,json:async()=>ok?{pages:[{image:'page'+index,width:595,height:842,pixelWidth:1810,pixelHeight:2560}],images:{['page'+index]:Buffer.from(calls[index].init.body).toString('base64')}}:{detail:'Try again'}}));
   await render({});assert.equal(calls.length,0,'Editing is debounced');
   await flush();assert.equal(calls.length,1);assert.equal(calls[0].init.headers['If-Match'],'r1');
   await render({document:{fields:{client:'B'}}});assert.ok(calls[0].init.signal.aborted);
@@ -32,7 +32,7 @@ try {
   await reply(0);assert.equal(view.url,newest,'Late A must never replace B');assert.equal(created.length,1);
   await flush();await render({});assert.equal(calls.length,2,'Tab switching/rerender reuses ready PDF');
   await render({document:{fields:{client:'C'},payments:[{condition:'Revised'}]}});assert.equal(view.current,false,'Old PDF is immediately hidden');
-  await flush();await reply(2,false);assert.equal(view.error,'Try again');
+  await flush();assert.deepEqual(JSON.parse(calls[2].init.body).known_pages,['page1']);await reply(2,false);assert.equal(view.error,'Try again');
   await act(async()=>view.retry());await flush();await reply(3);assert.ok(view.current);assert.ok(revoked.includes(newest));
   await render({mode:'final'});await flush();assert.match(calls[4].url,/mode=final/);assert.equal(view.current,false);
   await render({paused:true});assert.ok(calls[4].init.signal.aborted);

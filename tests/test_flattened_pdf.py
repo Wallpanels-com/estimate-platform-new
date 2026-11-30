@@ -92,6 +92,28 @@ class FlattenedPDF(TestCase):
                 self.assertEqual(list(flat._PAGE_CACHE), [b'b'])
                 self.assertEqual(flat._PAGE_CACHE_BYTES, 6)
 
+    def test_incremental_preview_sends_only_changed_page_images(self):
+        from base64 import b64decode
+        with tempfile.TemporaryDirectory() as folder:
+            p = Path(folder); source = source_pdf(p/'source.pdf')
+            payload = flat.preview_pages(source)
+            exported = PdfReader(flat.flatten_pdf(source, p/'export.pdf'))
+            self.assertEqual(len(payload['pages']), len(exported.pages))
+            for actual, page in zip(payload['pages'], exported.pages):
+                jpeg = next(iter(page['/Resources']['/XObject'].values())).get_object()
+                self.assertEqual(b64decode(payload['images'][actual['image']]), jpeg._data)
+                self.assertEqual(actual['width'], float(page.mediabox.width))
+                self.assertEqual(actual['height'], float(page.mediabox.height))
+            repeat = flat.preview_pages(source, payload['images'])
+            self.assertEqual(repeat['pages'], payload['pages'])
+            self.assertEqual(repeat['images'], {})
+            writer = PdfWriter()
+            for page in PdfReader(source).pages: writer.add_page(page)
+            writer.pages[0].rotate(90); writer.write(p/'changed.pdf'); writer.close()
+            changed = flat.preview_pages(p/'changed.pdf', payload['images'])
+            self.assertEqual(len(changed['images']), 1)
+            self.assertEqual(changed['pages'][1:], payload['pages'][1:])
+
     def test_concurrent_exports_are_serialized_and_failure_never_returns_editable_file(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder);source=source_pdf(p/'source.pdf')
