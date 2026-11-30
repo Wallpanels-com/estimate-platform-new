@@ -13,7 +13,6 @@ export default function ProposalBrandSwitch({
   const { t } = useI18n();
   return (
     <div className="proposal-brand-row">
-      <span>{t("Presentation brand")}</span>
       <div
         className="language-switch proposal-brand-switch"
         role="group"
@@ -21,10 +20,10 @@ export default function ProposalBrandSwitch({
       >
         {(
           [
-            ["wallpanels", "W", "WallPanels"],
-            ["verona", "VH", "Verona Home"],
+            ["wallpanels", "WallPanels"],
+            ["verona", "Verona Home"],
           ] as const
-        ).map(([brand, short, label]) => (
+        ).map(([brand, label]) => (
           <button
             key={brand}
             type="button"
@@ -34,7 +33,7 @@ export default function ProposalBrandSwitch({
             disabled={disabled}
             onClick={() => onChange(brand)}
           >
-            {short}
+            {label}
           </button>
         ))}
       </div>

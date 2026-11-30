@@ -69,7 +69,7 @@ import ZoneRangeForm, {
   rangeLabel,
   type RangeSnapshot,
 } from "../components/ZoneRangeForm";
-import PdfChecks, { type ExportChecks } from "../components/PdfChecks";
+import { type ExportChecks } from "../components/PdfChecks";
 import {
   createEstimatePdfLoader,
   downloadEstimatePdf,
@@ -1028,9 +1028,6 @@ export default function Builder() {
                   </>
                 ) : null}
               </p>
-            ) : null}
-            {pdfMode === "final" ? (
-              <PdfChecks checks={finalChecks.data} />
             ) : null}
             <div
               className="summary-document-actions"
