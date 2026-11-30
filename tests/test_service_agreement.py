@@ -83,6 +83,31 @@ class Agreement(TestCase):
         self.assertEqual(final.line_items, pricing_before)
         self.assertEqual(result['revision'], 'pre-revision')
 
+    def test_preview_releases_edit_lock_and_uses_current_unsaved_draft(self):
+        from app.api.v1.agreements import preview_agreement
+        est, user = self.fixture()
+        est.revision = 'current-revision'
+        est.pdf_layout[sa.KEY] = {'snapshot': {'id': 'frozen'}, 'document': sa.Document().model_dump(mode='json')}
+        before = deepcopy(est.pdf_layout)
+        db = SimpleNamespace(info={'last_estimate': est}, rollback=AsyncMock())
+        draft = sa.Document(fields=sa.Fields(client='Unsaved client'))
+        def compose(current, mode, destination):
+            db.rollback.assert_awaited_once()
+            self.assertNotIn('last_estimate', db.info)
+            self.assertEqual(current['document']['fields']['client'], 'Unsaved client')
+            destination.write_bytes(b'pdf fixture')
+            return destination
+        async def check():
+            with patch('app.api.v1.agreements.load', AsyncMock(return_value=est)), patch.object(sa, 'compose', side_effect=compose), patch('app.services.flattened_pdf.prepare_pdf', side_effect=lambda path, **kw: path) as prepare:
+                result = await preview_agreement(est.id, draft, 'final', db, user)
+                self.assertEqual(result.headers['x-estimate-revision'], est.revision)
+                self.assertEqual(result.headers['cache-control'], 'no-store')
+                self.assertTrue(prepare.call_args.kwargs['cache_pages'])
+                self.assertEqual(est.pdf_layout, before)
+                await result.background()
+                self.assertFalse(Path(result.path).exists())
+        asyncio.run(check())
+
     def test_template_fields_match_formatted_pdf(self):
         for block in sa.template():
             self.assertEqual(re.findall(r"\{\{\w+\}\}", block["text"]), re.findall(r"\{\{\w+\}\}", block["html"]), block["id"])

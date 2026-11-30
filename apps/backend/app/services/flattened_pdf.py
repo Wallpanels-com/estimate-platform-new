@@ -5,11 +5,14 @@ contains exactly one RGB image per page and no source text, fonts or annotations
 Source estimates, uploaded images and corporate assets are never modified.
 """
 from io import BytesIO
+from collections import OrderedDict
+from hashlib import sha256
+from time import monotonic
 from contextlib import closing
 from pathlib import Path
 from threading import Lock
 
-from pypdf import PdfWriter
+from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
     DictionaryObject, NameObject, NumberObject, DecodedStreamObject,
 )
@@ -18,7 +21,64 @@ VERSION = 'flat-pages-2560-q84-v2'
 _PDFIUM_LOCK = Lock()
 
 
-def flatten_pdf(source, destination):
+# Preview-only LRU: compressed page images, never native PDFium objects.
+# All access is under _PDFIUM_LOCK. Bound memory and expire idle sensitive data.
+_PAGE_CACHE = OrderedDict()
+_PAGE_CACHE_BYTES = 0
+_PAGE_CACHE_LIMIT = 64 * 1024 * 1024
+_PAGE_CACHE_TTL = 600
+
+
+def _page_key(page):
+    # A self-contained page includes fonts, images, crop/rotation and annotations.
+    # Source object numbers / document timestamps do not invalidate unchanged pages.
+    with PdfWriter() as writer:
+        writer.add_page(page)
+        output = BytesIO()
+        writer.write(output)
+    return sha256(VERSION.encode() + output.getvalue()).digest()
+
+
+def _cached_page(key):
+    global _PAGE_CACHE_BYTES
+    now = monotonic()
+    for old_key, (at, value) in list(_PAGE_CACHE.items()):
+        if now - at > _PAGE_CACHE_TTL:
+            _PAGE_CACHE_BYTES -= len(value[0])
+            del _PAGE_CACHE[old_key]
+    entry = _PAGE_CACHE.pop(key, None)
+    if entry is not None:
+        _PAGE_CACHE[key] = (now, entry[1])
+        return entry[1]
+
+
+def _cache_page(key, value):
+    global _PAGE_CACHE_BYTES
+    if len(value[0]) > _PAGE_CACHE_LIMIT:
+        return
+    while _PAGE_CACHE and _PAGE_CACHE_BYTES + len(value[0]) > _PAGE_CACHE_LIMIT:
+        _, (_, evicted) = _PAGE_CACHE.popitem(last=False)
+        _PAGE_CACHE_BYTES -= len(evicted[0])
+    _PAGE_CACHE[key] = (monotonic(), value)
+    _PAGE_CACHE_BYTES += len(value[0])
+
+
+def _render_page(page, width, height):
+    bitmap = page.render(scale=2560 / max(width, height), rev_byteorder=True)
+    try:
+        image = bitmap.to_pil().convert('RGB')
+        try:
+            data = BytesIO()
+            image.save(data, format='JPEG', quality=84, subsampling=2,
+                       optimize=True, progressive=True)
+            return data.getvalue(), *image.size
+        finally:
+            image.close()
+    finally:
+        bitmap.close()
+
+
+def flatten_pdf(source, destination, *, cache_pages=False):
     """Bounded sequential rasterization; visible crop/rotation and sizes preserved."""
     source, destination = Path(source), Path(destination)
     if source.resolve() == destination.resolve():
@@ -27,6 +87,7 @@ def flatten_pdf(source, destination):
         with _PDFIUM_LOCK:
             # Initialize the native renderer only when exporting a presentation.
             import pypdfium2 as pdfium
+            reader = PdfReader(source) if cache_pages else None
             with pdfium.PdfDocument(source) as document:
                 if not len(document):
                     raise ValueError('The PDF contains no pages.')
@@ -37,20 +98,15 @@ def flatten_pdf(source, destination):
                         width, height = page.get_size()
                         if width <= 0 or height <= 0:
                             raise ValueError('The PDF contains an invalid page size.')
-                        bitmap = page.render(scale=2560 / max(width, height), rev_byteorder=True)
-                        try:
-                            image = bitmap.to_pil().convert('RGB')
-                            try:
-                                data = BytesIO()
-                                image.save(data, format='JPEG', quality=84, subsampling=2,
-                                           optimize=True, progressive=True)
-                                pixel_width, pixel_height = image.size
-                            finally:
-                                image.close()
-                        finally:
-                            bitmap.close()
+                        key = _page_key(reader.pages[index]) if reader is not None else None
+                        cached = _cached_page(key) if key is not None else None
+                        if cached is None:
+                            cached = _render_page(page, width, height)
+                            if key is not None:
+                                _cache_page(key, cached)
+                        jpeg, pixel_width, pixel_height = cached
                         photo = DecodedStreamObject()
-                        photo.set_data(data.getvalue())
+                        photo.set_data(jpeg)
                         photo.update({
                             NameObject('/Type'): NameObject('/XObject'),
                             NameObject('/Subtype'): NameObject('/Image'),
@@ -75,11 +131,11 @@ def flatten_pdf(source, destination):
         raise
 
 
-def prepare_pdf(source):
+def prepare_pdf(source, *, cache_pages=False):
     from .final_estimate_service import FinalEstimatePdfError
     destination = Path(source).with_name(Path(source).stem + '-flat.pdf')
     try:
-        return flatten_pdf(source, destination)
+        return flatten_pdf(source, destination, cache_pages=cache_pages)
     except Exception as error:
         # Never silently deliver editable layers when rendering fails.
         raise FinalEstimatePdfError('The fixed-page PDF could not be prepared. Please try downloading again.') from error

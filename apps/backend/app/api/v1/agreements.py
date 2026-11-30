@@ -121,13 +121,18 @@ async def preview_agreement(estimate_id: uuid.UUID, data: sa.Document, mode: Lit
     current['document'] = data.model_dump(mode='json')
     if not current.get('snapshot'):
         raise HTTPException(422, 'Save with the agreement enabled to prepare the estimate pages first.')
+    # Release the read-only preview's row lock before rendering in the background.
+    ident, revision = str(est.id), est.revision
+    db.info.pop('last_estimate', None)
+    await db.rollback()
     temporary = tempfile.TemporaryDirectory(prefix='agreement-preview-')
     try:
         from app.services.flattened_pdf import prepare_pdf
         path = await run_in_threadpool(sa.compose, current, mode, Path(temporary.name)/'agreement.pdf')
-        path = await run_in_threadpool(prepare_pdf, path)
+        path = await run_in_threadpool(prepare_pdf, path, cache_pages=True)
     except Exception:
         temporary.cleanup()
         raise
     return FileResponse(path, media_type='application/pdf', content_disposition_type='inline',
-                        headers={'Cache-Control':'no-store'}, background=BackgroundTask(temporary.cleanup))
+                        headers={'Cache-Control': 'no-store', 'X-Estimate-ID': ident,
+                                 'X-Estimate-Revision': revision}, background=BackgroundTask(temporary.cleanup))

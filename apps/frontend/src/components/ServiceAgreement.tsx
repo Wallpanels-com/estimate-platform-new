@@ -1,18 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw, Undo2, Plus, Trash2 } from "lucide-react";
 import { Modal, Button, Field, ErrorNotice, Loading } from "./ui";
-import {
-  request,
-  API_ORIGIN,
-  TOKEN_KEY,
-  errorMessage,
-  money,
-} from "../lib/api";
-import { tokenStorage } from "../lib/portal";
+import { request, errorMessage, money } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import Select from "./Select";
 import "./ServiceAgreement.css";
 import AgreementAmountInput from "./AgreementAmountInput";
+import useAgreementPreview from "../hooks/useAgreementPreview";
 
 type Fields = {
   client: string;
@@ -163,12 +157,20 @@ export default function ServiceAgreement({
     [section, setSection] = useState("Introduction");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [preview, setPreview] = useState<string | null>(null),
-    [pageMode, setPageMode] = useState(mode);
+  const [pageMode, setPageMode] = useState(mode);
   const dirty =
     !!data && !!doc && JSON.stringify(data.document) !== JSON.stringify(doc);
   const revision = useRef("");
   const path = `/estimates/${estimateId}/service-agreement`;
+  const preview = useAgreementPreview({
+    path,
+    document: doc,
+    snapshot: data?.snapshot?.id,
+    revision: data?.revision,
+    mode: pageMode,
+    paused: busy,
+  });
+  const previewVisible = tab === "preview" && preview.current;
   useEffect(() => {
     const controller = new AbortController();
     void request<Data>(path, { signal: controller.signal })
@@ -182,12 +184,6 @@ export default function ServiceAgreement({
       });
     return () => controller.abort();
   }, [path]);
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview);
-    },
-    [preview],
-  );
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
       if (dirty) {
@@ -235,7 +231,6 @@ export default function ServiceAgreement({
       revision.current = result.revision;
       setData(result);
       setDoc(result.document);
-      setPreview(null);
       if (tab === "preview") setTab("details");
       await onSaved();
       if (closeAfter) onClose();
@@ -245,43 +240,8 @@ export default function ServiceAgreement({
       setBusy(false);
     }
   }
-  async function showPreview() {
-    if (!doc || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await fetch(
-        `${API_ORIGIN}/api/v1${path}/preview?mode=${pageMode}`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokenStorage.getItem(TOKEN_KEY) || ""}`,
-            "Content-Type": "application/json",
-            "If-Match": revision.current,
-          },
-          body: JSON.stringify(doc),
-          signal: AbortSignal.timeout(180000),
-        },
-      );
-      if (!result.ok) {
-        const body = await result.json();
-        throw new Error(
-          typeof body.detail === "string"
-            ? body.detail
-            : t("Could not prepare the agreement preview."),
-        );
-      }
-      setPreview(URL.createObjectURL(await result.blob()));
-      setTab("preview");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   function field<K extends keyof Fields>(key: K, value: Fields[K]) {
     setDoc((d) => d && { ...d, fields: { ...d.fields, [key]: value } });
-    setPreview(null);
   }
   const tabs: [Tab, string][] = [
     ["details", "Agreement details"],
@@ -326,9 +286,10 @@ export default function ServiceAgreement({
                 key={key}
                 aria-current={tab === key ? "page" : undefined}
                 disabled={key === "preview" && (busy || !data.snapshot)}
-                onClick={() =>
-                  key === "preview" ? void showPreview() : setTab(key)
-                }
+                onClick={() => {
+                  setTab(key);
+                  if (key === "preview") preview.open();
+                }}
               >
                 {t(label)}
               </button>
@@ -437,7 +398,6 @@ export default function ServiceAgreement({
                                           : list.filter((x) => x !== p.index),
                                       },
                                     });
-                                    setPreview(null);
                                   }}
                                 />
                                 <span>
@@ -786,7 +746,6 @@ export default function ServiceAgreement({
                                 ...doc,
                                 overrides: { ...doc.overrides, [b.id]: text },
                               });
-                              setPreview(null);
                             }}
                           />
                           {b.id in doc.overrides && (
@@ -807,11 +766,22 @@ export default function ServiceAgreement({
                   </div>
                 </>
               )}
-              {tab === "preview" && preview && (
+              {tab === "preview" &&
+                !previewVisible &&
+                (preview.error ? (
+                  <ErrorNotice retry={preview.retry}>
+                    {t(preview.error)}
+                  </ErrorNotice>
+                ) : (
+                  <Loading label={t("Preparing the agreement preview…")} />
+                ))}
+              {preview.url && (
                 <iframe
-                  className="agreement-preview"
+                  className={`agreement-preview${previewVisible ? "" : " is-parked"}`}
                   title={t("Service Agreement preview")}
-                  src={preview}
+                  src={preview.url}
+                  aria-hidden={!previewVisible}
+                  tabIndex={previewVisible ? 0 : -1}
                 />
               )}
             </fieldset>

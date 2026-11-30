@@ -62,6 +62,36 @@ class FlattenedPDF(TestCase):
                         finally:ba.close();bb.close()
             self.assertEqual(sha256(source.read_bytes()).hexdigest(),before)
 
+    def test_preview_cache_reuses_only_identical_pages_and_keeps_export_bytes(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(flat, '_PAGE_CACHE', flat.OrderedDict()), patch.object(flat, '_PAGE_CACHE_BYTES', 0):
+            p = Path(folder)
+            source = source_pdf(p/'source.pdf')
+            with patch.object(flat, '_render_page', wraps=flat._render_page) as render:
+                first = flat.flatten_pdf(source, p/'first.pdf', cache_pages=True)
+                self.assertEqual(render.call_count, 3)
+                second = flat.flatten_pdf(source, p/'second.pdf', cache_pages=True)
+                self.assertEqual(render.call_count, 3)
+                self.assertEqual(first.read_bytes(), second.read_bytes())
+                reader = PdfReader(source)
+                writer = PdfWriter()
+                for page in reversed(reader.pages):
+                    writer.add_page(page)
+                writer.pages[0].rotate(90)
+                writer.write(p/'edited.pdf'); writer.close()
+                edited = flat.flatten_pdf(p/'edited.pdf', p/'edited-flat.pdf', cache_pages=True)
+                self.assertEqual(render.call_count, 4, 'Only rotated page needs rendering; reordering is safe')
+                uncached = flat.flatten_pdf(p/'edited.pdf', p/'export.pdf')
+                self.assertEqual(edited.read_bytes(), uncached.read_bytes())
+            with patch.object(flat, 'monotonic', return_value=flat.monotonic() + 601):
+                self.assertIsNone(flat._cached_page(b'missing'))
+                self.assertEqual(flat._PAGE_CACHE_BYTES, 0)
+                self.assertFalse(flat._PAGE_CACHE)
+            with patch.object(flat, '_PAGE_CACHE_LIMIT', 10):
+                flat._cache_page(b'a', (b'123456', 1, 1))
+                flat._cache_page(b'b', (b'abcdef', 1, 1))
+                self.assertEqual(list(flat._PAGE_CACHE), [b'b'])
+                self.assertEqual(flat._PAGE_CACHE_BYTES, 6)
+
     def test_concurrent_exports_are_serialized_and_failure_never_returns_editable_file(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder);source=source_pdf(p/'source.pdf')

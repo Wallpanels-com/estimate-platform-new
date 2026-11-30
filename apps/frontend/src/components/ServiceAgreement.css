@@ -376,3 +376,14 @@
     flex-basis: 100%;
   }
 }
+
+/* Keep the PDF viewer warm while editing, without taking space or focus. */
+.agreement-fields {
+  position: relative;
+}
+.agreement-preview.is-parked {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
