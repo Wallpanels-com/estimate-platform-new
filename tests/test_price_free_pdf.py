@@ -12,7 +12,7 @@ sys.path[:0] = [str(ROOT/'apps/backend'), str(ROOT/'tests')]
 from pypdf import PdfReader
 from pydantic import ValidationError
 from test_final_layout import estimate, zone, item
-from app.services.proposal_display import select_display_options, presentation_view, without_prices
+from app.services.proposal_display import select_display_options, presentation_view, without_prices, price_free_detail
 from app.services.proposal_brands import select_brand, initial_layout, profile
 from app.services.final_estimate_service import generate_final_estimate
 from app.services.pre_estimate_service import generate_pre_estimate
@@ -22,11 +22,14 @@ from app.api.v1.estimates import PresentationOptionsUpdate
 class PriceFree(TestCase):
     def test_embedded_currency_removed_dimensions_and_quantity_preserved(self):
         for source, expected in [
-            ('Panels — $9,800.00', 'Panels'), ('5 LF × $1,200.00 = 6000', '5 LF'),
+            ('Panels — $9,800.00', 'Panels'), ('Glass doors — $1500 total.', 'Glass doors.'), ('5 LF × $1,200.00 = 6000', '5 LF'),
             ('17.6 linear x 1200 = 21120', '17.6 linear'),
             ('Finish at $70.00 per SF', 'Finish'), ('2 x 4 lumber', '2 x 4 lumber'), ('2 x 4 = 8 sq ft', '2 x 4 = 8 sq ft'),
             ('Panel 2 ft x 8 ft', 'Panel 2 ft x 8 ft'), ('WP-SL-001 Walnut 3D', 'WP-SL-001 Walnut 3D')]:
             self.assertEqual(without_prices(source), expected)
+        measured=item(description='Kitchen cabinetry 12 SF.', quantity=Decimal(12), unit='SF')
+        self.assertEqual(price_free_detail(measured), 'Kitchen cabinetry 12 SF.')
+        self.assertEqual(price_free_detail(measured, False), '12 SF')
         with self.assertRaises(ValidationError): PresentationOptionsUpdate(show_prices='false')
         self.assertFalse(PresentationOptionsUpdate(show_prices=False).show_prices)
 

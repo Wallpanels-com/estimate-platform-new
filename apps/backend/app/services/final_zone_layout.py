@@ -204,6 +204,9 @@ def geometry(zone, number, assets, continued=False):
 
 
 def detail_text(item, amount, show_calculations, show_descriptions):
+    if getattr(item, '_hide_prices', False):
+        from .proposal_display import price_free_detail
+        return price_free_detail(item, show_descriptions)
     description = without_calculations(getattr(item, 'description', None)) if show_descriptions else ''
     calculation = calculation_detail(item, amount) if show_calculations else ''
     return ' · '.join(value for value in (description, calculation) if value)

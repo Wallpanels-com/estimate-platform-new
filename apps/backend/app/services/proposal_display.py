@@ -60,10 +60,11 @@ def without_prices(value):
         return re.split(r'[×x*]', match.group(), maxsplit=1)[0].strip()
     formula = re.compile(rf'(?:{_FORMULA.pattern})(?:\s*=\s*\$?\s*{_NUMBER})?', re.I)
     cleaned = formula.sub(quantity, value)
-    cleaned = re.sub(rf'(?:\bat\s+|\bunit price:\s*)?[$€£]\s*{_NUMBER}(?:\s*(?:per|/)\s*{_UNIT})?', '', cleaned, flags=re.I)
+    cleaned = re.sub(rf'(?:\bat\s+|\bunit price:\s*)?[$€£]\s*{_NUMBER}(?:\s*(?:per|/)\s*{_UNIT})?(?:\s+(?:total|each|apiece)\b)?', '', cleaned, flags=re.I)
     cleaned = re.sub(rf'{_NUMBER}\s*(?:USD|EUR|GBP)\b', '', cleaned, flags=re.I)
     cleaned = re.sub(r'\(\s*\)', '', cleaned)
     cleaned = re.sub(r'\s*[-–—|·]\s*(?=[-–—|·]|$)', '', cleaned)
+    cleaned = re.sub(r'\s*[-–—|·]\s*([.,;:]?)(?=$)', r'\1', cleaned)
     return re.sub(r'[ \t]{2,}', ' ', cleaned).strip(' -–—|·')
 
 
@@ -80,6 +81,14 @@ def quantity_detail(item):
     if '.' in value:
         value = value.rstrip('0').rstrip('.')
     return f"{value} {getattr(item, 'unit', None) or ''}".strip()
+
+
+def price_free_detail(item, include_description=True):
+    description = str(getattr(item, 'description', None) or '') if include_description else ''
+    quantity = quantity_detail(item)
+    if quantity and re.search(rf'(?<![\w.]){re.escape(quantity)}(?!\w)', description, re.I):
+        quantity = ''
+    return ' · '.join(v for v in (description, quantity) if v)
 
 
 def item_caption(item):

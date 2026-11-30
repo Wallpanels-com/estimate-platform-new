@@ -212,8 +212,8 @@ def _pending_only(zone):
 
 def _item_detail(item, factor=Decimal(1)):
     if getattr(item, '_hide_prices', False):
-        from .proposal_display import quantity_detail
-        return '  ·  '.join(v for v in (item.description, quantity_detail(item)) if v)
+        from .proposal_display import price_free_detail
+        return price_free_detail(item)
     bits = []
     if item.description:
         bits.append(without_calculations(item.description))
