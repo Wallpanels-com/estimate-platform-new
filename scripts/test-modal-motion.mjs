@@ -15,9 +15,9 @@ HTMLDialogElement.prototype.showModal=function(){this.open=true;opens++;this.que
 HTMLDialogElement.prototype.close=function(){this.open=false;closes++;};
 const dir=await mkdtemp(resolve('.local/modal-motion-'));
 try{
- const bundle=await build({stdin:{contents:`import{useState}from'react';import{Modal,ModalPresence}from'./apps/frontend/src/components/ui';export{act,createElement}from'react';export{createRoot}from'react-dom/client';export function Harness(){const[open,setOpen]=useState(false);globalThis.motionSet=setOpen;return <><button id="launcher" onClick={()=>setOpen(true)}>Open</button><ModalPresence>{open&&<Modal title="Profile" onClose={()=>{globalThis.dismisses++;setOpen(false)}}><form onSubmit={e=>{e.preventDefault();globalThis.submits++}}><button type="submit">Save</button><button type="button" onClick={()=>setOpen(false)}>Cancel</button></form></Modal>}</ModalPresence></>}`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,packages:'external',format:'esm',platform:'node',jsx:'automatic',write:false});
+ const bundle=await build({stdin:{contents:`import{useState}from'react';import{Modal,ModalPresence}from'./apps/frontend/src/components/ui';export{Modal};export{act,createElement}from'react';export{createRoot}from'react-dom/client';export function Harness(){const[open,setOpen]=useState(false);globalThis.motionSet=setOpen;return <><button id="launcher" onClick={()=>setOpen(true)}>Open</button><ModalPresence>{open&&<Modal title="Profile" onClose={()=>{globalThis.dismisses++;setOpen(false)}}><form onSubmit={e=>{e.preventDefault();globalThis.submits++}}><button type="submit">Save</button><button type="button" onClick={()=>setOpen(false)}>Cancel</button></form></Modal>}</ModalPresence></>}`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,packages:'external',format:'esm',platform:'node',jsx:'automatic',write:false});
  await writeFile(resolve(dir,'app.mjs'),bundle.outputFiles[0].contents);
- const{Harness,act,createElement:h,createRoot}=await import(pathToFileURL(resolve(dir,'app.mjs')));
+ const{Harness,Modal,act,createElement:h,createRoot}=await import(pathToFileURL(resolve(dir,'app.mjs')));
  const root=createRoot(document.getElementById('root'));globalThis.dismisses=0;globalThis.submits=0;
  await act(async()=>root.render(h(Harness)));
  const launch=async()=>act(async()=>{document.querySelector('#launcher').focus();document.querySelector('#launcher').click()});
@@ -31,6 +31,16 @@ try{
  await act(async()=>new Promise(r=>setTimeout(r,180)));assert.equal(document.querySelector('dialog'),null);
  reduced=true;await launch();await cancel();assert.equal(document.querySelector('dialog'),null,'Reduced motion closes immediately');
  reduced=false;await launch();await cancel();await act(async()=>root.unmount());await act(async()=>new Promise(r=>setTimeout(r,180)));assert.equal(document.querySelector('dialog'),null);
+ const guarded=createRoot(document.getElementById('root'));let explicit=0;
+ await act(async()=>guarded.render(h(Modal,{title:'Agreement',dismissible:false,onClose:()=>explicit++},h('p',null,'Editor'))));
+ const locked=document.querySelector('dialog');
+ await act(async()=>{locked.dispatchEvent(new Event('cancel',{cancelable:true}));locked.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:-20,clientY:-20}));});
+ assert.equal(explicit,0,'Agreement cannot dismiss through Escape or the backdrop');
+ await act(async()=>locked.querySelector('header button').click());assert.equal(explicit,1,'Explicit X still works');
+ await act(async()=>guarded.render(h(Modal,{title:'Other dialog',onClose:()=>explicit++},h('p',null,'Default'))));
+ await act(async()=>document.querySelector('dialog').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:-20,clientY:-20})));
+ assert.equal(explicit,2,'Other dialogs retain backdrop dismissal');
+ await act(async()=>guarded.unmount());
  assert.equal(opens,closes);
  console.log('Modal motion: enter/exit lifecycle, focus return, Escape, reduced motion, duplicate-submit prevention, fast reopen and cleanup passed.');
 }finally{await rm(dir,{recursive:true,force:true});}

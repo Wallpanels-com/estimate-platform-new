@@ -21,7 +21,7 @@ export default function useAgreementPreview({
 }) {
   const images = useRef(new Map<string, Uint8Array>());
   const body = JSON.stringify(document);
-  const key = JSON.stringify([path, body, snapshot, revision, mode]);
+  const key = JSON.stringify([path, body, snapshot, mode]);
   const [result, setResult] = useState<{ key: string; url: string } | null>(
     null,
   );
@@ -99,7 +99,7 @@ export default function useAgreementPreview({
     // The serialized key covers every draft field, mode and snapshot revision.
     // Result changes must not restart or cancel a request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, paused, attempt]);
+  }, [key, revision, paused, attempt]);
 
   useEffect(
     () => () => {
@@ -109,7 +109,7 @@ export default function useAgreementPreview({
   );
   return {
     url: result?.url,
-    current: !paused && result?.key === key,
+    current: result?.key === key,
     error: failure?.key === key ? failure.message : "",
     open: () => startPending.current?.(),
     retry: () => {

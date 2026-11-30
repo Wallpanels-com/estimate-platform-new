@@ -57,16 +57,30 @@ def dollars(value):
     return f'${amount(value):,.2f}'
 
 
-class Payment(BaseModel):
+class PaymentDraft(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
-    title: str = Field(min_length=1, max_length=200)
-    percent: Decimal = Field(default=Decimal(0), ge=0, le=100, decimal_places=4)
+    title: str = Field(default='', max_length=200)
+    percent: str | Decimal = '0'
     mode: Literal["percent", "amount"] = "percent"
-    amount: Decimal = Field(default=Decimal(0), ge=0, le=Decimal("999999999999.99"), decimal_places=2)
+    amount: str | Decimal = '0'
     condition: str = Field(default='', max_length=3000)
 
 
-class Fields(BaseModel):
+    @field_validator('percent', 'amount')
+    @classmethod
+    def draft_number_length(cls, value):
+        if len(str(value)) > 30:
+            raise ValueError('Amount is too long.')
+        return value
+
+
+class Payment(PaymentDraft):
+    title: str = Field(min_length=1, max_length=200)
+    percent: Decimal = Field(default=Decimal(0), ge=0, le=100, decimal_places=4)
+    amount: Decimal = Field(default=Decimal(0), ge=0, le=Decimal("999999999999.99"), decimal_places=2)
+
+
+class FieldsDraft(BaseModel):
     model_config = ConfigDict(extra='forbid')
     client: str = Field(default='', max_length=500)
     address: str = Field(default='', max_length=1500)
@@ -77,6 +91,8 @@ class Fields(BaseModel):
     deposit_reference: str = Field(default='', max_length=300)
     credit_stage: int = Field(default=0, ge=0, le=11)
 
+
+class Fields(FieldsDraft):
     @field_validator('total', 'deposit')
     @classmethod
     def money_value(cls, value):
@@ -96,11 +112,11 @@ def default_payments():
     ]]
 
 
-class Document(BaseModel):
+class DocumentDraft(BaseModel):
     model_config = ConfigDict(extra='forbid')
     enabled: StrictBool = False
-    fields: Fields = Field(default_factory=Fields)
-    payments: list[Payment] = Field(default_factory=default_payments, min_length=1, max_length=12)
+    fields: FieldsDraft = Field(default_factory=FieldsDraft)
+    payments: list[PaymentDraft] = Field(default_factory=default_payments, min_length=1, max_length=12)
     overrides: dict[str, str] = Field(default_factory=dict)
     selected: dict[str, list[int]] = Field(default_factory=dict)
 
@@ -118,6 +134,11 @@ class Document(BaseModel):
         if not set(value) <= {'pre', 'final'} or any(len(v) > 500 or len(set(v)) != len(v) or any(i < 0 or i > 499 for i in v) for v in value.values()):
             raise ValueError('Invalid agreement pages.')
         return value
+
+
+class Document(DocumentDraft):
+    fields: Fields = Field(default_factory=Fields)
+    payments: list[Payment] = Field(default_factory=default_payments, min_length=1, max_length=12)
 
     @model_validator(mode='after')
     def validate_payments(self):

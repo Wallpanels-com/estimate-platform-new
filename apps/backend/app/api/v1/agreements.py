@@ -36,7 +36,7 @@ async def load(ident, user, db):
 
 def response(est):
     current = sa.state(est)
-    doc = sa.Document.model_validate(current.get('document') or {})
+    doc = sa.DocumentDraft.model_validate(current.get('document') or {})
     snapshot = current.get('snapshot') or {}
     baseline = snapshot.get('fingerprints', {}).get(str(est.id))
     if baseline is None and snapshot.get('estimate_id', sa.LEGACY_PROJECT) == str(est.id):
@@ -55,8 +55,8 @@ async def get_agreement(estimate_id: uuid.UUID, db: AsyncSession = Depends(get_d
 
 class Save(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    document: sa.Document
-    action: Literal['save', 'fill', 'refresh', 'restore'] = 'save'
+    document: sa.DocumentDraft
+    action: Literal['save', 'autosave', 'fill', 'refresh', 'restore'] = 'save'
     version_id: uuid.UUID | None = None
 
 
@@ -75,16 +75,24 @@ async def save_agreement(estimate_id: uuid.UUID, data: Save, db: AsyncSession = 
     try:
         if data.action in ('fill', 'refresh'):
             current = sa.apply_fill(current, est, update=data.action == 'refresh')
-        if data.action == 'refresh' or (current['document']['enabled'] and not current.get('snapshot')):
+        valid = True
+        try:
+            sa.Document.model_validate(current['document'])
+        except ValueError:
+            if data.action != 'autosave':
+                raise
+            # Keep incomplete editing steps (e.g. a temporarily unbalanced schedule).
+            # PDF composition still requires a fully validated Document.
+            valid = False
+        if valid and (data.action == 'refresh' or (current['document']['enabled'] and not current.get('snapshot'))):
             current['snapshot'] = await run_in_threadpool(sa.capture, est, user)
             fresh_snapshot = True
             current['document']['selected'] = {}  # new page indices require a fresh selection
-        sa.Document.model_validate(current['document'])
-        if current['document']['enabled']:
+        if valid and current['document']['enabled']:
             snap = current['snapshot']
             for mode in ('pre', 'final'):
                 selected = current['document']['selected'].get(mode, list(range(len(snap['pages'][mode]))))
-                if not selected or any(i >= len(snap['pages'][mode]) for i in selected):
+                if data.action != 'autosave' and (not selected or any(i >= len(snap['pages'][mode]) for i in selected)):
                     raise ValueError('Select at least one valid estimate page for each PDF type.')
     except (ValueError, RuntimeError) as error:
         raise HTTPException(422, str(error)) from error
@@ -95,7 +103,7 @@ async def save_agreement(estimate_id: uuid.UUID, data: Save, db: AsyncSession = 
     current['versions'] = versions[:10]
     current['saved_at'] = datetime.now(timezone.utc).isoformat()
     current['action'] = data.action
-    # One explicit agreement edit applies to both modes of this one project.
+    # An agreement edit applies to both modes of this one project.
     # Only the agreement payload is shared; prices/items and branch overrides stay intact.
     root_id = est.source_estimate_id or est.id
     result = await db.execute(select(Estimate.id).where(

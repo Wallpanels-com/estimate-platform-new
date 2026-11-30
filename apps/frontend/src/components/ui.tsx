@@ -124,6 +124,7 @@ export function Modal({
   className = "",
   leading,
   description,
+  dismissible = true,
 }: {
   title: string;
   children: ReactNode;
@@ -132,6 +133,7 @@ export function Modal({
   className?: string;
   leading?: ReactNode;
   description?: ReactNode;
+  dismissible?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -175,10 +177,10 @@ export function Modal({
       }}
       onCancel={(event) => {
         event.preventDefault();
-        if (!closing) close.current();
+        if (!closing && dismissible) close.current();
       }}
       onClick={(e) => {
-        if (!closing && e.target === e.currentTarget) {
+        if (!closing && dismissible && e.target === e.currentTarget) {
           const r = e.currentTarget.getBoundingClientRect();
           if (
             e.clientX < r.left ||

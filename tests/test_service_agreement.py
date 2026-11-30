@@ -116,6 +116,32 @@ class Agreement(TestCase):
         self.assertEqual(final.line_items, pricing_before)
         self.assertEqual(result['revision'], 'pre-revision')
 
+    def test_autosave_keeps_incomplete_drafts_but_never_exports_invalid_financials(self):
+        est, user = self.fixture(); user.name = 'Employee'; est.revision = 'r1'
+        db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [est.id]))), commit=AsyncMock())
+        raw = sa.Document().model_dump(mode='json')
+        raw['fields']['client'] = 'Auto draft'; raw['fields']['total'] = '100.'
+        raw['payments'][0]['title'] = ''; raw['payments'][0]['percent'] = ''
+        raw['enabled'] = True
+        async def check():
+            with patch('app.api.v1.agreements.load', AsyncMock(return_value=est)), patch('app.api.v1.agreements.load_estimate', AsyncMock(return_value=est)), patch.object(sa, 'capture') as capture:
+                result = await save_agreement(est.id, Save(document=raw, action='autosave'), db, user)
+                self.assertEqual(result['document'], raw)
+                self.assertEqual(sa.state(est)['document'], raw)
+                capture.assert_not_called()
+                with self.assertRaises(ValueError):
+                    sa.render_if_enabled(user, est, Path('/tmp/invalid-agreement-must-not-render.pdf'), 'pre')
+                with self.assertRaises(HTTPException):
+                    await save_agreement(est.id, Save(document=raw, action='save'), db, user)
+                db.commit.assert_awaited_once()
+                raw['enabled'] = False
+                await save_agreement(est.id, Save(document=raw, action='autosave'), db, user)
+                self.assertIsNone(sa.render_if_enabled(user, est, Path('/tmp/disabled-agreement.pdf'), 'final'))
+                raw['fields']['total'] = '1000'; raw['payments'][0]['title'] = 'Deposit'; raw['payments'][0]['percent'] = '10'
+                await save_agreement(est.id, Save(document=raw, action='autosave'), db, user)
+                sa.Document.model_validate(sa.state(est)['document'])
+        asyncio.run(check())
+
     def test_preview_releases_edit_lock_and_uses_current_unsaved_draft(self):
         from app.api.v1.agreements import preview_agreement, PreviewDraft
         est, user = self.fixture()

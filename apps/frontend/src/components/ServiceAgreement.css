@@ -235,10 +235,6 @@
   background: var(--soft);
   border-color: var(--bronze);
 }
-.agreement-save-state {
-  font-size: 13px;
-  color: var(--muted);
-}
 .agreement-paper {
   padding: 32px;
   border: 1px solid var(--border);
@@ -299,9 +295,6 @@
   width: 100%;
   height: 52vh;
   border: 1px solid var(--border);
-}
-.agreement-modal .modal-footer > span {
-  margin-right: auto;
 }
 .presentation-brand-actions {
   display: grid;
@@ -371,9 +364,6 @@
   }
   .agreement-modal .modal-footer {
     flex-wrap: wrap;
-  }
-  .agreement-modal .modal-footer > span {
-    flex-basis: 100%;
   }
 }
 

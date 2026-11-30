@@ -31,6 +31,8 @@ try {
   await reply(1);const newest=view.url;assert.ok(view.current);assert.match(await created.at(-1).blob.text(),/B/);
   await reply(0);assert.equal(view.url,newest,'Late A must never replace B');assert.equal(created.length,1);
   await flush();await render({});assert.equal(calls.length,2,'Tab switching/rerender reuses ready PDF');
+  await render({revision:'autosaved-revision',paused:true});assert.ok(view.current,'A ready current preview stays visible while saving');
+  await render({paused:false});await flush();assert.equal(calls.length,2,'Autosave revisions do not regenerate an unchanged preview');
   await render({document:{fields:{client:'C'},payments:[{condition:'Revised'}]}});assert.equal(view.current,false,'Old PDF is immediately hidden');
   await flush();assert.deepEqual(JSON.parse(calls[2].init.body).known_pages,['page1']);await reply(2,false);assert.equal(view.error,'Try again');
   await act(async()=>view.retry());await flush();await reply(3);assert.ok(view.current);assert.ok(revoked.includes(newest));

@@ -7,6 +7,7 @@ import Select from "./Select";
 import "./ServiceAgreement.css";
 import AgreementAmountInput from "./AgreementAmountInput";
 import useAgreementPreview from "../hooks/useAgreementPreview";
+import useAgreementAutosave from "../hooks/useAgreementAutosave";
 
 type Fields = {
   client: string;
@@ -160,15 +161,30 @@ export default function ServiceAgreement({
   const [pageMode, setPageMode] = useState(mode);
   const dirty =
     !!data && !!doc && JSON.stringify(data.document) !== JSON.stringify(doc);
-  const revision = useRef("");
   const path = `/estimates/${estimateId}/service-agreement`;
+  const { queue, saving } = useAgreementAutosave({
+    path,
+    document: doc,
+    data,
+    paused: busy,
+    receive: (result, sent) => {
+      setData(result);
+      setDoc((current) =>
+        JSON.stringify(current) === JSON.stringify(sent)
+          ? result.document
+          : current,
+      );
+      setError("");
+    },
+    failed: (e) => setError(errorMessage(e)),
+  });
   const preview = useAgreementPreview({
     path,
     document: doc,
     snapshot: data?.snapshot?.id,
     revision: data?.revision,
     mode: pageMode,
-    paused: busy,
+    paused: busy || saving,
   });
   const previewVisible = tab === "preview" && preview.current;
   useEffect(() => {
@@ -177,7 +193,6 @@ export default function ServiceAgreement({
       .then((d) => {
         setData(d);
         setDoc(d.document);
-        revision.current = d.revision;
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(errorMessage(e));
@@ -186,27 +201,29 @@ export default function ServiceAgreement({
   }, [path]);
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (dirty) {
+      if (dirty || saving || busy) {
         e.preventDefault();
         e.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
-  function close() {
-    if (
-      !busy &&
-      (!dirty || window.confirm(t("Discard unsaved agreement changes?")))
-    )
+  }, [dirty, saving, busy]);
+  async function close() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!(await queue.flush())) return;
+      if (queue.data) await onSaved();
       onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
-  async function perform(
-    action: "save" | "fill" | "refresh",
-    next = doc,
-    closeAfter = false,
-  ) {
-    if (!next || busy) return;
+  async function perform(action: "fill" | "refresh") {
+    if (!doc || busy) return;
     if (
       action === "refresh" &&
       !window.confirm(
@@ -217,23 +234,8 @@ export default function ServiceAgreement({
     )
       return;
     setBusy(true);
-    setError("");
     try {
-      const result = await request<Data>(
-        path,
-        {
-          method: "PUT",
-          headers: { "If-Match": revision.current },
-          body: JSON.stringify({ action, document: next }),
-        },
-        180000,
-      );
-      revision.current = result.revision;
-      setData(result);
-      setDoc(result.document);
-      if (tab === "preview") setTab("details");
-      await onSaved();
-      if (closeAfter) onClose();
+      if (await queue.command(action)) await onSaved();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -261,7 +263,8 @@ export default function ServiceAgreement({
       title="Service Agreement"
       wide
       className="agreement-modal"
-      onClose={close}
+      onClose={() => void close()}
+      dismissible={false}
     >
       {!doc || !data ? (
         <div className="modal-body">
@@ -296,11 +299,10 @@ export default function ServiceAgreement({
             ))}
           </nav>
           <div className="modal-body agreement-body" aria-busy={busy}>
-            {error && <ErrorNotice>{t(error)}</ErrorNotice>}
-            {busy && (
-              <p role="status" className="form-hint">
-                {t("Preparing the agreement. Please keep this window open…")}
-              </p>
+            {error && (
+              <ErrorNotice retry={() => void queue.flush()}>
+                {t(error)}
+              </ErrorNotice>
             )}
             {data.source_changed && (
               <p className="agreement-changed">
@@ -414,11 +416,9 @@ export default function ServiceAgreement({
                     <input
                       type="checkbox"
                       checked={doc.enabled}
-                      onChange={(e) => {
-                        const next = { ...doc, enabled: e.target.checked };
-                        setDoc(next);
-                        void perform("save", next, true);
-                      }}
+                      onChange={(e) =>
+                        setDoc({ ...doc, enabled: e.target.checked })
+                      }
                     />
                     <span>
                       {t("Include Service Agreement in preview and download")}
@@ -788,18 +788,13 @@ export default function ServiceAgreement({
             </fieldset>
           </div>
           <footer className="modal-footer">
-            {dirty && (
-              <span role="status" className="agreement-save-state">
-                {t("Unsaved changes")}
-              </span>
-            )}
             <Button disabled={busy} onClick={close}>
               {t("Close")}
             </Button>
             <Button
               variant="primary"
               disabled={busy}
-              onClick={() => void perform("save", doc, true)}
+              onClick={() => void close()}
             >
               {t("Save and close")}
             </Button>
