@@ -544,8 +544,9 @@ def column_entries(c, page, factor):
 def plan(est, factor, zones, media):
     # The shared title is rendered separately. Start directly with the overview.
     ranged = bool(getattr(est, "_pre_range_summary", None))
-    pages = list_pages("overview", zones, ranged)
-    if media.shared:
+    scope_only = getattr(est, "_agreement_scope", False)
+    pages = [] if scope_only else list_pages("overview", zones, ranged)
+    if media.shared and not scope_only:
         media.reference_location = "project reference"
         pages.append(Page("reference", assets=media.cover))
     for zone in zones:
@@ -880,8 +881,9 @@ def generate_pre_estimate(est, output_path):
     c.setTitle(f'{est.client_name or est.title or "Project"} | Pre-Estimate')
     c.setAuthor(est.prepared_by or "WallPanels")
     c.setSubject("Preliminary interior scope and investment / Design V2")
-    pre_title(c, W, H, est)
-    c.showPage()
+    if not getattr(est, "_agreement_scope", False):
+        pre_title(c, W, H, est)
+        c.showPage()
     for page in pages:
         slide_background(c, W, H)
         brand(c)

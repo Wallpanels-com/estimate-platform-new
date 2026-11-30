@@ -22,6 +22,7 @@ export class ApiError extends Error {
 export async function request<T>(
   path: string,
   options: RequestInit = {},
+  timeoutMs = 30_000,
 ): Promise<T> {
   const headers = new Headers(options.headers);
   const token = tokenStorage.getItem(TOKEN_KEY);
@@ -46,8 +47,8 @@ export async function request<T>(
     ...options,
     headers,
     signal: options.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(30_000)])
-      : AbortSignal.timeout(30_000),
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
     let message = "The request could not be completed. Please try again.";

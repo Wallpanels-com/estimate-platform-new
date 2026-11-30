@@ -1,0 +1,127 @@
+"""Private agreement gate, reversible fill, frozen scope, payments and PDF assembly."""
+from copy import deepcopy
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch, AsyncMock
+import asyncio
+import re
+import sys
+import uuid
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT/'apps/backend'), str(ROOT/'tests')]
+from pydantic import ValidationError
+from pypdf import PdfReader
+from test_final_layout import estimate, zone
+from app.services import service_agreement as sa
+from app.services.flattened_pdf import render_presentation
+from app.api.v1.agreements import load
+from fastapi import HTTPException
+
+
+class Agreement(TestCase):
+    def fixture(self):
+        est = estimate([zone(count=3)])
+        est.id = uuid.UUID(sa.PROJECT);est.source_estimate_id=None
+        est.type='pre';est.prepared_by='QA';est.client_name='Test Client'
+        est.estimate_date=date(2026,11,30);est.pdf_layout={}
+        user=SimpleNamespace(id=uuid.UUID(sa.OWNER),is_active=True)
+        return est,user
+
+    def test_gate_exact_user_and_project(self):
+        est,user=self.fixture()
+        self.assertTrue(sa.available(user,est))
+        self.assertFalse(sa.available(SimpleNamespace(id=uuid.uuid4(),is_active=True),est))
+        user.is_active=False;self.assertFalse(sa.available(user,est));user.is_active=True
+        est.id=uuid.uuid4();self.assertFalse(sa.available(user,est))
+        est.source_estimate_id=uuid.UUID(sa.PROJECT);self.assertTrue(sa.available(user,est))
+        with patch('app.api.v1.agreements.load_estimate',new_callable=AsyncMock) as query:
+            with self.assertRaises(HTTPException) as error:
+                asyncio.run(load(est.id,SimpleNamespace(id=uuid.uuid4(),is_active=True),None))
+            self.assertEqual(error.exception.status_code,404);query.assert_not_called()
+
+    def test_fill_never_invents_and_undo_keeps_manual_changes(self):
+        est,_=self.fixture();before=deepcopy(est)
+        current={'document':sa.Document().model_dump(mode='json')}
+        filled=sa.apply_fill(current,est)
+        self.assertEqual(filled['document']['fields']['client'],'Test Client')
+        self.assertEqual(filled['document']['fields']['address'],'')
+        self.assertEqual(filled['document']['fields']['deposit'],'')
+        self.assertEqual(est,before)
+        filled['document']['fields']['client']='Manually corrected'
+        undone=sa.apply_fill(filled,est)
+        self.assertEqual(undone['document']['fields']['client'],'Manually corrected')
+        self.assertEqual(undone['document']['fields']['total'],'')
+        self.assertEqual(undone['autofill'],{})
+        est.client_name='Changed';est.line_items[0].total_price += Decimal('10')
+        updated=sa.apply_fill(filled,est,update=True)
+        self.assertEqual(updated['document']['fields']['client'],'Manually corrected')
+        self.assertNotEqual(updated['document']['fields']['total'],filled['document']['fields']['total'])
+
+    def test_template_fields_match_formatted_pdf(self):
+        for block in sa.template():
+            self.assertEqual(re.findall(r"\{\{\w+\}\}", block["text"]), re.findall(r"\{\{\w+\}\}", block["html"]), block["id"])
+        with TemporaryDirectory() as folder:
+            doc = sa.Document(fields=sa.Fields(total="43770.00"))
+            path = Path(folder)/"terms.pdf"
+            sa.render_text(doc, "after", path)
+            text = " ".join(p.extract_text() for p in PdfReader(path).pages)
+            self.assertIn("$43,770.00 (USD)", text)
+
+    def test_schedule_deposit_and_rounding(self):
+        doc=sa.Document(fields=sa.Fields(total='165232',deposit='10000',credit_stage=1),payments=[sa.Payment(title='Stage',percent=p) for p in (60,20,20)])
+        self.assertEqual(sa.payment_amounts(doc),[Decimal('99139.20'),Decimal('33046.40'),Decimal('33046.40')])
+        text=sa.replacements(doc)['payment_schedule']
+        self.assertIn('$23,046.40',text);self.assertNotIn('10% Project Confirmation',text)
+        rounded=sa.Document(fields=sa.Fields(total='0.05'))
+        self.assertEqual(sum(sa.payment_amounts(rounded)),Decimal('.05'))
+        self.assertTrue(all(v >= 0 for v in sa.payment_amounts(rounded)))
+        with self.assertRaises(ValidationError):sa.Document(payments=[sa.Payment(title='Stage',percent=90)])
+        with self.assertRaises(ValidationError):sa.Document(fields=sa.Fields(total='100',deposit='101'))
+        fixed=sa.Document(fields=sa.Fields(total='100'),payments=[sa.Payment(title='Deposit',mode='amount',amount=30),sa.Payment(title='Balance',percent=70)])
+        self.assertEqual(sa.payment_amounts(fixed),[Decimal(30),Decimal(70)])
+        with self.assertRaises(ValidationError):sa.Document(fields=sa.Fields(total='100'),payments=[sa.Payment(title='Stage',mode='amount',amount=99)])
+
+    def test_snapshot_and_exports_do_not_change_with_estimate(self):
+        est,user=self.fixture()
+        with TemporaryDirectory() as folder,patch.object(sa.settings,'STORAGE_PATH',folder):
+            snap=sa.capture(est,user)
+            current=sa.apply_fill({},est);current['document']['enabled']=True;current['snapshot']=snap
+            before=deepcopy(est);self.assertEqual(snap['fingerprint'],sa.fingerprint(est))
+            for mode in ('pre','final'):
+                text=' '.join(p.extract_text() for p in PdfReader(sa.snapshot_path(snap,mode)).pages)
+                self.assertNotIn('SERVICE AGREEMENT',text);self.assertNotIn('PROJECT OVERVIEW',text)
+                self.assertIn('investment summary',' '.join(text.lower().split()))
+                rendered=sa.compose(current,mode,Path(folder)/f'{mode}-agreement.pdf')
+                reader=PdfReader(rendered)
+                self.assertIn('SERVICE AGREEMENT',reader.pages[0].extract_text())
+                self.assertIn('SIGNATURES',reader.pages[-1].extract_text())
+                self.assertTrue(float(reader.pages[0].mediabox.height)>float(reader.pages[0].mediabox.width))
+                landscape=[i for i,p in enumerate(reader.pages) if float(p.mediabox.width)>float(p.mediabox.height)]
+                self.assertEqual(landscape,list(range(3,3+len(snap['pages'][mode]))))
+                self.assertEqual(len(reader.pages),17+len(snap['pages'][mode]))
+            self.assertEqual(est,before)
+            est.title='Changed after capture';est.line_items[0].name='Not in saved scope'
+            self.assertNotEqual(snap['fingerprint'],sa.fingerprint(est))
+            frozen=sa.compose(current,'pre',Path(folder)/'frozen.pdf')
+            self.assertNotIn('Not in saved scope',' '.join(p.extract_text() for p in PdfReader(frozen).pages))
+            est.pdf_layout[sa.KEY]=current
+            with patch('app.services.flattened_pdf.prepare_pdf',side_effect=lambda p:p),patch('app.services.pdf_optimization.render_for_user') as normal:
+                def generate_pre_estimate(*args):raise AssertionError('must use frozen pages')
+                render_presentation(user,generate_pre_estimate,est,Path(folder)/'private.pdf')
+                normal.assert_not_called()
+                normal.return_value=Path(folder)/'normal.pdf'
+                render_presentation(SimpleNamespace(id=uuid.uuid4(),is_active=True),generate_pre_estimate,est,Path(folder)/'other.pdf')
+                normal.assert_called_once()
+
+    def test_long_manual_text_flows_safely_and_is_escaped(self):
+        with TemporaryDirectory() as folder:
+            doc=sa.Document(overrides={'p3':'Long editable text <b>not markup</b> & details. '*350})
+            out=Path(folder)/'long.pdf';sa.render_text(doc,'before',out)
+            text=' '.join(p.extract_text() for p in PdfReader(out).pages)
+            self.assertIn('<b>not markup</b>',text)
+            self.assertIn('final acceptance of Exhibit A',text)
+            self.assertGreater(len(PdfReader(out).pages),3)

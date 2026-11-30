@@ -17,6 +17,7 @@ import {
   Settings2,
   Download,
   FileSpreadsheet,
+  FileText,
   Copy,
   Trash2,
   ChevronUp,
@@ -63,6 +64,7 @@ import AiInput from "../components/AiInput";
 import EstimatePdfPreview from "../components/EstimatePdfPreview";
 import ProposalBrandSwitch from "../components/ProposalBrandSwitch";
 import PresentationOptions from "../components/PresentationOptions";
+import ServiceAgreement from "../components/ServiceAgreement";
 import PresentationTaxForm from "../components/PresentationTaxForm";
 import PresentationNotesForm from "../components/PresentationNotesForm";
 import ZoneRangeForm, {
@@ -95,6 +97,7 @@ export default function Builder() {
   const [proposal, setProposal] = useState(false);
   const [details, setDetails] = useState(false);
   const [taxForm, setTaxForm] = useState(false);
+  const [agreementForm, setAgreementForm] = useState(false);
   const [notesZone, setNotesZone] = useState<string | null>(null);
   const [rangeZone, setRangeZone] = useState<string | null>(null);
   const [records, setRecords] = useState(false);
@@ -145,6 +148,12 @@ export default function Builder() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy, saveFailed, hasDrafts]);
+  const agreementTrial =
+    !!me?.service_agreement_trial_enabled &&
+    (estimate?.id === "807afe33-90f9-486b-9c96-6d73e7fd3ee1" ||
+      estimate?.source_estimate_id === "807afe33-90f9-486b-9c96-6d73e7fd3ee1");
+  const agreementState = estimate?.pdf_layout?.service_agreement_pilot as
+    { document?: { enabled?: boolean }; saved_at?: string } | undefined;
   const pdfMode: EstimatePdfMode = estimate?.type === "final" ? "final" : "pre";
   const pdfId = estimate?.id;
   const notesEnabled =
@@ -180,6 +189,7 @@ export default function Builder() {
         pdfMode === "final" ? "final-corporate-v15" : "pre-corporate-v11",
         "flat-pages-2560-q84-v2",
         proposalBrand,
+        agreementTrial ? agreementState?.saved_at : null,
         presentationVisibility.show_prices,
         presentationVisibility.show_grand_total,
         presentationVisibility.show_calculations,
@@ -980,16 +990,33 @@ export default function Builder() {
               <strong>{money(total)}</strong>
             </div>
             <div className="presentation-controls">
-              <ProposalBrandSwitch
-                value={proposalBrand}
-                disabled={busy || hasDrafts || saveFailed || !!exporting}
-                onChange={(brand) => {
-                  if (brand === proposalBrand) return;
-                  void mutate(() =>
-                    patch(`/estimates/${id}/proposal-brand`, { brand }),
-                  );
-                }}
-              />
+              <div
+                className={
+                  agreementTrial ? "presentation-brand-actions" : undefined
+                }
+              >
+                <ProposalBrandSwitch
+                  value={proposalBrand}
+                  disabled={busy || hasDrafts || saveFailed || !!exporting}
+                  onChange={(brand) => {
+                    if (brand === proposalBrand) return;
+                    void mutate(() =>
+                      patch(`/estimates/${id}/proposal-brand`, { brand }),
+                    );
+                  }}
+                />
+                {agreementTrial && (
+                  <Button
+                    aria-label={t("Service Agreement")}
+                    title={t("Edit Service Agreement")}
+                    aria-pressed={!!agreementState?.document?.enabled}
+                    disabled={busy || hasDrafts || saveFailed || !!exporting}
+                    onClick={() => setAgreementForm(true)}
+                  >
+                    <FileText size={17} />
+                  </Button>
+                )}
+              </div>
               <PresentationOptions
                 value={presentationVisibility}
                 taxEnabled={
@@ -1136,6 +1163,16 @@ export default function Builder() {
                 ),
               )
             }
+          />
+        ) : null}
+      </ModalPresence>
+      <ModalPresence>
+        {agreementForm && agreementTrial ? (
+          <ServiceAgreement
+            estimateId={estimate.id}
+            mode={pdfMode}
+            onClose={() => setAgreementForm(false)}
+            onSaved={refresh}
           />
         ) : null}
       </ModalPresence>

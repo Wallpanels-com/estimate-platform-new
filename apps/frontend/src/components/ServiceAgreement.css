@@ -1,0 +1,224 @@
+.agreement-modal.modal.wide {
+  width: min(1060px, calc(100vw - 32px));
+}
+.agreement-modal .modal-heading-text > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.agreement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 24px;
+}
+.agreement-actions .button {
+  font-size: 12px;
+  padding: 9px 12px;
+}
+.agreement-tabs {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.agreement-tabs button {
+  white-space: nowrap;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 12px 0;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.agreement-tabs button[aria-current] {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+.agreement-body {
+  min-height: 280px;
+}
+.agreement-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.agreement-fields > * + * {
+  margin-top: 18px;
+}
+.agreement-enabled {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.agreement-enabled input,
+.agreement-pages input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--ink);
+}
+.agreement-enabled span {
+  font-size: 13px;
+  font-weight: 600;
+}
+.agreement-enabled small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-top: 5px;
+}
+.agreement-changed {
+  padding: 12px;
+  border-left: 3px solid var(--bronze);
+  background: var(--soft);
+  font-size: 12px;
+}
+.agreement-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.agreement-payment {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.agreement-payment-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px 100px 110px 36px;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 12px;
+}
+.agreement-payment-head strong {
+  align-self: center;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.agreement-payment-head .button {
+  padding: 8px;
+}
+.agreement-paper {
+  padding: 32px;
+  border: 1px solid var(--border);
+  background: white;
+}
+.agreement-paper textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px;
+  font:
+    15px/1.5 Arial,
+    sans-serif;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #111;
+}
+.agreement-paper textarea:hover {
+  border-color: var(--border);
+}
+.agreement-paper textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.agreement-paper .agreement-heading-text {
+  font-weight: 700;
+}
+.agreement-center textarea {
+  text-align: center;
+}
+.agreement-paper > div + div {
+  margin-top: 8px;
+}
+.agreement-reset {
+  font-size: 11px;
+  color: var(--muted);
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.agreement-pages {
+  display: grid;
+  gap: 8px;
+}
+.agreement-pages label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  font-size: 13px;
+}
+.agreement-version {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.agreement-preview {
+  width: 100%;
+  height: 52vh;
+  border: 1px solid var(--border);
+}
+.agreement-modal .modal-footer > span {
+  margin-right: auto;
+}
+.presentation-brand-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  gap: 6px;
+  align-items: center;
+}
+.presentation-brand-actions .proposal-brand-switch button {
+  font-size: 10px;
+  padding: 4px 2px;
+}
+.presentation-brand-actions > .button {
+  width: 36px;
+  height: 42px;
+  padding: 0;
+}
+.presentation-brand-actions > .button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+@media (max-width: 600px) {
+  .agreement-actions,
+  .agreement-tabs {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .agreement-paper {
+    padding: 8px;
+  }
+  .agreement-payment-head {
+    grid-template-columns: 60px minmax(0, 1fr) 90px 36px;
+  }
+  .agreement-payment-head .field:first-child {
+    grid-column: 1 / -1;
+  }
+  .agreement-modal .modal-footer {
+    flex-wrap: wrap;
+  }
+  .agreement-modal .modal-footer > span {
+    flex-basis: 100%;
+  }
+}

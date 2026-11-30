@@ -218,6 +218,9 @@ async def final_check(
     if getattr(estimate, 'source_estimate_id', None):
         estimate = await synchronize(db, estimate)
         await db.commit()
+    from app.services.service_agreement import available, state
+    if available(current_user, estimate) and state(estimate).get("document", {}).get("enabled"):
+        return {"warnings": [], "errors": []}
     checks = quote(estimate)
     missing_photo_zones = []
     for zone in estimate.zones:

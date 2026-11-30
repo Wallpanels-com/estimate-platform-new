@@ -1,0 +1,2285 @@
+[
+  {
+    "id": "p0",
+    "text": "SERVICE AGREEMENT",
+    "html": "<b>SERVICE AGREEMENT</b>",
+    "section": "Introduction",
+    "part": "before",
+    "heading": false,
+    "center": true
+  },
+  {
+    "id": "p1",
+    "text": "WALLPANELS.US LLC",
+    "html": "<b>WALLPANELS.US LLC</b><b>\n</b>",
+    "section": "Introduction",
+    "part": "before",
+    "heading": false,
+    "center": true
+  },
+  {
+    "id": "p3",
+    "text": "1300 Stirling Rd, Suite 4B, Dania Beach, FL 33004",
+    "html": "1300 Stirling Rd, Suite 4B, Dania Beach, FL 33004",
+    "section": "Introduction",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p4",
+    "text": "This Service Agreement (“Agreement”) is made on {{date}} between:",
+    "html": "This Service Agreement (“Agreement”) is made on {{date}} between:",
+    "section": "Introduction",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p5",
+    "text": "WALLPANELS.US LLC (“Company”)",
+    "html": "WALLPANELS.US LLC (“Company”)",
+    "section": "Introduction",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p6",
+    "text": "and",
+    "html": "and",
+    "section": "Introduction",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p7",
+    "text": "Client Name: {{client}}",
+    "html": "Client Name: {{client}}",
+    "section": "Introduction",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p8",
+    "text": "Project Address: {{address}}",
+    "html": "Project Address: {{address}}",
+    "section": "Introduction",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p9",
+    "text": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "html": "<b>1. Agreement Formation; Scope; Approvals; Production Authorization</b>",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p10",
+    "text": "1.1 Effective Date; When the Agreement Is Concluded",
+    "html": "<b>1.1 Effective Date; When the Agreement Is Concluded</b>",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p11",
+    "text": "This Agreement is a binding contract and is concluded and effective on the date it is signed by the last Party (the “Effective Date”). Upon the Effective Date, the Parties are legally bound by the terms of this Agreement, including, without limitation, payment terms, confidentiality (if any), communication rules, pre-production services, and limitations of liability.",
+    "html": "This Agreement is a <b>binding contract</b> and is <b>concluded and effective</b> on the date it is signed by the last Party (the “Effective Date”). Upon the Effective Date, the Parties are legally bound by the terms of this Agreement, including, without limitation, payment terms, confidentiality (if any), communication rules, pre-production services, and limitations of liability.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p12",
+    "text": "1.2 Two-Phase Structure; Pre-Production vs. Production",
+    "html": "<b>1.2 Two-Phase Structure; Pre-Production vs. Production</b>",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p13",
+    "text": "The Parties acknowledge that the Project proceeds in two phases:",
+    "html": "The Parties acknowledge that the Project proceeds in two phases:",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p14",
+    "text": "(a) Pre-Production Phase. Begins on the Effective Date and is intended to finalize scope, design, materials, and pricing documentation.",
+    "html": "<b>(a) Pre-Production Phase.</b> Begins on the Effective Date and is intended to finalize scope, design, materials, and pricing documentation.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p15",
+    "text": "(b) Production Phase. Includes procurement, fabrication, delivery, and installation (if included) and may begin only after the conditions in Section 1.4 are satisfied.",
+    "html": "<b>(b) Production Phase.</b> Includes procurement, fabrication, delivery, and installation (if included) and may begin <b>only</b> after the conditions in Section 1.4 are satisfied.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p16",
+    "text": "1.3 Pre-Production Services",
+    "html": "<b>1.3 Pre-Production Services</b>",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p17",
+    "text": "Upon receipt of the Project Confirmation Fee in Section 3, the Company will perform pre-production services as applicable to the Project, which may include: site visit(s) and measurements, design development, preliminary drawings/visualizations, and preparation of an itemized Estimate and draft exhibits for Client review.",
+    "html": "Upon receipt of the <b>Project Confirmation Fee</b> in Section 3, the Company will perform pre-production services as applicable to the Project, which may include: site visit(s) and measurements, design development, preliminary drawings/visualizations, and preparation of an itemized <b>Estimate</b> and draft exhibits for Client review.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p18",
+    "text": "For clarity, pre-production services do not authorize fabrication or procurement of project-specific materials unless and until Section 1.4 is satisfied.",
+    "html": "For clarity, pre-production services do <b>not</b> authorize fabrication or procurement of project-specific materials unless and until Section 1.4 is satisfied.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p19",
+    "text": "1.3.1 Revisions and Iterations",
+    "html": "<b>1.3.1 Revisions and Iterations</b>",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p20",
+    "text": "As part of the Pre-Production Services, the Company includes up to three (3) rounds of revisions to the design, drawings, specifications, and related pre-production documents.",
+    "html": "As part of the Pre-Production Services, the Company includes <b>up to three (3) rounds of revisions</b> to the design, drawings, specifications, and related pre-production documents.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p21",
+    "text": "Each revision round may include multiple comments, requested changes, adjustments, or clarifications from the Client, provided that all such requests are submitted together as one consolidated set of comments. For example, if the Client provides multiple requested changes in one email, message, document, or marked-up drawing, such consolidated submission will be considered one revision round.",
+    "html": "Each revision round may include multiple comments, requested changes, adjustments, or clarifications from the Client, provided that all such requests are submitted together as <b>one consolidated set of comments</b>. For example, if the Client provides multiple requested changes in one email, message, document, or marked-up drawing, such consolidated submission will be considered <b>one revision round</b>.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p22",
+    "text": "The Client is encouraged to review each version carefully and provide all comments for that round at the same time in order to keep the Project moving efficiently and avoid unnecessary delays.",
+    "html": "The Client is encouraged to review each version carefully and provide all comments for that round at the same time in order to keep the Project moving efficiently and avoid unnecessary delays.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p23",
+    "text": "Beginning with the fourth (4th) revision round, each additional revision round shall be subject to an additional fee of $100 per round, unless otherwise agreed in writing by the Parties.",
+    "html": "Beginning with the <b>fourth (4th) revision round</b>, each additional revision round shall be subject to an additional fee of <b>$100 per round</b>, unless otherwise agreed in writing by the Parties.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p24",
+    "text": "Additional revision rounds may also extend the Project timeline. The Company is not responsible for delays caused by late, incomplete, repeated, or additional Client revision requests.",
+    "html": "Additional revision rounds may also extend the Project timeline. The Company is not responsible for delays caused by late, incomplete, repeated, or additional Client revision requests.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p25",
+    "text": "For clarity, revisions do not include changes that materially alter the approved scope, materials, dimensions, configuration, or pricing of the Project. Any such changes may require a separate Change Order and may affect the Total Contract Price and Project timeline.",
+    "html": "For clarity, revisions do not include changes that materially alter the approved scope, materials, dimensions, configuration, or pricing of the Project. Any such changes may require a separate <b>Change Order</b> and may affect the Total Contract Price and Project timeline.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p26",
+    "text": "1.4 Scope and Price to Be Defined; Conditions Precedent to Production",
+    "html": "<b>1.4 Scope and Price to Be Defined; Conditions Precedent to Production</b>",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p27",
+    "text": "The Company’s obligation to perform, deliver, and/or install Services and deliverables:",
+    "html": "The Company’s obligation to perform, deliver, and/or install <b>Services and deliverables</b>:",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p28",
+    "text": "1. Exhibit A (Final Offer & Scope of Work) is incorporated into this Agreement and executed by both Parties upon signing;",
+    "html": "1. <b>Exhibit A (Final Offer &amp; Scope of Work)</b> is incorporated into this Agreement and executed by both Parties upon signing;",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p29",
+    "text": "2. Exhibit B – Final Approval Form shall be completed and executed by the Client during the pre-production approval stage, following final confirmation of all technical drawings, specifications, the Approved Materials List, and the referenced Estimate, and prior to the commencement of procurement or production; and",
+    "html": "2. <b>Exhibit B – Final Approval Form</b> shall be completed and executed by the Client during the pre-production approval stage, following final confirmation of all technical drawings, specifications, the Approved Materials List, and the referenced Estimate, and prior to the commencement of procurement or production; and",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p30",
+    "text": "3. The Company receives the Production Deposit and any other payments then due under Section 3.",
+    "html": "3. The Company receives the <b>Production Deposit</b> and any other payments then due under Section 3.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p31",
+    "text": "Unless and until all Production Authorization Conditions are satisfied, no production is authorized, and the Company shall have no obligation to perform, deliver, and/or install Services and deliverables.",
+    "html": "Unless and until all Production Authorization Conditions are satisfied, <b>no production is authorized</b>, and the Company shall have <b>no obligation to perform, deliver, and/or install Services and deliverables</b>.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p32",
+    "text": "1.5 Exhibit A; Exhibit B; Estimate; Controlling Documents",
+    "html": "<b>1.5 Exhibit A; Exhibit B; Estimate; Controlling Documents</b><b>\n</b>",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p33",
+    "text": "The detailed scope of Services and deliverables is limited to those expressly marked as “Included” in Exhibit A. The final approved design, specifications, Approved Materials List, and total cost are confirmed in Exhibit B, based on the Estimate identified in Exhibit A/Exhibit B.",
+    "html": "The detailed scope of Services and deliverables is limited to those expressly marked as “Included” in <b>Exhibit A</b>. The final approved design, specifications, Approved Materials List, and total cost are confirmed in <b>Exhibit B</b>, based on the <b>Estimate</b> identified in Exhibit A/Exhibit B.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p34",
+    "text": "If there is any conflict between general descriptions in this Agreement and the itemized scope/pricing in the referenced Estimate, the itemized scope/pricing in the Estimate controls.",
+    "html": "If there is any conflict between general descriptions in this Agreement and the itemized scope/pricing in the referenced Estimate, the <b>itemized scope/pricing in the Estimate controls</b>.",
+    "section": "1. Agreement Formation; Scope; Approvals; Production Authorization",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p35",
+    "text": "EXHIBIT A – Final Offer & Scope of Work",
+    "html": "<b>EXHIBIT A – Final Offer &amp; Scope of Work</b><b>\n</b>",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p36",
+    "text": "The Final Offer and detailed Scope of Work, including all approved design renderings, materials, finishes, specifications, itemized pricing, and total project cost, are provided on the following pages and are incorporated into this Agreement as Exhibit A.",
+    "html": "The <b>Final Offer</b> and detailed <b>Scope of Work</b>, including all approved design renderings, materials, finishes, specifications, itemized pricing, and total project cost, are provided on the following pages and are incorporated into this Agreement as Exhibit A.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p37",
+    "text": "Client acknowledges that they have reviewed and fully understood the Final Offer and Scope of Work presented on the following pages prior to signing this Agreement. By signing, Client confirms their final approval and acceptance of all listed work, design elements, materials, specifications, and pricing.",
+    "html": "Client acknowledges that they have reviewed and fully understood the Final Offer and Scope of Work presented on the following pages prior to signing this Agreement. By signing, Client confirms their final approval and acceptance of all listed work, design elements, materials, specifications, and pricing.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p38",
+    "text": "Only items and services expressly included in the Final Offer and Scope of Work are covered by the agreed Contract Price. Any additional work, modifications, or design changes shall require a separate written Change Order approved by both parties.",
+    "html": "Only items and services expressly included in the Final Offer and Scope of Work are covered by the agreed Contract Price. Any additional work, modifications, or design changes shall require a separate written Change Order approved by both parties.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p39",
+    "text": "Client acknowledges and agrees that:",
+    "html": "Client acknowledges and agrees that:",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p40",
+    "text": "1. By signing this Agreement, Client confirms that they have reviewed, understood, and approved all work, design elements, materials, specifications, and pricing expressly outlined in Exhibit A.",
+    "html": "1. By signing this Agreement, Client confirms that they have reviewed, understood, and approved all work, design elements, materials, specifications, and pricing expressly outlined in Exhibit A.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p41",
+    "text": "2. Exhibit A represents the final agreed-upon scope of the project. Only the items and services expressly identified in Exhibit A are included in the Contract Price. Any items, features, materials, or services not specifically listed are excluded, even if depicted in renderings or other visual references, unless expressly identified as included.",
+    "html": "2. Exhibit A represents the final agreed-upon scope of the project. Only the items and services expressly identified in Exhibit A are included in the Contract Price. Any items, features, materials, or services not specifically listed are excluded, even if depicted in renderings or other visual references, unless expressly identified as included.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p42",
+    "text": "3. Any modifications, additions, substitutions, or deviations requested by Client after approval shall be subject to a separate written Change Order, which may result in additional costs and adjustments to the project timeline. No such changes shall be binding unless approved in writing by both parties.",
+    "html": "3. Any modifications, additions, substitutions, or deviations requested by Client after approval shall be subject to a separate written Change Order, which may result in additional costs and adjustments to the project timeline. No such changes shall be binding unless approved in writing by both parties.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p43",
+    "text": "4. Client acknowledges that the approved Scope of Work and associated pricing constitute the agreed contractual basis for the project. Contractor shall not be obligated to provide additional work, materials, or design features beyond those expressly included in Exhibit A without an approved Change Order.",
+    "html": "4. Client acknowledges that the approved Scope of Work and associated pricing constitute the agreed contractual basis for the project. Contractor shall not be obligated to provide additional work, materials, or design features beyond those expressly included in Exhibit A without an approved Change Order.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p44",
+    "text": "By signing this Agreement, Client confirms their final acceptance of Exhibit A and authorizes Contractor to proceed in accordance with the approved Scope of Work.",
+    "html": "By signing this Agreement, Client confirms their final acceptance of Exhibit A and authorizes Contractor to proceed in accordance with the approved Scope of Work.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "before",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p45",
+    "text": "1.5.1 Material Quantity and Square Footage Calculation",
+    "html": "<b>1.5.1 Material Quantity and Square Footage Calculation</b><b>\n</b>",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p46",
+    "text": "Client acknowledges and agrees that the square footage specified in the Estimate and Scope of Work may exceed the actual surface area of the walls or other areas being covered. The listed square footage represents the estimated quantity of materials required for the Project, rather than solely the physical dimensions of the installation area. Material quantities may include allowances for cutting, trimming, panel layout, pattern alignment, material waste, fabrication requirements, and other installation-related considerations. Accordingly, any difference between the listed material square footage and the actual wall or installation surface area shall not, by itself, constitute an error in measurement, overcharging, or grounds for a price reduction, refund, or adjustment to the agreed Contract Price.",
+    "html": "Client acknowledges and agrees that the square footage specified in the Estimate and Scope of Work may exceed the actual surface area of the walls or other areas being covered. The listed square footage represents the estimated quantity of materials required for the Project, rather than solely the physical dimensions of the installation area. Material quantities may include allowances for cutting, trimming, panel layout, pattern alignment, material waste, fabrication requirements, and other installation-related considerations. Accordingly, any difference between the listed material square footage and the actual wall or installation surface area shall not, by itself, constitute an error in measurement, overcharging, or grounds for a price reduction, refund, or adjustment to the agreed Contract Price.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p47",
+    "text": "1.6 Reliance on Approved Information",
+    "html": "<b>1.6 Reliance on Approved Information</b><b>\n</b>",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p48",
+    "text": "All Services and Products are created based on drawings, measurements, site conditions, materials, and specifications approved in accordance with Exhibit B. To the extent the Client provides drawings, measurements, or specifications, the Client is responsible for their accuracy.",
+    "html": "All Services and Products are created based on drawings, measurements, site conditions, materials, and specifications approved in accordance with <b>Exhibit B</b>. To the extent the Client provides drawings, measurements, or specifications, the Client is responsible for their accuracy.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p49",
+    "text": "1.7 Final Design Approval Requirement",
+    "html": "<b>1.7 Final Design Approval Requirement</b><b>\n</b>",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p50",
+    "text": "Before procurement or production can begin, the Client must sign Exhibit B – Final Approval Form confirming approval of the final design, drawings, specifications, the Approved Materials List, and the total cost per the applicable Estimate. No procurement, production, or fabrication will begin until Exhibit B is fully signed.",
+    "html": "Before procurement or production can begin, the Client must sign <b>Exhibit B – Final Approval Form</b> confirming approval of the final design, drawings, specifications, the Approved Materials List, and the total cost per the applicable Estimate. <b>No procurement, production, or fabrication will begin until Exhibit B is fully signed.</b>",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p51",
+    "text": "1.8 Materials Selection and Approved Materials List",
+    "html": "<b>1.8 Materials Selection and Approved Materials List</b><b>\n</b>",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p52",
+    "text": "All materials, finishes, colors, hardware, glass types, lighting components (if any), and other specifications required for the Project must be selected, listed, and confirmed by both Parties prior to the start of procurement/production. The complete list of approved materials (the “Approved Materials List”) will be attached to Exhibit B and requires the Client’s signature. Only the materials included in the Approved Materials List (and/or specifically itemized in the applicable Estimate) will be used. Any changes after signing Exhibit B must follow the Change Order procedure and may affect pricing and timelines.",
+    "html": "All materials, finishes, colors, hardware, glass types, lighting components (if any), and other specifications required for the Project must be selected, listed, and confirmed by both Parties prior to the start of procurement/production. The complete list of approved materials (the “Approved Materials List”) will be attached to Exhibit B and requires the Client’s signature. Only the materials included in the Approved Materials List (and/or specifically itemized in the applicable Estimate) will be used. Any changes after signing Exhibit B must follow the Change Order procedure and may affect pricing and timelines.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p53",
+    "text": "1.9 Custom Products; Non-Refundable After Production Start; Production Start Definition",
+    "html": "<b>1.9 Custom Products; Non-Refundable After Production Start; Production Start Definition</b><b>\n</b>",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p54",
+    "text": "Custom Products are made to order. Visualizations are conceptual and may vary due to material characteristics, lighting, monitor calibration, and site conditions. Custom Installation Services and materials are project-specific.",
+    "html": "Custom Products are made to order. Visualizations are conceptual and may vary due to material characteristics, lighting, monitor calibration, and site conditions. <b>Custom Installation Services and materials</b> are project-specific.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p55",
+    "text": "For purposes of this Agreement, “Production has begun” means the occurrence of any of the following: (i) the Company orders or commits to order project-specific materials/hardware; (ii) fabrication is started (including cutting, milling, finishing, assembly); (iii) shop drawings are released “for fabrication”; or (iv) the Company schedules/commits installation labor or subcontractors specifically for the Project.",
+    "html": "For purposes of this Agreement, “<b>Production has begun</b>” means the occurrence of any of the following: (i) the Company orders or commits to order project-specific materials/hardware; (ii) fabrication is started (including cutting, milling, finishing, assembly); (iii) shop drawings are released “for fabrication”; or (iv) the Company schedules/commits installation labor or subcontractors specifically for the Project.",
+    "section": "EXHIBIT A – Final Offer & Scope of Work",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p56",
+    "text": "2. Responsibilities of the Parties:",
+    "html": "<b>2. Responsibilities of the Parties:</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p57",
+    "text": "2.1 Responsibilities of the Company",
+    "html": "<b>2.1 Responsibilities of the Company</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p58",
+    "text": "The Company shall:",
+    "html": "The Company shall:",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p59",
+    "text": "• Provide only the Services expressly marked as “Included” in Exhibit A, subject to the terms of this Agreement and the Production Authorization Conditions in Section 1.4.",
+    "html": "• Provide only the Services expressly marked as “Included” in Exhibit A, subject to the terms of this Agreement and the Production Authorization Conditions in Section 1.4.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p60",
+    "text": "• Use commercially reasonable efforts to communicate estimated timelines and scheduling updates; all timelines are estimates and depend on Client approvals, site readiness, material availability, and third-party constraints.",
+    "html": "• Use commercially reasonable efforts to communicate estimated timelines and scheduling updates; all timelines are estimates and depend on Client approvals, site readiness, material availability, and third-party constraints.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p61",
+    "text": "• If Delivery and/or Installation are included in Exhibit A and/or Exhibit B, coordinate and perform such work as applicable.",
+    "html": "• If Delivery and/or Installation are included in Exhibit A and/or Exhibit B, coordinate and perform such work as applicable.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p62",
+    "text": "• Perform a basic cleanup of the immediate work area upon completion of its on-site installation work (removal of the Company’s packaging and job-related debris from work zones only). General or deep cleaning is not included.",
+    "html": "• Perform a basic cleanup of the immediate work area upon completion of its on-site installation work (removal of the Company’s packaging and job-related debris from work zones only). General or deep cleaning is not included.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p63",
+    "text": "Additional Costs and Changes. If the Client requests changes, or if additional costs arise due to inaccurate information, unforeseen site conditions, access limitations, third-party interference, or Client delays, the Company will notify the Client. The Company is not required to proceed with any changed or additional scope unless the Client approves it in writing pursuant to the Change Order procedure of this Agreement (email/e-sign acceptable).",
+    "html": "<b>Additional Costs and Changes.</b> If the Client requests changes, or if additional costs arise due to inaccurate information, unforeseen site conditions, access limitations, third-party interference, or Client delays, the Company will notify the Client. The Company is not required to proceed with any changed or additional scope unless the Client approves it in writing pursuant to the Change Order procedure of this Agreement (email/e-sign acceptable).",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p64",
+    "text": "2.2 Responsibilities of the Client",
+    "html": "<b>2.2 Responsibilities of the Client</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p65",
+    "text": "The Client shall:",
+    "html": "The Client shall:",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p66",
+    "text": "• Provide accurate and complete information, including drawings, measurements (if provided by Client), site conditions, building rules, and any other requirements that may affect the Project.",
+    "html": "• Provide accurate and complete information, including drawings, measurements (if provided by Client), site conditions, building rules, and any other requirements that may affect the Project.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p67",
+    "text": "• Provide safe, timely access to the site for measurements, delivery, installation, and related work, including any required building permissions and coordination (parking, elevator reservation, loading dock access, HOA/condo approvals, work-hour restrictions, security procedures, etc.).",
+    "html": "• Provide safe, timely access to the site for measurements, delivery, installation, and related work, including any required building permissions and coordination (parking, elevator reservation, loading dock access, HOA/condo approvals, work-hour restrictions, security procedures, etc.).",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p68",
+    "text": "• Review and approve drawings/specifications and timely execute Exhibit A and Exhibit B as required under Section 1.4, to avoid delays.",
+    "html": "• Review and approve drawings/specifications and timely execute <b>Exhibit A and Exhibit B</b> as required under Section 1.4, to avoid delays.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p69",
+    "text": "• Make all payments strictly in accordance with Section 3 of this Agreement.",
+    "html": "• Make all payments strictly in accordance with Section 3 of this Agreement.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p70",
+    "text": "• Prepare the installation area prior to on-site work, including removing valuables and clearing work zones as reasonably required.",
+    "html": "• Prepare the installation area prior to on-site work, including removing valuables and clearing work zones as reasonably required.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p71",
+    "text": "• Provide necessary on-site resources reasonably required for installation (for example: adequate lighting, electrical power, and a clear workspace), if applicable.",
+    "html": "• Provide necessary on-site resources reasonably required for installation (for example: adequate lighting, electrical power, and a clear workspace), if applicable.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p72",
+    "text": "Delays and Additional Fees. Delays caused by missing approvals, inaccurate information, lack of access, site not being ready, or Client-controlled third parties may extend timelines and may result in additional fees, including re-trip, rescheduling, standby time, storage, and/or additional labor.",
+    "html": "<b>Delays and Additional Fees.</b> Delays caused by missing approvals, inaccurate information, lack of access, site not being ready, or Client-controlled third parties may extend timelines and may result in additional fees, including re-trip, rescheduling, standby time, storage, and/or additional labor.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p73",
+    "text": "2.2.1 Disclosure of Concealed Utilities",
+    "html": "<b>2.2.1 Disclosure of Concealed Utilities</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p74",
+    "text": "The Client shall, prior to the commencement of any work, provide written notice to the Company of any concealed utilities or systems, including, without limitation, plumbing, sewage, electrical, gas, low-voltage wiring, data cables, sprinkler lines, or any other installations located within walls, floors, ceilings, or other structures in the work area.",
+    "html": "The Client shall, prior to the commencement of any work, provide written notice to the Company of any concealed utilities or systems, including, without limitation, plumbing, sewage, electrical, gas, low-voltage wiring, data cables, sprinkler lines, or any other installations located within walls, floors, ceilings, or other structures in the work area.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p75",
+    "text": "The Company shall be entitled to rely on the accuracy and completeness of such notice. If the Client fails to provide such written notice, the Company shall not be liable for any damage to concealed utilities or systems not disclosed by the Client, nor for any resulting losses, delays, disruptions, repairs, or additional costs arising from such undisclosed conditions.",
+    "html": "The Company shall be entitled to rely on the accuracy and completeness of such notice. If the Client fails to provide such written notice, the Company shall not be liable for any damage to concealed utilities or systems not disclosed by the Client, nor for any resulting losses, delays, disruptions, repairs, or additional costs arising from such undisclosed conditions.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p76",
+    "text": "If concealed utilities or systems are discovered during performance of the work, and such conditions affect the scope, method, timing, or cost of the Project, the Company may suspend the affected work and issue a Change Order for any additional work, delay, or cost reasonably required as a result.",
+    "html": "If concealed utilities or systems are discovered during performance of the work, and such conditions affect the scope, method, timing, or cost of the Project, the Company may suspend the affected work and issue a Change Order for any additional work, delay, or cost reasonably required as a result.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p77",
+    "text": "2.3 Media Release",
+    "html": "<b>2.3 Media Release</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p78",
+    "text": "By signing this Agreement, the Client agrees to allow the Company to photograph and film the Project during various stages, from design development to final completion.",
+    "html": "By signing this Agreement, the Client agrees to allow the Company to photograph and film the Project during various stages, from design development to final completion.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p79",
+    "text": "Marketing Use: The Client authorizes the Company to use these photos and videos for its portfolio, social media, and promotional materials related to the WALLPANELS.US and VERONA HOME brands.",
+    "html": "Marketing Use: The Client authorizes the Company to use these photos and videos for its portfolio, social media, and promotional materials related to the WALLPANELS.US and VERONA HOME brands.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p80",
+    "text": "Privacy First: The Company is committed to the Client's privacy and will not publish the Client’s name, address, or personal identifiers.",
+    "html": "Privacy First: The Company is committed to the Client&#x27;s privacy and will not publish the Client’s name, address, or personal identifiers.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p81",
+    "text": "Sensitive Information: The Company will use commercially reasonable efforts to ensure that faces, personal photographs, or private documents are not captured or displayed.",
+    "html": "Sensitive Information: The Company will use commercially reasonable efforts to ensure that faces, personal photographs, or private documents are not captured or displayed.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p82",
+    "text": "Client Benefit: Upon request, the Company may share high-quality digital copies of the final Project photos with the Client for their personal, non-commercial use.",
+    "html": "Client Benefit: Upon request, the Company may share high-quality digital copies of the final Project photos with the Client for their personal, non-commercial use.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p83",
+    "text": "2.4 Site Access, Safety, and Third-Party Responsibilities",
+    "html": "<b>2.4 Site Access, Safety, and Third-Party Responsibilities</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p84",
+    "text": "The Client shall provide the Company safe, uninterrupted access to the project site for measurements, delivery, installation, and all related work.",
+    "html": "The Client shall provide the Company safe, uninterrupted access to the project site for measurements, delivery, installation, and all related work.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p85",
+    "text": "The Client must ensure that:",
+    "html": "The Client must ensure that:",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p86",
+    "text": "• Work zones are prepared for installation, including removal of furniture and personal belongings from work areas and providing clear, unobstructed surfaces and walls.",
+    "html": "• Work zones are prepared for installation, including removal of furniture and personal belongings from work areas and providing clear, unobstructed surfaces and walls.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p87",
+    "text": "• No third-party contractors, building staff, guests, children, pets, or other individuals interfere with tools, equipment, materials, or the installation process.",
+    "html": "• No third-party contractors, building staff, guests, children, pets, or other individuals interfere with tools, equipment, materials, or the installation process.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p88",
+    "text": "• The Client shall ensure that children, guests, pets, and other unauthorized persons do not enter or remain in active installation areas. The Client is responsible for supervising minors and ensuring that all household members and visitors comply with communicated safety warnings and access restrictions. The Company may suspend work if these requirements are not followed. To the extent permitted by applicable law, the Company shall not be liable for injuries resulting from unauthorized access or failure to follow safety warnings, except to the extent caused by the Company's own negligence.",
+    "html": "• The Client shall ensure that children, guests, pets, and other unauthorized persons do not enter or remain in active installation areas. The Client is responsible for supervising minors and ensuring that all household members and visitors comply with communicated safety warnings and access restrictions. The Company may suspend work if these requirements are not followed. To the extent permitted by applicable law, the Company shall not be liable for injuries resulting from unauthorized access or failure to follow safety warnings, except to the extent caused by the Company&#x27;s own negligence.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p89",
+    "text": "• If the Client requests or authorizes storage of the Company’s tools, materials, or finished products on site during a multi-day installation, the Client is responsible for taking reasonable measures to protect such items from theft or damage by third parties. Any damage caused by third parties is the Client’s responsibility.",
+    "html": "• If the Client requests or authorizes storage of the Company’s tools, materials, or finished products on site during a multi-day installation, the Client is responsible for taking reasonable measures to protect such items from theft or damage by third parties. Any damage caused by third parties is the Client’s responsibility.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p90",
+    "text": "Stop Work Right. If site conditions are unsafe, access is obstructed, or third parties interfere with the work, the Company may pause or stop work until conditions are corrected. The Company may depart the site after making the work area reasonably safe. Resulting delays, rescheduling, standby time, or additional trips may be billable.",
+    "html": "<b>Stop Work Right.</b> If site conditions are unsafe, access is obstructed, or third parties interfere with the work, the Company may pause or stop work until conditions are corrected. The Company may depart the site after making the work area reasonably safe. Resulting delays, rescheduling, standby time, or additional trips may be billable.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p91",
+    "text": "Permissions and Access Coordination. The Client must secure all necessary building permissions and access arrangements (including elevator reservation, loading dock access, and any required building work permits). Delays caused by missing permissions or access restrictions are not the Company’s responsibility.",
+    "html": "<b>Permissions and Access Coordination.</b> The Client must secure all necessary building permissions and access arrangements (including elevator reservation, loading dock access, and any required building work permits). Delays caused by missing permissions or access restrictions are not the Company’s responsibility.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p92",
+    "text": "2.5 Work Requiring City Permits",
+    "html": "<b>2.5 Work Requiring City Permits</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p93",
+    "text": "The Company performs only those services that do not require city, county, or state building permits.",
+    "html": "The Company performs only those services that do not require city, county, or state building permits.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p94",
+    "text": "If the Project includes any work that legally requires permits or licensed trades (including, without limitation, electrical, plumbing, structural modifications, or any other construction regulated by local code), the Client is fully responsible for:",
+    "html": "If the Project includes any work that legally requires permits or licensed trades (including, without limitation, electrical, plumbing, structural modifications, or any other construction regulated by local code), the Client is fully responsible for:",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p95",
+    "text": "• obtaining all required permits and approvals;",
+    "html": "• obtaining all required permits and approvals;",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p96",
+    "text": "• hiring properly licensed contractors for such work;",
+    "html": "• hiring properly licensed contractors for such work;",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p97",
+    "text": "• ensuring compliance with all local regulations;",
+    "html": "• ensuring compliance with all local regulations;",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p98",
+    "text": "• covering all related fees, inspections, and administrative costs.",
+    "html": "• covering all related fees, inspections, and administrative costs.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p99",
+    "text": "The Company does not perform, supervise, or take responsibility for any work that must be completed by licensed professionals under applicable law. The Company is not responsible for delays, additional costs, or limitations caused by the Client’s failure to obtain required permits or approvals.",
+    "html": "The Company does not perform, supervise, or take responsibility for any work that must be completed by licensed professionals under applicable law. The Company is not responsible for delays, additional costs, or limitations caused by the Client’s failure to obtain required permits or approvals.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p100",
+    "text": "2.6 Installation, Licensing, Subcontractors, and Insurance",
+    "html": "<b>2.6 Installation, Licensing, Subcontractors, and Insurance</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p101",
+    "text": "2.6.1 Installation Responsibility",
+    "html": "<b>2.6.1 Installation Responsibility</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p102",
+    "text": "If installation services are included in Exhibit A and/or Exhibit B, the Company will perform installation either (a) with its own personnel, or (b) through subcontractors engaged by the Company who are commercially reasonable for the scope and, where required, properly licensed and insured.",
+    "html": "If installation services are included in Exhibit A and/or Exhibit B, the Company will perform installation either (a) with its own personnel, or (b) through subcontractors engaged by the Company who are commercially reasonable for the scope and, where required, properly licensed and insured.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p103",
+    "text": "If installation is not included, the Client is solely responsible for selecting, hiring, and managing any installer(s). In such case, the Company shall have no responsibility for workmanship, safety, scheduling, code compliance, or performance of the Client’s installer(s) or other third parties.",
+    "html": "If installation is not included, the Client is solely responsible for selecting, hiring, and managing any installer(s). In such case, the Company shall have no responsibility for workmanship, safety, scheduling, code compliance, or performance of the Client’s installer(s) or other third parties.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p104",
+    "text": "2.6.2 Licensing and Permits; Client Notice Requirement",
+    "html": "<b>2.6.2 Licensing and Permits; Client Notice Requirement</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p105",
+    "text": "The Parties acknowledge Section 2.5 (Work Requiring City Permits). The Company is not acting as a general contractor.",
+    "html": "The Parties acknowledge Section 2.5 (Work Requiring City Permits). The Company is not acting as a general contractor.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p106",
+    "text": "Unless expressly agreed in writing, the Client is solely responsible for (i) determining whether permits, inspections, or licensed trades are required for the Project and/or installation, and (ii) obtaining all such permits and approvals, and engaging properly licensed contractor(s) for any regulated work.",
+    "html": "Unless expressly agreed in writing, the Client is solely responsible for (i) determining whether permits, inspections, or licensed trades are required for the Project and/or installation, and (ii) obtaining all such permits and approvals, and engaging properly licensed contractor(s) for any regulated work.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p107",
+    "text": "Client Notice Requirement. The Client shall notify the Company in writing, prior to execution of Exhibit B and prior to satisfaction of the Production Authorization Conditions in Section 1.4, if the Client believes any portion of the Project and/or installation may require permits, inspections, or a specific Florida license.",
+    "html": "<b>Client Notice Requirement.</b> The Client shall notify the Company in writing, prior to execution of Exhibit B and prior to satisfaction of the Production Authorization Conditions in Section 1.4, if the Client believes any portion of the Project and/or installation may require permits, inspections, or a specific Florida license.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p108",
+    "text": "Individual Arrangement Only. If Performance of the Company’s Installation Services requires a specific Florida license and the Company does not hold such license, the Company may, at its discretion, offer to perform installation through a properly licensed subcontractor engaged by the Company or under another lawful arrangement agreed in writing by both Parties. Any such arrangement must be documented under the Change Order procedure and may require additional fees, time, and revised scheduling.",
+    "html": "<b>Individual Arrangement Only.</b> If Performance of the Company’s <b>Installation Services</b> requires a specific Florida license and the Company does not hold such license, the Company may, at its discretion, offer to perform installation through a properly licensed subcontractor engaged by the Company or under another lawful arrangement agreed in writing by both Parties. Any such arrangement must be documented under the Change Order procedure and may require additional fees, time, and revised scheduling.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p109",
+    "text": "No Obligation Without Written Agreement. If the Client fails to provide timely notice or if the Parties do not execute a written agreement addressing licensing/permits, the Company shall have no obligation to perform any work requiring permits or a license. Any such work shall be performed by the Client’s licensed contractor(s) under the Client’s permits.",
+    "html": "<b>No Obligation Without Written Agreement.</b> If the Client fails to provide timely notice or if the Parties do not execute a written agreement addressing licensing/permits, the Company shall have no obligation to perform any work requiring permits or a license. Any such work shall be performed by the Client’s licensed contractor(s) under the Client’s permits.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p110",
+    "text": "2.6.3 Insurance Certificates",
+    "html": "<b>2.6.3 Insurance Certificates</b>",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p111",
+    "text": "Upon request and prior to commencement of on-site installation performed by the Company (if included and agreed), the Company will provide certificates of insurance evidencing (i) commercial general liability insurance, and (ii) workers’ compensation insurance, or written confirmation if workers’ compensation is not applicable.",
+    "html": "Upon request and prior to commencement of on-site installation performed by the Company (if included and agreed), the Company will provide certificates of insurance evidencing (i) commercial general liability insurance, and (ii) workers’ compensation insurance, or written confirmation if workers’ compensation is not applicable.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p112",
+    "text": "If subcontractors are used for installation, the Company will require such subcontractors to maintain commercially reasonable insurance and provide certificates upon request.",
+    "html": "If subcontractors are used for installation, the Company will require such subcontractors to maintain commercially reasonable insurance and provide certificates upon request.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p113",
+    "text": "If installation is performed by the Client or the Client’s contractor(s), the Client is responsible for confirming such parties’ licensing and insurance, and the Company shall have no responsibility for their work, compliance, or coverage.",
+    "html": "If installation is performed by the Client or the Client’s contractor(s), the Client is responsible for confirming such parties’ licensing and insurance, and the Company shall have no responsibility for their work, compliance, or coverage.",
+    "section": "2. Responsibilities of the Parties:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p114",
+    "text": "3. Contract Price & Payment Terms",
+    "html": "<b>3. Contract Price &amp; Payment Terms</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p115",
+    "text": "3.1 Total Contract Price; What Is Included",
+    "html": "<b>3.1 Total Contract Price; What Is Included</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p116",
+    "text": "Total Contract Price for the Project is the amount approved and stated in Exhibit B – Final Approval Form, based on the applicable Estimate identified in Exhibit A (the “Total Contract Price”).",
+    "html": "Total Contract Price for the Project is the amount approved and stated in Exhibit B – Final Approval Form, based on the applicable Estimate identified in Exhibit A (the “Total Contract Price”).",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p117",
+    "text": "For convenience only, the Total Contract Price may be reflected here as:",
+    "html": "For convenience only, the Total Contract Price may be reflected here as:",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p118",
+    "text": "{{total}} (USD)",
+    "html": "<b>{{total}} (USD)</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p119",
+    "text": "The Total Contract Price includes only the Services expressly included in Exhibit A and approved in Exhibit B (including the Approved Materials List and referenced Estimate). Any items not expressly included/approved are excluded and require a signed Change Order.",
+    "html": "The Total Contract Price includes only the Services expressly included in Exhibit A and approved in Exhibit B (including the Approved Materials List and referenced Estimate). Any items not expressly included/approved are excluded and require a signed Change Order.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "payment-heading",
+    "text": "3.2 Payment Schedule",
+    "html": "<b>3.2 Payment Schedule</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "payment-schedule",
+    "text": "{{payment_schedule}}",
+    "html": "{{payment_schedule}}",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p126",
+    "text": "Due upon Substantial Completion of the Project, which occurs on the Installation Completion Date while the Company’s installation crew is on-site performing the installation, and prior to final handover/walkthrough and prior to the Company’s demobilization and departure from the site. If the Final Balance is not received and confirmed, the Company may suspend remaining completion activities and/or handover and reschedule any further on-site work or return visits. The Company may depart the site after making the work area reasonably safe. Any additional trips, standby time, or rescheduling may be billable. “Substantial Completion” means that the Company has substantially completed the included installation scope for the Project such that the Installation and Deliverables are usable for their intended purpose, excluding minor punch-list or cosmetic items that do not materially prevent normal use.",
+    "html": "Due upon Substantial Completion of the Project, which occurs on the Installation Completion Date while the Company’s installation crew is on-site performing the installation, and prior to final handover/walkthrough and prior to the Company’s demobilization and departure from the site. If the Final Balance is not received and confirmed, the Company may suspend remaining completion activities and/or handover and reschedule any further on-site work or return visits. The Company may depart the site after making the work area reasonably safe. Any additional trips, standby time, or rescheduling may be billable. “Substantial Completion” means that the Company has substantially completed the included installation scope for the Project such that the Installation and Deliverables are usable for their intended purpose, excluding minor punch-list or cosmetic items that do not materially prevent normal use.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p129",
+    "text": "Installation Completion Date definition. “Installation Completion Date” means the date on which the Company has substantially completed the included installation scope for the Project and the crew is ready to perform final jobsite demobilization/clean-up and depart the site, excluding minor punch-list or cosmetic touch-ups that do not prevent normal use of the Installation/Deliverables.",
+    "html": "Installation Completion Date definition. “Installation Completion Date” means the date on which the Company has substantially completed the included installation scope for the Project and the crew is ready to perform final jobsite demobilization/clean-up and depart the site, excluding minor punch-list or cosmetic touch-ups that do not prevent normal use of the <b>Installation/Deliverables</b>.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p130",
+    "text": "3.3 Payment Conditions; Late Payments; Payment Methods",
+    "html": "<b>3.3 Payment Conditions; Late Payments; Payment Methods</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p131",
+    "text": "No production / no release. The Company is not required to begin procurement/production, schedule delivery/installation, or release Products until all Payments then due are received and cleared.",
+    "html": "No production / no release. The Company is not required to begin procurement/production, schedule delivery/installation, or release Products until all Payments then due are received and cleared.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p132",
+    "text": "Accepted methods. Payments are accepted via Zelle, Wire Transfer, Check, or Credit Card (+3.5% processing fee).",
+    "html": "Accepted methods. Payments are accepted via Zelle, Wire Transfer, Check, or Credit Card (+3.5% processing fee).",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p133",
+    "text": "On-Site Payment Requirement. For Projects that include installation by the Company, the Client agrees to make the Final Balance payment on-site (or while the crew is on-site) on the Installation Completion Date. If payment is not received and confirmed, the Company may pause completion activities and reschedule return visits. Any additional trips, standby time, or rescheduling may be billable.",
+    "html": "On-Site Payment Requirement. For Projects that include installation by the Company, the Client agrees to make the Final Balance payment on-site (or while the crew is on-site) on the Installation Completion Date. If payment is not received and confirmed, the Company may pause completion activities and reschedule return visits. Any additional trips, standby time, or rescheduling may be billable.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p134",
+    "text": "Returned/failed payments. Returned checks/failed transfers may be subject to an administrative fee of $35 per occurrence, and work may be paused/rescheduled.",
+    "html": "Returned/failed payments. Returned checks/failed transfers may be subject to an administrative fee of $35 per occurrence, and work may be paused/rescheduled.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p135",
+    "text": "Late payments. Any overdue amount accrues interest at 1.5% per month (or the maximum allowed by law, if lower), plus reasonable collection costs.",
+    "html": "Late payments. Any overdue amount accrues interest at 1.5% per month (or the maximum allowed by law, if lower), plus reasonable collection costs.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p136",
+    "text": "No setoff. Payments shall be made without setoff, deduction, or counterclaim.",
+    "html": "No setoff. Payments shall be made without setoff, deduction, or counterclaim.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p137",
+    "text": "Wire details (if applicable):",
+    "html": "<b>Wire details</b> (if applicable):",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p138",
+    "text": "Bank of America, N.A.",
+    "html": "Bank of America, N.A.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p139",
+    "text": "801 E Hallandale Beach Blvd, Hallandale Beach, FL, 33009",
+    "html": "801 E Hallandale Beach Blvd, Hallandale Beach, FL, 33009",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p140",
+    "text": "Domestic Wire ABA Routing Number: 026009593",
+    "html": "Domestic Wire ABA Routing Number: 026009593",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p141",
+    "text": "Account Information:",
+    "html": "<b>Account Information:</b><b>\n</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p142",
+    "text": "Name: wallpanels.us LLC",
+    "html": "Name: wallpanels.us LLC",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p143",
+    "text": "Number: 898155650575",
+    "html": "Number: 898155650575",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p144",
+    "text": "Address: 1300 Stirling Rd 4b, Dania Beach, FL, 33004",
+    "html": "Address: 1300 Stirling Rd 4b, Dania Beach, FL, 33004",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p145",
+    "text": "WIRE TRANSFER ONLY",
+    "html": "<b>WIRE TRANSFER ONLY</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p146",
+    "text": "Please do NOT send payment via ACH. ACH payments will be rejected and may cause delays. When sending payment, please select Wire Transfer.",
+    "html": "Please do NOT send payment via ACH. ACH payments will be rejected and may cause delays. When sending payment, please select Wire Transfer.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p147",
+    "text": "3.4 Ownership; Title; Right to Withhold Delivery/Installation",
+    "html": "<b>3.4 Ownership; Title; Right to Withhold Delivery/Installation</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p148",
+    "text": "Ownership and title to all installed materials and deliverables:",
+    "html": "Ownership and title to all <b>installed materials and deliverables</b>:",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p149",
+    "text": "(a) 100% of the Total Contract Price (including any Change Orders) is paid in full; and",
+    "html": "(a) 100% of the Total Contract Price (including any Change Orders) is paid in full; and",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p150",
+    "text": "(b) Exhibit B and any Change Orders are signed.",
+    "html": "(b) Exhibit B and any Change Orders are signed.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p151",
+    "text": "The Company may withhold delivery and/or installation until the balance is paid in full. If permitted by law, the Company retains a security interest in the Products until paid in full.",
+    "html": "The Company may withhold delivery and/or installation until the balance is paid in full. If permitted by law, the Company retains a security interest in the Products until paid in full.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p152",
+    "text": "3.5 Refunds, Cancellations, Delays, and Storage",
+    "html": "<b>3.5 Refunds, Cancellations, Delays, and Storage</b>",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p153",
+    "text": "Custom work / non-refundable after production begins. Custom-made Products are non-refundable once Production has begun (as defined in Section 1.9).",
+    "html": "Custom work / non-refundable after production begins. Custom-made Products are non-refundable once Production has begun (as defined in Section 1.9).",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p154",
+    "text": "Cancellation by Client (before production begins). If the Client cancels the Project before Production has begun, any refund (if applicable) is limited to amounts paid minus:",
+    "html": "Cancellation by Client (before production begins). If the Client cancels the Project before Production has begun, any refund (if applicable) is limited to amounts paid minus:",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p155",
+    "text": "(i) the non-refundable Project Confirmation Fee; and",
+    "html": "(i) the non-refundable Project Confirmation Fee; and",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p156",
+    "text": "(ii) any costs already incurred/committed by the Company (including design time completed, materials ordered, restocking fees, subcontractor commitments, and administrative costs).",
+    "html": "(ii) any costs already incurred/committed by the Company (including design time completed, materials ordered, restocking fees, subcontractor commitments, and administrative costs).",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p157",
+    "text": "Company-caused delay remedy (limited). If delays caused solely by the Company (excluding Client delays, Change Orders, site access/readiness issues, third-party interference, material availability issues, and force majeure) exceed 90 business days beyond the agreed estimated completion/delivery date stated in writing, the Client’s sole remedy is a refund limited to amounts paid for unperformed/unproduced work only, and the Company shall have no liability for consequential or incidental damages.",
+    "html": "Company-caused delay remedy (limited). If delays caused solely by the Company (excluding Client delays, Change Orders, site access/readiness issues, third-party interference, material availability issues, and force majeure) exceed 90 business days beyond the agreed estimated completion/delivery date stated in writing, the Client’s sole remedy is a refund limited to amounts paid for unperformed/unproduced work only, and the Company shall have no liability for consequential or incidental damages.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p158",
+    "text": "No withholding for minor items. The Client may not withhold or delay any Payment (including the Final Balance) due to minor punch-list or cosmetic items that do not materially prevent normal use of the Products. Any such items, if agreed, shall be addressed pursuant to the warranty/service provisions of this Agreement.",
+    "html": "No withholding for minor items. The Client may not withhold or delay any Payment (including the Final Balance) due to minor punch-list or cosmetic items that do not materially prevent normal use of the Products. Any such items, if agreed, shall be addressed pursuant to the warranty/service provisions of this Agreement.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p159",
+    "text": "Storage / failed delivery / site not ready. If delivery or installation is delayed due to Client unavailability, lack of access/permissions, or site not being ready, the Company may:",
+    "html": "Storage / failed delivery / site not ready. If delivery or installation is delayed due to Client unavailability, lack of access/permissions, or site not being ready, the Company may:",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p160",
+    "text": "• reschedule delivery/installation; and/or",
+    "html": "• reschedule delivery/installation; and/or",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p161",
+    "text": "• charge reasonable storage, re-delivery, re-trip, standby time, or re-handling fees.",
+    "html": "• charge reasonable storage, re-delivery, re-trip, standby time, or re-handling fees.",
+    "section": "3. Contract Price & Payment Terms",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p162",
+    "text": "4. Delivery and Timelines:",
+    "html": "<b>4. Delivery and Timelines:</b>",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p163",
+    "text": "4.1 Production Timeline (Estimates Only)",
+    "html": "<b>4.1 Production Timeline (Estimates Only)</b>",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p164",
+    "text": "The Parties acknowledge that all timelines are good-faith estimates and not guarantees. Subject to timely Client approvals, site readiness, and material availability, the standard production timeline is approximately 60 business days from the date the Client signs Exhibit B – Final Approval Form and the Production Deposit is received and cleared, provided the selected materials are in stock and available.",
+    "html": "The Parties acknowledge that all timelines are <b>good-faith estimates</b> and not guarantees. Subject to timely Client approvals, site readiness, and material availability, the standard production timeline is approximately <b>60 business days</b> from the date the Client signs <b>Exhibit B – Final Approval Form</b> and the Production Deposit is received and cleared, provided the selected materials are in stock and available.",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p165",
+    "text": "4.2 Extended Lead Times; Material Availability Notice",
+    "html": "<b>4.2 Extended Lead Times; Material Availability Notice</b>",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p166",
+    "text": "If special-order, imported, discontinued, backordered, or otherwise non-stock materials are selected, the production timeline may extend up to 120 business days (or longer if supplier lead times exceed this estimate). The Company will notify the Client in writing prior to execution of Exhibit B if any selected materials are known to fall under this category based on information then available from suppliers.",
+    "html": "If special-order, imported, discontinued, backordered, or otherwise non-stock materials are selected, the production timeline may extend up to <b>120 business days</b> (or longer if supplier lead times exceed this estimate). The Company will notify the Client in writing prior to execution of Exhibit B if any selected materials are known to fall under this category based on information then available from suppliers.",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p167",
+    "text": "The Client acknowledges that supplier lead times and availability may change and are outside the Company’s control. Any resulting schedule impacts will be communicated as reasonably practicable.",
+    "html": "The Client acknowledges that supplier lead times and availability may change and are outside the Company’s control. Any resulting schedule impacts will be communicated as reasonably practicable.",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p168",
+    "text": "4.3 Delivery and Shipping Charges; Scheduling",
+    "html": "<b>4.3 Delivery and Shipping Charges; Scheduling</b>",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p169",
+    "text": "Unless otherwise specified in writing, delivery/shipping charges (if applicable) will be calculated and confirmed upon production completion based on destination, access conditions, carrier availability, and delivery method. The Company will propose available delivery windows once Products are ready. Delivery dates are estimates and may be affected by carrier constraints, building access restrictions, weather, and other third-party factors.",
+    "html": "Unless otherwise specified in writing, delivery/shipping charges (if applicable) will be calculated and confirmed upon production completion based on destination, access conditions, carrier availability, and delivery method. The Company will propose available delivery windows once Products are ready. Delivery dates are estimates and may be affected by carrier constraints, building access restrictions, weather, and other third-party factors.",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p170",
+    "text": "4.4 Installation Timeline (Estimates Only)",
+    "html": "<b>4.4 Installation Timeline (Estimates Only)</b>",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p171",
+    "text": "If installation is included, installation timeframes are estimates and depend on complexity, site conditions, access, and third-party coordination. A typical installation may require approximately 7–30 business days per area/zone, depending on scope and complexity, provided the site meets readiness requirements.",
+    "html": "If installation is included, installation timeframes are estimates and depend on complexity, site conditions, access, and third-party coordination. A typical installation may require approximately <b>7–30 business days per area/zone</b>, depending on scope and complexity, provided the site meets readiness requirements.",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p172",
+    "text": "4.5 Storage; Readiness Notice; Storage Fees",
+    "html": "<b>4.5 Storage; Readiness Notice; Storage Fees</b>",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p173",
+    "text": "If Products are ready for delivery/installation and the Company provides written notice of readiness (“Readiness Notice”), but delivery/installation is delayed for reasons within the Client’s control (including lack of access/permissions, site not being ready, scheduling unavailability, or third-party interference), the Company may store the Products at the Client’s risk and charge a storage fee.",
+    "html": "If Products are ready for delivery/installation and the Company provides written notice of readiness (“Readiness Notice”), but delivery/installation is delayed for reasons within the Client’s control (including lack of access/permissions, site not being ready, scheduling unavailability, or third-party interference), the Company may store the Products at the Client’s risk and charge a storage fee.",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p174",
+    "text": "Products held more than 30 days after the Readiness Notice may incur a storage fee of 2% per month of the Total Contract Price (or, alternatively, the unpaid balance attributable to the stored Products), plus any actual warehousing/handling costs, if applicable.",
+    "html": "Products held more than <b>30 days</b> after the Readiness Notice may incur a storage fee of <b>2% per month</b> of the Total Contract Price (or, alternatively, the unpaid balance attributable to the stored Products), plus any actual warehousing/handling costs, if applicable.",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p175",
+    "text": "4.6 Project Readiness Requirement; Rescheduling; Wasted Trip Fees",
+    "html": "<b>4.6 Project Readiness Requirement; Rescheduling; Wasted Trip Fees</b>",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p176",
+    "text": "Installation may begin only if the site meets all readiness conditions described in Section 2.4 and Exhibit A (including full access to the work area, removal of personal items and furniture from the installation zones, required building permissions/access coordination, and absence of third-party obstruction).",
+    "html": "Installation may begin only if the site meets all readiness conditions described in Section <b>2.4</b> and Exhibit A (including full access to the work area, removal of personal items and furniture from the installation zones, required building permissions/access coordination, and absence of third-party obstruction).",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p177",
+    "text": "If the site is not ready on the scheduled delivery or installation date, the Company may postpone delivery/installation, reschedule at the next available slot, and charge additional fees for re-trip, rescheduling, standby time, storage, re-handling, and/or additional labor costs.",
+    "html": "If the site is not ready on the scheduled delivery or installation date, the Company may postpone delivery/installation, reschedule at the next available slot, and charge additional fees for re-trip, rescheduling, standby time, storage, re-handling, and/or additional labor costs.",
+    "section": "4. Delivery and Timelines:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p178",
+    "text": "5. Changes, Cancellations, and Returns:",
+    "html": "<b>5. Changes, Cancellations, and Returns:</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p179",
+    "text": "5.1 Custom Products; No Returns; Cancellation Limits",
+    "html": "<b>5.1 Custom Products; No Returns; Cancellation Limits</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p180",
+    "text": "All Products are custom-made and made-to-order. No returns are accepted for custom Products.",
+    "html": "All Products are custom-made and made-to-order. <b>No returns</b> are accepted for custom Products.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p181",
+    "text": "The Client acknowledges and agrees that the Project becomes non-cancellable and non-refundable once Production has begun (as defined in Section 1.9). After Production has begun, the Company may, at its sole discretion, allow cancellation only if feasible, but the Client remains responsible for all amounts due under this Agreement, including all costs incurred or committed for the Project.",
+    "html": "The Client acknowledges and agrees that the Project becomes <b>non-cancellable and non-refundable</b> once <b>Production has begun</b> (as defined in Section <b>1.9</b>). After Production has begun, the Company may, at its sole discretion, allow cancellation only if feasible, but the Client remains responsible for all amounts due under this Agreement, including all costs incurred or committed for the Project.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p182",
+    "text": "5.2 Changes; Change Orders Required; Payment",
+    "html": "<b>5.2 Changes; Change Orders Required; Payment</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p183",
+    "text": "Any change to scope, drawings, materials, finishes, hardware, quantities, delivery method, installation conditions, schedule, or any other Project requirement after execution of Exhibit B must be documented in a written Change Order signed by both Parties (email/e-sign acceptable).",
+    "html": "Any change to scope, drawings, materials, finishes, hardware, quantities, delivery method, installation conditions, schedule, or any other Project requirement after execution of Exhibit B must be documented in a <b>written Change Order</b> signed by both Parties (email/e-sign acceptable).",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p184",
+    "text": "No obligation to proceed without Change Order. The Company has no obligation to perform any changed or additional work unless and until the Change Order is executed.",
+    "html": "<b>No obligation to proceed without Change Order.</b> The Company has no obligation to perform any changed or additional work unless and until the Change Order is executed.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p185",
+    "text": "Payment for changes. All Change Orders must be paid in accordance with the payment terms stated in the Change Order and prior to the Company proceeding with the change. For changes requiring ordering of special materials, custom fabrication, expediting, or non-cancellable third-party commitments, the Change Order may require up to 100% upfront payment.",
+    "html": "<b>Payment for changes.</b> All Change Orders must be paid <b>in accordance with the payment terms stated in the Change Order and prior to the Company proceeding</b> with the change. For changes requiring ordering of special materials, custom fabrication, expediting, or non-cancellable third-party commitments, the Change Order may require <b>up to 100% upfront payment</b>.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p186",
+    "text": "5.3 Rescheduling; Storage; Re-Trip and Standby Fees",
+    "html": "<b>5.3 Rescheduling; Storage; Re-Trip and Standby Fees</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p187",
+    "text": "If delivery or installation is rescheduled due to Client requests, Client delays, lack of access/permissions, site not being ready, or third-party interference, the Company may charge reasonable fees, including re-trip, rescheduling, standby time, re-handling, and/or storage fees, as further described in Section 4.",
+    "html": "If delivery or installation is rescheduled due to Client requests, Client delays, lack of access/permissions, site not being ready, or third-party interference, the Company may charge reasonable fees, including re-trip, rescheduling, standby time, re-handling, and/or storage fees, as further described in Section <b>4</b>.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p188",
+    "text": "5.4 Inspection; Claims and Complaints Procedure",
+    "html": "<b>5.4 Inspection; Claims and Complaints Procedure</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p189",
+    "text": "Inspection. The Client shall inspect the Results of the Services promptly upon delivery and/or upon completion of installation, as applicable.",
+    "html": "<b>Inspection.</b> The Client shall inspect the <b>Results of the Services</b> promptly upon delivery and/or upon completion of installation, as applicable.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p190",
+    "text": "Visible issues. Any claims for visible damage, missing items, or nonconformities that are reasonably discoverable upon delivery/installation must be submitted in writing within three (3) business days after delivery/installation, with reasonable photo documentation.",
+    "html": "<b>Visible issues.</b> Any claims for visible damage, missing items, or nonconformities that are reasonably discoverable upon delivery/installation must be submitted in writing within <b>three (3) business days</b> after delivery/installation, with reasonable photo documentation.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p191",
+    "text": "Concealed issues. Any claims for concealed damage or issues not reasonably discoverable upon delivery/installation must be submitted in writing within seven (7) calendar days after discovery, but in no event later than thirty (30) days after delivery/installation, with reasonable supporting documentation.",
+    "html": "<b>Concealed issues.</b> Any claims for concealed damage or issues not reasonably discoverable upon delivery/installation must be submitted in writing within <b>seven (7) calendar days</b> after discovery, but in no event later than <b>thirty (30) days</b> after delivery/installation, with reasonable supporting documentation.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p192",
+    "text": "Failure to submit a timely claim does not waive mandatory rights that cannot be waived under applicable law, but it may limit the Company’s ability to investigate and remedy the issue.",
+    "html": "Failure to submit a timely claim does not waive mandatory rights that cannot be waived under applicable law, but it may limit the Company’s ability to investigate and remedy the issue.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p193",
+    "text": "5.5 Termination for Material Breach / Non-Performance",
+    "html": "<b>5.5 Termination for Material Breach / Non-Performance</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p194",
+    "text": "5.5.1 Termination for Cause",
+    "html": "<b>5.5.1 Termination for Cause</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p195",
+    "text": "Either Party may terminate this Agreement upon written notice if the other Party materially breaches this Agreement and fails to cure such breach within ten (10) business days after receiving written notice specifying the breach (or, if the breach cannot reasonably be cured within ten (10) business days, the breaching Party fails to commence cure within such period and diligently pursue cure).",
+    "html": "Either Party may terminate this Agreement upon written notice if the other Party materially breaches this Agreement and fails to cure such breach within ten (10) business days after receiving written notice specifying the breach (or, if the breach cannot reasonably be cured within ten (10) business days, the breaching Party fails to commence cure within such period and diligently pursue cure).",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p196",
+    "text": "5.5.2 Effect of Termination; Amounts Owed",
+    "html": "<b>5.5.2 Effect of Termination; Amounts Owed</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p197",
+    "text": "Upon termination, the Company shall be entitled to payment for:",
+    "html": "Upon termination, the Company shall be entitled to payment for:",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p198",
+    "text": "(a) Services performed through the effective date of termination;",
+    "html": "(a) Services performed through the effective date of termination;",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p199",
+    "text": "(b) any Products, materials, or components ordered, fabricated, or otherwise committed for the Project; and",
+    "html": "(b) any Products, materials, or components ordered, fabricated, or otherwise committed for the Project; and",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p200",
+    "text": "(c) any non-cancellable third-party costs incurred, including delivery, storage, expediting, or subcontractor commitments.",
+    "html": "(c) any non-cancellable third-party costs incurred, including delivery, storage, expediting, or subcontractor commitments.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p201",
+    "text": "Amounts paid by the Client in excess of the amounts earned/incurred by the Company under this Section shall be refunded to the Client within thirty (30) days after the Parties reconcile the Project status, less any setoffs permitted by law.",
+    "html": "Amounts paid by the Client in excess of the amounts earned/incurred by the Company under this Section shall be refunded to the Client within thirty (30) days after the Parties reconcile the Project status, less any setoffs permitted by law.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p202",
+    "text": "5.5.3 Delivery of Work-in-Progress",
+    "html": "<b>5.5.3 Delivery of Work-in-Progress</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p203",
+    "text": "If the Client requests, and upon payment of all earned and incurred amounts under Section 5.5.2, the Company will make available to the Client any completed Products and, where practicable, any work-in-progress materials intended for the Project in their then-current condition. The Company makes no warranty as to the completeness, fitness, or usability of work-in-progress.",
+    "html": "If the Client requests, and upon payment of all earned and incurred amounts under Section 5.5.2, the Company will make available to the Client any completed Products and, where practicable, any work-in-progress materials intended for the Project in their then-current condition. The Company makes no warranty as to the completeness, fitness, or usability of work-in-progress.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p204",
+    "text": "5.5.4 Non-Payment; Suspension",
+    "html": "<b>5.5.4 Non-Payment; Suspension</b>",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p205",
+    "text": "If the Client fails to pay any undisputed amount when due and such failure continues for ten (10) business days after written notice, the Company may suspend performance and/or terminate this Agreement, in addition to any other remedies available, and may assess storage, rescheduling, and/or re-trip fees as applicable under Sections 3 and 4.",
+    "html": "If the Client fails to pay any undisputed amount when due and such failure continues for ten (10) business days after written notice, the Company may suspend performance and/or terminate this Agreement, in addition to any other remedies available, and may assess storage, rescheduling, and/or re-trip fees as applicable under Sections 3 and 4.",
+    "section": "5. Changes, Cancellations, and Returns:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p206",
+    "text": "6. Governing Law; Venue",
+    "html": "<b>6. Governing Law; Venue</b>",
+    "section": "6. Governing Law; Venue",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p207",
+    "text": "This Agreement shall be governed by and construed in accordance with the laws of the State of Florida, without regard to conflict-of-laws rules.",
+    "html": "This Agreement shall be governed by and construed in accordance with the laws of the State of Florida, without regard to conflict-of-laws rules.",
+    "section": "6. Governing Law; Venue",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p208",
+    "text": "The Parties agree that any action arising out of or relating to this Agreement shall be brought exclusively in the state courts located in Broward County, Florida or the federal courts located in the Southern District of Florida, and each Party irrevocably submits to the personal jurisdiction of such courts and waives any objection based on venue or inconvenient forum.",
+    "html": "The Parties agree that any action arising out of or relating to this Agreement shall be brought exclusively in the state courts located in <b>Broward County, Florida</b> or the federal courts located in the <b>Southern District of Florida</b>, and each Party irrevocably submits to the personal jurisdiction of such courts and waives any objection based on venue or inconvenient forum.",
+    "section": "6. Governing Law; Venue",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p209",
+    "text": "Attorneys’ Fees. In any dispute arising out of or relating to this Agreement, the prevailing Party shall be entitled to recover its reasonable attorneys’ fees and costs, in addition to any other relief.",
+    "html": "<b>Attorneys’ Fees.</b> In any dispute arising out of or relating to this Agreement, the prevailing Party shall be entitled to recover its reasonable attorneys’ fees and costs, in addition to any other relief.",
+    "section": "6. Governing Law; Venue",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p210",
+    "text": "7. Entire Agreement; Order of Precedence",
+    "html": "<b>7. Entire Agreement; Order of Precedence</b>",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p211",
+    "text": "This Agreement, together with all Exhibits, the Estimate referenced in Exhibit A/Exhibit B, and any executed Change Orders (collectively, the “Contract Documents”), constitutes the entire agreement between the Parties and supersedes all prior or contemporaneous discussions, proposals, quotations, representations, and communications, whether oral or written.",
+    "html": "This Agreement, together with all Exhibits, the Estimate referenced in Exhibit A/Exhibit B, and any executed Change Orders (collectively, the “Contract Documents”), constitutes the <b>entire agreement</b> between the Parties and supersedes all prior or contemporaneous discussions, proposals, quotations, representations, and communications, whether oral or written.",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p212",
+    "text": "No amendment or modification is effective unless in writing and signed by both Parties (email/e-sign acceptable where stated).",
+    "html": "No amendment or modification is effective unless in writing and signed by both Parties (email/e-sign acceptable where stated).",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p213",
+    "text": "Order of Precedence. In the event of a conflict among the Contract Documents, the following order of precedence shall apply:",
+    "html": "<b>Order of Precedence.</b> In the event of a conflict among the Contract Documents, the following order of precedence shall apply:",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p214",
+    "text": "(1) any executed Change Order (most recent first);",
+    "html": "(1) any executed Change Order (most recent first);",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p215",
+    "text": "(2) Exhibit B – Final Approval Form (including Approved Materials List);",
+    "html": "(2) Exhibit B – Final Approval Form (including Approved Materials List);",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p216",
+    "text": "(3) the itemized Estimate referenced in Exhibit A/Exhibit B;",
+    "html": "(3) the itemized Estimate referenced in Exhibit A/Exhibit B;",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p217",
+    "text": "(4) Exhibit A – Scope of Work;",
+    "html": "(4) Exhibit A – Scope of Work;",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p218",
+    "text": "(5) the main body of this Agreement.",
+    "html": "(5) the main body of this Agreement.",
+    "section": "7. Entire Agreement; Order of Precedence",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p219",
+    "text": "8. Limited Warranty; Disclaimer; Conditions",
+    "html": "<b>8. Limited Warranty; Disclaimer; Conditions</b>",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p220",
+    "text": "8.1 Installation Workmanship Warranty",
+    "html": "<b>8.1 Installation Workmanship Warranty</b>",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p221",
+    "text": "The Company provides a limited warranty on installation workmanship only for a period of twelve (12) months from the Installation Completion Date (as defined in Section 3.2). This warranty covers defects in installation workmanship performed by the Company (or its subcontractors engaged by the Company) and does not cover defects caused by Products, materials, or manufacturer issues.",
+    "html": "The Company provides a limited warranty on <b>installation workmanship only</b> for a period of <b>twelve (12) months</b> from the Installation Completion Date (as defined in Section 3.2). This warranty covers defects in installation workmanship performed by the Company (or its subcontractors engaged by the Company) and does not cover defects caused by Products, materials, or manufacturer issues.",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p222",
+    "text": "8.2 Manufacturer Warranties",
+    "html": "<b>8.2 Manufacturer Warranties</b>",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p223",
+    "text": "All material/product warranties (including panels, cabinetry, lighting components, hardware, and finishes) are provided solely by the applicable manufacturer, if any, under the manufacturer’s terms. The Company does not provide any separate warranty for such materials/products.",
+    "html": "All material/product warranties (including panels, cabinetry, lighting components, hardware, and finishes) are provided solely by the applicable manufacturer, if any, under the manufacturer’s terms. The Company does not provide any separate warranty for such materials/products.",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p224",
+    "text": "8.3 Exclusions",
+    "html": "<b>8.3 Exclusions</b>",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p225",
+    "text": "This warranty does not cover, without limitation:",
+    "html": "This warranty does not cover, without limitation:",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p226",
+    "text": "• damage caused by misuse, abuse, accidents, impact, negligence, improper maintenance, moisture/water intrusion, fire, or acts of God;",
+    "html": "• damage caused by misuse, abuse, accidents, impact, negligence, improper maintenance, moisture/water intrusion, fire, or acts of God;",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p227",
+    "text": "• improper cleaning, use of harsh chemicals, or failure to follow reasonable care instructions;",
+    "html": "• improper cleaning, use of harsh chemicals, or failure to follow reasonable care instructions;",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p228",
+    "text": "• work performed or conditions caused by third-party contractors, building staff, or Client-controlled parties;",
+    "html": "• work performed or conditions caused by third-party contractors, building staff, or Client-controlled parties;",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p229",
+    "text": "• normal wear and tear, natural aging, patina, grain/texture variation, dye-lot variation, color shift, or reasonable expansion/contraction typical for wood-based or composite products;",
+    "html": "• normal wear and tear, natural aging, patina, grain/texture variation, dye-lot variation, color shift, or reasonable expansion/contraction typical for wood-based or composite products;",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p230",
+    "text": "• any modifications, alterations, drilling, mounting, or repairs made by the Client or third parties after installation;",
+    "html": "• any modifications, alterations, drilling, mounting, or repairs made by the Client or third parties after installation;",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p231",
+    "text": "• issues resulting from site conditions beyond the Company’s control (uneven walls/floors, movement/settling, hidden conditions), unless expressly caused by the Company’s installation workmanship.",
+    "html": "• issues resulting from site conditions beyond the Company’s control (uneven walls/floors, movement/settling, hidden conditions), unless expressly caused by the Company’s installation workmanship.",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false,
+    "list": true
+  },
+  {
+    "id": "p232",
+    "text": "8.4 Warranty Claim Procedure; Access",
+    "html": "<b>8.4 Warranty Claim Procedure; Access</b>",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p233",
+    "text": "Warranty service must be requested by the Client in writing during the warranty period, with reasonable supporting photos/video. The Client must provide reasonable access to the site for inspection and service. The Company may require an on-site inspection before authorizing warranty work.",
+    "html": "Warranty service must be requested by the Client in writing during the warranty period, with reasonable supporting photos/video. The Client must provide reasonable access to the site for inspection and service. The Company may require an on-site inspection before authorizing warranty work.",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p234",
+    "text": "If the Company determines that the reported issue is not covered by this warranty, the Company may offer repair/service at then-current rates, and the Client may be responsible for service call, travel, and labor charges.",
+    "html": "If the Company determines that the reported issue is not covered by this warranty, the Company may offer repair/service at then-current rates, and the Client may be responsible for service call, travel, and labor charges.",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p235",
+    "text": "8.5 Condition Precedent",
+    "html": "<b>8.5 Condition Precedent</b>",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p236",
+    "text": "This limited warranty is conditioned on the Client being current on all payments under this Agreement. The Company has no obligation to perform warranty service while any undisputed payment remains past due.",
+    "html": "This limited warranty is conditioned on the Client being <b>current on all payments</b> under this Agreement. The Company has no obligation to perform warranty service while any undisputed payment remains past due.",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p237",
+    "text": "8.6 Disclaimer; Sole Remedy",
+    "html": "<b>8.6 Disclaimer; Sole Remedy</b>",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p238",
+    "text": "To the maximum extent permitted by law, the warranties set forth in this Section 8 are the Company’s sole warranties and are in lieu of all other warranties, express or implied, including any implied warranties of merchantability or fitness for a particular purpose. The remedies in this Section 8 are the Client’s sole and exclusive remedies for warranty claims.",
+    "html": "To the maximum extent permitted by law, the warranties set forth in this Section 8 are the Company’s sole warranties and are in lieu of all other warranties, express or implied, including any implied warranties of merchantability or fitness for a particular purpose. The remedies in this Section 8 are the Client’s sole and exclusive remedies for warranty claims.",
+    "section": "8. Limited Warranty; Disclaimer; Conditions",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p239",
+    "text": "9. Confirmation; Electronic Copies; Acceptance",
+    "html": "<b>9. Confirmation; Electronic Copies; Acceptance</b>",
+    "section": "9. Confirmation; Electronic Copies; Acceptance",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p240",
+    "text": "By signing this Agreement (including by electronic signature) or by making any payment due under this Agreement, the Client acknowledges that the Client has had an opportunity to review the Agreement, that the Client accepts and agrees to be bound by its terms, and that the Client has received (or has been provided electronic access to) the Contract Documents then available, including this Agreement and any Exhibits presented for signature at that time.",
+    "html": "By signing this Agreement (including by electronic signature) or by making any payment due under this Agreement, the Client acknowledges that the Client has had an opportunity to review the Agreement, that the Client accepts and agrees to be bound by its terms, and that the Client has received (or has been provided electronic access to) the Contract Documents then available, including this Agreement and any Exhibits presented for signature at that time.",
+    "section": "9. Confirmation; Electronic Copies; Acceptance",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p241",
+    "text": "Electronic copies, scans, and electronic signatures shall be treated as originals and shall be enforceable to the fullest extent permitted by law.",
+    "html": "Electronic copies, scans, and electronic signatures shall be treated as originals and shall be enforceable to the fullest extent permitted by law.",
+    "section": "9. Confirmation; Electronic Copies; Acceptance",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p242",
+    "text": "10. Force Majeure",
+    "html": "<b>10. Force Majeure</b>",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p243",
+    "text": "10.1. Excusable Delays",
+    "html": "<b>10.1. Excusable Delays</b>",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p244",
+    "text": "The Company shall not be responsible for delays or inability to perform its obligations under this Agreement caused by events beyond its reasonable control, including, without limitation: acts of God; hurricanes, floods, storms, or other severe weather; fire; epidemics or public health emergencies; labor disputes or shortages; supply-chain disruptions; transportation delays; port congestion; shortages of materials; governmental actions, orders, or restrictions; war, terrorism, civil unrest; or interruptions of utilities or communications (“Force Majeure Event”).",
+    "html": "The Company shall not be responsible for delays or inability to perform its obligations under this Agreement caused by events beyond its reasonable control, including, without limitation: acts of God; hurricanes, floods, storms, or other severe weather; fire; epidemics or public health emergencies; labor disputes or shortages; supply-chain disruptions; transportation delays; port congestion; shortages of materials; governmental actions, orders, or restrictions; war, terrorism, civil unrest; or interruptions of utilities or communications (“Force Majeure Event”).",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p245",
+    "text": "10.2. Notice and Mitigation",
+    "html": "<b>10.2. Notice and Mitigation</b>",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p246",
+    "text": "The Company will notify the Client in writing as soon as reasonably practicable after becoming aware of a Force Majeure Event and will use commercially reasonable efforts to minimize the impact of the Force Majeure Event on the Project schedule and costs.",
+    "html": "The Company will notify the Client in writing as soon as reasonably practicable after becoming aware of a Force Majeure Event and will use commercially reasonable efforts to minimize the impact of the Force Majeure Event on the Project schedule and costs.",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p247",
+    "text": "10.3. Schedule and Price Adjustments",
+    "html": "<b>10.3. Schedule and Price Adjustments</b>",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p248",
+    "text": "In the event of a Force Majeure Event, any stated timelines, delivery windows, and estimated completion dates will be reasonably extended, and the Project schedule may be adjusted accordingly. If the Force Majeure Event results in increased project costs (including, for example, material price changes, increased shipping/handling fees, storage, re-delivery, labor or subcontractor charges, remobilization, or expedited fees), the Company may provide an updated Estimate and/or Change Order reflecting such adjustments. The Client agrees that such documented cost increases are outside the Company’s control and will be added to the Total Contract Price.",
+    "html": "In the event of a Force Majeure Event, any stated timelines, delivery windows, and estimated completion dates will be reasonably extended, and the Project schedule may be adjusted accordingly. If the Force Majeure Event results in increased project costs (including, for example, material price changes, increased shipping/handling fees, storage, re-delivery, labor or subcontractor charges, remobilization, or expedited fees), the Company may provide an updated Estimate and/or Change Order reflecting such adjustments. The Client agrees that such documented cost increases are outside the Company’s control and will be added to the Total Contract Price.",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p249",
+    "text": "10.4. Termination Due to Force Majeure",
+    "html": "<b>10.4. Termination Due to Force Majeure</b>",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p250",
+    "text": "If a Force Majeure Event continues for more than thirty (30) consecutive days, the parties will discuss a written schedule revision in good faith. If the Force Majeure Event continues for more than sixty (60) consecutive days, either party may terminate this Agreement upon written notice. Upon such termination, the Client remains responsible for payment for all Services performed and all costs incurred through the effective date of termination, including any non-cancelable orders for materials and any applicable restocking, storage, or return fees.",
+    "html": "If a Force Majeure Event continues for more than thirty (30) consecutive days, the parties will discuss a written schedule revision in good faith. If the Force Majeure Event continues for more than sixty (60) consecutive days, either party may terminate this Agreement upon written notice. Upon such termination, the Client remains responsible for payment for all Services performed and all costs incurred through the effective date of termination, including any non-cancelable orders for materials and any applicable restocking, storage, or return fees.",
+    "section": "10. Force Majeure",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p251",
+    "text": "SIGNATURES:",
+    "html": "<b>SIGNATURES:</b>",
+    "section": "SIGNATURES:",
+    "part": "after",
+    "heading": true,
+    "center": false
+  },
+  {
+    "id": "p253",
+    "text": "WALLPANELS.US LLC:",
+    "html": "WALLPANELS.US LLC:",
+    "section": "SIGNATURES:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p255",
+    "text": "Igor Kravchenko",
+    "html": "Igor Kravchenko",
+    "section": "SIGNATURES:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p257",
+    "text": "Client: {{client}}",
+    "html": "Client: {{client}}",
+    "section": "SIGNATURES:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p260",
+    "text": "___________________________________________",
+    "html": "___________________________________________",
+    "section": "SIGNATURES:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  },
+  {
+    "id": "p262",
+    "text": "Date: {{date}}",
+    "html": "<b>Date:</b> {{date}}",
+    "section": "SIGNATURES:",
+    "part": "after",
+    "heading": false,
+    "center": false
+  }
+]

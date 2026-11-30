@@ -9,7 +9,7 @@ from app.core.config import settings
 from app.core.schema_version import current_revision
 from app.core.database import engine, Base, AsyncSessionLocal
 from app.api.v1 import auth, estimates, voice, files, pdf, pricing, zones, pricebook, users, governance, backups, hr
-from app.api.v1 import sales
+from app.api.v1 import sales, agreements
 from app.api.v1 import sales_preestimates
 from app.services import audit  # register transaction-level audit hooks
 
@@ -81,6 +81,7 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(estimates.router, prefix="/api/v1")
+app.include_router(agreements.router, prefix="/api/v1")
 app.include_router(zones.router, prefix="/api/v1")
 app.include_router(voice.router, prefix="/api/v1")
 app.include_router(files.router, prefix="/api/v1")

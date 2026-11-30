@@ -36,6 +36,7 @@ def generate_pre_estimate(est, output_path):
     if (
         design_version() == "v1" and brand == "wallpanels"
         and display_options(est).show_prices
+        and not getattr(est, "_agreement_scope", False)
         and not getattr(est, "_pre_range_summary", None)
         and not getattr(est, "_presentation_notes_enabled", False)
         and not selected_photos

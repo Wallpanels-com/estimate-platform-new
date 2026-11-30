@@ -789,7 +789,7 @@ def generate_final_client(est, output_path):
     pricing = price_quote(est, zones)
     if pricing.errors:
         raise ValueError(" ".join(pricing.errors))
-    pages = [Page("shared-title")]
+    pages = [] if getattr(est, "_agreement_scope", False) else [Page("shared-title")]
     for number_index, zone in enumerate(zones, 1):
         pages += zone_layout.paginate(
             zone,

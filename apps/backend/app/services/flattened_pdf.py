@@ -88,4 +88,10 @@ def prepare_pdf(source):
 def render_presentation(user, renderer, estimate, destination):
     """Shared delivery boundary, after client pages and corporate slides are composed."""
     from .pdf_optimization import render_for_user
-    return prepare_pdf(render_for_user(user, renderer, estimate, destination))
+    from .service_agreement import render_if_enabled
+    from .final_estimate_service import FinalEstimatePdfError
+    try:
+        agreement = render_if_enabled(user, estimate, destination, "final" if getattr(renderer, "__name__", "") == "generate_final_estimate" else "pre")
+    except (ValueError, OSError) as error:
+        raise FinalEstimatePdfError(str(error)) from error
+    return prepare_pdf(agreement or render_for_user(user, renderer, estimate, destination))

@@ -274,7 +274,8 @@ async def update_estimate(
         layout = dict(fields["pdf_layout"] or {})
         from app.services.presentation_notes import KEY as NOTES_KEY
         from app.services.photo_pair_trial import KEY as PAIR_KEY, PRIVATE_KEY
-        for reserved in (KEY, NOTES_KEY, PAIR_KEY, PRIVATE_KEY):
+        from app.services.service_agreement import KEY as AGREEMENT_KEY
+        for reserved in (KEY, NOTES_KEY, PAIR_KEY, PRIVATE_KEY, AGREEMENT_KEY):
             layout.pop(reserved, None)
             if reserved in (est.pdf_layout or {}):
                 layout[reserved] = est.pdf_layout[reserved]
