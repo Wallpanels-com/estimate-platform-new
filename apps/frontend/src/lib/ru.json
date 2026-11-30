@@ -1290,5 +1290,8 @@
   "Contract price not set": "Сумма договора не указана",
   "Schedule total": "Итого по графику",
   "Paid deposit": "Оплаченный депозит",
-  "Remove": "Удалить"
+  "Remove": "Удалить",
+  "{0} of {1} selected": "Выбрано {0} из {1}",
+  "Enter contract price": "Указать сумму договора",
+  "Amount ($)": "Сумма ($)"
 }

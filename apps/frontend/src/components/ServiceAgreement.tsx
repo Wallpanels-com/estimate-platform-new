@@ -12,6 +12,7 @@ import { tokenStorage } from "../lib/portal";
 import { useI18n } from "../lib/i18n";
 import Select from "./Select";
 import "./ServiceAgreement.css";
+import AgreementAmountInput from "./AgreementAmountInput";
 
 type Fields = {
   client: string;
@@ -61,7 +62,7 @@ type Data = {
   snapshot?: Snapshot;
   source_changed: boolean;
 };
-type Tab = "details" | "payments" | "text" | "pages" | "preview";
+type Tab = "details" | "payments" | "text" | "preview";
 
 function paymentValues(doc: Doc) {
   const total = Math.round(Number(doc.fields.total || 0) * 100);
@@ -286,10 +287,8 @@ export default function ServiceAgreement({
     ["details", "Agreement details"],
     ["payments", "Payment schedule"],
     ["text", "Agreement text"],
-    ["pages", "Estimate pages"],
   ];
   const sections = Array.from(new Set(data?.template.map((b) => b.section)));
-  const amountFields = new Set(["total", "deposit"]);
   const fieldLabels: [keyof Fields, string][] = [
     ["client", "Client name"],
     ["address", "Project address"],
@@ -362,17 +361,102 @@ export default function ServiceAgreement({
                   <div className="form-grid">
                     {fieldLabels.map(([key, label]) => (
                       <Field key={key} label={t(label)}>
-                        <input
-                          value={String(doc.fields[key])}
-                          type={amountFields.has(key) ? "number" : "text"}
-                          min="0"
-                          step="0.01"
-                          maxLength={key === "address" ? 1500 : 500}
-                          onChange={(e) => field(key, e.target.value)}
-                        />
+                        {key === "total" ? (
+                          <AgreementAmountInput
+                            value={doc.fields.total}
+                            onChange={(value) => field("total", value)}
+                          />
+                        ) : (
+                          <input
+                            value={String(doc.fields[key])}
+                            type="text"
+                            maxLength={key === "address" ? 1500 : 500}
+                            onChange={(e) => field(key, e.target.value)}
+                          />
+                        )}
                       </Field>
                     ))}
                   </div>
+                  <details className="agreement-scope">
+                    <summary>
+                      <strong>{t("Estimate pages")}</strong>
+                      {data.snapshot && (
+                        <span>
+                          {t(
+                            "{0} of {1} selected",
+                            (
+                              doc.selected[pageMode] ??
+                              data.snapshot.pages[pageMode]
+                            ).length,
+                            data.snapshot.pages[pageMode].length,
+                          )}
+                        </span>
+                      )}
+                    </summary>
+                    <div className="agreement-scope-content">
+                      <div className="agreement-presets">
+                        <Button
+                          aria-pressed={pageMode === "pre"}
+                          onClick={() => setPageMode("pre")}
+                        >
+                          Pre-estimate
+                        </Button>
+                        <Button
+                          aria-pressed={pageMode === "final"}
+                          onClick={() => setPageMode("final")}
+                        >
+                          Final Estimate
+                        </Button>
+                      </div>
+                      {!data.snapshot ? (
+                        <p>
+                          {t(
+                            "Enable the agreement and save, or use Update from estimate, to prepare the pages.",
+                          )}
+                        </p>
+                      ) : (
+                        <>
+                          <div className="agreement-pages">
+                            {data.snapshot.pages[pageMode].map((p) => (
+                              <label key={p.index}>
+                                <input
+                                  type="checkbox"
+                                  checked={(
+                                    doc.selected[pageMode] ??
+                                    data.snapshot!.pages[pageMode].map(
+                                      (x) => x.index,
+                                    )
+                                  ).includes(p.index)}
+                                  onChange={(e) => {
+                                    const list =
+                                      doc.selected[pageMode] ??
+                                      data.snapshot!.pages[pageMode].map(
+                                        (x) => x.index,
+                                      );
+                                    setDoc({
+                                      ...doc,
+                                      selected: {
+                                        ...doc.selected,
+                                        [pageMode]: e.target.checked
+                                          ? [...list, p.index].sort(
+                                              (a, b) => a - b,
+                                            )
+                                          : list.filter((x) => x !== p.index),
+                                      },
+                                    });
+                                    setPreview(null);
+                                  }}
+                                />
+                                <span>
+                                  {p.index + 1}. {p.label}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </details>
                   <label className="agreement-enabled">
                     <input
                       type="checkbox"
@@ -391,55 +475,74 @@ export default function ServiceAgreement({
               )}
               {tab === "payments" && (
                 <>
-                  <div className="agreement-presets">
-                    <strong>{t("Payment split")}</strong>
-                    {[
-                      [10, 50, 30, 10],
-                      [60, 20, 20],
-                    ].map((preset) => (
-                      <Button
-                        key={preset.join("/")}
-                        onClick={() => {
-                          const names =
-                            preset.length === 3
-                              ? [
-                                  "Project Confirmation / Technical Drawings & Production Initiation Payment",
-                                  "Delivery Payment",
-                                  "Final Balance (Substantial Completion Payment)",
-                                ]
-                              : [
-                                  "Project Confirmation Fee",
-                                  "Production Deposit",
-                                  "First Delivery Payment",
-                                  "Final Balance (Substantial Completion Payment)",
-                                ];
-                          const conditions =
-                            preset.length === 3
-                              ? [
-                                  "Due upon signing the Agreement.",
-                                  "Due prior to the scheduled delivery and commencement of installation.",
-                                  "Due upon substantial completion of the Project.",
-                                ]
-                              : [
-                                  "Due upon signing the Agreement.",
-                                  "Due upon signing Exhibit B – Final Approval Form.",
-                                  "Due upon the first delivery of Materials to the Project site.",
-                                  "Due upon substantial completion of the Project.",
-                                ];
-                          setDoc({
-                            ...doc,
-                            fields: { ...doc.fields, credit_stage: 0 },
-                            payments: preset.map((p, i) => ({
-                              title: names[i],
-                              percent: String(p),
-                              condition: conditions[i],
-                            })),
-                          });
-                        }}
-                      >
-                        {preset.join(" / ")}
-                      </Button>
-                    ))}
+                  <div className="agreement-payment-setup">
+                    <Field
+                      label={t("Contract price ($)")}
+                      className="agreement-contract-amount"
+                    >
+                      <AgreementAmountInput
+                        value={doc.fields.total}
+                        onChange={(value) => field("total", value)}
+                      />
+                    </Field>
+                    <div className="agreement-presets">
+                      <strong>{t("Payment split")}</strong>
+                      {[
+                        [10, 50, 30, 10],
+                        [60, 20, 20],
+                      ].map((preset) => (
+                        <Button
+                          key={preset.join("/")}
+                          aria-pressed={
+                            doc.payments.length === preset.length &&
+                            doc.payments.every(
+                              (p, i) =>
+                                p.mode !== "amount" &&
+                                Number(p.percent) === preset[i],
+                            )
+                          }
+                          onClick={() => {
+                            const names =
+                              preset.length === 3
+                                ? [
+                                    "Project Confirmation / Technical Drawings & Production Initiation Payment",
+                                    "Delivery Payment",
+                                    "Final Balance (Substantial Completion Payment)",
+                                  ]
+                                : [
+                                    "Project Confirmation Fee",
+                                    "Production Deposit",
+                                    "First Delivery Payment",
+                                    "Final Balance (Substantial Completion Payment)",
+                                  ];
+                            const conditions =
+                              preset.length === 3
+                                ? [
+                                    "Due upon signing the Agreement.",
+                                    "Due prior to the scheduled delivery and commencement of installation.",
+                                    "Due upon substantial completion of the Project.",
+                                  ]
+                                : [
+                                    "Due upon signing the Agreement.",
+                                    "Due upon signing Exhibit B – Final Approval Form.",
+                                    "Due upon the first delivery of Materials to the Project site.",
+                                    "Due upon substantial completion of the Project.",
+                                  ];
+                            setDoc({
+                              ...doc,
+                              fields: { ...doc.fields, credit_stage: 0 },
+                              payments: preset.map((p, i) => ({
+                                title: names[i],
+                                percent: String(p),
+                                condition: conditions[i],
+                              })),
+                            });
+                          }}
+                        >
+                          {preset.join(" / ")}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
                   {doc.payments.map((p, i) => (
                     <section
@@ -449,8 +552,30 @@ export default function ServiceAgreement({
                     >
                       <header className="agreement-payment-title">
                         <h3>{t("Payment stage {0}", i + 1)}</h3>
+                        <div className="agreement-payment-amount">
+                          <span>{t("Stage total")}</span>
+                          <strong>
+                            {doc.fields.total || p.mode === "amount" ? (
+                              money(paymentValues(doc)[i]).replace(/,/g, " ")
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  document
+                                    .querySelector<HTMLInputElement>(
+                                      ".agreement-contract-amount input",
+                                    )
+                                    ?.focus()
+                                }
+                              >
+                                {t("Enter contract price")}
+                              </button>
+                            )}
+                          </strong>
+                        </div>
                         <Button
                           aria-label={t("Remove payment stage {0}", i + 1)}
+                          title={t("Remove payment stage {0}", i + 1)}
                           variant="ghost"
                           disabled={doc.payments.length === 1}
                           onClick={() =>
@@ -462,7 +587,6 @@ export default function ServiceAgreement({
                           }
                         >
                           <Trash2 size={16} />
-                          {t("Remove")}
                         </Button>
                       </header>
                       <div className="agreement-payment-head">
@@ -502,56 +626,51 @@ export default function ServiceAgreement({
                               })
                             }
                           >
-                            <option value="percent">
-                              {t("Percentage of contract")}
-                            </option>
-                            <option value="amount">{t("Fixed amount")}</option>
+                            <option value="percent">{t("Percent (%)")}</option>
+                            <option value="amount">{t("Amount ($)")}</option>
                           </Select>
                         </Field>
                         <Field
                           label={t(
-                            p.mode === "amount"
-                              ? "Payment amount ($)"
-                              : "Percent (%)",
+                            p.mode === "amount" ? "Amount ($)" : "Percent (%)",
                           )}
                         >
-                          <input
-                            type="number"
-                            min="0"
-                            max={p.mode === "amount" ? undefined : "100"}
-                            step={p.mode === "amount" ? "0.01" : "0.0001"}
-                            value={
-                              p.mode === "amount" ? p.amount || "" : p.percent
-                            }
-                            onChange={(e) =>
-                              setDoc({
-                                ...doc,
-                                payments: doc.payments.map((x, j) =>
-                                  j === i
-                                    ? {
-                                        ...x,
-                                        [p.mode === "amount"
-                                          ? "amount"
-                                          : "percent"]: e.target.value,
-                                      }
-                                    : x,
-                                ),
-                              })
-                            }
-                          />
+                          {p.mode === "amount" ? (
+                            <AgreementAmountInput
+                              value={p.amount || ""}
+                              onChange={(value) =>
+                                setDoc({
+                                  ...doc,
+                                  payments: doc.payments.map((x, j) =>
+                                    j === i ? { ...x, amount: value } : x,
+                                  ),
+                                })
+                              }
+                            />
+                          ) : (
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.0001"
+                              value={p.percent}
+                              onChange={(e) =>
+                                setDoc({
+                                  ...doc,
+                                  payments: doc.payments.map((x, j) =>
+                                    j === i
+                                      ? { ...x, percent: e.target.value }
+                                      : x,
+                                  ),
+                                })
+                              }
+                            />
+                          )}
                         </Field>
-                        <div className="agreement-payment-amount">
-                          <span>{t("Stage total")}</span>
-                          <strong>
-                            {doc.fields.total || p.mode === "amount"
-                              ? money(paymentValues(doc)[i])
-                              : t("Contract price not set")}
-                          </strong>
-                        </div>
                       </div>
                       <Field label={t("When payment is due")}>
                         <textarea
-                          rows={2}
+                          rows={1}
                           value={p.condition}
                           maxLength={3000}
                           onChange={(e) =>
@@ -604,12 +723,9 @@ export default function ServiceAgreement({
                     <h3>{t("Paid deposit")}</h3>
                     <div className="form-grid">
                       <Field label={t("Deposit already paid ($)")}>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
+                        <AgreementAmountInput
                           value={doc.fields.deposit}
-                          onChange={(e) => field("deposit", e.target.value)}
+                          onChange={(value) => field("deposit", value)}
                         />
                       </Field>
                       <Field label={t("Credit deposit toward")}>
@@ -696,69 +812,6 @@ export default function ServiceAgreement({
                         </div>
                       ))}
                   </div>
-                </>
-              )}
-              {tab === "pages" && (
-                <>
-                  <div className="agreement-presets">
-                    <Button
-                      aria-pressed={pageMode === "pre"}
-                      onClick={() => setPageMode("pre")}
-                    >
-                      Pre-estimate
-                    </Button>
-                    <Button
-                      aria-pressed={pageMode === "final"}
-                      onClick={() => setPageMode("final")}
-                    >
-                      Final Estimate
-                    </Button>
-                  </div>
-                  {!data.snapshot ? (
-                    <p>
-                      {t(
-                        "Enable the agreement and save, or use Update from estimate, to prepare the pages.",
-                      )}
-                    </p>
-                  ) : (
-                    <>
-                      <div className="agreement-pages">
-                        {data.snapshot.pages[pageMode].map((p) => (
-                          <label key={p.index}>
-                            <input
-                              type="checkbox"
-                              checked={(
-                                doc.selected[pageMode] ??
-                                data.snapshot!.pages[pageMode].map(
-                                  (x) => x.index,
-                                )
-                              ).includes(p.index)}
-                              onChange={(e) => {
-                                const list =
-                                  doc.selected[pageMode] ??
-                                  data.snapshot!.pages[pageMode].map(
-                                    (x) => x.index,
-                                  );
-                                setDoc({
-                                  ...doc,
-                                  selected: {
-                                    ...doc.selected,
-                                    [pageMode]: e.target.checked
-                                      ? [...list, p.index].sort((a, b) => a - b)
-                                      : list.filter((x) => x !== p.index),
-                                  },
-                                });
-                                setPreview(null);
-                              }}
-                            />
-                            <span>
-                              {p.index + 1}. {p.label}
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                    </>
-                  )}
                 </>
               )}
               {tab === "preview" && preview && (

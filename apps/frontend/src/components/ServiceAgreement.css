@@ -90,66 +90,144 @@
   gap: 10px;
   font-size: 13px;
 }
+.agreement-payment-setup {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+.agreement-payment-setup .agreement-presets {
+  gap: 8px;
+}
+.agreement-payment-setup .agreement-presets > strong {
+  flex-basis: 100%;
+}
+.agreement-payment-setup .button {
+  padding: 8px 12px;
+}
+.agreement-payment-setup .button[aria-pressed="true"] {
+  background: var(--soft);
+  border-color: var(--bronze);
+  color: var(--bronze-dark);
+}
+.agreement-fields > .agreement-payment {
+  margin-top: 12px;
+}
 .agreement-payment {
-  padding: 24px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f8f9f5;
 }
 .agreement-payment-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 .agreement-payment-title h3,
 .agreement-deposit h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 650;
 }
+.agreement-payment-title h3 {
+  padding: 5px 9px;
+  background: #ede7db;
+  border-radius: 4px;
+  color: var(--bronze-dark);
+}
 .agreement-payment-title .button {
-  padding: 8px 10px;
-  font-size: 13px;
+  padding: 6px;
 }
 .agreement-payment-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px 24px;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) 110px;
+  gap: 12px;
   align-items: start;
-  margin-bottom: 16px;
-}
-.agreement-payment-name {
-  grid-column: 1 / -1;
+  margin-bottom: 10px;
 }
 .agreement-payment .field > label,
-.agreement-deposit .field > label,
-.agreement-payment-amount > span {
+.agreement-deposit .field > label {
   display: block;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink);
   line-height: 1.5;
-  margin-bottom: 8px;
+  margin-bottom: 5px;
 }
 .agreement-payment .field {
   gap: 0;
 }
-.agreement-payment-amount strong {
+.agreement-payment input,
+.agreement-payment .choice > button,
+.agreement-payment textarea {
+  min-height: 36px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.agreement-payment textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.agreement-payment-amount {
+  margin-left: auto;
   display: flex;
-  align-items: center;
-  min-height: 42px;
-  font-size: 16px;
-  font-weight: 600;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+}
+.agreement-payment-amount strong {
+  font-size: 15px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+.agreement-payment-amount button {
+  border: 0;
+  background: none;
+  color: var(--bronze-dark);
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13px;
+  cursor: pointer;
 }
 .agreement-payment-total {
   margin-left: auto;
 }
 .agreement-deposit {
-  padding-top: 24px;
+  padding-top: 12px;
 }
 .agreement-deposit h3 {
-  margin-bottom: 20px;
+  margin-bottom: 12px;
+}
+.agreement-scope {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.agreement-scope summary {
+  padding: 12px 14px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.agreement-scope summary span {
+  margin-left: 16px;
+  color: var(--muted);
+}
+.agreement-scope-content {
+  padding: 0 14px 14px;
+}
+.agreement-scope-content .agreement-presets {
+  margin-bottom: 10px;
+}
+.agreement-scope-content .button {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.agreement-scope-content .button[aria-pressed="true"] {
+  background: var(--soft);
+  border-color: var(--bronze);
 }
 .agreement-save-state {
   font-size: 13px;
@@ -201,13 +279,14 @@
 }
 .agreement-pages {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
 }
 .agreement-pages label {
   display: flex;
   gap: 12px;
   align-items: center;
-  min-height: 40px;
+  min-height: 32px;
   font-size: 13px;
 }
 .agreement-preview {
@@ -246,10 +325,41 @@
   .agreement-paper {
     padding: 8px;
   }
-  .agreement-payment-head {
+  .agreement-payment-setup {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    gap: 12px;
   }
+  .agreement-payment-head {
+    grid-template-columns: minmax(0, 1fr) 90px;
+    gap: 10px;
+  }
+  .agreement-payment-name {
+    grid-column: 1 / -1;
+  }
+  .agreement-payment {
+    padding: 10px;
+  }
+  .agreement-payment-title {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .agreement-payment-amount {
+    gap: 4px;
+    flex-direction: column;
+  }
+  .agreement-payment-amount > span {
+    font-size: 11px;
+  }
+  .agreement-payment-amount button {
+    font-size: 12px;
+  }
+  .agreement-pages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agreement-scope summary span {
+    margin-left: 8px;
+  }
+
   .agreement-payment-total {
     margin-left: 0;
   }
