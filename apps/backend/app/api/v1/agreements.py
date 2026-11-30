@@ -10,6 +10,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from app.models.estimate import Estimate
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
@@ -35,10 +37,14 @@ async def load(ident, user, db):
 def response(est):
     current = sa.state(est)
     doc = sa.Document.model_validate(current.get('document') or {})
+    snapshot = current.get('snapshot') or {}
+    baseline = snapshot.get('fingerprints', {}).get(str(est.id))
+    if baseline is None and snapshot.get('estimate_id', sa.PROJECT) == str(est.id):
+        baseline = snapshot.get('fingerprint')
     return {'id': str(est.id), 'revision': est.revision, 'document': doc.model_dump(mode='json'),
             'template': sa.template(), 'autofilled': bool(current.get('autofill')),
             'snapshot': current.get('snapshot'),
-            'source_changed': bool(current.get('snapshot') and current['snapshot']['fingerprint'] != sa.fingerprint(est)),
+            'source_changed': bool(baseline and baseline != sa.fingerprint(est)),
             'versions': [{'id': v['id'], 'at': v['at'], 'action': v['action']} for v in current.get('versions', [])]}
 
 
@@ -59,6 +65,7 @@ async def save_agreement(estimate_id: uuid.UUID, data: Save, db: AsyncSession = 
     est = await load(estimate_id, user, db)
     old = sa.state(est)
     current = deepcopy(old)
+    fresh_snapshot = False
     current['document'] = data.document.model_dump(mode='json')
     if data.action == 'restore':
         saved = next((v for v in old.get('versions', []) if v['id'] == str(data.version_id)), None)
@@ -70,6 +77,7 @@ async def save_agreement(estimate_id: uuid.UUID, data: Save, db: AsyncSession = 
             current = sa.apply_fill(current, est, update=data.action == 'refresh')
         if data.action == 'refresh' or (current['document']['enabled'] and not current.get('snapshot')):
             current['snapshot'] = await run_in_threadpool(sa.capture, est, user)
+            fresh_snapshot = True
             current['document']['selected'] = {}  # new page indices require a fresh selection
         sa.Document.model_validate(current['document'])
         if current['document']['enabled']:
@@ -87,10 +95,22 @@ async def save_agreement(estimate_id: uuid.UUID, data: Save, db: AsyncSession = 
     current['versions'] = versions[:10]
     current['saved_at'] = datetime.now(timezone.utc).isoformat()
     current['action'] = data.action
-    est.pdf_layout = dict(est.pdf_layout or {}) | {sa.KEY: current}
-    touch(est, user)
+    # One explicit agreement edit applies to both modes of this one project.
+    # Only the agreement payload is shared; prices/items and branch overrides stay intact.
+    root_id = est.source_estimate_id or est.id
+    result = await db.execute(select(Estimate.id).where(
+        (Estimate.id == root_id) | (Estimate.source_estimate_id == root_id)))
+    related = [est]
+    for ident in result.scalars().all():
+        if ident != est.id:
+            related.append(await load_estimate(ident, user, db))
+    if fresh_snapshot:
+        current['snapshot']['fingerprints'] = {str(item.id): sa.fingerprint(item) for item in related}
+    for item in related:
+        item.pdf_layout = dict(item.pdf_layout or {}) | {sa.KEY: deepcopy(current)}
+        touch(item, user)
     await db.commit()
-    return response(est)
+    return response(await load_estimate(est.id, user, db))
 
 
 @router.post('/{estimate_id}/service-agreement/preview')

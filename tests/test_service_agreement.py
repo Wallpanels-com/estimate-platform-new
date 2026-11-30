@@ -18,7 +18,7 @@ from pypdf import PdfReader
 from test_final_layout import estimate, zone
 from app.services import service_agreement as sa
 from app.services.flattened_pdf import render_presentation
-from app.api.v1.agreements import load
+from app.api.v1.agreements import load, save_agreement, Save
 from fastapi import HTTPException
 
 
@@ -60,6 +60,28 @@ class Agreement(TestCase):
         updated=sa.apply_fill(filled,est,update=True)
         self.assertEqual(updated['document']['fields']['client'],'Manually corrected')
         self.assertNotEqual(updated['document']['fields']['total'],filled['document']['fields']['total'])
+
+    def test_explicit_save_shares_contract_across_pre_and_final(self):
+        est, user = self.fixture()
+        user.name = 'Dmitry'
+        est.revision = 'pre-revision'
+        final = deepcopy(est)
+        final.id = uuid.uuid4(); final.source_estimate_id = est.id
+        final.revision = 'final-revision'
+        final.pdf_layout = {'proposal_brand': 'verona'}
+        final.line_items[0].total_price = Decimal('123')
+        pricing_before = deepcopy(final.line_items)
+        rows = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [est.id, final.id]))
+        db = SimpleNamespace(execute=AsyncMock(return_value=rows), commit=AsyncMock())
+        async def lookup(ident, *args):
+            return est if ident == est.id else final
+        with patch('app.api.v1.agreements.load', side_effect=lookup), patch('app.api.v1.agreements.load_estimate', side_effect=lookup):
+            result = asyncio.run(save_agreement(est.id, Save(document=sa.Document(), action='fill'), db, user))
+        self.assertEqual(sa.state(est), sa.state(final))
+        self.assertEqual(result['document']['fields']['client'], 'Test Client')
+        self.assertEqual(final.pdf_layout['proposal_brand'], 'verona')
+        self.assertEqual(final.line_items, pricing_before)
+        self.assertEqual(result['revision'], 'pre-revision')
 
     def test_template_fields_match_formatted_pdf(self):
         for block in sa.template():

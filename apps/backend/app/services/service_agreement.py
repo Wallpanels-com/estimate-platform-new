@@ -229,7 +229,7 @@ def capture(est, user):
     from .pre_estimate_service import generate_pre_estimate
     from .final_estimate_service import generate_final_estimate
     from .proposal_brands import profile, brand_key
-    snap = {'id': str(uuid.uuid4()), 'at': datetime.now(timezone.utc).isoformat(),
+    snap = {'id': str(uuid.uuid4()), 'estimate_id': str(est.id), 'at': datetime.now(timezone.utc).isoformat(),
             'fingerprint': fingerprint(est), 'pages': {}, 'title': est.title or '', 'brand': brand_key(est)}
     target = snapshot_path(snap, 'pre').parent
     target.mkdir(parents=True, exist_ok=False)
