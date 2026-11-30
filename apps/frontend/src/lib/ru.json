@@ -1279,5 +1279,16 @@
   "Payment calculation": "Расчёт платежа",
   "Payment amount ($)": "Сумма платежа ($)",
   "Payment amounts must add up to the contract price.": "Сумма платежей должна совпадать с суммой договора.",
-  "Preview": "Предпросмотр"
+  "Preview": "Предпросмотр",
+  "The estimate has changed. The agreement has not been updated.": "Смета изменилась. Договор ещё не обновлён.",
+  "Payment split": "Распределение платежей",
+  "Payment stage {0}": "Этап {0}",
+  "Remove payment stage {0}": "Удалить этап {0}",
+  "Payment name": "Название платежа",
+  "Percentage of contract": "Процент от договора",
+  "Stage total": "Сумма этапа",
+  "Contract price not set": "Сумма договора не указана",
+  "Schedule total": "Итого по графику",
+  "Paid deposit": "Оплаченный депозит",
+  "Remove": "Удалить"
 }

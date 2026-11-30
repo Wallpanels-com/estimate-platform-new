@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, RefreshCw, Undo2, Plus, Trash2, Eye } from "lucide-react";
+import { RefreshCw, Undo2, Plus, Trash2, Eye } from "lucide-react";
 import { Modal, Button, Field, ErrorNotice, Loading } from "./ui";
 import {
   request,
@@ -60,9 +60,8 @@ type Data = {
   autofilled: boolean;
   snapshot?: Snapshot;
   source_changed: boolean;
-  versions: { id: string; at: string; action: string }[];
 };
-type Tab = "details" | "payments" | "text" | "pages" | "versions" | "preview";
+type Tab = "details" | "payments" | "text" | "pages" | "preview";
 
 function paymentValues(doc: Doc) {
   const total = Math.round(Number(doc.fields.total || 0) * 100);
@@ -162,8 +161,7 @@ export default function ServiceAgreement({
   const [tab, setTab] = useState<Tab>("details"),
     [section, setSection] = useState("Introduction");
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState("");
+    [error, setError] = useState("");
   const [preview, setPreview] = useState<string | null>(null),
     [pageMode, setPageMode] = useState(mode);
   const dirty =
@@ -207,10 +205,9 @@ export default function ServiceAgreement({
       onClose();
   }
   async function perform(
-    action: "save" | "fill" | "refresh" | "restore",
+    action: "save" | "fill" | "refresh",
     next = doc,
     closeAfter = false,
-    version?: string,
   ) {
     if (!next || busy) return;
     if (
@@ -222,25 +219,15 @@ export default function ServiceAgreement({
       )
     )
       return;
-    if (
-      action === "restore" &&
-      !window.confirm(
-        t(
-          "Restore this agreement version? The current saved version will remain in history.",
-        ),
-      )
-    )
-      return;
     setBusy(true);
     setError("");
-    setNotice("");
     try {
       const result = await request<Data>(
         path,
         {
           method: "PUT",
           headers: { "If-Match": revision.current },
-          body: JSON.stringify({ action, document: next, version_id: version }),
+          body: JSON.stringify({ action, document: next }),
         },
         180000,
       );
@@ -248,8 +235,8 @@ export default function ServiceAgreement({
       setData(result);
       setDoc(result.document);
       setPreview(null);
+      if (tab === "preview") setTab("details");
       await onSaved();
-      setNotice(t("Agreement saved"));
       if (closeAfter) onClose();
     } catch (e) {
       setError(errorMessage(e));
@@ -300,7 +287,6 @@ export default function ServiceAgreement({
     ["payments", "Payment schedule"],
     ["text", "Agreement text"],
     ["pages", "Estimate pages"],
-    ["versions", "Versions"],
   ];
   const sections = Array.from(new Set(data?.template.map((b) => b.section)));
   const amountFields = new Set(["total", "deposit"]);
@@ -316,8 +302,6 @@ export default function ServiceAgreement({
       wide
       className="agreement-modal"
       onClose={close}
-      description={<span>{t("Private test · Anton Owner Test")}</span>}
-      leading={<FileText size={20} />}
     >
       {!doc || !data ? (
         <div className="modal-body">
@@ -336,6 +320,7 @@ export default function ServiceAgreement({
             </Button>
             <Button
               disabled={busy || !data.snapshot}
+              aria-pressed={tab === "preview"}
               onClick={() => void showPreview()}
               title={t(
                 "Preview the current agreement text and saved estimate pages",
@@ -356,15 +341,6 @@ export default function ServiceAgreement({
                 {t(label)}
               </button>
             ))}
-            {preview && (
-              <button
-                type="button"
-                aria-current={tab === "preview" ? "page" : undefined}
-                onClick={() => setTab("preview")}
-              >
-                {t("Preview")}
-              </button>
-            )}
           </nav>
           <div className="modal-body agreement-body" aria-busy={busy}>
             {error && <ErrorNotice>{t(error)}</ErrorNotice>}
@@ -373,26 +349,16 @@ export default function ServiceAgreement({
                 {t("Preparing the agreement. Please keep this window open…")}
               </p>
             )}
-            {!busy && !dirty && notice && (
-              <p role="status" className="form-hint">
-                {notice}
-              </p>
-            )}
             {data.source_changed && (
               <p className="agreement-changed">
                 {t(
-                  "The estimate has changed. This agreement still uses its saved data and pages. Use Update from estimate when ready.",
+                  "The estimate has changed. The agreement has not been updated.",
                 )}
               </p>
             )}
             <fieldset disabled={busy} className="agreement-fields">
               {tab === "details" && (
                 <>
-                  <p className="form-hint">
-                    {t(
-                      "Nothing is filled automatically. Use Fill from estimate, then review the details. Missing information stays blank.",
-                    )}
-                  </p>
                   <div className="form-grid">
                     {fieldLabels.map(([key, label]) => (
                       <Field key={key} label={t(label)}>
@@ -407,11 +373,6 @@ export default function ServiceAgreement({
                       </Field>
                     ))}
                   </div>
-                  <p className="form-hint">
-                    {t(
-                      "Dates use MM/DD/YYYY. The contract price is a fixed amount; review it if the estimate uses a range.",
-                    )}
-                  </p>
                   <label className="agreement-enabled">
                     <input
                       type="checkbox"
@@ -424,24 +385,14 @@ export default function ServiceAgreement({
                     />
                     <span>
                       {t("Include Service Agreement in preview and download")}
-                      <small>
-                        {t(
-                          "Saves and closes this window. Applies to your Pre-estimate and Final Estimate exports for this project.",
-                        )}
-                      </small>
                     </span>
                   </label>
-                  <p className="form-hint">
-                    {t(
-                      "PDF order: agreement introduction → selected estimate pages → remaining terms and signatures. Company presentation pages are not included.",
-                    )}
-                  </p>
                 </>
               )}
               {tab === "payments" && (
                 <>
                   <div className="agreement-presets">
-                    <span>{t("Payment schedule")}</span>
+                    <strong>{t("Payment split")}</strong>
                     {[
                       [10, 50, 30, 10],
                       [60, 20, 20],
@@ -491,9 +442,34 @@ export default function ServiceAgreement({
                     ))}
                   </div>
                   {doc.payments.map((p, i) => (
-                    <div className="agreement-payment" key={i}>
+                    <section
+                      className="agreement-payment"
+                      key={i}
+                      aria-label={t("Payment stage {0}", i + 1)}
+                    >
+                      <header className="agreement-payment-title">
+                        <h3>{t("Payment stage {0}", i + 1)}</h3>
+                        <Button
+                          aria-label={t("Remove payment stage {0}", i + 1)}
+                          variant="ghost"
+                          disabled={doc.payments.length === 1}
+                          onClick={() =>
+                            setDoc({
+                              ...doc,
+                              fields: { ...doc.fields, credit_stage: 0 },
+                              payments: doc.payments.filter((_, j) => j !== i),
+                            })
+                          }
+                        >
+                          <Trash2 size={16} />
+                          {t("Remove")}
+                        </Button>
+                      </header>
                       <div className="agreement-payment-head">
-                        <Field label={t("Payment stage")}>
+                        <Field
+                          label={t("Payment name")}
+                          className="agreement-payment-name"
+                        >
                           <input
                             value={p.title}
                             maxLength={200}
@@ -526,8 +502,10 @@ export default function ServiceAgreement({
                               })
                             }
                           >
-                            <option value="percent">%</option>
-                            <option value="amount">$</option>
+                            <option value="percent">
+                              {t("Percentage of contract")}
+                            </option>
+                            <option value="amount">{t("Fixed amount")}</option>
                           </Select>
                         </Field>
                         <Field
@@ -562,24 +540,14 @@ export default function ServiceAgreement({
                             }
                           />
                         </Field>
-                        <strong>
-                          {doc.fields.total
-                            ? money(paymentValues(doc)[i])
-                            : "—"}
-                        </strong>
-                        <Button
-                          aria-label={t("Remove payment stage")}
-                          disabled={doc.payments.length === 1}
-                          onClick={() =>
-                            setDoc({
-                              ...doc,
-                              fields: { ...doc.fields, credit_stage: 0 },
-                              payments: doc.payments.filter((_, j) => j !== i),
-                            })
-                          }
-                        >
-                          <Trash2 size={16} />
-                        </Button>
+                        <div className="agreement-payment-amount">
+                          <span>{t("Stage total")}</span>
+                          <strong>
+                            {doc.fields.total || p.mode === "amount"
+                              ? money(paymentValues(doc)[i])
+                              : t("Contract price not set")}
+                          </strong>
+                        </div>
                       </div>
                       <Field label={t("When payment is due")}>
                         <textarea
@@ -598,7 +566,7 @@ export default function ServiceAgreement({
                           }
                         />
                       </Field>
-                    </div>
+                    </section>
                   ))}
                   <div className="agreement-presets">
                     <Button
@@ -616,54 +584,66 @@ export default function ServiceAgreement({
                       <Plus size={15} />
                       {t("Add payment stage")}
                     </Button>
-                    <span>
-                      {t("Total")}:{" "}
-                      {doc.payments.reduce(
-                        (n, p) => n + Number(p.percent || 0),
-                        0,
-                      )}
-                      %
-                    </span>
+                    <strong className="agreement-payment-total">
+                      {t("Schedule total")}:{" "}
+                      {doc.payments.every((p) => p.mode !== "amount")
+                        ? `${Number(doc.payments.reduce((n, p) => n + Number(p.percent || 0), 0).toFixed(4))}%`
+                        : money(
+                            paymentValues(doc).reduce(
+                              (n, value) => n + value,
+                              0,
+                            ),
+                          )}
+                      {doc.fields.total &&
+                      doc.payments.every((p) => p.mode !== "amount")
+                        ? ` · ${money(paymentValues(doc).reduce((n, value) => n + value, 0))}`
+                        : ""}
+                    </strong>
                   </div>
-                  <div className="form-grid">
-                    <Field label={t("Deposit already paid ($)")}>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={doc.fields.deposit}
-                        onChange={(e) => field("deposit", e.target.value)}
-                      />
-                    </Field>
-                    <Field label={t("Credit deposit toward")}>
-                      <Select
-                        value={doc.fields.credit_stage}
-                        onChange={(e) =>
-                          field("credit_stage", Number(e.target.value))
-                        }
-                      >
-                        {doc.payments.map((p, i) => (
-                          <option key={i} value={i}>
-                            {i + 1}. {p.title}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label={t("Deposit date")}>
-                      <input
-                        value={doc.fields.deposit_date}
-                        onChange={(e) => field("deposit_date", e.target.value)}
-                      />
-                    </Field>
-                    <Field label={t("Receipt / reference")}>
-                      <input
-                        value={doc.fields.deposit_reference}
-                        onChange={(e) =>
-                          field("deposit_reference", e.target.value)
-                        }
-                      />
-                    </Field>
-                  </div>
+                  <section className="agreement-deposit">
+                    <h3>{t("Paid deposit")}</h3>
+                    <div className="form-grid">
+                      <Field label={t("Deposit already paid ($)")}>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={doc.fields.deposit}
+                          onChange={(e) => field("deposit", e.target.value)}
+                        />
+                      </Field>
+                      <Field label={t("Credit deposit toward")}>
+                        <Select
+                          value={doc.fields.credit_stage}
+                          onChange={(e) =>
+                            field("credit_stage", Number(e.target.value))
+                          }
+                        >
+                          {doc.payments.map((p, i) => (
+                            <option key={i} value={i}>
+                              {i + 1}. {p.title}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label={t("Deposit date")}>
+                        <input
+                          value={doc.fields.deposit_date}
+                          onChange={(e) =>
+                            field("deposit_date", e.target.value)
+                          }
+                        />
+                      </Field>
+                      <Field label={t("Receipt / reference")}>
+                        <input
+                          value={doc.fields.deposit_reference}
+                          onChange={(e) =>
+                            field("deposit_reference", e.target.value)
+                          }
+                        />
+                      </Field>
+                    </div>
+                  </section>
                 </>
               )}
               {tab === "text" && (
@@ -680,11 +660,6 @@ export default function ServiceAgreement({
                       ))}
                     </Select>
                   </Field>
-                  <p className="form-hint">
-                    {t(
-                      "Edit any paragraph. A manually edited paragraph is kept as written; Reset paragraph reconnects it to the fields above.",
-                    )}
-                  </p>
                   <div className="agreement-paper">
                     {data.template
                       .filter((b) => b.section === section)
@@ -747,12 +722,6 @@ export default function ServiceAgreement({
                     </p>
                   ) : (
                     <>
-                      <p className="form-hint">
-                        {t(
-                          "Saved estimate pages from {0}",
-                          new Date(data.snapshot.at).toLocaleString(),
-                        )}
-                      </p>
                       <div className="agreement-pages">
                         {data.snapshot.pages[pageMode].map((p) => (
                           <label key={p.index}>
@@ -792,30 +761,6 @@ export default function ServiceAgreement({
                   )}
                 </>
               )}
-              {tab === "versions" && (
-                <>
-                  {data.versions.length ? (
-                    data.versions.map((v) => (
-                      <div key={v.id} className="agreement-version">
-                        <span>{new Date(v.at).toLocaleString()}</span>
-                        <Button
-                          onClick={() =>
-                            void perform("restore", doc, false, v.id)
-                          }
-                        >
-                          {t("Restore version")}
-                        </Button>
-                      </div>
-                    ))
-                  ) : (
-                    <p>
-                      {t(
-                        "Saved versions will appear here. The latest 10 previous versions are kept.",
-                      )}
-                    </p>
-                  )}
-                </>
-              )}
               {tab === "preview" && preview && (
                 <iframe
                   className="agreement-preview"
@@ -826,9 +771,11 @@ export default function ServiceAgreement({
             </fieldset>
           </div>
           <footer className="modal-footer">
-            <span className="form-hint">
-              {t(dirty ? "Unsaved changes" : "Agreement saved")}
-            </span>
+            {dirty && (
+              <span role="status" className="agreement-save-state">
+                {t("Unsaved changes")}
+              </span>
+            )}
             <Button disabled={busy} onClick={close}>
               {t("Close")}
             </Button>
