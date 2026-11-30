@@ -777,6 +777,7 @@ export default function ServiceAgreement({
                 ))}
               {preview.url && (
                 <iframe
+                  key={preview.url}
                   className={`agreement-preview${previewVisible ? "" : " is-parked"}`}
                   title={t("Service Agreement preview")}
                   src={preview.url}
