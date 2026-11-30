@@ -6,6 +6,7 @@ import re
 
 @dataclass(frozen=True)
 class DisplayOptions:
+    show_prices: bool = True
     show_grand_total: bool = True
     show_calculations: bool = True
 
@@ -49,6 +50,38 @@ def without_calculations(value):
     return re.sub(r'[ \t]{2,}', ' ', cleaned).strip()
 
 
+def without_prices(value):
+    """Remove recognizable monetary text while preserving dimensions and quantities."""
+    value = str(value or '')
+    def quantity(match):
+        tail = value[match.end():]
+        if re.match(rf'\s*{_UNIT}\b', tail, re.I):
+            return match.group()  # 2 ft x 8 ft is a dimension.
+        return re.split(r'[×x*]', match.group(), maxsplit=1)[0].strip()
+    formula = re.compile(rf'(?:{_FORMULA.pattern})(?:\s*=\s*\$?\s*{_NUMBER})?', re.I)
+    cleaned = formula.sub(quantity, value)
+    cleaned = re.sub(rf'(?:\bat\s+|\bunit price:\s*)?[$€£]\s*{_NUMBER}(?:\s*(?:per|/)\s*{_UNIT})?', '', cleaned, flags=re.I)
+    cleaned = re.sub(rf'{_NUMBER}\s*(?:USD|EUR|GBP)\b', '', cleaned, flags=re.I)
+    cleaned = re.sub(r'\(\s*\)', '', cleaned)
+    cleaned = re.sub(r'\s*[-–—|·]\s*(?=[-–—|·]|$)', '', cleaned)
+    return re.sub(r'[ \t]{2,}', ' ', cleaned).strip(' -–—|·')
+
+
+def quantity_detail(item):
+    if str(getattr(item, 'calc_type', '')).lower() in ('fixed', 'manual') and getattr(item, 'quantity', None) in (None, 1):
+        return ''
+    try:
+        quantity = Decimal(str(item.quantity))
+        if not quantity.is_finite() or quantity <= 0:
+            return ''
+    except (AttributeError, InvalidOperation, ValueError, TypeError):
+        return ''
+    value = format(quantity, 'f')
+    if '.' in value:
+        value = value.rstrip('0').rstrip('.')
+    return f"{value} {getattr(item, 'unit', None) or ''}".strip()
+
+
 def item_caption(item):
     """Use current structured fields, not stale arithmetic typed into a name."""
     return without_calculations(item.name) or str(item.name or 'Scope item')
@@ -61,6 +94,8 @@ def calculation_detail(item, displayed_amount):
     unit rate. Final uses its allocated, adjusted cents; Pre passes its own
     displayed amount (its existing discount-only pricing remains unchanged).
     """
+    if getattr(item, '_hide_prices', False):
+        return quantity_detail(item)
     if getattr(item, '_hide_calculations', False):
         return ''
 
@@ -126,18 +161,40 @@ class _Item(_View):
         return without_calculations(getattr(self._source, 'description', None))
 
 
+class _PriceFreeItem(_View):
+    _hide_prices = True
+    _hide_calculations = False
+
+    @property
+    def name(self):
+        return without_prices(self._source.name) or 'Scope item'
+
+    @property
+    def description(self):
+        return without_prices(getattr(self._source, 'description', None))
+
+    @property
+    def section(self):
+        return without_prices(getattr(self._source, 'section', None)) or 'General'
+
+
 def presentation_view(estimate):
-    if display_options(estimate).show_calculations:
+    options = display_options(estimate)
+    if options.show_prices and options.show_calculations:
         return estimate
     # Reuse item proxies across zone/direct collections, including fixtures with
     # no database IDs. Pricing still sees the exact original numeric fields.
     items = {}
     def item(source):
-        return items.setdefault(id(source), _Item(source))
+        return items.setdefault(id(source), (_Item if options.show_prices else _PriceFreeItem)(source))
     view = _View(estimate)
     view.zones = []
     for source in getattr(estimate, 'zones', []) or []:
         zone = _View(source)
+        zone._hide_prices = not options.show_prices
+        if not options.show_prices:
+            zone.label = without_prices(source.label)
+            zone._presentation_notes = [without_prices(n) for n in getattr(source, '_presentation_notes', [])]
         zone.line_items = [item(i) for i in source.line_items]
         view.zones.append(zone)
     view.line_items = [item(i) for i in getattr(estimate, 'line_items', []) or []]

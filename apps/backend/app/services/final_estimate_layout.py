@@ -778,6 +778,7 @@ def generate_final_client(est, output_path):
     if direct:
         zones.append(
             SimpleNamespace(
+                _hide_prices=not display_options(est).show_prices,
                 label="Additional scope",
                 line_items=direct,
                 images=[],
@@ -797,10 +798,11 @@ def generate_final_client(est, output_path):
             selected_slot=selected_slot(est, zone),
             # Unassigned additional scope has no physical zone/photo editor.
             photo_required=bool(getattr(zone, "id", None)),
-            show_calculations=display_options(est).show_calculations,
+            show_calculations=display_options(est).show_calculations or not display_options(est).show_prices,
             show_descriptions=bool(getattr(est, "_presentation_notes_enabled", False)),
         )
-    pages += summary_pages(zones, pricing)
+    if display_options(est).show_prices:
+        pages += summary_pages(zones, pricing)
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     c = canvas.Canvas(str(output_path), pagesize=(W, H), pageCompression=1, invariant=1)

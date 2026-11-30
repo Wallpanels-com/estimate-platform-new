@@ -40,12 +40,13 @@ for (const mode of ['pre', 'final']) {
   assert.notEqual(flatSnapshot, original, 'Fixed-page rollout invalidates cached editable PDFs in both modes');
   assert.equal(await load(source), flatSnapshot, 'Preview and download share the fixed-page snapshot');
 }
+assert.match(builder, /presentationVisibility\.show_prices/);
 const visibilityLoader = pdf.createEstimatePdfLoader(async source => new Blob([source.revision]));
 for (const mode of ['pre', 'final']) {
   for (const brand of ['wallpanels', 'verona']) {
     let previous;
-    for (const total of [true, false]) for (const calculations of [true, false]) {
-      const source = {...pre, mode, brand, revision: JSON.stringify(['saved', total, calculations])};
+    for (const prices of [true, false]) for (const total of [true, false]) for (const calculations of [true, false]) {
+      const source = {...pre, mode, brand, revision: JSON.stringify(['saved', prices, total, calculations])};
       const preview = await visibilityLoader(source);
       assert.equal(await visibilityLoader(source), preview, 'Preview and Download reuse the same display settings and bytes');
       assert.notEqual(preview, previous, 'Changing either presentation toggle invalidates cached bytes');

@@ -165,6 +165,8 @@ export default function Builder() {
   const proposalBrand =
     estimate?.pdf_layout?.proposal_brand === "verona" ? "verona" : "wallpanels";
   const presentationVisibility = {
+    show_prices:
+      estimate?.pdf_layout?.presentation_options?.show_prices !== false,
     show_grand_total:
       estimate?.pdf_layout?.presentation_options?.show_grand_total !== false,
     show_calculations:
@@ -178,6 +180,7 @@ export default function Builder() {
         pdfMode === "final" ? "final-corporate-v15" : "pre-corporate-v11",
         "flat-pages-2560-q84-v2",
         proposalBrand,
+        presentationVisibility.show_prices,
         presentationVisibility.show_grand_total,
         presentationVisibility.show_calculations,
         estimate.pdf_layout?.presentation_tax,

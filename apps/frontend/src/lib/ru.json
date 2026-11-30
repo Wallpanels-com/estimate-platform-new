@@ -1221,5 +1221,8 @@
   "Next": "Далее",
   "Use photo {0} in this zone’s presentation": "Использовать фото {0} в презентации этой зоны",
   "Selected for this zone’s presentation": "Выбрано для презентации этой зоны",
-  "Use in this zone’s presentation": "Выбрать для презентации этой зоны"
+  "Use in this zone’s presentation": "Выбрать для презентации этой зоны",
+  "PDF without prices": "PDF без цен",
+  "Hide prices, totals and Investment Summary in the PDF": "Скрыть цены, итоги и Investment Summary в PDF",
+  "Prices are hidden. Click to show prices in the PDF": "Цены скрыты. Нажмите, чтобы вернуть цены в PDF"
 }

@@ -59,6 +59,7 @@ export interface Estimate {
   pdf_layout?: {
     proposal_brand?: "wallpanels" | "verona";
     presentation_options?: {
+      show_prices?: boolean;
       show_grand_total?: boolean;
       show_calculations?: boolean;
     };

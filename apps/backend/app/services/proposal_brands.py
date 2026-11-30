@@ -46,7 +46,7 @@ def initial_layout(estimate):
     from .proposal_display import display_options
     result = {'proposal_brand': brand_key(estimate)} if brand_key(estimate) != DEFAULT_BRAND else {}
     options = display_options(estimate)
-    if not options.show_grand_total or not options.show_calculations:
+    if not options.show_prices or not options.show_grand_total or not options.show_calculations:
         result['presentation_options'] = vars(options)
     if isinstance(getattr(estimate, 'pdf_layout', None), dict) and 'presentation_tax' in estimate.pdf_layout:
         from .presentation_tax import tax_options

@@ -1,7 +1,8 @@
-import { Calculator, Sigma, Percent } from "lucide-react";
+import { Calculator, Sigma, Percent, BadgeDollarSign } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 
 export type PresentationVisibility = {
+  show_prices: boolean;
   show_grand_total: boolean;
   show_calculations: boolean;
 };
@@ -26,6 +27,20 @@ export default function PresentationOptions({
       role="group"
       aria-label={t("Presentation visibility")}
     >
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={t("PDF without prices")}
+        aria-pressed={!value.show_prices}
+        title={t(
+          value.show_prices
+            ? "Hide prices, totals and Investment Summary in the PDF"
+            : "Prices are hidden. Click to show prices in the PDF",
+        )}
+        onClick={() => onChange({ ...value, show_prices: !value.show_prices })}
+      >
+        <BadgeDollarSign size={17} aria-hidden="true" />
+      </button>
       {(
         [
           ["show_grand_total", "Show grand total in PDF", Sigma],

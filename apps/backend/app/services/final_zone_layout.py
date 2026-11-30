@@ -226,7 +226,8 @@ def row_data(items, width, capacity, quote, size=19, padding=20, weight="Regular
             default=145,
         ),
     )
-    name_width = max(125, width - price_width - 24)
+    hide_prices = bool(items) and all(getattr(i, "_hide_prices", False) for i in items)
+    name_width = width if hide_prices else max(125, width - price_width - 24)
     max_lines = max(1, int((capacity - 24) // lead))
     rows = []
     for item in items:
@@ -252,7 +253,7 @@ def row_data(items, width, capacity, quote, size=19, padding=20, weight="Regular
                             if item.is_tbd
                             else money(quote.item_prices[key(item)])
                         )
-                        if priced
+                        if priced and not hide_prices
                         else ""
                     ),
                     max(46, len(part) * lead + padding),
@@ -679,5 +680,5 @@ def draw(c, page, quote):
             )
             next_top = page.body_top - used[col] + face.ascent * row.size / 1000
             rule(c, x, (bottom + next_top) / 2, width)
-    if page.final:
+    if page.final and not getattr(page.zone, "_hide_prices", False):
         draw_total(c, page, quote)

@@ -14,6 +14,7 @@ import { ApiError } from "./lib/api";
 import { Loading, NoticeProvider } from "./components/ui";
 import PortalEmbed from "./components/PortalEmbed";
 import Shell from "./components/Shell";
+import ButtonHints from "./components/ButtonHints";
 import { PageGate, NoPageAccess } from "./components/PageGate";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Auth from "./pages/Auth";
@@ -157,6 +158,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <BrowserRouter>
             <AuthProvider>
               <ScrollToTop />
+              <ButtonHints />
               <ErrorBoundary>
                 <PortalEmbed>
                   <App />

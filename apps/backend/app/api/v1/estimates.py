@@ -389,12 +389,13 @@ async def update_presentation_tax(estimate_id: uuid.UUID, data: TaxOptions, db: 
 
 class PresentationOptionsUpdate(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    show_prices: StrictBool | None = None
     show_grand_total: StrictBool | None = None
     show_calculations: StrictBool | None = None
 
     @model_validator(mode='after')
     def has_changes(self):
-        if self.show_grand_total is None and self.show_calculations is None:
+        if self.show_prices is None and self.show_grand_total is None and self.show_calculations is None:
             raise ValueError('Choose a presentation option to change.')
         return self
 

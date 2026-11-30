@@ -5,7 +5,7 @@ from .pre_estimate_v1 import _fonts, _gallery, _item_detail, _zone_pages
 from pathlib import Path
 import tempfile
 from .proposal_brands import brand_key
-from .proposal_display import presentation_view
+from .proposal_display import presentation_view, display_options
 from .final_estimate_service import load_company_slides, compose_final_pdf, FinalEstimatePdfError
 
 
@@ -35,6 +35,7 @@ def generate_pre_estimate(est, output_path):
     )
     if (
         design_version() == "v1" and brand == "wallpanels"
+        and display_options(est).show_prices
         and not getattr(est, "_pre_range_summary", None)
         and not getattr(est, "_presentation_notes_enabled", False)
         and not selected_photos

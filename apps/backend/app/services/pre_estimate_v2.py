@@ -314,6 +314,8 @@ def zone_pages(zone, factor, media):
         112,
         pdfmetrics.stringWidth(money(_zone_total(zone, factor)), "WP-Medium", 22) + 20,
     )
+    if getattr(zone, "_hide_prices", False):
+        price_gutter = 0
     name_width = page.text_width - price_gutter
     grouped = {}
     for item in sorted(zone.line_items, key=lambda it: it.sort_order):
@@ -340,7 +342,7 @@ def zone_pages(zone, factor, media):
         }
         section_price = (
             money(sum((number(i.total_price) for i in items), Decimal(0)) * factor)
-            if len(grouped) > 1
+            if len(grouped) > 1 and not getattr(zone, "_hide_prices", False)
             else ""
         )
         header = None
@@ -390,6 +392,8 @@ def zone_pages(zone, factor, media):
                 if getattr(item, "is_tbd", False)
                 else money(number(item.total_price) * factor)
             )
+            if getattr(zone, "_hide_prices", False):
+                value = ""
             # A panoramic image may leave room for short inline details. Text-only
             # zones use stacked descriptions and a shared, measured content block.
             inline = (
@@ -510,7 +514,7 @@ def list_column(c, rows, x, width, y, factor):
         if show_price:
             text(c, f"{idx:02d}", x, y, 12, "Medium", MUTED)
         lines(c, name, x + 36, y, 18, 24, "Medium")
-        if show_price:
+        if show_price and not getattr(c, "_hide_prices", False):
             text(
                 c,
                 list_price(zone, factor),
@@ -546,7 +550,8 @@ def plan(est, factor, zones, media):
         pages.append(Page("reference", assets=media.cover))
     for zone in zones:
         pages += zone_pages(zone, factor, media)
-    pages += list_pages("summary", zones, ranged)
+    if display_options(est).show_prices:
+        pages += list_pages("summary", zones, ranged)
     return pages
 
 
@@ -619,7 +624,7 @@ def overview(c, est, page, factor, total, zones):
         column_entries(c, page, factor)
     else:
         entries(c, page, factor)
-    if not display_options(est).show_grand_total:
+    if not display_options(est).show_prices or not display_options(est).show_grand_total:
         return
     pending = any(_pending(z) for z in zones)
     value = "To be confirmed" if total == 0 and pending else money(total)
@@ -687,6 +692,8 @@ def zone_slide(c, page, factor, index, count, media):
         y -= row.height
         if row.kind == "item":
             rule(c, page.text_x, y + 9, page.text_width)
+    if getattr(c, "_hide_prices", False):
+        return
     pending = _pending_only(zone)
     ranged_price = price_label(zone)
     if ranged_price:
@@ -848,6 +855,7 @@ def generate_pre_estimate(est, output_path):
     if direct:
         zones.append(
             SimpleNamespace(
+                _hide_prices=not display_options(est).show_prices,
                 _pre_exact=(getattr(est, "_pre_range_summary", None) or {}).get("direct_total"),
                 label="Additional scope",
                 sort_order=len(zones),
@@ -867,6 +875,7 @@ def generate_pre_estimate(est, output_path):
     c = canvas.Canvas(destination, pagesize=(W, H), pageCompression=1, invariant=1)
     from .proposal_brands import brand_key
     c._proposal_brand = brand_key(est)
+    c._hide_prices = not display_options(est).show_prices
     c._pre_range_summary = getattr(est, "_pre_range_summary", None)
     c.setTitle(f'{est.client_name or est.title or "Project"} | Pre-Estimate')
     c.setAuthor(est.prepared_by or "WallPanels")

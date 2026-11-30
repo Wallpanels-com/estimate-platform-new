@@ -33,7 +33,7 @@ class DisplayOptions(TestCase):
         select_display_options(est, {'show_calculations': False})
         self.assertEqual(est.pdf_layout['final_zone_photos'], {'zone': 2})
         self.assertTrue(est.pdf_layout['other'])
-        self.assertEqual(initial_layout(est), {'proposal_brand': 'verona', 'presentation_options': {'show_grand_total': False, 'show_calculations': False}})
+        self.assertEqual(initial_layout(est), {'proposal_brand': 'verona', 'presentation_options': {'show_prices': True, 'show_grand_total': False, 'show_calculations': False}})
         select_brand(est, 'wallpanels')
         self.assertFalse(display_options(est).show_calculations)
 
@@ -149,3 +149,9 @@ class Persistence(IsolatedAsyncioTestCase):
         self.assertEqual(est.pdf_layout['proposal_brand'], 'verona')
         self.assertEqual((est.subtotal, est.final_total, est.markup_pct, est.discount_pct, est.prepared_by), (Decimal(100), Decimal(100), 15, 7, 'Original'))
         db.commit.assert_awaited_once()
+        with patch.object(estimates, 'load_estimate', new=AsyncMock(return_value=est)):
+            for visible in (False, True):
+                await estimates.update_presentation_options(uuid.uuid4(), estimates.PresentationOptionsUpdate(show_prices=visible), db, user)
+                self.assertEqual(display_options(est).show_prices, visible)
+                self.assertFalse(display_options(est).show_grand_total)
+                self.assertEqual((est.subtotal, est.final_total), (Decimal(100), Decimal(100)))
