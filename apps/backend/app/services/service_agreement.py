@@ -202,6 +202,10 @@ def fingerprint(est):
             'items': [entity(i, 'id zone_id name description section quantity unit unit_price total_price is_tbd sort_order calc_type') for i in est.line_items],
             'zones': [entity(z, 'id label zone_type notes sort_order subtotal') for z in est.zones],
             'photos': [entity(i, 'id slot file_path') for i in list(est.images) + [i for z in est.zones for i in z.images]]}
+    names = {str(i.id): i.presentation_name for i in est.line_items if getattr(i, 'presentation_name', None)}
+    if names:
+        # Preserve fingerprints of existing agreements with no custom titles.
+        data['presentation_names'] = names
     return sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
 
 

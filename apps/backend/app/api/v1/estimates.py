@@ -609,10 +609,12 @@ async def update_line_item(
         raise HTTPException(404, "Zone not found in this estimate.")
     for field, value in fields.items():
         setattr(item, field, value)
-    # Derive total = quantity x unit_price for ANY calc type (sf/lf/fixed/manual),
+    # Quantity/rate changes derive total for ANY calc type (sf/lf/fixed/manual),
+    # but presentation/metadata-only edits preserve manual totals.
     # unless the user is explicitly editing total_price in this request — that is
     # a manual override and must be preserved.
-    if "total_price" not in fields and item.quantity is not None and item.unit_price is not None:
+    if ("total_price" not in fields and {"quantity", "unit_price"}.intersection(fields)
+            and item.quantity is not None and item.unit_price is not None):
         item.total_price = item.quantity * item.unit_price
     await db.flush()
     est = await load_estimate(estimate_id, current_user, db)

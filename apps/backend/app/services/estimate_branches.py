@@ -53,6 +53,7 @@ FIELDS = {
         "section",
         "sort_order",
         "name",
+        "presentation_name",
         "description",
         "calc_type",
         "quantity",

@@ -1,0 +1,40 @@
+/** Exercise the actual line-item editor without touching employee estimates. */
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {JSDOM} from 'jsdom';
+import {mkdtemp, writeFile, rm} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const dom = new JSDOM('<div id="root"></div>', {url:'http://localhost'});
+for (const key of ['window','document','HTMLElement','HTMLDialogElement','HTMLInputElement','FormData','Event','MouseEvent','Node','localStorage']) globalThis[key]=dom.window[key];
+Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+window.matchMedia=()=>({matches:true});
+HTMLDialogElement.prototype.showModal=function(){this.open=true};
+HTMLDialogElement.prototype.close=function(){this.open=false};
+const dir=await mkdtemp(resolve('.local/presentation-name-'));
+try {
+  const bundle=await build({stdin:{contents:`export{default as Lines}from'./apps/frontend/src/components/LineItems';export{LanguageProvider}from'./apps/frontend/src/lib/i18n';export{act,createElement}from'react';export{createRoot}from'react-dom/client';`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,packages:'external',format:'esm',platform:'node',jsx:'automatic',write:false,define:{'import.meta.env.VITE_API_ORIGIN':'""'}});
+  await writeFile(resolve(dir,'app.mjs'),bundle.outputFiles[0].contents);
+  const {Lines,LanguageProvider,act,createElement:h,createRoot}=await import(pathToFileURL(resolve(dir,'app.mjs')));
+  const root=createRoot(document.getElementById('root'));
+  let item={id:'one',name:'Kitchen Cabinetry',presentation_name:null,description:null,section:'General',calc_type:'sf',unit:'SF',quantity:'2',unit_price:'100',total_price:'175',is_tbd:false};
+  let writes=[],accepted=true;
+  const render=()=>root.render(h(LanguageProvider,null,h(Lines,{items:[item],busy:false,onUpdate:async(id,changes)=>{writes.push(changes);if(accepted)item={...item,...changes};return accepted},onDelete:()=>{},onMove:()=>{}})));
+  const open=()=>act(async()=>document.querySelector('.item-name').click());
+  const input=()=>document.querySelector('input[name=presentation_name]');
+  const type=async(value)=>act(async()=>{input().value=value;input().dispatchEvent(new Event('input',{bubbles:true}))});
+  const save=()=>act(async()=>document.querySelector('dialog form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+  await act(async()=>render());await open();
+  assert.equal(input().placeholder,item.name);assert.equal(input().maxLength,500);
+  await type('  Top row cabinetry with glass doors  ');await save();
+  assert.deepEqual(writes.at(-1),{presentation_name:'Top row cabinetry with glass doors'});
+  assert.equal(item.name,'Kitchen Cabinetry');assert.equal(item.total_price,'175');
+  await act(async()=>render());await open();assert.equal(input().value,item.presentation_name);
+  accepted=false;await type('Premium Paneling');await save();
+  assert.ok(document.querySelector('dialog'));assert.equal(input().value,'Premium Paneling');
+  accepted=true;await type('');await save();assert.deepEqual(writes.at(-1),{presentation_name:null});
+  await act(async()=>render());await open();assert.equal(input().value,'');
+  await act(async()=>root.unmount());
+  console.log('PASS presentation title editor: isolated payload, manual price unchanged, reload, failed save retains input, clearing restores fallback.');
+} finally {await rm(dir,{recursive:true,force:true})}

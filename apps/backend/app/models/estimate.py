@@ -90,6 +90,7 @@ class LineItem(Base):
     section: Mapped[Optional[str]] = mapped_column(String)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    presentation_name: Mapped[Optional[str]] = mapped_column(String(500))
     description: Mapped[Optional[str]] = mapped_column(Text)
     calc_type: Mapped[str] = mapped_column(String, default="manual")  # sf|lf|fixed|manual
     quantity: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 2))

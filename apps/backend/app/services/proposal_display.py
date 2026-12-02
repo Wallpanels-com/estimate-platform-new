@@ -158,25 +158,32 @@ class _View:
         return getattr(self._source, name)
 
 
-class _Item(_View):
+class _NamedItem(_View):
+    @property
+    def name(self):
+        custom = str(getattr(self._source, 'presentation_name', None) or '').strip()
+        return custom or self._source.name
+
+
+class _Item(_NamedItem):
     _hide_calculations = True
 
     @property
     def name(self):
-        return without_calculations(self._source.name) or 'Scope item'
+        return without_calculations(super().name) or 'Scope item'
 
     @property
     def description(self):
         return without_calculations(getattr(self._source, 'description', None))
 
 
-class _PriceFreeItem(_View):
+class _PriceFreeItem(_NamedItem):
     _hide_prices = True
     _hide_calculations = False
 
     @property
     def name(self):
-        return without_prices(self._source.name) or 'Scope item'
+        return without_prices(super().name) or 'Scope item'
 
     @property
     def description(self):
@@ -189,13 +196,12 @@ class _PriceFreeItem(_View):
 
 def presentation_view(estimate):
     options = display_options(estimate)
-    if options.show_prices and options.show_calculations:
-        return estimate
     # Reuse item proxies across zone/direct collections, including fixtures with
     # no database IDs. Pricing still sees the exact original numeric fields.
     items = {}
     def item(source):
-        return items.setdefault(id(source), (_Item if options.show_prices else _PriceFreeItem)(source))
+        kind = _PriceFreeItem if not options.show_prices else (_NamedItem if options.show_calculations else _Item)
+        return items.setdefault(id(source), kind(source))
     view = _View(estimate)
     view.zones = []
     for source in getattr(estimate, 'zones', []) or []:

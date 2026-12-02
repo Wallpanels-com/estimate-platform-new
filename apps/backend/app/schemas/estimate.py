@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List
 from decimal import Decimal
 from datetime import datetime, date
@@ -7,7 +7,16 @@ import uuid
 
 # ---- Line items ----
 
-class LineItemCreate(BaseModel):
+class PresentationName(BaseModel):
+    presentation_name: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator('presentation_name')
+    @classmethod
+    def clean_presentation_name(cls, value):
+        return value.strip() or None if value is not None else None
+
+
+class LineItemCreate(PresentationName):
     zone_id: Optional[uuid.UUID] = None
     section: Optional[str] = None
     sort_order: int = 0
@@ -22,7 +31,7 @@ class LineItemCreate(BaseModel):
     is_tbd: bool = False
 
 
-class LineItemUpdate(BaseModel):
+class LineItemUpdate(PresentationName):
     zone_id: Optional[uuid.UUID] = None
     section: Optional[str] = None
     sort_order: Optional[int] = None
@@ -43,6 +52,7 @@ class LineItemOut(BaseModel):
     section: Optional[str]
     sort_order: int
     name: str
+    presentation_name: Optional[str] = None
     description: Optional[str]
     calc_type: str
     quantity: Optional[Decimal]

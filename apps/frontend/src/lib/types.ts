@@ -23,6 +23,7 @@ export interface LineItem {
   section: string | null;
   sort_order: number;
   name: string;
+  presentation_name?: string | null;
   description: string | null;
   calc_type: string;
   quantity: NumberValue;

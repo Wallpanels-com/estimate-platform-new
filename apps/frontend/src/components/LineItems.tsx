@@ -72,6 +72,7 @@ function ItemEditor({
           const changes: Record<string, unknown> = {};
           for (const field of [
             "name",
+            "presentation_name",
             "description",
             "section",
             "unit",
@@ -95,13 +96,6 @@ function ItemEditor({
           const tbd = data.has("is_tbd");
           if (tbd !== item.is_tbd) changes.is_tbd = tbd;
           if (!Object.keys(changes).length) return onClose();
-          // Metadata edits must preserve an existing fixed fee or manual total.
-          if (!(
-            "quantity" in changes ||
-            "unit_price" in changes ||
-            "total_price" in changes
-          ))
-            changes.total_price = Number(item.total_price);
           if (await onSave(item.id, changes)) onClose();
         }}
       >
@@ -111,6 +105,15 @@ function ItemEditor({
               name="name"
               defaultValue={item.name}
               required
+              disabled={busy}
+            />
+          </Field>
+          <Field label={t("Name in presentation")} className="span-all">
+            <input
+              name="presentation_name"
+              defaultValue={item.presentation_name || ""}
+              placeholder={item.name}
+              maxLength={500}
               disabled={busy}
             />
           </Field>
