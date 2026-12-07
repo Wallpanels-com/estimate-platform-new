@@ -587,6 +587,38 @@ async def create_line_item(
     return result.scalar_one()
 
 
+@router.post("/{estimate_id}/line-items/{item_id}/duplicate", response_model=LineItemOut, status_code=201)
+async def duplicate_line_item(
+    estimate_id: uuid.UUID,
+    item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    est = await load_estimate(estimate_id, current_user, db)
+    source = next((item for item in est.line_items if item.id == item_id), None)
+    if source is None:
+        raise HTTPException(404, "Line item not found")
+    # Copy the saved amount exactly, including manual overrides and pending prices.
+    fields = (
+        "zone_id", "section", "name", "presentation_name", "description",
+        "calc_type", "quantity", "unit", "unit_price", "original_unit_price",
+        "total_price", "is_tbd",
+    )
+    copy = LineItem(estimate_id=est.id, **{field: getattr(source, field) for field in fields})
+    siblings = [item for item in est.line_items if item.zone_id == source.zone_id]
+    siblings.insert(siblings.index(source) + 1, copy)
+    # Normalize ties as well as gaps so the copy stays directly below its source.
+    for index, item in enumerate(siblings):
+        item.sort_order = index
+    db.add(copy)
+    await db.flush()
+    est = await load_estimate(estimate_id, current_user, db)
+    recalc_totals(est)
+    touch(est, current_user)
+    await db.commit()
+    return (await db.execute(select(LineItem).where(LineItem.id == copy.id))).scalar_one()
+
+
 @router.patch("/{estimate_id}/line-items/{item_id}", response_model=LineItemOut)
 async def update_line_item(
     estimate_id: uuid.UUID,

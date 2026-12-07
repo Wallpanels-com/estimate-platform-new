@@ -765,6 +765,10 @@ export default function Builder() {
                     )
                   }
                   onPendingChange={onPendingChange}
+                  onDuplicate={(itemId) =>
+                    mutate(() => post(`/estimates/${id}/line-items/${itemId}/duplicate`, {}))
+                  }
+                  duplicateDisabled={hasDrafts || saveFailed}
                   onDelete={setDeletingItem}
                   onMove={moveItem}
                 />

@@ -2,7 +2,7 @@ import Select from "./Select";
 import AutosaveNumber from "./AutosaveNumber";
 import { useI18n } from "../lib/i18n";
 import { useId, useState } from "react";
-import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Pencil, Trash2 } from "lucide-react";
 import { ModalPresence, Button, Field, Modal } from "./ui";
 import ActionMenu from "./ActionMenu";
 import { money } from "../lib/api";
@@ -11,6 +11,8 @@ interface Props {
   items: LineItem[];
   busy: boolean;
   onUpdate: (id: string, fields: Record<string, unknown>) => Promise<boolean>;
+  onDuplicate: (id: string) => void;
+  duplicateDisabled?: boolean;
   onDelete: (item: LineItem) => void;
   onMove: (id: string, direction: number) => void;
   onPendingChange?: (key: string, pending: boolean) => void;
@@ -238,6 +240,8 @@ export default function LineItems({
   busy,
   onUpdate,
   onDelete,
+  onDuplicate,
+  duplicateDisabled,
   onMove,
   onPendingChange,
 }: Props) {
@@ -379,6 +383,16 @@ export default function LineItems({
                   </button>
                 </div>
                 <div className="line-actions">
+                  <Button
+                    variant="ghost"
+                    className="action-menu-trigger"
+                    aria-label={t("Duplicate {0}", item.name)}
+                    title={t("Duplicate item below")}
+                    disabled={busy || duplicateDisabled}
+                    onClick={() => onDuplicate(item.id)}
+                  >
+                    <Copy size={15} aria-hidden="true" />
+                  </Button>
                   <ActionMenu
                     label={t("Actions for {0}", item.name)}
                     disabled={busy}

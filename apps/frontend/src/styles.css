@@ -1518,7 +1518,7 @@ html[lang="ru"] .line-head {
 .line-head,
 .line-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px 90px 112px 40px;
+  grid-template-columns: minmax(0, 1fr) 92px 90px 112px calc(var(--control) * 2);
   gap: 12px;
   padding: 12px 16px;
   align-items: start;
@@ -2099,7 +2099,7 @@ html[lang="ru"] .line-head {
     gap: 7px;
     padding-left: 12px;
     padding-right: 12px;
-    grid-template-columns: minmax(0, 1fr) 80px 80px 100px 40px;
+    grid-template-columns: minmax(0, 1fr) 80px 80px 100px calc(var(--control) * 2);
   }
   .scope-toolbar .wide-label {
     display: none;
@@ -2238,7 +2238,7 @@ html[lang="ru"] .line-head {
   }
   .line-head,
   .line-item {
-    grid-template-columns: minmax(0, 1fr) 100px 100px 120px 40px;
+    grid-template-columns: minmax(0, 1fr) 100px 100px 120px calc(var(--control) * 2);
     gap: 12px;
     padding: 16px;
   }
@@ -2479,7 +2479,7 @@ html[lang="ru"] .line-head {
     display: none;
   }
   .line-item {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) 44px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) calc(var(--control) * 2);
     gap: 10px 8px;
     padding: 14px;
   }
