@@ -11,7 +11,7 @@ from pathlib import Path
 import shutil
 import uuid
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session, selectinload
 from app.models.estimate import Estimate, EstimateZone, LineItem, EstimateImage
@@ -321,7 +321,19 @@ async def synchronize(db, final):
                         continue
                     mapping[sid] = str(target.id)
                 locked = state["overrides"].get(str(target.id), [])
+                derived_total = (
+                    kind == "items"
+                    and "total_price" not in locked
+                    and bool(set(locked) & {"quantity", "unit_price"})
+                    and (target.quantity if "quantity" in locked else data.get("quantity")) is not None
+                    and (target.unit_price if "unit_price" in locked else data.get("unit_price")) is not None
+                )
                 for field, val in data.items():
+                    # A Final quantity/rate override owns its derived amount.
+                    # Do not first inherit Pre's total and then change it back:
+                    # that turns every GET/preview into a new revision.
+                    if field == "total_price" and derived_total:
+                        continue
                     if field in locked or (
                         kind == "items" and field == "zone_id" and "zone_id" in locked
                     ):
@@ -342,15 +354,12 @@ async def synchronize(db, final):
                     if getattr(target, field) != val:
                         setattr(target, field, val)
                         changed = True
-                if (
-                    kind == "items"
-                    and "total_price" not in locked
-                    and set(locked) & {"quantity", "unit_price"}
-                    and target.quantity is not None
-                    and target.unit_price is not None
-                ):
-                    target.total_price = target.quantity * target.unit_price
-                    changed = True
+                if derived_total:
+                    # Match PostgreSQL Numeric(12, 2), including half-cent ties.
+                    total = (target.quantity * target.unit_price).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                    if target.total_price != total:
+                        target.total_price = total
+                        changed = True
             await db.flush()
         # Merge/reparent children first. Deleting a removed source zone before
         # this step would cascade-delete an item that moved into another zone.
