@@ -36,6 +36,7 @@ import ContactPanel from "../components/sales/ContactPanel";
 import ReviewCard from "../components/sales/ReviewCard";
 import Numbers from "../components/sales/Numbers";
 import DealTable from "../components/sales/DealTable";
+import ClientReports from "../components/sales/ClientReports";
 import Reports from "../components/sales/Reports";
 import PreEstimates from "../components/sales/PreEstimates";
 import "./sales-control.css";
@@ -138,9 +139,9 @@ function SalesWorkspace() {
     refetchInterval: 5000,
   });
   const reports = useQuery({
-    queryKey: ["sales", "reports", f],
+    queryKey: ["sales", "crmreports", f],
     queryFn: () => request<Report>(`/sales/reports?${f}`),
-    enabled: tab === "reports",
+    enabled: tab === "crmreports",
     refetchInterval: 30000,
   });
   const tabs = [
@@ -150,6 +151,7 @@ function SalesWorkspace() {
     ["preestimates", "AI pre-estimates", BriefcaseBusiness],
     ["leads", s("Потерянные сделки", "Lost opportunities"), AlertTriangle],
     ["reports", s("Отчёты", "Reports"), BarChart3],
+    ["crmreports", s("Статистика CRM", "CRM statistics"), BarChart3],
     ["numbers", s("Номера", "Numbers"), Phone],
   ] as const;
   const state = health.data;
@@ -162,7 +164,7 @@ function SalesWorkspace() {
       r.name ===
       (tab === "numbers"
         ? "numbers"
-        : tab === "deals" || tab === "reports" || tab === "leads"
+        : tab === "deals" || tab === "crmreports" || tab === "leads"
           ? "opportunity_changes"
           : "recent"),
   );
@@ -173,10 +175,10 @@ function SalesWorkspace() {
         ? numbers
         : tab === "reviews"
           ? reviews
-          : tab === "reports"
+          : tab === "crmreports"
             ? reports
             : deals;
-  const dealFilters = ["deals", "leads", "reports"].includes(tab);
+  const dealFilters = ["deals", "leads", "crmreports"].includes(tab);
   async function exportFile(format: string) {
     setExporting(true);
     setExportError("");
@@ -195,21 +197,21 @@ function SalesWorkspace() {
     <section className="sales-workspace">
       <header className="sales-header">
         <div>
-          <div className="sales-eyebrow">WALL PANELS / ESTIMATOR</div>
+          {tab !== "reports" && <div className="sales-eyebrow">WALL PANELS / ESTIMATOR</div>}
           <h1>Sales Control</h1>
-          <p>
+          {tab !== "reports" && <p>
             {s(
               "Работа с клиентами, качество разговоров и состояние сделок",
               "Client activity, conversation quality and opportunity oversight",
             )}
-          </p>
+          </p>}
         </div>
         <span className="sales-owner">
           <ShieldCheck size={16} />
-          {s("Только владелец · чтение GHL", "Owner only · GHL read-only")}
+          {s("CRM · только чтение", "CRM · read-only")}
         </span>
       </header>
-      <div className="sales-metrics">
+      {tab !== "reports" && <div className="sales-metrics">
         <article>
           <span>{s("Opportunities в базе", "Synced opportunities")}</span>
           <strong>{(state?.counts.opportunities || 0).toLocaleString()}</strong>
@@ -232,8 +234,8 @@ function SalesWorkspace() {
           <strong>{state?.counts.numbers || 0}</strong>
           <small>{s("Назначения из GHL", "Assignments from GHL")}</small>
         </article>
-      </div>
-      <div className="sales-sync-line">
+      </div>}
+      {tab !== "reports" && <div className="sales-sync-line">
         <span className={"sales-dot " + (latest?.error ? "error" : "")} />
         <span>
           {s("Последняя загрузка", "Last fetched")}:{" "}
@@ -277,7 +279,7 @@ function SalesWorkspace() {
             ))}
           </div>
         </details>
-      </div>
+      </div>}
       {health.error && <ErrorNotice>{errorMessage(health.error)}</ErrorNotice>}
       {latest?.error && <ErrorNotice>{latest.error}</ErrorNotice>}
       {state?.enabled && initialImport && (
@@ -455,7 +457,7 @@ function SalesWorkspace() {
             "Все загруженные opportunities из GHL. Один клиент может иметь несколько сделок. Фильтруйте по воронке, этапу, ответственному и дате создания сделки.",
             "All imported GHL opportunities. One client can have multiple opportunities. Filter by pipeline, stage, owner and opportunity creation date.",
           )}
-        {tab === "reports" &&
+        {tab === "crmreports" &&
           s(
             "Текущее распределение сделок по менеджерам, воронкам, этапам и статусам, плюс суммы из GHL. Даты выбирают сделки по времени создания; это не история конверсии и не оценка качества менеджера.",
             "Current opportunity counts and GHL values by owner, pipeline, stage and status. Dates select opportunities by creation time; this is not historical conversion or a manager quality score.",
@@ -506,7 +508,7 @@ function SalesWorkspace() {
           )}
         </p>
       )}
-      {tab === "preestimates" ? (
+      {tab === "reports" ? (<ClientReports />) : tab === "preestimates" ? (
         <PreEstimates />
       ) : activeQuery.isLoading ? (
         <Loading />
@@ -616,7 +618,7 @@ function SalesWorkspace() {
               />
             </>
           )}
-          {tab === "reports" && reports.data && (
+          {tab === "crmreports" && reports.data && (
             <Reports report={reports.data} lookups={lookup.data} />
           )}
         </>

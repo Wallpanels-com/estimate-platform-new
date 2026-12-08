@@ -6,3 +6,4 @@ from app.models.hr import Vacancy, Candidate, ImportBatch, CandidateAIReview, Ca
 
 from app.models.staff import StaffMember, StaffChart
 from app.models.sales import SalesRecord, SalesSync, SalesJob, SalesAnalysis, SalesEstimateDraft
+from app.models.client_report import ClientReportSnapshot

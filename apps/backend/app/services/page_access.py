@@ -71,6 +71,11 @@ async def authorize_request(user, db, request):
     if path == '/sales' or path.startswith('/sales/'):
         if not can_view_sales(user):
             raise HTTPException(403, 'You do not have access to Sales Control. Contact Dmitry.')
+        if method == 'POST' and path == '/sales/client-reports/refresh':
+            return  # Rebuild a local report from the existing read-only CRM mirror.
+        if method == 'POST' and path in ('/sales/client-reports/import', '/sales/client-reports/workbook'):
+            require_manager(user)
+            return  # Local source snapshots only. No upstream mutation.
         if method == 'POST' and (path in ('/sales/preestimates/test', '/sales/preestimates/source') or re.fullmatch(r'/sales/preestimates/[a-f0-9]{64}/retry', path)):
             if path == '/sales/preestimates/test' and not can_use_owner_preview(user):
                 raise HTTPException(403, 'Test imports are available only to the platform owner.')
