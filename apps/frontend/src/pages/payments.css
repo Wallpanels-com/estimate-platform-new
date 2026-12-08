@@ -270,3 +270,8 @@
   padding-inline: 10px;
   justify-content: center;
 }
+.payments-page-number[aria-current="page"] {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
