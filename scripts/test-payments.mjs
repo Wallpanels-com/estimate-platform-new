@@ -9,6 +9,7 @@ const result = await build({
 });
 const {
   paginatePayments,
+  paymentPageLinks,
   emptyPaymentFilters,
   filterPayments,
   sortPayments,
@@ -74,16 +75,36 @@ console.log(
   "Payments filter, boundaries, sorting and refresh assertions passed.",
 );
 
-const many = Array.from({length:525}, (_,i)=>({...rows[0],source_row:i+2}));
-for (const size of [20,50,100,200]) {
-  const first=paginatePayments(many,1,size);
-  assert.equal(first.items.length,size);
-  const last=paginatePayments(many,999,size);
-  assert.equal(last.current,Math.ceil(525/size));
-  assert.equal(last.end,525);
-  assert.equal(last.items.at(-1).source_row,526);
+const many = Array.from({ length: 525 }, (_, i) => ({
+  ...rows[0],
+  source_row: i + 2,
+}));
+for (const size of [20, 50, 100, 200]) {
+  const first = paginatePayments(many, 1, size);
+  assert.equal(first.items.length, size);
+  const last = paginatePayments(many, 999, size);
+  assert.equal(last.current, Math.ceil(525 / size));
+  assert.equal(last.end, 525);
+  assert.equal(last.items.at(-1).source_row, 526);
 }
-assert.equal(paginatePayments(many,1,1000).items.length,50);
-assert.equal(paginatePayments([],20,50).current,1);
-assert.equal(paginatePayments([],20,50).start,0);
-console.log('Payments pagination sizes, limits and shrinking result sets passed.');
+assert.equal(paginatePayments(many, 1, 1000).items.length, 50);
+assert.equal(paginatePayments([], 20, 50).current, 1);
+assert.equal(paginatePayments([], 20, 50).start, 0);
+console.log(
+  "Payments pagination sizes, limits and shrinking result sets passed.",
+);
+
+assert.deepEqual(paymentPageLinks(1, 19), [1, 2, 3, 4, 5, 6, null, 19]);
+assert.deepEqual(paymentPageLinks(10, 19), [
+  1,
+  null,
+  8,
+  9,
+  10,
+  11,
+  12,
+  null,
+  19,
+]);
+assert.deepEqual(paymentPageLinks(19, 19), [1, null, 14, 15, 16, 17, 18, 19]);
+assert.deepEqual(paymentPageLinks(2, 3), [1, 2, 3]);

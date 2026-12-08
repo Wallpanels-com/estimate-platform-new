@@ -127,3 +127,24 @@ export function paginatePayments(
     end: Math.min(start + size, rows.length),
   };
 }
+
+export function paymentPageLinks(
+  current: number,
+  total: number,
+): (number | null)[] {
+  if (total <= 9) return Array.from({ length: total }, (_, i) => i + 1);
+  if (current <= 4) return [1, 2, 3, 4, 5, 6, null, total];
+  if (current >= total - 3)
+    return [1, null, ...Array.from({ length: 6 }, (_, i) => total - 5 + i)];
+  return [
+    1,
+    null,
+    current - 2,
+    current - 1,
+    current,
+    current + 1,
+    current + 2,
+    null,
+    total,
+  ];
+}

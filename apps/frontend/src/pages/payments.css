@@ -260,3 +260,13 @@
 .payments-table-wrap {
   scroll-margin-top: 16px;
 }
+
+.payments-page-navigation {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.payments-page-number {
+  min-width: 38px;
+  padding-inline: 10px;
+  justify-content: center;
+}

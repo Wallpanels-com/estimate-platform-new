@@ -18,6 +18,7 @@ import {
   paymentColumns,
   paginatePayments,
   paymentPageSizes,
+  paymentPageLinks,
   multipleKeys,
   emptyPaymentFilters,
   filterPayments,
@@ -462,21 +463,27 @@ function PaymentsView() {
           >
             <ChevronLeft size={16} />
           </button>
-          <span>{s("Страница", "Page")}</span>
-          <Select
-            aria-label={s("Страница", "Page")}
-            value={pagination.current}
-            onChange={(e) => goToPage(Number(e.target.value))}
-          >
-            {Array.from({ length: pagination.pages }, (_, i) => (
-              <option key={i + 1} value={i + 1}>
-                {i + 1}
-              </option>
-            ))}
-          </Select>
-          <span>
-            {s("из", "of")} {pagination.pages}
-          </span>
+          {paymentPageLinks(pagination.current, pagination.pages).map(
+            (number, index) =>
+              number === null ? (
+                <span key={`gap-${index}`} aria-hidden="true">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={number}
+                  type="button"
+                  className={`button payment-page-number ${number === pagination.current ? "" : "secondary"}`}
+                  aria-label={s(`Страница ${number}`, `Page ${number}`)}
+                  aria-current={
+                    number === pagination.current ? "page" : undefined
+                  }
+                  onClick={() => goToPage(number)}
+                >
+                  {number}
+                </button>
+              ),
+          )}
           <button
             type="button"
             className="button secondary"

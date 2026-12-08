@@ -24,6 +24,6 @@ The single-sheet `Payments.xlsx` has the same ten columns, native dates/amounts,
 
 ## Pagination and access
 
-The table scrolls with the page, with 20, 50 (default), 100 or 200 rows per page. The footer supports previous/next and direct page selection. Applying/resetting filters or changing sort/page size returns to page one; refresh clamps the current page if rows disappear. Excel exports the full filtered/sorted selection, not only the current pagination slice.
+The table scrolls with the page, with 20, 50 (default), 100 or 200 rows per page. The footer supports previous/next and numbered page buttons. Applying/resetting filters or changing sort/page size returns to page one; refresh clamps the current page if rows disappear. Excel exports the full filtered/sorted selection, not only the current pagination slice.
 
 Payments appears as an independent checkbox in the existing Access form for both new and existing employees. The owner controls it; no account grants are changed by deployment. It works as an employee's only page permission and covers both the feed and Excel rendering endpoint.
