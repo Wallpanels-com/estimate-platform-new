@@ -14,6 +14,7 @@ from app.models.user import User
 from app.services.sales.store import loc, now, get_record, enqueue, digest
 from app.services.sales.preestimates import queue_draft, internal_note, note_text, refresh_legacy_author
 
+from app.services.page_access import can_use_owner_preview
 from app.services.sales.photo_library import library_status
 from app.services.sales.ai_usage import usage_status
 
@@ -26,14 +27,16 @@ def require_enabled():
 
 
 @router.get('')
-async def listing(contact_id: str | None=Query(None,max_length=64),page:int=Query(1,ge=1),db:AsyncSession=Depends(get_db)):
+async def listing(contact_id: str | None=Query(None,max_length=64),page:int=Query(1,ge=1),db:AsyncSession=Depends(get_db),user:User=Depends(get_current_user)):
     filters=[Draft.location_id==loc()]
+    if not can_use_owner_preview(user):
+        filters.append(Draft.source_kind != 'test')
     if contact_id:filters.append(Draft.contact_id==contact_id)
     total=await db.scalar(select(func.count()).select_from(Draft).where(*filters))
     rows=(await db.scalars(select(Draft).where(*filters).order_by(Draft.created_at.desc()).offset((page-1)*30).limit(30))).all()
     ids=[uuid.UUID(r.estimate_id) for r in rows if r.estimate_id]
     estimates={str(e.id):e for e in (await db.scalars(select(Estimate).where(Estimate.id.in_(ids)))).all()} if ids else {}
-    return {'enabled':settings.SALES_PREESTIMATE_ENABLED,'automatic_since':settings.SALES_PREESTIMATE_START_AT,
+    return {'test_import_enabled':can_use_owner_preview(user),'enabled':settings.SALES_PREESTIMATE_ENABLED,'automatic_since':settings.SALES_PREESTIMATE_START_AT,
         **library_status(),'ai_usage':usage_status(),'total':total,'page':page,'page_size':30,
         'items':[{'id':r.fingerprint,'source_kind':r.source_kind,'source_id':r.source_id,'contact_id':r.contact_id,
             'client_name':r.client_name,'source_text':r.source_text,'status':r.status,
@@ -77,10 +80,11 @@ async def source_note(data:SourceInput,db:AsyncSession=Depends(get_db),user:User
 
 
 @router.post('/{fingerprint}/retry',status_code=202)
-async def retry(fingerprint:str,db:AsyncSession=Depends(get_db)):
+async def retry(fingerprint:str,db:AsyncSession=Depends(get_db),user:User=Depends(get_current_user)):
     require_enabled()
     receipt=await db.get(Draft,(loc(),fingerprint),with_for_update=True)
-    if not receipt:raise HTTPException(404,'Import not found.')
+    if not receipt or (receipt.source_kind == 'test' and not can_use_owner_preview(user)):
+        raise HTTPException(404,'Import not found.')
     if receipt.status!='error':raise HTTPException(409,'Only failed imports can be retried.')
     await enqueue(db,'preestimate',fingerprint,{'fingerprint':fingerprint},priority=30)
     job=await db.get(SalesJob,(loc(),'preestimate:'+fingerprint))

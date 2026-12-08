@@ -6,19 +6,27 @@ from sqlalchemy import select
 from app.core.config import settings
 
 LEGACY_PAGES = ('estimates', 'quick_estimate', 'price_book', 'users', 'trash')
-PAGES = (*LEGACY_PAGES, 'hr')
+PAGES = (*LEGACY_PAGES, 'hr', 'sales_control')
 
 
-def can_view_sales(user):
-    """Immutable owner only, including the owner's Estimator embedded session.
-
-    Not a grantable page: employee page_access and roles cannot grant this pilot.
-    """
+def can_use_owner_preview(user):
+    """Private QA remains restricted to the owner, independently of page grants."""
     owner = settings.ACCESS_MANAGER_USER_ID or settings.AGENTATION_USER_ID
     if not (owner and getattr(user, 'is_active', False) and user.id == owner):
         return False
     identity = getattr(user, '_portal_profile', None)
     return identity is None or (identity.get('owner') is True and identity.get('module') in (None, 'estimating'))
+
+
+def can_view_sales(user):
+    if not getattr(user, 'is_active', False):
+        return False
+    if can_use_owner_preview(user):
+        return True
+    identity = getattr(user, '_portal_profile', None)
+    if identity is not None and identity.get('module') not in (None, 'estimating'):
+        return False
+    return 'sales_control' in allowed_pages(user)
 
 
 def is_access_manager(user):
@@ -62,9 +70,11 @@ async def authorize_request(user, db, request):
     method = request.method
     if path == '/sales' or path.startswith('/sales/'):
         if not can_view_sales(user):
-            raise HTTPException(403, 'Sales Control is available only to the platform owner.')
+            raise HTTPException(403, 'You do not have access to Sales Control. Contact Dmitry.')
         if method == 'POST' and (path in ('/sales/preestimates/test', '/sales/preestimates/source') or re.fullmatch(r'/sales/preestimates/[a-f0-9]{64}/retry', path)):
-            return  # Owner-private local estimator writes; upstream CRM stays read-only.
+            if path == '/sales/preestimates/test' and not can_use_owner_preview(user):
+                raise HTTPException(403, 'Test imports are available only to the platform owner.')
+            return  # Local estimator writes only; upstream CRM stays read-only.
         if method not in ('GET', 'HEAD'):
             raise HTTPException(405, 'Sales Control is read-only.')
         return

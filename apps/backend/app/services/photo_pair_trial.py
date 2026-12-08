@@ -2,7 +2,7 @@
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Annotated
-from .page_access import can_view_sales, allowed_pages
+from .page_access import can_use_owner_preview, allowed_pages
 from .proposal_display import _View
 from .final_zone_photos import selected_slot
 
@@ -21,7 +21,7 @@ def available(user):
 
 
 def private_available(user):
-    return can_view_sales(user)
+    return can_use_owner_preview(user)
 
 
 def can_read(layout, user):

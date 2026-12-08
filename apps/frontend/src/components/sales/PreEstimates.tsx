@@ -35,6 +35,7 @@ type Import = {
   };
 };
 type Imports = {
+  test_import_enabled: boolean;
   enabled: boolean;
   automatic_since: string;
   photo_count: number;
@@ -222,7 +223,7 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
           {query.data?.photo_count ?? "—"}
         </p>
       </div>
-      {!contactId && (
+      {!contactId && query.data?.test_import_enabled && (
         <details className="sales-import-test">
           <summary>
             {s(

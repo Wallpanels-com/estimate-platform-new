@@ -73,6 +73,9 @@ try {
   assert.equal(canAccess(undefined, "users"), false);
   assert.equal(canAccess({}, "users"), true);
   assert.equal(canAccess({}, "hr"), false);
+  assert.equal(canAccess({}, "sales_control"), false);
+  assert.equal(canAccess({page_access:["sales_control"]}, "sales_control"), true);
+  assert.equal(firstPage({page_access:["sales_control"]}), "/sales-control");
   assert.equal(canAccess({page_access:["hr"]}, "hr"), true);
   assert.equal(canAccess({ page_access: [] }, "users"), false);
   assert.equal(firstPage({ page_access: [] }), "/access");
@@ -207,7 +210,7 @@ try {
     for (let i = 0; i < 10 && !document.querySelector(".access-options"); i++)
       await act(async () => new Promise((r) => setTimeout(r, 10)));
     const boxes = [...document.querySelectorAll(".access-options input")];
-    assert.equal(boxes.length, 6);
+    assert.equal(boxes.length, 7);
     assert.ok(boxes.every((b) => b.checked));
     await act(async () => boxes[2].click());
     assert.equal(boxes[2].checked, false);
@@ -222,7 +225,7 @@ try {
     assert.ok(document.querySelector("dialog"));
     assert.equal(
       document.querySelectorAll(".access-options input:checked").length,
-      5,
+      6,
     );
     fail = false;
     await act(async () =>
@@ -234,10 +237,11 @@ try {
     );
     assert.equal(puts.length, 2);
     assert.ok(!puts.at(-1).pages.includes("price_book"));
+    assert.ok(puts.at(-1).pages.includes("sales_control"));
     assert.equal(puts.at(-1).expected_updated_at, "v1");
     await act(async () => buttons(lang === "ru" ? "Добавить сотрудника" : "Add employee")[0].click());
     const creationBoxes = [...document.querySelectorAll(".access-create input[type=checkbox]")];
-    assert.equal(creationBoxes.length, 6);
+    assert.equal(creationBoxes.length, 7);
     assert.ok(creationBoxes.every(b => !b.checked));
     await act(async () => { creationBoxes[0].click(); creationBoxes[PAGES.findIndex(p => p.key === 'hr')].click(); });
     document.querySelector('input[name=name]').value = 'Example Employee';
@@ -265,7 +269,7 @@ try {
     client.clear();
   }
   console.log(
-    "Page access UI passed: EN/RU owner-only actions, six grants, save payload, conflict preservation, menu filtering and direct-link guards.",
+    "Page access UI passed: EN/RU owner-only actions, seven grants, save payload, conflict preservation, menu filtering and direct-link guards.",
   );
 } finally {
   await rm(dir, { recursive: true, force: true });

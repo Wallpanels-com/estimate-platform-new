@@ -4,6 +4,7 @@ export const PAGES = [
   { key: "price_book", label: "Price book", path: "/price-book" },
   { key: "users", label: "Access", path: "/users" },
   { key: "hr", label: "HR department", path: "/hr" },
+  { key: "sales_control", label: "Sales Control", path: "/sales-control" },
   { key: "trash", label: "Trash", path: "/trash" },
 ] as const;
 export type PageKey = (typeof PAGES)[number]["key"];
@@ -15,7 +16,7 @@ export function canAccess(user: Grants | undefined, page: PageKey) {
   return (
     !!user &&
     (user.can_manage_access === true ||
-      (user.page_access == null && page !== "hr") ||
+      (user.page_access == null && page !== "hr" && page !== "sales_control") ||
       user.page_access?.includes(page) === true)
   );
 }

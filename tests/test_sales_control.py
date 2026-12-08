@@ -1,4 +1,4 @@
-"""Sales pilot: immutable owner boundary, GET-only CRM, evidence validation."""
+"""Sales access grants, GET-only CRM, and evidence validation."""
 import sys,uuid,json
 from pathlib import Path
 from types import SimpleNamespace as O
@@ -19,7 +19,7 @@ class OwnerBoundary(IsolatedAsyncioTestCase):
         ident=uuid.uuid4();owner=O(id=ident,is_active=True,page_access=[])
         with patch.object(settings,'ACCESS_MANAGER_USER_ID',ident):
             self.assertTrue(can_view_sales(owner))
-            employee=O(id=uuid.uuid4(),is_active=True,page_access=['sales','sales_control'],role='admin')
+            employee=O(id=uuid.uuid4(),is_active=True,page_access=['estimates'],role='admin')
             self.assertFalse(can_view_sales(employee))
             for identity,allowed in [(dict(owner=True,module='estimating'),True),(dict(owner=True,module=None),True),(dict(owner=True,module='hr'),False),(dict(owner=False,module=None),False)]:
                 owner._portal_profile=identity;self.assertEqual(can_view_sales(owner),allowed)
