@@ -153,12 +153,6 @@ function PaymentsView() {
       <header className="payments-heading">
         <div>
           <h1>Payments</h1>
-          <p>
-            {s(
-              "Лист Google Sheets · только просмотр · обновление каждые 20 секунд",
-              "Google Sheets · read-only · refreshes every 20 seconds",
-            )}
-          </p>
         </div>
         <div className="payments-heading-actions">
           <button
