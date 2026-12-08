@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Download, Upload, ExternalLink, RefreshCw } from 'lucide-react';
 import { request, download, errorMessage } from '../../lib/api';
 import { Button, ErrorNotice, Loading } from '../ui';
+import Select from '../Select';
 import { useSalesText } from './shared';
 
 type Receipt = { date: string; amount: number | null; purpose: string; kind: string; url: string };
@@ -66,9 +67,9 @@ export default function ClientReports() {
       <label>{s('С','From')}<input type="date" value={from} onChange={e=>change('from_date',e.target.value)} /></label>
       <label>{s('По','Through')}<input type="date" value={to} onChange={e=>change('to_date',e.target.value)} /></label>
       <label>{s('Клиент / ID','Client / ID')}<input type="search" value={value('q')} onChange={e=>change('q',e.target.value)} placeholder={s('Найти клиента','Find a client')}/></label>
-      <label>{s('Участник','Team member')}<select value={value('person')} onChange={e=>change('person',e.target.value)}><option value="">{s('Все участники','All team members')}</option>{d?.people.map(n=><option key={n}>{n}</option>)}</select></label>
-      <label>{s('Покупка','Purchase')}<select value={value('kind')} onChange={e=>change('kind',e.target.value)}><option value="">{s('Дизайн и проекты','Design & projects')}</option><option value="design">{s('Дизайн','Design')}</option><option value="project">{s('Проект','Project')}</option></select></label>
-      <label>{s('Бренд','Brand')}<select value={value('brand','wallpanels')} onChange={e=>change('brand',e.target.value)}><option value="wallpanels">WallPanels</option><option value="unconfirmed">{s('Нужно уточнить бренд','Brand needs review')}</option><option value="all">{s('Оба списка · без Verona','Both lists · excludes Verona')}</option></select></label>
+      <div className="client-report-filter"><label htmlFor="report-person">{s('Участник','Team member')}</label><Select id="report-person" aria-label={s('Участник','Team member')} value={value('person')} onChange={e=>change('person',e.target.value)}><option value="">{s('Все участники','All team members')}</option>{d?.people.map(n=><option key={n}>{n}</option>)}</Select></div>
+      <div className="client-report-filter"><label htmlFor="report-kind">{s('Покупка','Purchase')}</label><Select id="report-kind" aria-label={s('Покупка','Purchase')} value={value('kind')} onChange={e=>change('kind',e.target.value)}><option value="">{s('Дизайн и проекты','Design & projects')}</option><option value="design">{s('Дизайн','Design')}</option><option value="project">{s('Проект','Project')}</option></Select></div>
+      <div className="client-report-filter"><label htmlFor="report-brand">{s('Бренд','Brand')}</label><Select id="report-brand" aria-label={s('Бренд','Brand')} value={value('brand','wallpanels')} onChange={e=>change('brand',e.target.value)}><option value="wallpanels">WallPanels</option><option value="unconfirmed">{s('Нужно уточнить бренд','Brand needs review')}</option><option value="all">{s('Оба списка · без Verona','Both lists · excludes Verona')}</option></Select></div>
       <label className="client-report-check"><input type="checkbox" checked={value('review')==='needs_review'} onChange={e=>change('review',e.target.checked?'needs_review':'')}/>{s('Требует сверки','Needs review')}</label>
     </div>
     {from>to && <ErrorNotice>{s('Начало периода должно быть раньше его окончания.','Start date must precede end date.')}</ErrorNotice>}

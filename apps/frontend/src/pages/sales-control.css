@@ -1073,8 +1073,10 @@
 .client-report-upload input { position:absolute; opacity:0; width:1px; height:1px; }
 .client-report-upload:focus-within { outline:2px solid #655237; outline-offset:3px; }
 .client-report-filters { display:flex; flex-wrap:wrap; gap:12px; align-items:end; padding:16px 0; border-top:1px solid #d9dcd1; border-bottom:1px solid #d9dcd1; }
-.client-report-filters label { display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; flex:1 1 130px; min-width:0; }
-.client-report-filters input,.client-report-filters select { width:100%; min-height:38px; min-width:0; border:1px solid #bfc4b6; border-radius:5px; padding:8px; background:#fff; color:#292b26; font:inherit; font-weight:400; }
+.client-report-filters > label,.client-report-filter { display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; flex:1 1 130px; min-width:0; }
+.client-report-filters input { width:100%; min-height:38px; min-width:0; border:1px solid #bfc4b6; border-radius:5px; padding:8px; background:#fff; color:#292b26; font:inherit; font-weight:400; }
+.client-report-filters .choice { width:100%; min-width:0; font-weight:400; }
+.client-report-filters .choice-trigger { min-height:38px; padding:8px 10px; gap:8px; font-size:12px; }
 .client-report-filters input::placeholder { color:#62665d; }
 .client-report-filters .client-report-check { flex-direction:row; align-items:center; flex:0 0 auto; padding-bottom:10px; }
 .client-report-check input { width:16px; min-height:16px; height:16px; accent-color:#67543a; }
@@ -1098,4 +1100,4 @@
 .client-reports :focus-visible { outline:2px solid #67543a; outline-offset:3px; }
 .client-reports ::selection { background:#e5dac4; color:#292b26; }
 @media(max-width:1050px) { .client-report-table { min-width:1150px; } .client-report-heading { flex-direction:column; } }
-@media(max-width:600px) { .client-report-actions { flex-wrap:wrap; } .client-report-filters label { flex-basis:calc(50% - 12px); } }
+@media(max-width:600px) { .client-report-actions { flex-wrap:wrap; } .client-report-filters > label,.client-report-filter { flex-basis:calc(50% - 12px); } }
