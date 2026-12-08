@@ -68,6 +68,12 @@ async def authorize_request(user, db, request):
     """One boundary for every authenticated API, including media and exports."""
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
+    if path == '/payments' or path.startswith('/payments/'):
+        if not can_view_sales(user):
+            raise HTTPException(403, 'You do not have access to Payments. Contact Dmitry.')
+        if method not in ('GET', 'HEAD'):
+            raise HTTPException(405, 'Payments is read-only.')
+        return
     if path == '/sales' or path.startswith('/sales/'):
         if not can_view_sales(user):
             raise HTTPException(403, 'You do not have access to Sales Control. Contact Dmitry.')

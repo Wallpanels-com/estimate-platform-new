@@ -15,6 +15,7 @@
     "build": "npm run build --workspace apps/frontend",
     "typecheck": "npm run typecheck --workspace apps/frontend",
     "test": ".venv/bin/python -m unittest discover -s tests -v",
+    "test:payments": "node scripts/test-payments.mjs",
     "test:pdf-source": "node scripts/test-pdf-source.mjs",
     "qa:api": ".venv/bin/python scripts/qa_api.py",
     "verify:repo": "python3 scripts/verify_repository.py",

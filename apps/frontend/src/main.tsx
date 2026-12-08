@@ -31,6 +31,7 @@ const Staff = lazy(() => import("./pages/Staff"));
 const HR = lazy(() => import("./pages/HR"));
 const Users = lazy(() => import("./pages/Users"));
 const SalesControl = lazy(() => import("./pages/SalesControl"));
+const Payments = lazy(() => import("./pages/Payments"));
 const client = new QueryClient({
   defaultOptions: {
     queries: {
@@ -67,6 +68,7 @@ function App() {
         <Route element={<Protected />}>
           <Route element={<Shell />}>
             <Route path="sales-control" element={<SalesControl />} />
+            <Route path="payments" element={<Payments />} />
             <Route
               index
               element={
