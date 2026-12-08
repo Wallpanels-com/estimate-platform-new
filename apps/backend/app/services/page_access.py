@@ -71,6 +71,8 @@ async def authorize_request(user, db, request):
     if path == '/payments' or path.startswith('/payments/'):
         if not can_view_sales(user):
             raise HTTPException(403, 'You do not have access to Payments. Contact Dmitry.')
+        if method == 'POST' and path == '/payments/export':
+            return  # Render a local XLSX snapshot; never writes to the source.
         if method not in ('GET', 'HEAD'):
             raise HTTPException(405, 'Payments is read-only.')
         return

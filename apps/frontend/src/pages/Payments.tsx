@@ -1,11 +1,17 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
-import { ArrowDown, ArrowUp, ExternalLink, RefreshCw } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Download,
+  ExternalLink,
+  RefreshCw,
+} from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { firstPage } from "../lib/access";
 import { useI18n } from "../lib/i18n";
-import { request } from "../lib/api";
+import { request, download, errorMessage } from "../lib/api";
 import {
   paymentColumns,
   multipleKeys,
@@ -30,6 +36,8 @@ export default function Payments() {
 function PaymentsView() {
   const { language } = useI18n();
   const s = (ru: string, en: string) => (language === "ru" ? ru : en);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
   const [applied, setApplied] = useState(emptyPaymentFilters),
     [draft, setDraft] = useState(emptyPaymentFilters);
   const [sort, setSort] = useState<{
@@ -92,6 +100,28 @@ function PaymentsView() {
     filtered.reduce((n, r) => n + Math.round((r.amount_value || 0) * 100), 0) /
     100;
   const missingAmounts = filtered.filter((r) => r.amount_value == null).length;
+  async function exportVisible() {
+    if (!data || exporting) return;
+    setExporting(true);
+    setExportError("");
+    try {
+      await download("/payments/export", "Payments.xlsx", {
+        method: "POST",
+        signal: AbortSignal.timeout(60_000),
+        body: JSON.stringify({
+          checked_at: data.checked_at,
+          rows: filtered.map((row) => ({
+            source_row: row.source_row,
+            cells: paymentColumns.map(([key]) => row[key]),
+          })),
+        }),
+      });
+    } catch (error) {
+      setExportError(errorMessage(error));
+    } finally {
+      setExporting(false);
+    }
+  }
   const labels = Object.fromEntries(paymentColumns);
   return (
     <section className="payments-page">
@@ -106,6 +136,17 @@ function PaymentsView() {
           </p>
         </div>
         <div className="payments-heading-actions">
+          <button
+            type="button"
+            className="button"
+            disabled={!data || exporting}
+            onClick={exportVisible}
+          >
+            <Download size={16} />
+            {exporting
+              ? s("Подготовка Excel…", "Preparing Excel…")
+              : s("Скачать Excel", "Download Excel")}
+          </button>
           {data && (
             <a
               className="button secondary"
@@ -218,6 +259,11 @@ function PaymentsView() {
           )}
         </div>
       </form>
+      {exportError && (
+        <div className="payments-warning" role="alert">
+          {exportError}
+        </div>
+      )}
       {(query.isError || data?.stale) && (
         <div className="payments-warning" role="alert">
           {data

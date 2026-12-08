@@ -14,3 +14,9 @@ Checks:
 - `.venv/bin/python -m unittest discover -s tests -p 'test_payments.py' -v`
 - `npm run test:payments`
 - `npm run build`
+
+## Excel download
+
+The Download Excel button posts the current filtered, sorted rows and source-check timestamp to `/api/v1/payments/export`. This authenticated endpoint only renders an in-memory workbook; it does not fetch or change Google Sheets, the CRM or the database. Using the displayed snapshot avoids a background refresh changing the export selection. Unapplied filter edits are ignored, matching the visible table. With no filters, every loaded payment is exported. Empty results produce an empty table with headers.
+
+The single-sheet `Payments.xlsx` has the same ten columns, native dates/amounts, literal source text (no formula injection), client-to-source hyperlinks, borders, frozen headers/client columns and Excel filters. Export permissions follow the same Sales Control grant. No new dependency is required: the application uses its existing openpyxl runtime.

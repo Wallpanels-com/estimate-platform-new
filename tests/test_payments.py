@@ -93,8 +93,49 @@ class PaymentsRefresh(IsolatedAsyncioTestCase):
 
     async def test_sales_grant_required_and_writes_denied(self):
         await access.authorize_request(user(['sales_control']), O(), request('/payments'))
+        await access.authorize_request(user(['sales_control']), O(), request('/payments/export', 'POST'))
+        with self.assertRaises(HTTPException):
+            await access.authorize_request(user(['estimates']), O(), request('/payments/export', 'POST'))
         for pages, method, status in [(['estimates'], 'GET', 403), ([], 'GET', 403), (['sales_control'], 'POST', 405), (['sales_control'], 'PATCH', 405), (['sales_control'], 'DELETE', 405)]:
             with self.subTest(pages=pages, method=method):
                 with self.assertRaises(HTTPException) as error:
                     await access.authorize_request(user(pages), O(), request('/payments', method))
                 self.assertEqual(error.exception.status_code, status)
+
+
+class PaymentsExcel(TestCase):
+    def test_download_preserves_order_types_links_and_literal_text(self):
+        from datetime import datetime, timezone
+        from openpyxl import load_workbook
+        from app.services.payments_excel import export_payments
+        rows = [
+            dict(source_row=12, cells=['11-30-2026','0007','=1+1','$1,200.50','60% payment','A','B','C','YES','NO']),
+            dict(source_row=2, cells=['1-1-2026','9','Other','$0.00','Delivery payment','','','','','']),
+            dict(source_row=4, cells=['','10','No amount','','Progress payment','','','','','']),
+        ]
+        book = load_workbook(io.BytesIO(export_payments(rows, datetime(2026,12,9,tzinfo=timezone.utc))))
+        self.assertEqual(book.sheetnames, ['Payments'])
+        sheet = book.active
+        self.assertEqual([c.value for c in sheet[4]], list(COLUMNS))
+        self.assertEqual([sheet.cell(r,2).value for r in (5,6,7)], ['0007','9','10'])
+        self.assertEqual(sheet['A5'].value, datetime(2026,11,30))
+        self.assertEqual(sheet['D5'].value, 1200.5)
+        self.assertEqual(sheet['D6'].value, 0)
+        self.assertIsNone(sheet['D7'].value)
+        self.assertEqual(sheet['C5'].value, '=1+1')
+        self.assertEqual(sheet['C5'].data_type, 's')
+        self.assertTrue(sheet['C5'].hyperlink.target.endswith('&range=A12:J12'))
+        self.assertEqual(sheet['E5'].value, '60% payment')
+        self.assertEqual(sheet.freeze_panes, 'D5')
+        self.assertEqual(sheet.tables['Payments'].ref, 'A4:J7')
+        self.assertEqual(sheet['D9'].value, 1200.5)
+        self.assertEqual(sheet['C5'].border.bottom.style, 'thin')
+
+    def test_empty_selection_has_headers_and_zero_total(self):
+        from datetime import datetime, timezone
+        from openpyxl import load_workbook
+        from app.services.payments_excel import export_payments
+        sheet = load_workbook(io.BytesIO(export_payments([], datetime.now(timezone.utc)))).active
+        self.assertEqual([c.value for c in sheet[4]], list(COLUMNS))
+        self.assertEqual(sheet['D6'].value, 0)
+        self.assertEqual(len(sheet.tables), 0)

@@ -86,9 +86,16 @@ export const patch = <T>(path: string, body: unknown) =>
   request<T>(path, { method: "PATCH", body: JSON.stringify(body) });
 export const remove = (path: string) =>
   request<void>(path, { method: "DELETE" });
-export async function download(path: string, filename: string) {
+export async function download(
+  path: string,
+  filename: string,
+  options: RequestInit = {},
+) {
   const response = await fetch(`${API_ORIGIN}/api/v1${path}`, {
+    ...options,
     headers: {
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...Object.fromEntries(new Headers(options.headers)),
       Authorization: `Bearer ${tokenStorage.getItem(TOKEN_KEY) || ""}`,
     },
   });
