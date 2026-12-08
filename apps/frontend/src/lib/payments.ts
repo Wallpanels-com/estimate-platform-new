@@ -106,3 +106,24 @@ export function sortPayments(
     return (direction === "asc" ? cmp : -cmp) || a.source_row - b.source_row;
   });
 }
+
+export const paymentPageSizes = [20, 50, 100, 200] as const;
+export function paginatePayments(
+  rows: Payment[],
+  page: number,
+  requestedSize: number,
+) {
+  const size = paymentPageSizes.some((value) => value === requestedSize)
+    ? requestedSize
+    : 50;
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.min(pages, Math.max(1, Math.floor(page) || 1));
+  const start = (current - 1) * size;
+  return {
+    items: rows.slice(start, start + size),
+    current,
+    pages,
+    start: rows.length ? start + 1 : 0,
+    end: Math.min(start + size, rows.length),
+  };
+}

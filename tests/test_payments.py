@@ -91,12 +91,12 @@ class PaymentsRefresh(IsolatedAsyncioTestCase):
         feed = PaymentsFeed(AsyncMock(return_value='Access denied'))
         with self.assertRaisesRegex(ValueError, 'temporarily unavailable'): await feed.get()
 
-    async def test_sales_grant_required_and_writes_denied(self):
-        await access.authorize_request(user(['sales_control']), O(), request('/payments'))
-        await access.authorize_request(user(['sales_control']), O(), request('/payments/export', 'POST'))
+    async def test_payments_grant_is_independent_and_writes_denied(self):
+        await access.authorize_request(user(['payments']), O(), request('/payments'))
+        await access.authorize_request(user(['payments']), O(), request('/payments/export', 'POST'))
         with self.assertRaises(HTTPException):
             await access.authorize_request(user(['estimates']), O(), request('/payments/export', 'POST'))
-        for pages, method, status in [(['estimates'], 'GET', 403), ([], 'GET', 403), (['sales_control'], 'POST', 405), (['sales_control'], 'PATCH', 405), (['sales_control'], 'DELETE', 405)]:
+        for pages, method, status in [(['sales_control'], 'GET', 403), (['estimates'], 'GET', 403), ([], 'GET', 403), (['payments'], 'POST', 405), (['payments'], 'PATCH', 405), (['payments'], 'DELETE', 405)]:
             with self.subTest(pages=pages, method=method):
                 with self.assertRaises(HTTPException) as error:
                     await access.authorize_request(user(pages), O(), request('/payments', method))

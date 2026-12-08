@@ -8,6 +8,7 @@ const result = await build({
   write: false,
 });
 const {
+  paginatePayments,
   emptyPaymentFilters,
   filterPayments,
   sortPayments,
@@ -72,3 +73,17 @@ assert.deepEqual(
 console.log(
   "Payments filter, boundaries, sorting and refresh assertions passed.",
 );
+
+const many = Array.from({length:525}, (_,i)=>({...rows[0],source_row:i+2}));
+for (const size of [20,50,100,200]) {
+  const first=paginatePayments(many,1,size);
+  assert.equal(first.items.length,size);
+  const last=paginatePayments(many,999,size);
+  assert.equal(last.current,Math.ceil(525/size));
+  assert.equal(last.end,525);
+  assert.equal(last.items.at(-1).source_row,526);
+}
+assert.equal(paginatePayments(many,1,1000).items.length,50);
+assert.equal(paginatePayments([],20,50).current,1);
+assert.equal(paginatePayments([],20,50).start,0);
+console.log('Payments pagination sizes, limits and shrinking result sets passed.');

@@ -1,7 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
 import {
+  ChevronLeft,
+  ChevronRight,
   ArrowDown,
   ArrowUp,
   Download,
@@ -9,11 +11,13 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
-import { firstPage } from "../lib/access";
+import { canAccess, firstPage } from "../lib/access";
 import { useI18n } from "../lib/i18n";
 import { request, download, errorMessage } from "../lib/api";
 import {
   paymentColumns,
+  paginatePayments,
+  paymentPageSizes,
   multipleKeys,
   emptyPaymentFilters,
   filterPayments,
@@ -22,12 +26,13 @@ import {
   type PaymentKey,
   type PaymentsData,
 } from "../lib/payments";
+import Select from "../components/Select";
 import MultiChoice from "../components/MultiChoice";
 import "./payments.css";
 
 export default function Payments() {
   const { user } = useAuth();
-  return user?.sales_control_enabled ? (
+  return canAccess(user, "payments") ? (
     <PaymentsView />
   ) : (
     <Navigate to={firstPage(user)} replace />
@@ -36,6 +41,9 @@ export default function Payments() {
 function PaymentsView() {
   const { language } = useI18n();
   const s = (ru: string, en: string) => (language === "ru" ? ru : en);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const [applied, setApplied] = useState(emptyPaymentFilters),
@@ -63,6 +71,21 @@ function PaymentsView() {
       ),
     [data?.rows, applied, sort],
   );
+  const pagination = useMemo(
+    () => paginatePayments(filtered, page, pageSize),
+    [filtered, page, pageSize],
+  );
+  useEffect(() => {
+    if (page !== pagination.current) setPage(pagination.current);
+  }, [page, pagination.current]);
+  const scrollToTable = () =>
+    requestAnimationFrame(() =>
+      tableRef.current?.scrollIntoView({ block: "start", behavior: "instant" }),
+    );
+  const goToPage = (next: number) => {
+    setPage(next);
+    scrollToTable();
+  };
   const options = useMemo(
     () =>
       Object.fromEntries(
@@ -90,6 +113,7 @@ function PaymentsView() {
     const next = emptyPaymentFilters();
     setDraft(next);
     setApplied(next);
+    setPage(1);
   };
   const money = (v: number) =>
     v.toLocaleString(language === "ru" ? "ru-RU" : "en-US", {
@@ -174,7 +198,10 @@ function PaymentsView() {
         className="payments-filter-panel"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!invalid) setApplied(structuredClone(draft));
+          if (!invalid) {
+            setApplied(structuredClone(draft));
+            setPage(1);
+          }
         }}
       >
         <div className="payments-filters">
@@ -280,7 +307,7 @@ function PaymentsView() {
       <div className="payments-result-bar" aria-live="polite">
         <strong>
           {s(
-            `Показано ${filtered.length} из ${rows.length}`,
+            `Найдено ${filtered.length} из ${rows.length}`,
             `${filtered.length} of ${rows.length} payments`,
           )}{" "}
           · {money(total)}
@@ -299,6 +326,7 @@ function PaymentsView() {
         </span>
       </div>
       <div
+        ref={tableRef}
         className="payments-table-wrap"
         tabIndex={0}
         aria-label={s("Таблица платежей", "Payments table")}
@@ -319,15 +347,16 @@ function PaymentsView() {
                 >
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setPage(1);
                       setSort((old) => ({
                         key,
                         direction:
                           old.key === key && old.direction === "asc"
                             ? "desc"
                             : "asc",
-                      }))
-                    }
+                      }));
+                    }}
                   >
                     {label}
                     {sort.key === key &&
@@ -360,7 +389,7 @@ function PaymentsView() {
                 </td>
               </tr>
             ) : (
-              filtered.map((row) => (
+              pagination.items.map((row) => (
                 <tr key={row.source_row}>
                   {paymentColumns.map(([key]) => (
                     <td
@@ -395,6 +424,70 @@ function PaymentsView() {
           </tbody>
         </table>
       </div>
+      <nav
+        className="payments-pagination"
+        aria-label={s("Страницы платежей", "Payment pages")}
+      >
+        <span>
+          {s(
+            `Строки ${pagination.start}–${pagination.end} из ${filtered.length}`,
+            `Rows ${pagination.start}–${pagination.end} of ${filtered.length}`,
+          )}
+        </span>
+        <div className="payments-page-size">
+          <span>{s("Строк на странице", "Rows per page")}</span>
+          <Select
+            aria-label={s("Строк на странице", "Rows per page")}
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value));
+              setPage(1);
+              scrollToTable();
+            }}
+          >
+            {paymentPageSizes.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="payments-page-navigation">
+          <button
+            type="button"
+            className="button secondary"
+            disabled={pagination.current === 1}
+            onClick={() => goToPage(pagination.current - 1)}
+            aria-label={s("Предыдущая страница", "Previous page")}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <span>{s("Страница", "Page")}</span>
+          <Select
+            aria-label={s("Страница", "Page")}
+            value={pagination.current}
+            onChange={(e) => goToPage(Number(e.target.value))}
+          >
+            {Array.from({ length: pagination.pages }, (_, i) => (
+              <option key={i + 1} value={i + 1}>
+                {i + 1}
+              </option>
+            ))}
+          </Select>
+          <span>
+            {s("из", "of")} {pagination.pages}
+          </span>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={pagination.current === pagination.pages}
+            onClick={() => goToPage(pagination.current + 1)}
+            aria-label={s("Следующая страница", "Next page")}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </nav>
     </section>
   );
 }

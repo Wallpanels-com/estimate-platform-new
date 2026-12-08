@@ -80,7 +80,6 @@
 }
 .payments-table-wrap {
   overflow: auto;
-  max-height: max(320px, calc(100dvh - 410px));
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--paper);
@@ -236,4 +235,28 @@
   .payments-heading {
     flex-direction: column;
   }
+}
+
+.payments-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 6px 0 12px;
+  font-size: 13px;
+}
+.payments-page-size {
+  margin-left: auto;
+}
+.payments-page-size,
+.payments-page-navigation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.payments-pagination .choice {
+  width: 86px;
+}
+.payments-table-wrap {
+  scroll-margin-top: 16px;
 }

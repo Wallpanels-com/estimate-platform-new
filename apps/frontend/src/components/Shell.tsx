@@ -65,7 +65,9 @@ export default function Shell() {
             {user?.sales_control_enabled && (
               <NavLink to="/sales-control">Sales Control</NavLink>
             )}
-            {user?.sales_control_enabled && <NavLink to="/payments">Payments</NavLink>}
+            {canAccess(user, "payments") && (
+              <NavLink to="/payments">Payments</NavLink>
+            )}
             {(
               [
                 ["estimates", "/", "Estimates"],
@@ -141,9 +143,14 @@ export default function Shell() {
               <span className="nav-label">Sales Control</span>
             </NavLink>
           )}
-          {user?.sales_control_enabled && (
-            <NavLink to="/payments" aria-label="Payments" title={collapsed ? "Payments" : undefined}>
-              <Receipt size={18} /><span className="nav-label">Payments</span>
+          {canAccess(user, "payments") && (
+            <NavLink
+              to="/payments"
+              aria-label="Payments"
+              title={collapsed ? "Payments" : undefined}
+            >
+              <Receipt size={18} />
+              <span className="nav-label">Payments</span>
             </NavLink>
           )}
           {canAccess(user, "estimates") ? (

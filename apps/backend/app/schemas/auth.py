@@ -62,11 +62,11 @@ class PasswordInput(BaseModel):
         return password
 
 
-PageKey = Literal["estimates", "quick_estimate", "price_book", "users", "trash", "hr", "sales_control"]
+PageKey = Literal["estimates", "quick_estimate", "price_book", "users", "trash", "hr", "sales_control", "payments"]
 
 
 class UserCreate(PasswordInput):
-    page_access: list[PageKey] = Field(default_factory=list, max_length=7)
+    page_access: list[PageKey] = Field(default_factory=list, max_length=8)
 
     @field_validator("page_access")
     @classmethod
@@ -100,7 +100,7 @@ class ProfileUpdate(BaseModel):
 
 
 class UserAccessUpdate(BaseModel):
-    pages: list[PageKey] = Field(max_length=7)
+    pages: list[PageKey] = Field(max_length=8)
     expected_updated_at: datetime
 
     @field_validator('pages')

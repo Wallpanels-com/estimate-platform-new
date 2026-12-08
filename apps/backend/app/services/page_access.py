@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.core.config import settings
 
 LEGACY_PAGES = ('estimates', 'quick_estimate', 'price_book', 'users', 'trash')
-PAGES = (*LEGACY_PAGES, 'hr', 'sales_control')
+PAGES = (*LEGACY_PAGES, 'hr', 'sales_control', 'payments')
 
 
 def can_use_owner_preview(user):
@@ -27,6 +27,18 @@ def can_view_sales(user):
     if identity is not None and identity.get('module') not in (None, 'estimating'):
         return False
     return 'sales_control' in allowed_pages(user)
+
+
+
+def can_view_payments(user):
+    if not getattr(user, 'is_active', False):
+        return False
+    if can_use_owner_preview(user):
+        return True
+    identity = getattr(user, '_portal_profile', None)
+    if identity is not None and identity.get('module') not in (None, 'estimating'):
+        return False
+    return 'payments' in allowed_pages(user)
 
 
 def is_access_manager(user):
@@ -69,7 +81,7 @@ async def authorize_request(user, db, request):
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
     if path == '/payments' or path.startswith('/payments/'):
-        if not can_view_sales(user):
+        if not can_view_payments(user):
             raise HTTPException(403, 'You do not have access to Payments. Contact Dmitry.')
         if method == 'POST' and path == '/payments/export':
             return  # Render a local XLSX snapshot; never writes to the source.
