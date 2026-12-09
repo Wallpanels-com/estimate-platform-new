@@ -27,6 +27,7 @@ import {
   type PaymentKey,
   type PaymentsData,
 } from "../lib/payments";
+import { readPaymentView, savePaymentView } from "../lib/paymentView";
 import Select from "../components/Select";
 import MultiChoice from "../components/MultiChoice";
 import "./payments.css";
@@ -34,25 +35,36 @@ import "./payments.css";
 export default function Payments() {
   const { user } = useAuth();
   return canAccess(user, "payments") ? (
-    <PaymentsView />
+    <PaymentsView key={user!.id} userId={user!.id} />
   ) : (
     <Navigate to={firstPage(user)} replace />
   );
 }
-function PaymentsView() {
+function PaymentsView({ userId }: { userId: string }) {
   const { language } = useI18n();
   const s = (ru: string, en: string) => (language === "ru" ? ru : en);
   const tableRef = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [saved] = useState(() => readPaymentView(userId));
+  const [page, setPage] = useState(saved.page);
+  const [pageSize, setPageSize] = useState(saved.pageSize);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
-  const [applied, setApplied] = useState(emptyPaymentFilters),
-    [draft, setDraft] = useState(emptyPaymentFilters);
+  const [applied, setApplied] = useState(saved.applied),
+    [draft, setDraft] = useState(saved.draft);
   const [sort, setSort] = useState<{
     key: PaymentKey;
     direction: "asc" | "desc";
-  }>({ key: "date", direction: "desc" });
+  }>(saved.sort);
+  useEffect(() => {
+    savePaymentView(userId, {
+      version: 1,
+      applied,
+      draft,
+      sort,
+      page,
+      pageSize,
+    });
+  }, [userId, applied, draft, sort, page, pageSize]);
   const query = useQuery({
     queryKey: ["payments-live"],
     queryFn: ({ signal }) => request<PaymentsData>("/payments", { signal }),
@@ -77,8 +89,9 @@ function PaymentsView() {
     [filtered, page, pageSize],
   );
   useEffect(() => {
-    if (page !== pagination.current) setPage(pagination.current);
-  }, [page, pagination.current]);
+    // An empty loading/error state is not an empty source: preserve the saved page until data arrives.
+    if (data && page !== pagination.current) setPage(pagination.current);
+  }, [data, page, pagination.current]);
   const scrollToTable = () =>
     requestAnimationFrame(() =>
       tableRef.current?.scrollIntoView({ block: "start", behavior: "instant" }),
