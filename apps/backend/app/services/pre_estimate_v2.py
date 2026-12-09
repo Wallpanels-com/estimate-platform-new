@@ -806,7 +806,11 @@ def summary(c, page, factor, total, pending, show_total=True, estimate=None):
         return
     manual_total = getattr(estimate, '_manual_presentation_total', None)
     if manual_total is not None:
-        money_block(c, "Grand Total", f"${manual_total:,.2f}", M, 84, W - 2 * M, 88, 32)
+        from .manual_total_trial import total_label
+        value = total_label(estimate)
+        label = "Total Investment Range" if getattr(estimate, '_manual_presentation_upper', None) is not None else "Grand Total"
+        size = min(32, (W - 2 * M - 48) / max(1, pdfmetrics.stringWidth(value, 'WP-Medium', 1)))
+        money_block(c, label, value, M, 84, W - 2 * M, 88, size)
         lines(c, _wrap("Total for the scope outlined in this proposal.", W - 2 * M, 14), M, 62, 14, 20, color=MUTED)
         return
     ranged = getattr(estimate, "_pre_range_summary", None)

@@ -999,6 +999,7 @@ export default function Builder() {
                 <ManualPresentationTotal
                   key={estimate.id}
                   amount={estimate.manual_total_trial.amount}
+                  upper={estimate.manual_total_trial.upper}
                   automatic={total}
                   disabled={
                     busy ||
@@ -1006,11 +1007,12 @@ export default function Builder() {
                     (hasDrafts && !drafts.current.has("manual-total"))
                   }
                   onPendingChange={onPendingChange}
-                  onSave={(amount) =>
+                  onSave={(value) =>
                     mutate(() =>
-                      patch(`/estimates/${id}/manual-presentation-total`, {
-                        amount,
-                      }),
+                      patch(
+                        `/estimates/${id}/manual-presentation-total`,
+                        value,
+                      ),
                     )
                   }
                 />

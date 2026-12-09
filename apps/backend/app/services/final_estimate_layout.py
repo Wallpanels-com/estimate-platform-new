@@ -734,10 +734,13 @@ def summary_slide(c, page, est, factor, final_page, pricing=None):
             [0, 0.5, 1],
         )
         c.restoreState()
-        text(c, "GRAND TOTAL", x + 28, 122, 15, "Bold")
-        value = f'${total:,.2f}' if manual_total is not None else amount(total)
+        is_range = getattr(est, '_manual_presentation_upper', None) is not None
+        text(c, "INVESTMENT RANGE" if is_range else "GRAND TOTAL", x + 28, 122, 15, "Bold")
+        from .manual_total_trial import total_label
+        value = total_label(est) if manual_total is not None else amount(total)
         size = 40
-        while pdfmetrics.stringWidth(value, "WP-Bold", size) > 480 and size > 24:
+        value_width = width - 300 if is_range else 480
+        while pdfmetrics.stringWidth(value, "WP-Bold", size) > value_width and size > 16:
             size -= 1
         text(
             c,

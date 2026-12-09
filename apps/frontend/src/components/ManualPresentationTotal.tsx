@@ -1,74 +1,59 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Pencil, RotateCcw, X } from "lucide-react";
 import { Button } from "./ui";
 import { money } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import PresentationAmountInput, {
+  formatPresentationTotal,
+  parsePresentationTotal,
+} from "./PresentationAmountInput";
+export {
+  formatPresentationTotal,
+  parsePresentationTotal,
+} from "./PresentationAmountInput";
 
-export function parsePresentationTotal(value: string): string | null {
-  const normalized = value
-    .trim()
-    .replace(/[\s\u00a0]/g, "")
-    .replace(",", ".");
-  if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(normalized)) return null;
-  return Number(normalized).toFixed(2);
-}
-
-export function formatPresentationTotal(value: string): string {
-  const normalized = value.replace(/\s/g, "").replace(",", ".");
-  if (!/^\d*(?:\.\d*)?$/.test(normalized)) return value;
-  const [integer, fraction] = normalized.split(".");
-  return (
-    integer.replace(/\B(?=(\d{3})+(?!\d))/g, " ") +
-    (fraction === undefined ? "" : `.${fraction}`)
-  );
-}
+type ManualPrice = { amount: string | null; upper?: string | null };
+type Mode = "single" | "range";
+const rangeMoney = (value: string) =>
+  "$" + formatPresentationTotal(Number(value).toFixed(2).replace(/\.00$/, ""));
 
 export default function ManualPresentationTotal({
   amount,
+  upper,
   automatic,
   disabled,
   onSave,
   onPendingChange,
 }: {
   amount: string | null;
+  upper?: string | null;
   automatic: number;
   disabled: boolean;
-  onSave: (amount: string | null) => Promise<boolean>;
+  onSave: (value: ManualPrice) => Promise<boolean>;
   onPendingChange: (key: string, pending: boolean) => void;
 }) {
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
+  const [mode, setMode] = useState<Mode>("single");
   const [draft, setDraft] = useState("");
+  const [upperDraft, setUpperDraft] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const pencil = useRef<HTMLButtonElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
-  const selection = useRef<number | null>(null);
   const locked = saving || disabled;
+  const savedRange = amount !== null && upper != null;
   useEffect(
     () => () => onPendingChange("manual-total", false),
     [onPendingChange],
   );
-  useEffect(() => {
-    if (editing) {
-      input.current?.focus();
-      input.current?.select();
-    }
-  }, [editing]);
-  useLayoutEffect(() => {
-    if (selection.current !== null) {
-      input.current?.setSelectionRange(selection.current, selection.current);
-      selection.current = null;
-    }
-  }, [draft]);
   function close() {
     setEditing(false);
     setError("");
     onPendingChange("manual-total", false);
     requestAnimationFrame(() => pencil.current?.focus());
   }
-  async function save(value: string | null) {
+  async function save(value: ManualPrice) {
     if (locked || pending.current) return;
     pending.current = true;
     setSaving(true);
@@ -81,16 +66,47 @@ export default function ManualPresentationTotal({
       setSaving(false);
     }
   }
+  const controls = (
+    <>
+      <Button
+        type="submit"
+        variant="primary"
+        disabled={locked}
+        aria-label={t("Save total")}
+        title={t("Save total")}
+      >
+        <Check size={17} />
+        {mode === "range" && t("Save")}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={locked}
+        onClick={close}
+        aria-label={t("Cancel")}
+        title={t("Cancel")}
+      >
+        <X size={17} />
+      </Button>
+    </>
+  );
   return (
     <div className="manual-presentation-total">
       {editing ? (
         <form
-          className="manual-total-editor"
-          data-long={draft.length > 11 || undefined}
+          className="manual-total-form"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !locked) {
+              event.preventDefault();
+              close();
+            }
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             const value = parsePresentationTotal(draft);
-            if (value === null) {
+            const high =
+              mode === "range" ? parsePresentationTotal(upperDraft) : null;
+            if (value === null || (mode === "range" && high === null)) {
               setError(
                 t(
                   "Enter an amount from 0 to 999999999.99, with up to two decimal places.",
@@ -98,71 +114,105 @@ export default function ManualPresentationTotal({
               );
               return;
             }
-            void save(value);
+            if (high !== null && Number(high) <= Number(value)) {
+              setError(
+                t("The upper price must be greater than the lower price."),
+              );
+              return;
+            }
+            void save({ amount: value, upper: high });
           }}
         >
-          <input
-            ref={input}
-            aria-label={t("Presentation grand total")}
-            aria-invalid={!!error}
-            aria-describedby="manual-total-help"
-            inputMode="decimal"
-            value={draft}
-            disabled={locked}
-            onChange={(event) => {
-              const raw = event.target.value;
-              const logicalCaret = raw
-                .slice(0, event.target.selectionStart ?? raw.length)
-                .replace(/\s/g, "").length;
-              const formatted = formatPresentationTotal(raw);
-              let caret = 0,
-                digits = 0;
-              while (caret < formatted.length && digits < logicalCaret) {
-                if (!/\s/.test(formatted[caret])) digits++;
-                caret++;
-              }
-              selection.current = caret;
-              setDraft(formatted);
-              setError("");
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && !locked) {
-                event.preventDefault();
-                close();
-              }
-              const field = event.currentTarget,
-                at = field.selectionStart;
-              if (at !== null && at === field.selectionEnd) {
-                if (event.key === "Backspace" && draft[at - 1] === " ")
-                  field.setSelectionRange(at - 1, at - 1);
-                if (event.key === "Delete" && draft[at] === " ")
-                  field.setSelectionRange(at + 1, at + 1);
-              }
-            }}
-          />
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={locked}
-            aria-label={t("Save total")}
-            title={t("Save total")}
+          <div
+            className="manual-total-mode"
+            role="group"
+            aria-label={t("Presentation price format")}
           >
-            <Check size={17} />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={locked}
-            onClick={close}
-            aria-label={t("Cancel")}
-            title={t("Cancel")}
+            {(
+              [
+                ["single", "Single amount"],
+                ["range", "Range"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                disabled={locked}
+                aria-pressed={mode === value}
+                onClick={() => {
+                  setMode(value);
+                  setError("");
+                }}
+              >
+                {t(label)}
+              </button>
+            ))}
+          </div>
+          <div
+            className={`manual-total-editor${mode === "range" ? " is-range" : ""}`}
           >
-            <X size={17} />
-          </Button>
+            {mode === "range" ? (
+              <>
+                <label className="manual-range-field">
+                  <span>{t("Range from")}</span>
+                  <PresentationAmountInput
+                    autoFocus
+                    value={draft}
+                    label={t("Lower presentation price")}
+                    disabled={locked}
+                    invalid={!!error}
+                    onChange={(value) => {
+                      setDraft(value);
+                      setError("");
+                    }}
+                  />
+                </label>
+                <label className="manual-range-field">
+                  <span>{t("Range to")}</span>
+                  <PresentationAmountInput
+                    value={upperDraft}
+                    label={t("Upper presentation price")}
+                    disabled={locked}
+                    invalid={!!error}
+                    onChange={(value) => {
+                      setUpperDraft(value);
+                      setError("");
+                    }}
+                  />
+                </label>
+                <div className="manual-total-actions">{controls}</div>
+              </>
+            ) : (
+              <>
+                <PresentationAmountInput
+                  autoFocus
+                  value={draft}
+                  label={t("Presentation grand total")}
+                  disabled={locked}
+                  invalid={!!error}
+                  onChange={(value) => {
+                    setDraft(value);
+                    setError("");
+                  }}
+                />
+                {controls}
+              </>
+            )}
+          </div>
         </form>
       ) : (
         <div className="manual-total-value">
-          <strong>{money(amount ?? automatic)}</strong>
+          {savedRange ? (
+            <strong
+              className="manual-total-range"
+              aria-label={`${rangeMoney(amount!)} – ${rangeMoney(upper!)}`}
+            >
+              <span>{rangeMoney(amount!)}</span>
+              <span>– {rangeMoney(upper!)}</span>
+            </strong>
+          ) : (
+            <strong>{money(amount ?? automatic)}</strong>
+          )}
           <button
             ref={pencil}
             type="button"
@@ -172,6 +222,10 @@ export default function ManualPresentationTotal({
             title={t("Edit presentation total")}
             onClick={() => {
               setDraft(formatPresentationTotal(amount ?? automatic.toFixed(2)));
+              setUpperDraft(
+                upper == null ? "" : formatPresentationTotal(upper),
+              );
+              setMode(savedRange ? "range" : "single");
               setError("");
               setEditing(true);
               onPendingChange("manual-total", true);
@@ -184,7 +238,7 @@ export default function ManualPresentationTotal({
       {(editing || amount !== null) && (
         <p id="manual-total-help" className="manual-total-help">
           {t(
-            "Exact PDF total. Item prices are hidden; no range or extra tax is added.",
+            "PDF shows your amount or range. Item prices are hidden; no extra tax is added.",
           )}
         </p>
       )}
@@ -193,7 +247,7 @@ export default function ManualPresentationTotal({
           variant="secondary"
           className="manual-total-reset"
           disabled={locked}
-          onClick={() => void save(null)}
+          onClick={() => void save({ amount: null })}
         >
           <RotateCcw size={15} aria-hidden="true" />
           {t("Restore calculated total")}

@@ -39,6 +39,56 @@ def fixture():
 
 
 class ManualTotal(TestCase):
+    def test_range_validation_and_switch_back_to_single(self):
+        for data in (
+            {'amount': None, 'upper': 100}, {'amount': 100, 'upper': 100},
+            {'amount': 101, 'upper': 100}, {'amount': 0, 'upper': 'NaN'},
+            {'amount': 0, 'upper': '1.001'}, {'amount': 0, 'upper': '1000000000'},
+        ):
+            with self.assertRaises(ValidationError): m.ManualTotalInput(**data)
+        est = fixture(); before = deepcopy(est)
+        m.select_total(est, m.ManualTotalInput(amount='45000', upper='47000'))
+        self.assertEqual(m.snapshot(est, OTHER), {'amount': '45000.00', 'upper': '47000.00'})
+        self.assertEqual(m.total_label(m.presentation_view(est, OTHER)), '$45,000.00 – $47,000.00')
+        self.assertEqual(est.line_items, before.line_items)
+        self.assertEqual(est.final_total, before.final_total)
+        m.select_total(est, m.ManualTotalInput(amount='46000'))
+        self.assertEqual(m.snapshot(est, OTHER), {'amount': '46000.00'})
+        self.assertEqual(m.total_label(m.presentation_view(est, OTHER)), '$46,000.00')
+        m.select_total(est, m.ManualTotalInput(amount=None))
+        self.assertEqual(est, before)
+
+    def test_range_pdf_both_modes_brands_and_maximum_width(self):
+        from app.services import final_estimate_layout as final_pdf
+        with tempfile.TemporaryDirectory() as folder:
+            for mode, renderer, module in [('pre', pdf.generate_pre_estimate, pdf), ('final', final_pdf.generate_final_client, final_pdf)]:
+                for brand in ('wallpanels', 'verona'):
+                    for low, high in [('45000', '47000'), ('0', '999999999.99')]:
+                        est = fixture(); est.type = mode; select_brand(est, brand)
+                        est.markup_pct = Decimal(25); est.discount_pct = Decimal(10)
+                        est.pdf_layout['presentation_tax'] = {'enabled': True, 'rate': '7'}
+                        m.select_total(est, m.ManualTotalInput(amount=low, upper=high))
+                        before = deepcopy(est)
+                        target = Path(folder) / 'range.pdf'
+                        def render(view, destination):
+                            return renderer(presentation_view(view), destination)
+                        AuditedCanvas.records = []; AuditedCanvas.rules = []
+                        with patch.object(module.canvas, 'Canvas', AuditedCanvas):
+                            render_for_user(OTHER, render, est, target)
+                        text = '\n'.join(p.extract_text() for p in PdfReader(target).pages)
+                        self.assertEqual(text.count('$'), 2, text)
+                        self.assertIn(f'${Decimal(low):,.2f} – ${Decimal(high):,.2f}', text)
+                        self.assertIn('RANGE', text.upper())
+                        for forbidden in ('25%', '10%', '7%', 'MANUAL ADJUSTMENT', 'DISCOUNT', 'Preliminary Investment Range'):
+                            self.assertNotIn(forbidden, text)
+                        self.assertEqual(est, before)
+                        for record in AuditedCanvas.records:
+                            self.assertGreaterEqual(record[1], 40)
+                            self.assertLessEqual(record[3], module.W - 40)
+                        employee_bytes = target.read_bytes()
+                        render_for_user(OWNER, render, est, target)
+                        self.assertEqual(employee_bytes, target.read_bytes())
+
     def test_validation_and_source_prices_unchanged(self):
         for amount in ('NaN', 'Infinity', '-1', '1.001', '1000000000'):
             with self.assertRaises(ValidationError): m.ManualTotalInput(amount=amount)
@@ -176,6 +226,11 @@ class Endpoints(IsolatedAsyncioTestCase):
                 session.info.clear()
                 other = await estimates.load_estimate(est.id, OTHER, db)
                 self.assertEqual(other.manual_total_trial, {'amount': '12000.50'})
+                session.info.clear(); session.info.update(write_request=True, expected_revision=saved.revision)
+                await estimates.update_manual_presentation_total(est.id, m.ManualTotalInput(amount=45000, upper=47000), db, OTHER)
+                session.expire_all(); session.info.clear()
+                saved = await estimates.load_estimate(est.id, OWNER, db)
+                self.assertEqual(saved.manual_total_trial, {'amount': '45000.00', 'upper': '47000.00'})
                 session.info.clear(); session.info.update(write_request=True, expected_revision=saved.revision)
                 await estimates.update_manual_presentation_total(est.id, m.ManualTotalInput(amount=None), db, OWNER)
                 session.expire_all(); session.info.clear()

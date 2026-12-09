@@ -1303,5 +1303,14 @@
   "Restore calculated total": "Вернуть расчёт",
   "Exact PDF total. Item prices are hidden; no range or extra tax is added.": "Ручная сумма PDF. Цены позиций скрыты; диапазон и налог сверху не добавляются.",
   "Total was not saved. Your entry is preserved.": "Сумма не сохранена. Введённое значение осталось в поле.",
-  "Enter an amount from 0 to 999999999.99, with up to two decimal places.": "Введите сумму от 0 до 999999999,99 — не больше двух знаков после запятой."
+  "Enter an amount from 0 to 999999999.99, with up to two decimal places.": "Введите сумму от 0 до 999999999,99 — не больше двух знаков после запятой.",
+  "Presentation price format": "Формат цены в PDF",
+  "Single amount": "Одна сумма",
+  "Range from": "От",
+  "Range to": "До",
+  "Lower presentation price": "Цена от",
+  "Upper presentation price": "Цена до",
+  "The upper price must be greater than the lower price.": "Сумма «До» должна быть больше суммы «От».",
+  "PDF shows your amount or range. Item prices are hidden; no extra tax is added.": "В PDF — указанная сумма или диапазон. Цены позиций скрыты, налог сверху не добавляется.",
+  "Range": "Диапазон"
 }
