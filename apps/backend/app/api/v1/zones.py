@@ -112,6 +112,13 @@ async def duplicate_zone(
         choices[str(new_zone.id)] = choices[str(src.id)]
         layout['final_zone_photos'] = choices
         est.pdf_layout = layout
+    from app.services.zone_prices import KEY, settings as price_settings
+    if KEY in (est.pdf_layout or {}):
+        from copy import deepcopy
+        config = deepcopy(price_settings(est))
+        if str(src.id) in config.get('prices', {}):
+            config['prices'][str(new_zone.id)] = deepcopy(config['prices'][str(src.id)])
+            est.pdf_layout = dict(est.pdf_layout or {}) | {KEY: config}
     touch(est, current_user)
     await db.flush()
     est = await load_estimate(estimate_id, current_user, db)

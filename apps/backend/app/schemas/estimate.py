@@ -184,6 +184,7 @@ class EstimateUpdate(BaseModel):
 
 
 class EstimateOut(BaseModel):
+    zone_price_presentation: dict | None = None
     manual_total_trial: dict | None = None
     revision: str | None = None
     source_estimate_id: Optional[uuid.UUID] = None
@@ -223,6 +224,7 @@ class EstimateOut(BaseModel):
 
 
 class EstimateListItem(BaseModel):
+    zone_price_presentation: dict | None = None
     id: uuid.UUID
     type: str
     status: str

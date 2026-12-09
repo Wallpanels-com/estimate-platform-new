@@ -58,6 +58,8 @@ export interface Zone {
   images: Photo[];
 }
 export interface Estimate {
+  zone_price_presentation?:
+    import("../components/ZonePrices").ZonePriceSummary | null;
   manual_total_trial?: { amount: string | null; upper?: string | null } | null;
   pdf_layout?: {
     proposal_brand?: "wallpanels" | "verona";
@@ -107,6 +109,8 @@ export interface Estimate {
   updated_at: string;
 }
 export interface EstimateSummary {
+  zone_price_presentation?:
+    import("../components/ZonePrices").ZonePriceSummary | null;
   id: string;
   type: string;
   status: string;

@@ -2099,7 +2099,9 @@ html[lang="ru"] .line-head {
     gap: 7px;
     padding-left: 12px;
     padding-right: 12px;
-    grid-template-columns: minmax(0, 1fr) 80px 80px 100px calc(var(--control) * 2);
+    grid-template-columns: minmax(0, 1fr) 80px 80px 100px calc(
+        var(--control) * 2
+      );
   }
   .scope-toolbar .wide-label {
     display: none;
@@ -2238,7 +2240,9 @@ html[lang="ru"] .line-head {
   }
   .line-head,
   .line-item {
-    grid-template-columns: minmax(0, 1fr) 100px 100px 120px calc(var(--control) * 2);
+    grid-template-columns: minmax(0, 1fr) 100px 100px 120px calc(
+        var(--control) * 2
+      );
     gap: 12px;
     padding: 16px;
   }
@@ -2479,7 +2483,9 @@ html[lang="ru"] .line-head {
     display: none;
   }
   .line-item {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) calc(var(--control) * 2);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) calc(
+        var(--control) * 2
+      );
     gap: 10px 8px;
     padding: 14px;
   }
@@ -3895,7 +3901,9 @@ html[lang="ru"] .line-head {
   line-height: 1.5;
   color: var(--muted);
 }
-.manual-total-error { color: var(--danger); }
+.manual-total-error {
+  color: var(--danger);
+}
 .button.manual-total-reset {
   width: 100%;
   margin-top: 12px;
@@ -5492,8 +5500,13 @@ html:has(.embedded-workspace) #root {
   align-self: flex-end;
 }
 
-.photo-presentation-choice:has(small) { width: 36px; gap: 2px; }
-.photo-presentation-choice:disabled { cursor: not-allowed; }
+.photo-presentation-choice:has(small) {
+  width: 36px;
+  gap: 2px;
+}
+.photo-presentation-choice:disabled {
+  cursor: not-allowed;
+}
 
 /* Deferred, shared button help. Portalled so it never changes the page grid. */
 .button-hint {
@@ -5513,4 +5526,98 @@ html:has(.embedded-workspace) #root {
   text-align: left;
   overflow-wrap: anywhere;
   box-shadow: 0 2px 8px #0002;
+}
+
+/* Zone-only presentations share the builder's controls and spacing. */
+.zone-price-mode {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.zone-price-mode > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.zone-prices {
+  display: grid;
+  gap: 16px;
+}
+.zone-price-row {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface, white);
+  min-width: 0;
+}
+.zone-price-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.zone-price-heading h3 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.zone-price-heading .button {
+  flex-shrink: 0;
+}
+.zone-price-value {
+  margin: 12px 0 0;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.zone-price-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.zone-price-fields.manual-total-editor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.zone-price-fields label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.zone-price-fields input {
+  width: 100%;
+}
+.zone-price-total {
+  min-width: 0;
+}
+.zone-price-total > strong {
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .zone-price-row {
+    padding: 16px;
+  }
+  .zone-price-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .zone-price-fields.manual-total-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.zone-price-name {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.zone-price-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

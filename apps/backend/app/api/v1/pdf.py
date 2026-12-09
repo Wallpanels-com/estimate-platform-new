@@ -221,6 +221,10 @@ async def final_check(
     from app.services.service_agreement import available, state
     if available(current_user, estimate) and state(estimate).get("document", {}).get("enabled"):
         return {"warnings": [], "errors": []}
+    from app.services.zone_prices import enabled as zone_prices_enabled, snapshot as zone_prices_snapshot
+    if zone_prices_enabled(estimate):
+        complete = zone_prices_snapshot(estimate)['complete']
+        return {"warnings": [] if complete else ["Set a price for every zone to complete the total."], "errors": []}
     checks = quote(estimate)
     missing_photo_zones = []
     for zone in estimate.zones:

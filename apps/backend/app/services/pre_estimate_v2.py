@@ -97,6 +97,8 @@ def zone_investment(zone, factor):
 
 
 def list_price(zone, factor):
+    if getattr(zone, '_zone_price_only', False):
+        return "To be confirmed" if zone._zone_price_missing else price_label(zone) or f"${Decimal(zone._pre_exact):,.2f}"
     return price_label(zone) or ("-" if _pending_only(zone) else zone_investment(zone, factor))
 
 
@@ -438,7 +440,7 @@ def zone_pages(zone, factor, media):
                 content = content[len(chunk) :]
                 if content:
                     new_page()
-    if not grouped:
+    if not grouped and not getattr(zone, "_zone_price_only", False):
         put(
             Row(
                 "item",
@@ -522,7 +524,7 @@ def list_column(c, rows, x, width, y, factor):
                 y - len(name) * 24 if ranged else y,
                 min(19, (width - 36) / max(1, pdfmetrics.stringWidth(list_price(zone, factor), "WP-Medium", 1))) if ranged else 19,
                 "Medium",
-                MUTED if _pending_only(zone) else INK,
+                MUTED if _pending_only(zone) and not getattr(zone, "_zone_price_only", False) else INK,
                 right=True,
             )
         rule(c, x, y - height + 23, width)
@@ -545,7 +547,7 @@ def plan(est, factor, zones, media):
     # The shared title is rendered separately. Start directly with the overview.
     ranged = bool(getattr(est, "_pre_range_summary", None))
     scope_only = getattr(est, "_agreement_scope", False)
-    pages = [] if scope_only else list_pages("overview", zones, ranged)
+    pages = [] if scope_only or getattr(est, "_zone_price_only", False) else list_pages("overview", zones, ranged)
     if media.shared and not scope_only:
         media.reference_location = "project reference"
         pages.append(Page("reference", assets=media.cover))
@@ -695,6 +697,12 @@ def zone_slide(c, page, factor, index, count, media):
             rule(c, page.text_x, y + 9, page.text_width)
     if getattr(c, "_hide_prices", False):
         return
+    if getattr(zone, '_zone_price_only', False):
+        value = list_price(zone, factor)
+        size = min(32, (page.text_width - 48) / max(1, pdfmetrics.stringWidth(value, 'WP-Medium', 1)))
+        block_top = y - 24 if page.mode == "scope" else max(148, y - 14)
+        money_block(c, "Zone Investment", value, page.text_x, block_top - 88, page.text_width, 88, size)
+        return
     pending = _pending_only(zone)
     ranged_price = price_label(zone)
     if ranged_price:
@@ -804,6 +812,10 @@ def summary(c, page, factor, total, pending, show_total=True, estimate=None):
         return
     if not show_total:
         return
+    if getattr(estimate, '_zone_price_only', False) and not estimate._zone_price_summary['complete']:
+        money_block(c, "Grand Total", "To be confirmed", M, 84, W - 2 * M, 88, 32)
+        text(c, "Some zone prices are not set yet.", M, 62, 14, color=MUTED)
+        return
     manual_total = getattr(estimate, '_manual_presentation_total', None)
     if manual_total is not None:
         from .manual_total_trial import total_label
@@ -891,7 +903,11 @@ def generate_pre_estimate(est, output_path):
     c.setAuthor(est.prepared_by or "WallPanels")
     c.setSubject("Preliminary interior scope and investment / Design V2")
     if not getattr(est, "_agreement_scope", False):
-        pre_title(c, W, H, est)
+        if getattr(est, '_zone_price_only', False) and getattr(est, 'type', None) == 'final':
+            from .proposal_style import final_title
+            final_title(c, est, W, H)
+        else:
+            pre_title(c, W, H, est)
         c.showPage()
     for page in pages:
         slide_background(c, W, H)

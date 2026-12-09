@@ -1312,5 +1312,18 @@
   "Upper presentation price": "Цена до",
   "The upper price must be greater than the lower price.": "Сумма «До» должна быть больше суммы «От».",
   "PDF shows your amount or range. Item prices are hidden; no extra tax is added.": "В PDF — указанная сумма или диапазон. Цены позиций скрыты, налог сверху не добавляется.",
-  "Range": "Диапазон"
+  "Range": "Диапазон",
+  "Presentation format": "Формат презентации",
+  "Zones and prices only": "Только зоны и цены",
+  "Detailed estimate": "Подробная смета",
+  "Zone prices": "Цены по зонам",
+  "Grand total is calculated automatically": "Общая сумма рассчитывается автоматически",
+  "Set zone price": "Указать цену",
+  "Edit price for {0}": "Изменить цену зоны {0}",
+  "Price not set": "Цена не указана",
+  "Total pending": "Итог не сформирован",
+  "Sum of zone prices. Updates automatically.": "Сумма цен всех зон. Обновляется автоматически.",
+  "Set a price for every zone to complete the total.": "Укажите цену каждой зоны, чтобы сформировать итог.",
+  "Add a zone to set its price.": "Добавьте зону, чтобы указать её цену.",
+  "Set a single amount or range for each zone. The PDF total adds all lower and upper prices separately. No extra tax or markup is added.": "Укажите сумму или диапазон для каждой зоны. Итог PDF — сумма нижних и верхних границ. Налог и наценка сверху не добавляются."
 }

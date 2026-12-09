@@ -174,8 +174,9 @@ def render_presentation(user, renderer, estimate, destination):
     from .pdf_optimization import render_for_user
     from .service_agreement import render_if_enabled
     from .final_estimate_service import FinalEstimatePdfError
+    from .zone_prices import enabled as zone_prices_enabled
     try:
-        agreement = render_if_enabled(user, estimate, destination, "final" if getattr(renderer, "__name__", "") == "generate_final_estimate" else "pre")
+        agreement = None if zone_prices_enabled(estimate) else render_if_enabled(user, estimate, destination, "final" if getattr(renderer, "__name__", "") == "generate_final_estimate" else "pre")
     except (ValueError, OSError) as error:
         raise FinalEstimatePdfError(str(error)) from error
     return prepare_pdf(agreement or render_for_user(user, renderer, estimate, destination))

@@ -158,6 +158,9 @@ async def clone(db, src, mode):
         mapped = {st["maps"]["zones"][zid]: choice for zid, choice in choices.items() if zid in st["maps"]["zones"]}
         if mapped:
             layout[key] = mapped
+    from .zone_prices import KEY as ZONE_PRICE_KEY, remap as remap_prices
+    if ZONE_PRICE_KEY in (src.pdf_layout or {}):
+        layout[ZONE_PRICE_KEY] = remap_prices(src, st['maps']['zones'])
     dst.pdf_layout = layout or None
     dst.cover_image_id = st["maps"]["images"].get(str(src.cover_image_id)) if src.cover_image_id else None
     from .presentation_notes import KEY as NOTES_KEY, remap

@@ -1,3 +1,4 @@
+import { zoneTotalLabel } from "../components/ZonePrices";
 import { useAuth } from "../lib/auth";
 import { canAccess } from "../lib/access";
 import Select from "../components/Select";
@@ -38,6 +39,10 @@ import EstimateForm from "../components/EstimateForm";
 import NewEstimateButton, {
   type NewEstimateType,
 } from "../components/NewEstimateButton";
+const displayTotal = (e: EstimateSummary) =>
+  e.zone_price_presentation?.complete
+    ? e.zone_price_presentation.lower
+    : e.final_total;
 export default function Estimates({ trash = false }: { trash?: boolean }) {
   const { t, n } = useI18n();
 
@@ -75,14 +80,14 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
         (!author || e.created_by === author || e.updated_by === author) &&
         (!from || e.updated_at.slice(0, 10) >= from) &&
         (!to || e.updated_at.slice(0, 10) <= to) &&
-        (!minimum || Number(e.final_total) >= Number(minimum)) &&
-        (!maximum || Number(e.final_total) <= Number(maximum)),
+        (!minimum || Number(displayTotal(e)) >= Number(minimum)) &&
+        (!maximum || Number(displayTotal(e)) <= Number(maximum)),
     );
     return result.sort((a, b) =>
       sort === "total_asc"
-        ? Number(a.final_total) - Number(b.final_total)
+        ? Number(displayTotal(a)) - Number(displayTotal(b))
         : sort === "total_desc"
-          ? Number(b.final_total) - Number(a.final_total)
+          ? Number(displayTotal(b)) - Number(displayTotal(a))
           : sort === "title"
             ? (a.title || "").localeCompare(b.title || "")
             : sort === "updated_asc"
@@ -354,7 +359,13 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                   <time dateTime={e.updated_at}>{dateLabel(e.updated_at)}</time>
                   <small>{t(e.status)}</small>
                 </div>
-                <strong className="numeric">{money(e.final_total)}</strong>
+                <strong className="numeric">
+                  {e.zone_price_presentation
+                    ? e.zone_price_presentation.complete
+                      ? zoneTotalLabel(e.zone_price_presentation)
+                      : t("Total pending")
+                    : money(e.final_total)}
+                </strong>
                 <div className="row-actions">
                   {trash ? (
                     <>

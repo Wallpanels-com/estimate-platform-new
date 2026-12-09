@@ -107,7 +107,16 @@ def render_for_user(user, renderer, estimate, destination):
         from .presentation_notes import presentation_view as notes_view
         from .photo_pair_trial import presentation_view as pair_view
         from .manual_total_trial import presentation_view as total_view
-        return renderer(total_view(pair_view(notes_view(presentation_view(estimate, user), user), user), user), destination)
+        from .zone_prices import presentation_view as zone_price_view
+        view = zone_price_view(total_view(pair_view(notes_view(presentation_view(estimate, user), user), user), user), user)
+        if getattr(view, '_zone_price_only', False):
+            from .pre_estimate_service import generate_pre_estimate
+            from .proposal_display import presentation_view as display_view
+            target = Path(destination)
+            if target.is_dir():
+                target = target / 'proposal.pdf'
+            return generate_pre_estimate(display_view(view), target)
+        return renderer(view, destination)
     finally:
         _photo_export.reset(token)
 

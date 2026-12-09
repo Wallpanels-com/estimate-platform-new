@@ -85,6 +85,8 @@ async def load_estimate(estimate_id: uuid.UUID, user: User, db: AsyncSession) ->
     db.info["last_estimate"] = est
     from app.services.manual_total_trial import snapshot as manual_total_snapshot
     est.manual_total_trial = manual_total_snapshot(est, user)
+    from app.services.zone_prices import snapshot as zone_price_snapshot
+    est.zone_price_presentation = zone_price_snapshot(est, user)
     return est
 
 
@@ -114,12 +116,25 @@ async def estimate_register(db: AsyncSession, *, trash: bool = False, user=None)
     if active_final_ids:
         branches = await db.execute(select(Estimate).where(Estimate.source_estimate_id.in_(active_final_ids)))
         finals = {est.source_estimate_id: est for est in branches.scalars().all()}
+    from app.services import zone_prices
+    from app.services.proposal_display import _View
+    selected = [finals.get(root.id, root) for root in roots]
+    priced_ids = [est.id for est in selected if zone_prices.enabled(est)]
+    price_zones = {}
+    if priced_ids:
+        rows = await db.execute(select(EstimateZone.id, EstimateZone.estimate_id).where(EstimateZone.estimate_id.in_(priced_ids)))
+        for row in rows:
+            price_zones.setdefault(row.estimate_id, []).append(row)
     items = []
     for root in roots:
         est = finals.get(root.id, root)
         item = EstimateListItem.model_validate(est)
         item.created_by = est.created_by_name
         item.updated_by = est.updated_by_name
+        if est.id in priced_ids:
+            view = _View(est)
+            view.zones = price_zones.get(est.id, [])
+            item.zone_price_presentation = zone_prices.snapshot(view)
         items.append(item)
     return items
 
@@ -278,7 +293,8 @@ async def update_estimate(
         from app.services.photo_pair_trial import KEY as PAIR_KEY, PRIVATE_KEY
         from app.services.service_agreement import KEY as AGREEMENT_KEY
         from app.services.manual_total_trial import KEY as MANUAL_TOTAL_KEY
-        for reserved in (KEY, NOTES_KEY, PAIR_KEY, PRIVATE_KEY, AGREEMENT_KEY, MANUAL_TOTAL_KEY):
+        from app.services.zone_prices import KEY as ZONE_PRICE_KEY
+        for reserved in (KEY, NOTES_KEY, PAIR_KEY, PRIVATE_KEY, AGREEMENT_KEY, MANUAL_TOTAL_KEY, ZONE_PRICE_KEY):
             layout.pop(reserved, None)
             if reserved in (est.pdf_layout or {}):
                 layout[reserved] = est.pdf_layout[reserved]
@@ -301,6 +317,34 @@ async def update_manual_presentation_total(estimate_id: uuid.UUID, data: ManualT
     if not manual_total_available(current_user, est):
         raise HTTPException(403, 'Manual presentation total is not available for this account and estimate.')
     select_total(est, data)
+    touch(est, current_user)
+    await db.commit()
+    return await load_estimate(estimate_id, current_user, db)
+
+
+from app.services import zone_prices
+
+
+@router.patch("/{estimate_id}/zone-price-presentation", response_model=EstimateOut)
+async def set_zone_price_mode(estimate_id: uuid.UUID, data: zone_prices.ModeInput, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    est = await load_estimate(estimate_id, current_user, db)
+    if not manual_total_available(current_user, est):
+        raise HTTPException(403, 'Zone prices require access to an active Pre or Final estimate.')
+    zone_prices.select_mode(est, data)
+    touch(est, current_user)
+    await db.commit()
+    return await load_estimate(estimate_id, current_user, db)
+
+
+@router.patch("/{estimate_id}/zones/{zone_id}/presentation-price", response_model=EstimateOut)
+async def set_zone_presentation_price(estimate_id: uuid.UUID, zone_id: uuid.UUID, data: ManualTotalInput, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    est = await load_estimate(estimate_id, current_user, db)
+    if not manual_total_available(current_user, est):
+        raise HTTPException(403, 'Zone prices require access to an active Pre or Final estimate.')
+    zone = next((z for z in est.zones if z.id == zone_id), None)
+    if zone is None:
+        raise HTTPException(404, 'Zone not found in this estimate.')
+    zone_prices.select_price(est, zone, data)
     touch(est, current_user)
     await db.commit()
     return await load_estimate(estimate_id, current_user, db)
@@ -534,6 +578,8 @@ async def duplicate_estimate(
     from app.services.photo_pair_trial import KEY as PAIR_KEY
     if PAIR_KEY in layout:
         layout[PAIR_KEY] = {mappings['maps']['zones'][key]: value for key, value in layout[PAIR_KEY].items() if key in mappings['maps']['zones']}
+    if zone_prices.KEY in layout:
+        layout[zone_prices.KEY] = zone_prices.remap(src, mappings['maps']['zones'])
     new_est.pdf_layout = layout or None
     new_est.cover_image_id = mappings['maps']['images'].get(str(src.cover_image_id)) if src.cover_image_id else None
     await db.flush()

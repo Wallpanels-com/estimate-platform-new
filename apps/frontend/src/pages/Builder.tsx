@@ -1,3 +1,7 @@
+import ZonePrices, {
+  zonePriceLabel,
+  zoneTotalLabel,
+} from "../components/ZonePrices";
 import type { BatchPayload, AIParsedRow } from "../lib/manualBatch";
 import { PageGate } from "../components/PageGate";
 import { useAuth } from "../lib/auth";
@@ -135,6 +139,8 @@ export default function Builder() {
         : 8000,
   });
   const estimate = query.data;
+  const zonePrices = estimate?.zone_price_presentation;
+  const zoneOnly = zonePrices?.enabled === true;
   const manualTotalActive = estimate?.manual_total_trial?.amount != null;
   const allowedEstimate =
     !estimate ||
@@ -159,7 +165,8 @@ export default function Builder() {
     !!me?.presentation_notes_enabled &&
     ["pre", "final"].includes(estimate?.type || "");
   const noteTarget = estimate?.zones.find((z) => z.id === notesZone);
-  const rangeTrial = !!me?.zone_ranges_enabled && estimate?.type === "pre";
+  const rangeTrial =
+    !!me?.zone_ranges_enabled && estimate?.type === "pre" && !zoneOnly;
   const rangeQuery = useQuery({
     queryKey: ["zone-ranges", id, estimate?.updated_at, me?.id],
     queryFn: ({ signal }) =>
@@ -648,7 +655,68 @@ export default function Builder() {
           id="estimate-content"
           className={`builder-main ${panel !== "estimate" ? "mobile-panel-hidden" : ""}`}
         >
-          {zone ? (
+          {zonePrices && (
+            <div className="zone-price-mode">
+              <span>{t("Presentation format")}</span>
+              <div
+                className="manual-total-mode"
+                role="group"
+                aria-label={t("Presentation format")}
+              >
+                {[false, true].map((enabled) => (
+                  <button
+                    key={String(enabled)}
+                    type="button"
+                    aria-pressed={zoneOnly === enabled}
+                    disabled={busy || hasDrafts || saveFailed || !!exporting}
+                    onClick={() => {
+                      if (enabled !== zoneOnly)
+                        void mutate(() =>
+                          patch(`/estimates/${id}/zone-price-presentation`, {
+                            enabled,
+                          }),
+                        );
+                    }}
+                  >
+                    {t(enabled ? "Zones and prices only" : "Detailed estimate")}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {zoneOnly && zonePrices ? (
+            <>
+              <div className="scope-toolbar">
+                <div>
+                  <h2>{t("Zone prices")}</h2>
+                  <span>{t("Grand total is calculated automatically")}</span>
+                </div>
+                <Button onClick={() => setZoneForm("new")}>
+                  <Plus size={16} />
+                  {t("Add zone")}
+                </Button>
+              </div>
+              <ZonePrices
+                zones={zones}
+                onEditZone={(zoneId) => {
+                  selectZone(zoneId);
+                  setZoneForm("edit");
+                }}
+                summary={zonePrices}
+                busy={busy || !!exporting}
+                hasDrafts={hasDrafts}
+                onPendingChange={onPendingChange}
+                onSave={(zoneId, value) =>
+                  mutate(() =>
+                    patch(
+                      `/estimates/${id}/zones/${zoneId}/presentation-price`,
+                      value,
+                    ),
+                  )
+                }
+              />
+            </>
+          ) : zone ? (
             <>
               <header className="zone-overview">
                 <div className="zone-overview-title">
@@ -916,16 +984,21 @@ export default function Builder() {
                     <strong>{z.label}</strong>
                     <span className="zone-card-bottom">
                       <span>
-                        {z.square_footage != null
-                          ? `${Number(z.square_footage)} SF`
-                          : z.linear_footage != null
-                            ? `${Number(z.linear_footage)} LF`
-                            : t("{0} items", z.line_items.length)}
+                        {zoneOnly
+                          ? t("Zone price in PDF")
+                          : z.square_footage != null
+                            ? `${Number(z.square_footage)} SF`
+                            : z.linear_footage != null
+                              ? `${Number(z.linear_footage)} LF`
+                              : t("{0} items", z.line_items.length)}
                       </span>
                       <b>
-                        {pricingPending(z)
-                          ? t("Pricing pending")
-                          : money(z.subtotal)}
+                        {zoneOnly
+                          ? (zonePriceLabel(zonePrices?.prices[z.id]) ??
+                            t("Price not set"))
+                          : pricingPending(z)
+                            ? t("Pricing pending")
+                            : money(z.subtotal)}
                       </b>
                     </span>
                   </button>
@@ -995,7 +1068,22 @@ export default function Builder() {
               >
                 <Settings2 size={16} aria-hidden="true" />
               </Button>
-              {estimate.manual_total_trial ? (
+              {zoneOnly && zonePrices ? (
+                <div className="zone-price-total">
+                  <strong>
+                    {zonePrices.complete
+                      ? zoneTotalLabel(zonePrices)
+                      : t("Total pending")}
+                  </strong>
+                  <p className="form-hint">
+                    {t(
+                      zonePrices.complete
+                        ? "Sum of zone prices. Updates automatically."
+                        : "Set a price for every zone to complete the total.",
+                    )}
+                  </p>
+                </div>
+              ) : estimate.manual_total_trial ? (
                 <ManualPresentationTotal
                   key={estimate.id}
                   amount={estimate.manual_total_trial.amount}
@@ -1041,7 +1129,9 @@ export default function Builder() {
                     aria-label={t("Service Agreement")}
                     title={t("Edit Service Agreement")}
                     aria-pressed={!!agreementState?.document?.enabled}
-                    disabled={busy || hasDrafts || saveFailed || !!exporting}
+                    disabled={
+                      zoneOnly || busy || hasDrafts || saveFailed || !!exporting
+                    }
                     onClick={() => setAgreementForm(true)}
                   >
                     <FileText size={17} />
@@ -1050,7 +1140,7 @@ export default function Builder() {
               </div>
               <PresentationOptions
                 value={
-                  manualTotalActive
+                  manualTotalActive || zoneOnly
                     ? {
                         show_prices: false,
                         show_grand_total: true,
@@ -1060,11 +1150,13 @@ export default function Builder() {
                 }
                 taxEnabled={
                   !manualTotalActive &&
+                  !zoneOnly &&
                   estimate.pdf_layout?.presentation_tax?.enabled === true
                 }
                 onTax={() => setTaxForm(true)}
                 disabled={
                   manualTotalActive ||
+                  zoneOnly ||
                   busy ||
                   hasDrafts ||
                   saveFailed ||
@@ -1077,12 +1169,12 @@ export default function Builder() {
                 }}
               />
             </div>
-            {pendingZoneCount && !manualTotalActive ? (
+            {pendingZoneCount && !manualTotalActive && !zoneOnly ? (
               <p className="pending-scope-note">
                 {t("Zones with unconfirmed pricing: {0}.", pendingZoneCount)}
               </p>
             ) : null}
-            {pdfMode === "pre" && !manualTotalActive ? (
+            {pdfMode === "pre" && !manualTotalActive && !zoneOnly ? (
               <p className="summary-note">
                 {t("Pre-estimate PDF range")}
                 <br />
