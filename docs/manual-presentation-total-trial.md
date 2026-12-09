@@ -1,39 +1,38 @@
-# Private manual presentation total
+# Shared manual presentation totals
 
-Dmitry requested this trial on 9 December 2026 for Anton Owner Test (the
-$43,770 Pre-estimate last updated on 2 December). The allowlist uses the exact
-account and estimate IDs in `manual_total_trial.py`, plus the existing active
-owner/portal permission check. Other accounts, estimates, copies and Final
-branches cannot activate it.
+Dmitry approved the shared rollout on 9 December 2026. Active employees with
+Estimates access can edit a manual PDF total in any active Pre or Final estimate.
+Portal sessions need the estimating module (or no module) and the Estimates
+page grant. Existing private-estimate restrictions still apply. Quick estimates,
+inactive accounts and accounts without Estimates access are excluded.
 
-The pencil edits the total inline. Enter or the checkmark saves; Escape or the
-cross cancels. A failed save keeps the entered value. The existing revision
-check rejects missing/stale writes. Clearing the amount restores normal output.
+The pencil opens an inline amount field. Thousands are grouped with ordinary
+spaces while typing (`43 770.00`); both decimal dots and commas are accepted.
+Cursor edits, Backspace/Delete across separators and pasted spaced values retain
+the correct amount. Enter/check saves; Escape/cross cancels. The field and actions
+share the control height and have 8 px gaps. The input uses a focus underline;
+Restore calculated total is a full-width secondary button with a reset icon.
 
-A dedicated PATCH stores only `pdf_layout.manual_total_owner_trial`; it does not
-change line prices, subtotal, final_total, discounts, taxes or the service
-agreement. Generic layout updates preserve this reserved key and duplication
-removes it. The server advertises the editor only to the allowed account and
-estimate. The trial starts inactive, so the existing $43,770 calculation stays
-in place until Dmitry saves a manual amount.
+A dedicated PATCH stores `pdf_layout.manual_total_owner_trial`; the original key
+and capability name remain for compatibility. Trial amounts survive and are now
+shared. No migration changes prices, subtotal, final_total, discounts or taxes.
+Generic layout updates preserve the reserved key. Duplicate estimates and newly
+created Final branches start with no manual presentation total; each estimate
+has its own setting. Null clears the override. Missing/stale revisions return
+428/409, and failed saves retain the user's entry.
 
-For that owner only, the Pre PDF uses an immutable presentation view with item
-and zone prices hidden and one exact total in the final Investment Summary.
-The entered amount is the all-in PDF total: no markup, discount, tax or automatic
-range is applied. Both brands, preview and download use the same renderer.
-Original visibility/tax settings return after reset. XLSX, the shared estimate
-register and service agreement retain their original amounts during this trial.
+Both Pre and Final PDF renderers use an immutable view: item and zone prices are
+hidden, and the last Investment Summary shows the exact all-in amount. No markup,
+discount, tax or automatic range is added. Authorized employees see the same
+result, including existing trial values. Reset restores the original visibility
+and pricing settings. XLSX, the shared estimate register and frozen Service
+Agreements keep their existing amounts; this feature edits the presentation.
 
-Validation: five backend tests cover allowlisting, portal restrictions, input
-validation, zero/maximum totals, immutable prices, SQLite save/reload/reset,
-428/409 revision checks, protected layout settings and both-brand PDF output.
-Browser fixtures cover inline save/reload/reset, cancelled and failed edits,
-account isolation and widths 320–1440. The editor fits all tested widths;
-the existing page header overflows at 320 px, also without the trial editor.
-The real estimate was rendered locally and its five scope pages and summary
-visually inspected: only the exact total contains a currency amount.
-
-Frontend build, i18n and PDF-source checks pass. The broader PDF suite has four
-pre-existing assertion failures in three tests in test_proposal_display and
-test_pre_estimate_versions; the same failures were reproduced from clean HEAD
-before this change. One optional legacy test is skipped.
+Validation includes shared employee/portal access, excluded accounts, existing
+trial data, SQLite save/reload/reset and revision conflicts, protected settings,
+Pre/Final PDFs for both brands, zero/maximum amounts and unchanged source prices.
+The formatter test covers grouping, decimals, intermediate input and invalid
+amounts. Browser QA covers 320/390/768/1024/1280/1440 px, matching control bounds,
+8 px gaps, keyboard/caret edits, maximum-value clipping, save/reload/reset and
+failed-save recovery. The existing page header's 320 px overflow is unchanged;
+the amount editor fits. No custom motion was added.

@@ -1,13 +1,12 @@
-"""Private presentation-only total for Dmitry's explicitly selected Pre-estimate."""
+"""Shared presentation-only totals for authorized estimate collaborators."""
 from decimal import Decimal
 from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
-from .page_access import can_use_owner_preview
+from .page_access import allowed_pages
 from .proposal_display import _View
 
 KEY = 'manual_total_owner_trial'
-USER_ID = 'e59e7e56-883c-4767-9331-804a46d1664b'
-ESTIMATE_ID = '807afe33-90f9-486b-9c96-6d73e7fd3ee1'
+# Keep the original storage key so saved trial amounts survive the rollout.
 
 
 class ManualTotalInput(BaseModel):
@@ -17,10 +16,11 @@ class ManualTotalInput(BaseModel):
 
 
 def available(user, estimate):
-    return bool(can_use_owner_preview(user)
-                and str(getattr(user, 'id', '')) == USER_ID
-                and str(getattr(estimate, 'id', '')) == ESTIMATE_ID
-                and getattr(estimate, 'type', None) == 'pre'
+    identity = getattr(user, '_portal_profile', None)
+    return bool(getattr(user, 'is_active', False)
+                and 'estimates' in allowed_pages(user)
+                and (identity is None or identity.get('module') in (None, 'estimating'))
+                and getattr(estimate, 'type', None) in ('pre', 'final')
                 and not getattr(estimate, 'deleted_at', None))
 
 
@@ -28,7 +28,7 @@ def snapshot(estimate, user):
     if not available(user, estimate):
         return None
     saved = (getattr(estimate, 'pdf_layout', None) or {}).get(KEY, {})
-    amount = saved.get('amount') if saved.get('user_id') == USER_ID else None
+    amount = saved.get('amount')
     return {'amount': amount}
 
 
@@ -37,7 +37,7 @@ def select_total(estimate, data):
     if data.amount is None:
         layout.pop(KEY, None)
     else:
-        layout[KEY] = {'user_id': USER_ID, 'amount': format(data.amount, '.2f')}
+        layout[KEY] = {'amount': format(data.amount, '.2f')}
     estimate.pdf_layout = layout or None
 
 
@@ -48,8 +48,8 @@ def presentation_view(estimate, user):
     view = _View(estimate)
     view._manual_presentation_total = Decimal(value['amount'])
     view._pre_range_summary = None
-    # This is an exact all-in presentation total. Stored taxes, prices and
-    # shared visibility settings remain untouched for every other viewer.
+    # Every authorized viewer gets the same exact all-in PDF total. Stored
+    # taxes, prices and original visibility settings remain available on reset.
     view.pdf_layout = dict(estimate.pdf_layout or {}) | {
         'presentation_options': {'show_prices': False, 'show_grand_total': True, 'show_calculations': False},
         'presentation_tax': {'enabled': False},

@@ -3847,7 +3847,7 @@ html[lang="ru"] .line-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--control);
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 .manual-total-editor {
   grid-template-columns: minmax(0, 1fr) var(--control) var(--control);
@@ -3861,11 +3861,32 @@ html[lang="ru"] .line-head {
   min-width: 0;
   font-size: 18px;
   font-variant-numeric: tabular-nums;
+  height: var(--control);
+  min-height: var(--control);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--white, #fff);
+  box-shadow: inset 0 -1px 0 var(--border);
+  line-height: normal;
+  letter-spacing: -0.02em;
+}
+.manual-total-editor input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px 0 var(--bronze-dark);
+}
+.manual-total-editor input[aria-invalid="true"] {
+  box-shadow: inset 0 -2px 0 var(--danger);
+}
+.manual-total-editor[data-long] input {
+  font-size: 14px;
 }
 .manual-total-value button,
 .manual-total-editor button {
   padding: 0;
   width: var(--control);
+  height: var(--control);
+  min-height: var(--control);
 }
 .manual-total-help,
 .manual-total-error {
@@ -3875,7 +3896,15 @@ html[lang="ru"] .line-head {
   color: var(--muted);
 }
 .manual-total-error { color: var(--danger); }
-.manual-total-reset { margin-top: 4px; padding: 0; font-size: 11px; }
+.button.manual-total-reset {
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+  border-color: var(--bronze-dark);
+  color: var(--ink);
+}
 
 /* Shared feedback geometry: status changes never resize photos or modal content. */
 .photo-placeholder {

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, Pencil, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, Pencil, RotateCcw, X } from "lucide-react";
 import { Button } from "./ui";
 import { money } from "../lib/api";
 import { useI18n } from "../lib/i18n";
@@ -11,6 +11,16 @@ export function parsePresentationTotal(value: string): string | null {
     .replace(",", ".");
   if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(normalized)) return null;
   return Number(normalized).toFixed(2);
+}
+
+export function formatPresentationTotal(value: string): string {
+  const normalized = value.replace(/\s/g, "").replace(",", ".");
+  if (!/^\d*(?:\.\d*)?$/.test(normalized)) return value;
+  const [integer, fraction] = normalized.split(".");
+  return (
+    integer.replace(/\B(?=(\d{3})+(?!\d))/g, " ") +
+    (fraction === undefined ? "" : `.${fraction}`)
+  );
 }
 
 export default function ManualPresentationTotal({
@@ -34,6 +44,7 @@ export default function ManualPresentationTotal({
   const pencil = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
+  const selection = useRef<number | null>(null);
   const locked = saving || disabled;
   useEffect(
     () => () => onPendingChange("manual-total", false),
@@ -45,6 +56,12 @@ export default function ManualPresentationTotal({
       input.current?.select();
     }
   }, [editing]);
+  useLayoutEffect(() => {
+    if (selection.current !== null) {
+      input.current?.setSelectionRange(selection.current, selection.current);
+      selection.current = null;
+    }
+  }, [draft]);
   function close() {
     setEditing(false);
     setError("");
@@ -69,6 +86,7 @@ export default function ManualPresentationTotal({
       {editing ? (
         <form
           className="manual-total-editor"
+          data-long={draft.length > 11 || undefined}
           onSubmit={(event) => {
             event.preventDefault();
             const value = parsePresentationTotal(draft);
@@ -92,7 +110,19 @@ export default function ManualPresentationTotal({
             value={draft}
             disabled={locked}
             onChange={(event) => {
-              setDraft(event.target.value);
+              const raw = event.target.value;
+              const logicalCaret = raw
+                .slice(0, event.target.selectionStart ?? raw.length)
+                .replace(/\s/g, "").length;
+              const formatted = formatPresentationTotal(raw);
+              let caret = 0,
+                digits = 0;
+              while (caret < formatted.length && digits < logicalCaret) {
+                if (!/\s/.test(formatted[caret])) digits++;
+                caret++;
+              }
+              selection.current = caret;
+              setDraft(formatted);
               setError("");
             }}
             onKeyDown={(event) => {
@@ -100,10 +130,19 @@ export default function ManualPresentationTotal({
                 event.preventDefault();
                 close();
               }
+              const field = event.currentTarget,
+                at = field.selectionStart;
+              if (at !== null && at === field.selectionEnd) {
+                if (event.key === "Backspace" && draft[at - 1] === " ")
+                  field.setSelectionRange(at - 1, at - 1);
+                if (event.key === "Delete" && draft[at] === " ")
+                  field.setSelectionRange(at + 1, at + 1);
+              }
             }}
           />
           <Button
             type="submit"
+            variant="primary"
             disabled={locked}
             aria-label={t("Save total")}
             title={t("Save total")}
@@ -132,7 +171,7 @@ export default function ManualPresentationTotal({
             aria-label={t("Edit presentation total")}
             title={t("Edit presentation total")}
             onClick={() => {
-              setDraft(amount ?? automatic.toFixed(2));
+              setDraft(formatPresentationTotal(amount ?? automatic.toFixed(2)));
               setError("");
               setEditing(true);
               onPendingChange("manual-total", true);
@@ -151,11 +190,12 @@ export default function ManualPresentationTotal({
       )}
       {amount !== null && !editing && (
         <Button
-          variant="ghost"
+          variant="secondary"
           className="manual-total-reset"
           disabled={locked}
           onClick={() => void save(null)}
         >
+          <RotateCcw size={15} aria-hidden="true" />
           {t("Restore calculated total")}
         </Button>
       )}

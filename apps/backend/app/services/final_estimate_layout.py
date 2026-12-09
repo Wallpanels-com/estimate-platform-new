@@ -629,6 +629,8 @@ def centered_baseline(center, size, weight="Medium"):
 
 
 def summary_slide(c, page, est, factor, final_page, pricing=None):
+    manual_total = getattr(est, '_manual_presentation_total', None)
+    show_prices = display_options(est).show_prices
     # All content is drawn directly on the shared zone artwork: no white header,
     # table panels, alternating fills, or opaque total card.
     text(c, "Investment", M, 636, 44, "Bold")
@@ -645,7 +647,8 @@ def summary_slide(c, page, est, factor, final_page, pricing=None):
         x = page.x + (page.width + SUMMARY_GAP) * column
         right = x + page.width
         text(c, "ZONE", x + SUMMARY_INDEX, page.top + 18, 11, "Medium", MUTED)
-        text(c, "INVESTMENT", right, page.top + 18, 11, "Medium", MUTED, right=True)
+        if show_prices:
+            text(c, "INVESTMENT", right, page.top + 18, 11, "Medium", MUTED, right=True)
         line(c, x, page.top, page.width)
         top = page.top
         for zone, names, has_price, height in entries:
@@ -677,23 +680,24 @@ def summary_slide(c, page, est, factor, final_page, pricing=None):
                 pending = bool(zone.line_items) and all(
                     i.is_tbd for i in zone.line_items
                 )
-                text(
-                    c,
-                    (
-                        "—"
-                        if pending
-                        else amount(
-                            pricing.zone_prices[price_key(zone)]
-                            if pricing
-                            else zone_total(zone, factor)
-                        )
-                    ),
-                    right,
-                    centered_baseline(center, page.price_size),
-                    page.price_size,
-                    "Medium",
-                    right=True,
-                )
+                if show_prices:
+                    text(
+                        c,
+                        (
+                            "—"
+                            if pending
+                            else amount(
+                                pricing.zone_prices[price_key(zone)]
+                                if pricing
+                                else zone_total(zone, factor)
+                            )
+                        ),
+                        right,
+                        centered_baseline(center, page.price_size),
+                        page.price_size,
+                        "Medium",
+                        right=True,
+                    )
             top -= height
             line(c, x, top, page.width)
     if final_page is not None and display_options(est).show_grand_total:
@@ -702,6 +706,8 @@ def summary_slide(c, page, est, factor, final_page, pricing=None):
         total = pricing.grand_total if pricing else subtotal * (1 - discount / 100)
         if not pricing and getattr(est, "manual_override", False):
             total = number(est.final_total) * factor * (1 - discount / 100)
+        if manual_total is not None:
+            total = manual_total
         from .presentation_tax import tax_options, draw_totals
         if tax_options(est).enabled:
             note = ''
@@ -729,7 +735,7 @@ def summary_slide(c, page, est, factor, final_page, pricing=None):
         )
         c.restoreState()
         text(c, "GRAND TOTAL", x + 28, 122, 15, "Bold")
-        value = amount(total)
+        value = f'${total:,.2f}' if manual_total is not None else amount(total)
         size = 40
         while pdfmetrics.stringWidth(value, "WP-Bold", size) > 480 and size > 24:
             size -= 1
@@ -742,6 +748,8 @@ def summary_slide(c, page, est, factor, final_page, pricing=None):
             "Bold",
             right=True,
         )
+        if manual_total is not None:
+            return
         if pricing and pricing.manual_adjustment:
             text(c, "MANUAL ADJUSTMENT", M + 250, 141, 10, "Medium")
             text(c, amount(pricing.manual_adjustment), M + 250, 117, 16, "Medium")
@@ -801,7 +809,7 @@ def generate_final_client(est, output_path):
             show_calculations=display_options(est).show_calculations or not display_options(est).show_prices,
             show_descriptions=bool(getattr(est, "_presentation_notes_enabled", False)),
         )
-    if display_options(est).show_prices:
+    if display_options(est).show_prices or getattr(est, '_manual_presentation_total', None) is not None:
         pages += summary_pages(zones, pricing)
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
