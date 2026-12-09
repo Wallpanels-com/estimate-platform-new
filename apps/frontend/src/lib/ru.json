@@ -1296,5 +1296,12 @@
   "Remove": "Удалить",
   "{0} of {1} selected": "Выбрано {0} из {1}",
   "Enter contract price": "Указать сумму договора",
-  "Amount ($)": "Сумма ($)"
+  "Amount ($)": "Сумма ($)",
+  "Presentation grand total": "Итоговая сумма PDF",
+  "Edit presentation total": "Изменить общую сумму PDF",
+  "Save total": "Сохранить сумму",
+  "Restore calculated total": "Вернуть расчёт",
+  "Exact PDF total. Item prices are hidden; no range or extra tax is added.": "Ручная сумма PDF. Цены позиций скрыты; диапазон и налог сверху не добавляются.",
+  "Total was not saved. Your entry is preserved.": "Сумма не сохранена. Введённое значение осталось в поле.",
+  "Enter an amount from 0 to 999999999.99, with up to two decimal places.": "Введите сумму от 0 до 999999999,99 — не больше двух знаков после запятой."
 }

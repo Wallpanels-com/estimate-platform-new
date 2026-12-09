@@ -551,7 +551,7 @@ def plan(est, factor, zones, media):
         pages.append(Page("reference", assets=media.cover))
     for zone in zones:
         pages += zone_pages(zone, factor, media)
-    if display_options(est).show_prices:
+    if display_options(est).show_prices or getattr(est, '_manual_presentation_total', None) is not None:
         pages += list_pages("summary", zones, ranged)
     return pages
 
@@ -803,6 +803,11 @@ def summary(c, page, factor, total, pending, show_total=True, estimate=None):
         )
         return
     if not show_total:
+        return
+    manual_total = getattr(estimate, '_manual_presentation_total', None)
+    if manual_total is not None:
+        money_block(c, "Grand Total", f"${manual_total:,.2f}", M, 84, W - 2 * M, 88, 32)
+        lines(c, _wrap("Total for the scope outlined in this proposal.", W - 2 * M, 14), M, 62, 14, 20, color=MUTED)
         return
     ranged = getattr(estimate, "_pre_range_summary", None)
     if ranged:

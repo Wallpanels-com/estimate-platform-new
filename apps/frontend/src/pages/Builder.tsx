@@ -64,6 +64,7 @@ import AiInput from "../components/AiInput";
 import EstimatePdfPreview from "../components/EstimatePdfPreview";
 import ProposalBrandSwitch from "../components/ProposalBrandSwitch";
 import PresentationOptions from "../components/PresentationOptions";
+import ManualPresentationTotal from "../components/ManualPresentationTotal";
 import ServiceAgreement from "../components/ServiceAgreement";
 import PresentationTaxForm from "../components/PresentationTaxForm";
 import PresentationNotesForm from "../components/PresentationNotesForm";
@@ -134,6 +135,7 @@ export default function Builder() {
         : 8000,
   });
   const estimate = query.data;
+  const manualTotalActive = estimate?.manual_total_trial?.amount != null;
   const allowedEstimate =
     !estimate ||
     canAccess(me, "estimates") ||
@@ -766,7 +768,12 @@ export default function Builder() {
                   }
                   onPendingChange={onPendingChange}
                   onDuplicate={(itemId) =>
-                    mutate(() => post(`/estimates/${id}/line-items/${itemId}/duplicate`, {}))
+                    mutate(() =>
+                      post(
+                        `/estimates/${id}/line-items/${itemId}/duplicate`,
+                        {},
+                      ),
+                    )
                   }
                   duplicateDisabled={hasDrafts || saveFailed}
                   onDelete={setDeletingItem}
@@ -988,7 +995,28 @@ export default function Builder() {
               >
                 <Settings2 size={16} aria-hidden="true" />
               </Button>
-              <strong>{money(total)}</strong>
+              {estimate.manual_total_trial ? (
+                <ManualPresentationTotal
+                  key={estimate.id}
+                  amount={estimate.manual_total_trial.amount}
+                  automatic={total}
+                  disabled={
+                    busy ||
+                    !!exporting ||
+                    (hasDrafts && !drafts.current.has("manual-total"))
+                  }
+                  onPendingChange={onPendingChange}
+                  onSave={(amount) =>
+                    mutate(() =>
+                      patch(`/estimates/${id}/manual-presentation-total`, {
+                        amount,
+                      }),
+                    )
+                  }
+                />
+              ) : (
+                <strong>{money(total)}</strong>
+              )}
             </div>
             <div className="presentation-controls">
               <div
@@ -1019,12 +1047,27 @@ export default function Builder() {
                 )}
               </div>
               <PresentationOptions
-                value={presentationVisibility}
+                value={
+                  manualTotalActive
+                    ? {
+                        show_prices: false,
+                        show_grand_total: true,
+                        show_calculations: false,
+                      }
+                    : presentationVisibility
+                }
                 taxEnabled={
+                  !manualTotalActive &&
                   estimate.pdf_layout?.presentation_tax?.enabled === true
                 }
                 onTax={() => setTaxForm(true)}
-                disabled={busy || hasDrafts || saveFailed || !!exporting}
+                disabled={
+                  manualTotalActive ||
+                  busy ||
+                  hasDrafts ||
+                  saveFailed ||
+                  !!exporting
+                }
                 onChange={(value) => {
                   void mutate(() =>
                     patch(`/estimates/${id}/presentation-options`, value),
@@ -1032,12 +1075,12 @@ export default function Builder() {
                 }}
               />
             </div>
-            {pendingZoneCount ? (
+            {pendingZoneCount && !manualTotalActive ? (
               <p className="pending-scope-note">
                 {t("Zones with unconfirmed pricing: {0}.", pendingZoneCount)}
               </p>
             ) : null}
-            {pdfMode === "pre" ? (
+            {pdfMode === "pre" && !manualTotalActive ? (
               <p className="summary-note">
                 {t("Pre-estimate PDF range")}
                 <br />

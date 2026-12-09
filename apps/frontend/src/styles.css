@@ -3838,6 +3838,45 @@ html[lang="ru"] .line-head {
   color: var(--muted);
 }
 
+.manual-presentation-total {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.manual-total-value,
+.manual-total-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--control);
+  align-items: center;
+  gap: 4px;
+}
+.manual-total-editor {
+  grid-template-columns: minmax(0, 1fr) var(--control) var(--control);
+}
+.builder-grand-total .manual-total-value strong {
+  grid-column: auto;
+  overflow-wrap: anywhere;
+}
+.manual-total-editor input {
+  width: 100%;
+  min-width: 0;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.manual-total-value button,
+.manual-total-editor button {
+  padding: 0;
+  width: var(--control);
+}
+.manual-total-help,
+.manual-total-error {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.manual-total-error { color: var(--danger); }
+.manual-total-reset { margin-top: 4px; padding: 0; font-size: 11px; }
+
 /* Shared feedback geometry: status changes never resize photos or modal content. */
 .photo-placeholder {
   display: grid;

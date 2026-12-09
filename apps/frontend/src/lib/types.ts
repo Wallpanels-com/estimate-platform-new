@@ -58,6 +58,7 @@ export interface Zone {
   images: Photo[];
 }
 export interface Estimate {
+  manual_total_trial?: { amount: string | null } | null;
   pdf_layout?: {
     proposal_brand?: "wallpanels" | "verona";
     presentation_options?: {

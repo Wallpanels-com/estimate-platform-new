@@ -106,7 +106,8 @@ def render_for_user(user, renderer, estimate, destination):
         from .zone_ranges import presentation_view
         from .presentation_notes import presentation_view as notes_view
         from .photo_pair_trial import presentation_view as pair_view
-        return renderer(pair_view(notes_view(presentation_view(estimate, user), user), user), destination)
+        from .manual_total_trial import presentation_view as total_view
+        return renderer(total_view(pair_view(notes_view(presentation_view(estimate, user), user), user), user), destination)
     finally:
         _photo_export.reset(token)
 

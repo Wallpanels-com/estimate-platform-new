@@ -83,6 +83,8 @@ async def load_estimate(estimate_id: uuid.UUID, user: User, db: AsyncSession) ->
                 raise HTTPException(409, "Another employee changed this estimate. Your changes were not applied. Reload and review the latest version.")
         db.info["revision_checked"] = True
     db.info["last_estimate"] = est
+    from app.services.manual_total_trial import snapshot as manual_total_snapshot
+    est.manual_total_trial = manual_total_snapshot(est, user)
     return est
 
 
@@ -275,7 +277,8 @@ async def update_estimate(
         from app.services.presentation_notes import KEY as NOTES_KEY
         from app.services.photo_pair_trial import KEY as PAIR_KEY, PRIVATE_KEY
         from app.services.service_agreement import KEY as AGREEMENT_KEY
-        for reserved in (KEY, NOTES_KEY, PAIR_KEY, PRIVATE_KEY, AGREEMENT_KEY):
+        from app.services.manual_total_trial import KEY as MANUAL_TOTAL_KEY
+        for reserved in (KEY, NOTES_KEY, PAIR_KEY, PRIVATE_KEY, AGREEMENT_KEY, MANUAL_TOTAL_KEY):
             layout.pop(reserved, None)
             if reserved in (est.pdf_layout or {}):
                 layout[reserved] = est.pdf_layout[reserved]
@@ -287,6 +290,20 @@ async def update_estimate(
     await db.commit()
     return await load_estimate(estimate_id, current_user, db)
 
+
+
+from app.services.manual_total_trial import ManualTotalInput, available as manual_total_available, select_total
+
+
+@router.patch("/{estimate_id}/manual-presentation-total", response_model=EstimateOut)
+async def update_manual_presentation_total(estimate_id: uuid.UUID, data: ManualTotalInput, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    est = await load_estimate(estimate_id, current_user, db)
+    if not manual_total_available(current_user, est):
+        raise HTTPException(403, 'Manual presentation total is not available for this account and estimate.')
+    select_total(est, data)
+    touch(est, current_user)
+    await db.commit()
+    return await load_estimate(estimate_id, current_user, db)
 
 
 from app.services.zone_ranges import RangeOptions, available as ranges_available, select_range, snapshot as range_snapshot
@@ -501,6 +518,8 @@ async def duplicate_estimate(
     new_est.updated_by_name = user_display_name(current_user)
     new_est.status = "draft"
     layout = deepcopy(src.pdf_layout or {})
+    from app.services.manual_total_trial import KEY as MANUAL_TOTAL_KEY
+    layout.pop(MANUAL_TOTAL_KEY, None)
     layout['final_zone_photos'] = {
         mappings['maps']['zones'][ident]: slot
         for ident, slot in layout.get('final_zone_photos', {}).items()
