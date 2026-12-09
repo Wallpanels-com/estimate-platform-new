@@ -1,3 +1,4 @@
+import FittedAmount from "../components/FittedAmount";
 import ZonePrices, {
   zonePriceLabel,
   zoneTotalLabel,
@@ -697,7 +698,7 @@ export default function Builder() {
                 </Button>
               </div>
               <ZonePrices
-                zones={zones}
+                zones={zone ? [zone] : []}
                 onEditZone={(zoneId) => {
                   selectZone(zoneId);
                   setZoneForm("edit");
@@ -1070,11 +1071,11 @@ export default function Builder() {
               </Button>
               {zoneOnly && zonePrices ? (
                 <div className="zone-price-total">
-                  <strong>
-                    {zonePrices.complete
-                      ? zoneTotalLabel(zonePrices)
-                      : t("Total pending")}
-                  </strong>
+                  {zonePrices.complete ? (
+                    <FittedAmount value={zoneTotalLabel(zonePrices)!} />
+                  ) : (
+                    <strong>{t("Total pending")}</strong>
+                  )}
                   <p className="form-hint">
                     {t(
                       zonePrices.complete

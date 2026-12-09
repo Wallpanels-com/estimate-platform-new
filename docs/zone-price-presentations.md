@@ -2,6 +2,9 @@
 
 All active accounts with Estimates access can choose Detailed estimate or Zones
 and prices only in a Pre or Final builder. Existing estimate/privacy grants apply.
+The editor shows only the zone selected in the project sidebar; photos and price
+refer to the same zone. The full-project total stays visible on one line, fitting
+its type size to the available sidebar width.
 Each zone has either one explicit amount or a lower/upper range; range upper must
 exceed lower. Zero is valid. Amounts accept decimal commas/dots and display grouped
 thousands. Save persists; Escape/Cancel discards the draft. Failed/conflicting

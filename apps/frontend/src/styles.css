@@ -5589,11 +5589,17 @@ html:has(.embedded-workspace) #root {
   width: 100%;
 }
 .zone-price-total {
+  grid-column: 1 / -1;
   min-width: 0;
 }
 .zone-price-total > strong {
   font-size: 21px;
-  overflow-wrap: anywhere;
+}
+.zone-price-total .fitted-amount {
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 480px) {
   .zone-price-row {
