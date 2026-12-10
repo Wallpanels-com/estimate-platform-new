@@ -22,6 +22,7 @@ export default function PresentationAmountInput({
   disabled,
   invalid,
   autoFocus,
+  describedBy = "manual-total-help",
   onChange,
 }: {
   value: string;
@@ -29,6 +30,7 @@ export default function PresentationAmountInput({
   disabled: boolean;
   invalid: boolean;
   autoFocus?: boolean;
+  describedBy?: string;
   onChange: (value: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -50,7 +52,7 @@ export default function PresentationAmountInput({
       ref={input}
       aria-label={label}
       aria-invalid={invalid}
-      aria-describedby="manual-total-help"
+      aria-describedby={describedBy}
       inputMode="decimal"
       value={value}
       disabled={disabled}

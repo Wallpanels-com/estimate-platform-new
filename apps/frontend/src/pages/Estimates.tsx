@@ -1,3 +1,4 @@
+import { estimateHeading, estimateSubtitle } from "../lib/estimateHeading";
 import { zoneTotalLabel } from "../components/ZonePrices";
 import { useAuth } from "../lib/auth";
 import { canAccess } from "../lib/access";
@@ -47,6 +48,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
   const { t, n } = useI18n();
 
   const { user } = useAuth();
+  const preview = !!user?.workspace_preview_enabled;
   const navigate = useNavigate();
   const client = useQueryClient();
   const notify = useNotice();
@@ -331,20 +333,37 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               <span>{t("Project / client")}</span>
               <span>{t("Type")}</span>
               <span>{t("Updated")}</span>
-              <span className="numeric">{t("Base total")}</span>
+              <span className="numeric">
+                {t(preview ? "Amount" : "Base total")}
+              </span>
               <span>{t("Actions")}</span>
             </div>
             {pageRows.map((e) => (
               <article className="estimate-row" key={e.id}>
                 <div className="estimate-name">
-                  <Link to={`/estimates/${e.id}`}>
-                    {e.title || t("Untitled estimate")}
+                  <Link to={`/estimates/${e.id}`} title={e.title || undefined}>
+                    {(preview ? estimateHeading(e.title) : e.title) ||
+                      t("Untitled estimate")}
                     <ArrowUpRight size={16} aria-hidden="true" />
                   </Link>
                   <span>
-                    {e.client_name || t("No client")}
+                    {preview
+                      ? estimateSubtitle(
+                          estimateHeading(e.title),
+                          e.client_name,
+                        )
+                      : e.client_name || t("No client")}
                     {e.created_by ? (
-                      <span className="creator"> · {e.created_by}</span>
+                      <span className="creator">
+                        {!preview ||
+                        estimateSubtitle(
+                          estimateHeading(e.title),
+                          e.client_name,
+                        )
+                          ? " · "
+                          : ""}
+                        {e.created_by}
+                      </span>
                     ) : null}
                   </span>
                 </div>
@@ -359,7 +378,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                   <time dateTime={e.updated_at}>{dateLabel(e.updated_at)}</time>
                   <small>{t(e.status)}</small>
                 </div>
-                <strong className="numeric">
+                <strong className="numeric register-amount">
                   {e.zone_price_presentation
                     ? e.zone_price_presentation.complete
                       ? zoneTotalLabel(e.zone_price_presentation)
@@ -445,7 +464,11 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
             </nav>
           ) : null}
           <span>
-            {t("Amounts in USD · Base totals before markup & discount")}
+            {t(
+              preview
+                ? "Amounts in USD"
+                : "Amounts in USD · Base totals before markup & discount",
+            )}
           </span>
         </footer>
       </section>

@@ -1,3 +1,4 @@
+import { estimateHeading, estimateSubtitle } from "../lib/estimateHeading";
 import FittedAmount from "../components/FittedAmount";
 import ZonePrices, {
   zonePriceLabel,
@@ -89,6 +90,7 @@ const pricingPending = (zone: Zone) =>
 export default function Builder() {
   const { t, n } = useI18n();
   const { user: me } = useAuth();
+  const preview = !!me?.workspace_preview_enabled;
 
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
@@ -422,6 +424,14 @@ export default function Builder() {
     );
   const subtotal = zones.reduce((sum, z) => sum + Number(z.subtotal), 0);
   // Saved base totals stay visible in the workspace. PDF adjustments are display-only.
+  const heading =
+    (preview ? estimateHeading(estimate.title) : estimate.title) ||
+    t("Untitled estimate");
+  const subtitle = estimateSubtitle(
+    heading,
+    estimate.client_name,
+    estimate.project_name,
+  );
   const total = Number(estimate.final_total ?? subtotal);
   const prePdfTotal = subtotal * (1 - Number(estimate.discount_pct || 0) / 100);
   const pendingZoneCount = zones.filter((z) =>
@@ -458,13 +468,15 @@ export default function Builder() {
             <span>{t("Estimates")}</span>
           </Link>
           <div className="min-zero">
-            <h1 title={estimate.title || ""}>
-              {estimate.title || t("Untitled estimate")}
-            </h1>
-            <span>
-              {estimate.client_name || t("No client")}
-              {estimate.project_name ? ` · ${estimate.project_name}` : ""}
-            </span>
+            <h1 title={estimate.title || ""}>{heading}</h1>
+            {preview ? (
+              subtitle && <span>{subtitle}</span>
+            ) : (
+              <span>
+                {estimate.client_name || t("No client")}
+                {estimate.project_name ? ` · ${estimate.project_name}` : ""}
+              </span>
+            )}
             <details className="estimate-authorship">
               <summary>
                 {t("Prepared by")}:{" "}
@@ -679,7 +691,15 @@ export default function Builder() {
                         );
                     }}
                   >
-                    {t(enabled ? "Zones and prices only" : "Detailed estimate")}
+                    {t(
+                      preview
+                        ? enabled
+                          ? "By zone"
+                          : "Detailed"
+                        : enabled
+                          ? "Zones and prices only"
+                          : "Detailed estimate",
+                    )}
                   </button>
                 ))}
               </div>
@@ -690,7 +710,9 @@ export default function Builder() {
               <div className="scope-toolbar">
                 <div>
                   <h2>{t("Zone prices")}</h2>
-                  <span>{t("Grand total is calculated automatically")}</span>
+                  {!preview && (
+                    <span>{t("Grand total is calculated automatically")}</span>
+                  )}
                 </div>
                 <Button onClick={() => setZoneForm("new")}>
                   <Plus size={16} />
@@ -1222,6 +1244,7 @@ export default function Builder() {
                 }
               >
                 <Eye size={20} aria-hidden="true" />
+                {preview && <span>{t("Preview")}</span>}
               </Button>
               <Button
                 busy={exporting === "pdf"}
@@ -1239,6 +1262,7 @@ export default function Builder() {
                 }
               >
                 <Download size={20} aria-hidden="true" />
+                {preview && <span>PDF</span>}
               </Button>
               <Button
                 busy={exporting === "xlsx"}
@@ -1248,6 +1272,7 @@ export default function Builder() {
                 title={t("Project passport (XLSX)")}
               >
                 <FileSpreadsheet size={20} aria-hidden="true" />
+                {preview && <span>XLSX</span>}
               </Button>
             </div>
           </section>

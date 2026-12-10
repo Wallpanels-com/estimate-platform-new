@@ -22,6 +22,7 @@ import StaffFeedback from "./components/StaffFeedback";
 import Estimates from "./pages/Estimates";
 import "@fontsource-variable/montserrat";
 import "./styles.css";
+import "./workspace-preview.css";
 import { LanguageProvider } from "./lib/i18n";
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const Builder = lazy(() => import("./pages/Builder"));

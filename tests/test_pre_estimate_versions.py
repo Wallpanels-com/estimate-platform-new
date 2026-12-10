@@ -136,7 +136,7 @@ class PreEstimateVersions(TestCase):
                 before = deepcopy(zone)
                 pages = v2.zone_pages(zone, Decimal(1), v2.Media([zone]))
                 self.assertEqual(len(pages), 1)
-                c, boxes, rules, font = Mock(), [], [], []
+                c, boxes, rules, font = Mock(_hide_prices=False, _pre_range_summary=None), [], [], []
                 c.setFont.side_effect = lambda name, size: font.__setitem__(
                     slice(None), [name, size]
                 )
@@ -439,7 +439,7 @@ class PreEstimateVersions(TestCase):
                 self.assertTrue(
                     all(sum(row[4] for row in col) <= 292 for col in pages[0].columns)
                 )
-                canvas = Mock()
+                canvas = Mock(_hide_prices=False, _pre_range_summary=None)
                 v2.column_entries(canvas, pages[0], Decimal(1))
                 printed = [
                     args.args[2]

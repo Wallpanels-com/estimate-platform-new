@@ -77,9 +77,10 @@ async def portal_exchange(data: PortalCode, db: AsyncSession = Depends(get_db)):
 
 def user_profile(user: User) -> UserOut:
     profile = UserOut.model_validate(user)
-    from app.services.page_access import allowed_pages, is_access_manager
+    from app.services.page_access import allowed_pages, is_access_manager, can_use_owner_preview
     profile.page_access = allowed_pages(user)
     profile.can_manage_access = is_access_manager(user)
+    profile.workspace_preview_enabled = can_use_owner_preview(user)
     from app.services.page_access import can_view_sales
     profile.sales_control_enabled = can_view_sales(user)
     from app.services.zone_ranges import available

@@ -27,7 +27,13 @@ class DisplayOptions(TestCase):
             est = O(pdf_layout=value)
             self.assertTrue(display_options(est).show_grand_total)
             self.assertTrue(display_options(est).show_calculations)
-            self.assertIs(presentation_view(est), est)
+            before = deepcopy(est)
+            view = presentation_view(est)
+            # Presentation names now always use a read-only view, even with
+            # default visibility. The source layout must remain unchanged.
+            self.assertIsNot(view, est)
+            self.assertEqual(view.pdf_layout, value)
+            self.assertEqual(est, before)
         est = O(pdf_layout={'proposal_brand': 'verona', 'final_zone_photos': {'zone': 2}, 'other': True})
         select_display_options(est, {'show_grand_total': False})
         select_display_options(est, {'show_calculations': False})

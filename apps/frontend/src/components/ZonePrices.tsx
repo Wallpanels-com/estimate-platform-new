@@ -1,3 +1,5 @@
+import { useAuth } from "../lib/auth";
+import PriceFields from "./PriceFields";
 import { useEffect, useState, useRef } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import { Button } from "./ui";
@@ -46,6 +48,8 @@ function PriceRow({
   onPendingChange: (key: string, pending: boolean) => void;
 }) {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const preview = !!user?.workspace_preview_enabled;
   const [editing, setEditing] = useState(false);
   const [range, setRange] = useState(false);
   const [low, setLow] = useState("");
@@ -64,8 +68,13 @@ function PriceRow({
   async function submit() {
     if (saving || disabled) return;
     const amount = parsePresentationTotal(low),
-      upper = range ? parsePresentationTotal(high) : null;
-    if (amount === null || (range && upper === null))
+      upper = (preview ? high.trim() !== "" : range)
+        ? parsePresentationTotal(high)
+        : null;
+    if (
+      amount === null ||
+      ((preview ? high.trim() !== "" : range) && upper === null)
+    )
       return setError(
         t(
           "Enter an amount from 0 to 999999999.99, with up to two decimal places.",
@@ -129,69 +138,88 @@ function PriceRow({
             }
           }}
         >
-          <div
-            className="manual-total-mode"
-            role="group"
-            aria-label={t("Presentation price format")}
-          >
-            <button
-              type="button"
+          {preview ? (
+            <PriceFields
+              lower={low}
+              upper={high}
               disabled={saving || disabled}
-              aria-pressed={!range}
-              onClick={() => {
-                setRange(false);
+              invalid={!!error}
+              onLower={(value) => {
+                setLow(value);
                 setError("");
               }}
-            >
-              {t("Single amount")}
-            </button>
-            <button
-              type="button"
-              disabled={saving || disabled}
-              aria-pressed={range}
-              onClick={() => {
-                setRange(true);
+              onUpper={(value) => {
+                setHigh(value);
                 setError("");
               }}
-            >
-              {t("Range")}
-            </button>
-          </div>
-          <div className="zone-price-fields manual-total-editor">
-            <label>
-              <span>{t(range ? "From ($)" : "Amount ($)")}</span>
-              <PresentationAmountInput
-                autoFocus
-                value={low}
-                label={t(
-                  range
-                    ? "Lower presentation price"
-                    : "Presentation grand total",
-                )}
-                invalid={!!error}
-                disabled={saving || disabled}
-                onChange={(v) => {
-                  setLow(v);
-                  setError("");
-                }}
-              />
-            </label>
-            {range && (
-              <label>
-                <span>{t("To ($)")}</span>
-                <PresentationAmountInput
-                  value={high}
-                  label={t("Upper presentation price")}
-                  invalid={!!error}
+            />
+          ) : (
+            <>
+              <div
+                className="manual-total-mode"
+                role="group"
+                aria-label={t("Presentation price format")}
+              >
+                <button
+                  type="button"
                   disabled={saving || disabled}
-                  onChange={(v) => {
-                    setHigh(v);
+                  aria-pressed={!range}
+                  onClick={() => {
+                    setRange(false);
                     setError("");
                   }}
-                />
-              </label>
-            )}
-          </div>
+                >
+                  {t("Single amount")}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || disabled}
+                  aria-pressed={range}
+                  onClick={() => {
+                    setRange(true);
+                    setError("");
+                  }}
+                >
+                  {t("Range")}
+                </button>
+              </div>
+              <div className="zone-price-fields manual-total-editor">
+                <label>
+                  <span>{t(range ? "From ($)" : "Amount ($)")}</span>
+                  <PresentationAmountInput
+                    autoFocus
+                    value={low}
+                    label={t(
+                      range
+                        ? "Lower presentation price"
+                        : "Presentation grand total",
+                    )}
+                    invalid={!!error}
+                    disabled={saving || disabled}
+                    onChange={(v) => {
+                      setLow(v);
+                      setError("");
+                    }}
+                  />
+                </label>
+                {range && (
+                  <label>
+                    <span>{t("To ($)")}</span>
+                    <PresentationAmountInput
+                      value={high}
+                      label={t("Upper presentation price")}
+                      invalid={!!error}
+                      disabled={saving || disabled}
+                      onChange={(v) => {
+                        setHigh(v);
+                        setError("");
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </>
+          )}
           <div className="button-row">
             <Button
               type="submit"

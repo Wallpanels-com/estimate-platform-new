@@ -60,6 +60,7 @@ try {
       resolveDir: process.cwd(),
       loader: "tsx",
     },
+    loader: { ".css": "empty" },
     bundle: true,
     platform: "node",
     packages: "external",
@@ -106,21 +107,21 @@ try {
   for (const language of ['en', 'ru']) {
     localStorage.setItem('wallpanels.ui-language', language);
     const root = createRoot(document.getElementById('root'));
-    let value = {show_grand_total: true, show_calculations: true};
+    let value = {show_prices: true, show_grand_total: true, show_calculations: true};
     const changes = [];
     const render = (disabled = false) => root.render(h(LanguageProvider, null, h(PresentationOptions, {value, disabled, onChange: next => {value = next; changes.push(next);}})));
     await act(async () => render());
-    let buttons = [...document.querySelectorAll('button')];
+    let buttons = [...document.querySelectorAll('.presentation-visibility button')].slice(1);
     assert.equal(buttons.length, 2);
     assert.ok(buttons.every(b => b.textContent === '' && b.getAttribute('aria-label') && b.title && b.getAttribute('aria-pressed') === 'true'), 'Icon-only controls have localized accessible labels and pressed state');
     if (language === 'ru') assert.match(buttons[0].getAttribute('aria-label'), /Показывать/);
     await act(async () => buttons[0].click());
-    assert.deepEqual(value, {show_grand_total: false, show_calculations: true});
+    assert.deepEqual(value, {show_prices: true, show_grand_total: false, show_calculations: true});
     await act(async () => render());
-    buttons = [...document.querySelectorAll('button')];
+    buttons = [...document.querySelectorAll('.presentation-visibility button')].slice(1);
     assert.equal(buttons[0].getAttribute('aria-pressed'), 'false');
     await act(async () => buttons[1].click());
-    assert.deepEqual(value, {show_grand_total: false, show_calculations: false});
+    assert.deepEqual(value, {show_prices: true, show_grand_total: false, show_calculations: false});
     await act(async () => render(true));
     await act(async () => document.querySelector('button').click());
     assert.equal(changes.length, 2, 'Saving/exporting disables edits to presentation settings');
@@ -881,6 +882,10 @@ try {
       uploadStyle.textContent += rule.toString();
   });
   document.head.append(uploadStyle);
+  const beforePhotosFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...args) => String(url).includes('/photo-library')
+    ? new Response(JSON.stringify({items: [], total: 0, page: 1, pages: 1}), {headers:{'Content-Type':'application/json'}})
+    : beforePhotosFetch(url, ...args);
   for (const count of [0, 4]) {
     const uploads = [];
     const covers = [];
@@ -900,6 +905,7 @@ try {
             h(Photos, {
               zone: {
                 id: "photo-scroll-zone",
+                line_items: [],
                 images: Array.from({ length: count }, (_, i) => ({
                   slot: i + 1,
                   id: `photo-${i + 1}`,
@@ -918,17 +924,6 @@ try {
     );
     await act(async () => {
       await new Promise((r) => setTimeout(r, 10));
-    });
-    const fileInput = document.querySelector('input[type="file"]');
-    assert.equal(
-      dom.window.getComputedStyle(fileInput).display,
-      "none",
-      "Upload field must be excluded from scroll geometry",
-    );
-    let chooserOpened = 0;
-    fileInput.addEventListener("click", (e) => {
-      e.preventDefault();
-      chooserOpened++;
     });
     if (count === 0) await click(button("Add photo"));
     else {
@@ -956,6 +951,18 @@ try {
         ),
       );
     }
+    const fileInput = document.querySelector('input[type="file"]');
+    assert.equal(
+      dom.window.getComputedStyle(fileInput).display,
+      "none",
+      "Upload field must be excluded from scroll geometry",
+    );
+    let chooserOpened = 0;
+    fileInput.addEventListener("click", (e) => {
+      e.preventDefault();
+      chooserOpened++;
+    });
+    await click(button("Upload from computer"));
     assert.equal(chooserOpened, 1);
     const file = new dom.window.File(["photo bytes"], "photo.png", {
       type: "image/png",

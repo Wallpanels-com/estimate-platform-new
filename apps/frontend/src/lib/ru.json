@@ -1325,5 +1325,16 @@
   "Sum of zone prices. Updates automatically.": "Сумма цен всех зон. Обновляется автоматически.",
   "Set a price for every zone to complete the total.": "Укажите цену каждой зоны, чтобы сформировать итог.",
   "Add a zone to set its price.": "Добавьте зону, чтобы указать её цену.",
-  "Set a single amount or range for each zone. The PDF total adds all lower and upper prices separately. No extra tax or markup is added.": "Укажите сумму или диапазон для каждой зоны. Итог PDF — сумма нижних и верхних границ. Налог и наценка сверху не добавляются."
+  "Set a single amount or range for each zone. The PDF total adds all lower and upper prices separately. No extra tax or markup is added.": "Укажите сумму или диапазон для каждой зоны. Итог PDF — сумма нижних и верхних границ. Налог и наценка сверху не добавляются.",
+  "Amount / from ($)": "Сумма / от ($)",
+  "Up to ($)": "До ($)",
+  "Up to ($), optional": "До ($), необязательно",
+  "optional": "необязательно",
+  "For one price, leave the second field empty.": "Для одной цены оставьте второе поле пустым.",
+  "By zone": "По зонам",
+  "Detailed": "Подробно",
+  "Amount": "Сумма",
+  "Without prices": "Без цен",
+  "Summary total": "Итог",
+  "Amounts in USD": "Суммы в USD"
 }

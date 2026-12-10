@@ -28,10 +28,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refetchOnWindowFocus: true,
   });
   function signOut() {
+    delete document.body.dataset.workspacePreview;
     tokenStorage.removeItem(TOKEN_KEY);
     setToken(null);
     client.clear();
   }
+  useEffect(() => {
+    if (token && me.data?.is_active && me.data.workspace_preview_enabled)
+      document.body.dataset.workspacePreview = "true";
+    else delete document.body.dataset.workspacePreview;
+    return () => {
+      delete document.body.dataset.workspacePreview;
+    };
+  }, [token, me.data?.is_active, me.data?.workspace_preview_enabled]);
   useEffect(() => {
     const expire = () => signOut();
     const accessChanged = () => {

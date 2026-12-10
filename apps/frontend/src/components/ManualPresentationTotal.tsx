@@ -1,3 +1,5 @@
+import { useAuth } from "../lib/auth";
+import PriceFields from "./PriceFields";
 import { useEffect, useRef, useState } from "react";
 import { Check, Pencil, RotateCcw, X } from "lucide-react";
 import { Button } from "./ui";
@@ -33,6 +35,8 @@ export default function ManualPresentationTotal({
   onPendingChange: (key: string, pending: boolean) => void;
 }) {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const preview = !!user?.workspace_preview_enabled;
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<Mode>("single");
   const [draft, setDraft] = useState("");
@@ -76,7 +80,7 @@ export default function ManualPresentationTotal({
         title={t("Save total")}
       >
         <Check size={17} />
-        {mode === "range" && t("Save")}
+        {(preview || mode === "range") && t("Save")}
       </Button>
       <Button
         type="button"
@@ -87,6 +91,7 @@ export default function ManualPresentationTotal({
         title={t("Cancel")}
       >
         <X size={17} />
+        {preview && t("Cancel")}
       </Button>
     </>
   );
@@ -104,9 +109,14 @@ export default function ManualPresentationTotal({
           onSubmit={(event) => {
             event.preventDefault();
             const value = parsePresentationTotal(draft);
-            const high =
-              mode === "range" ? parsePresentationTotal(upperDraft) : null;
-            if (value === null || (mode === "range" && high === null)) {
+            const high = (preview ? upperDraft.trim() !== "" : mode === "range")
+              ? parsePresentationTotal(upperDraft)
+              : null;
+            if (
+              value === null ||
+              ((preview ? upperDraft.trim() !== "" : mode === "range") &&
+                high === null)
+            ) {
               setError(
                 t(
                   "Enter an amount from 0 to 999999999.99, with up to two decimal places.",
@@ -123,82 +133,104 @@ export default function ManualPresentationTotal({
             void save({ amount: value, upper: high });
           }}
         >
-          <div
-            className="manual-total-mode"
-            role="group"
-            aria-label={t("Presentation price format")}
-          >
-            {(
-              [
-                ["single", "Single amount"],
-                ["range", "Range"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
+          {preview ? (
+            <>
+              <PriceFields
+                lower={draft}
+                upper={upperDraft}
                 disabled={locked}
-                aria-pressed={mode === value}
-                onClick={() => {
-                  setMode(value);
+                invalid={!!error}
+                onLower={(value) => {
+                  setDraft(value);
                   setError("");
                 }}
+                onUpper={(value) => {
+                  setUpperDraft(value);
+                  setError("");
+                }}
+              />
+              <div className="price-entry-actions">{controls}</div>
+            </>
+          ) : (
+            <>
+              <div
+                className="manual-total-mode"
+                role="group"
+                aria-label={t("Presentation price format")}
               >
-                {t(label)}
-              </button>
-            ))}
-          </div>
-          <div
-            className={`manual-total-editor${mode === "range" ? " is-range" : ""}`}
-          >
-            {mode === "range" ? (
-              <>
-                <label className="manual-range-field">
-                  <span>{t("Range from")}</span>
-                  <PresentationAmountInput
-                    autoFocus
-                    value={draft}
-                    label={t("Lower presentation price")}
+                {(
+                  [
+                    ["single", "Single amount"],
+                    ["range", "Range"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
                     disabled={locked}
-                    invalid={!!error}
-                    onChange={(value) => {
-                      setDraft(value);
+                    aria-pressed={mode === value}
+                    onClick={() => {
+                      setMode(value);
                       setError("");
                     }}
-                  />
-                </label>
-                <label className="manual-range-field">
-                  <span>{t("Range to")}</span>
-                  <PresentationAmountInput
-                    value={upperDraft}
-                    label={t("Upper presentation price")}
-                    disabled={locked}
-                    invalid={!!error}
-                    onChange={(value) => {
-                      setUpperDraft(value);
-                      setError("");
-                    }}
-                  />
-                </label>
-                <div className="manual-total-actions">{controls}</div>
-              </>
-            ) : (
-              <>
-                <PresentationAmountInput
-                  autoFocus
-                  value={draft}
-                  label={t("Presentation grand total")}
-                  disabled={locked}
-                  invalid={!!error}
-                  onChange={(value) => {
-                    setDraft(value);
-                    setError("");
-                  }}
-                />
-                {controls}
-              </>
-            )}
-          </div>
+                  >
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
+              <div
+                className={`manual-total-editor${mode === "range" ? " is-range" : ""}`}
+              >
+                {mode === "range" ? (
+                  <>
+                    <label className="manual-range-field">
+                      <span>{t("Range from")}</span>
+                      <PresentationAmountInput
+                        autoFocus
+                        value={draft}
+                        label={t("Lower presentation price")}
+                        disabled={locked}
+                        invalid={!!error}
+                        onChange={(value) => {
+                          setDraft(value);
+                          setError("");
+                        }}
+                      />
+                    </label>
+                    <label className="manual-range-field">
+                      <span>{t("Range to")}</span>
+                      <PresentationAmountInput
+                        value={upperDraft}
+                        label={t("Upper presentation price")}
+                        disabled={locked}
+                        invalid={!!error}
+                        onChange={(value) => {
+                          setUpperDraft(value);
+                          setError("");
+                        }}
+                      />
+                    </label>
+                    <div className="manual-total-actions">{controls}</div>
+                  </>
+                ) : (
+                  <>
+                    <PresentationAmountInput
+                      autoFocus
+                      value={draft}
+                      label={t("Presentation grand total")}
+                      disabled={locked}
+                      invalid={!!error}
+                      onChange={(value) => {
+                        setDraft(value);
+                        setError("");
+                      }}
+                    />
+                    {controls}
+                  </>
+                )}
+              </div>
+            </>
+          )}
         </form>
       ) : (
         <div className="manual-total-value">

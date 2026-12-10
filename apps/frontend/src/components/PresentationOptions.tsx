@@ -1,3 +1,4 @@
+import { useAuth } from "../lib/auth";
 import { Calculator, Sigma, Percent, BadgeDollarSign } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 
@@ -21,6 +22,8 @@ export default function PresentationOptions({
   onTax?: () => void;
 }) {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const preview = !!user?.workspace_preview_enabled;
   return (
     <div
       className="presentation-visibility"
@@ -40,6 +43,7 @@ export default function PresentationOptions({
         onClick={() => onChange({ ...value, show_prices: !value.show_prices })}
       >
         <BadgeDollarSign size={17} aria-hidden="true" />
+        {preview && <span>{t("Without prices")}</span>}
       </button>
       {(
         [
@@ -57,6 +61,11 @@ export default function PresentationOptions({
           onClick={() => onChange({ ...value, [key]: !value[key] })}
         >
           <Icon size={17} aria-hidden="true" />
+          {preview && (
+            <span>
+              {t(key === "show_grand_total" ? "Summary total" : "Calculations")}
+            </span>
+          )}
         </button>
       ))}
       {onTax ? (
@@ -70,6 +79,7 @@ export default function PresentationOptions({
           onClick={onTax}
         >
           <Percent size={17} aria-hidden="true" />
+          {preview && <span>{t("Tax")}</span>}
         </button>
       ) : null}
     </div>

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LanguageSwitch, useI18n } from "../lib/i18n";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   FileText,
   BookOpen,
@@ -36,6 +36,22 @@ export default function Shell() {
   const { t } = useI18n();
 
   const { user, signOut } = useAuth();
+  const { pathname } = useLocation();
+  const navigation = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (
+      !user?.workspace_preview_enabled ||
+      !window.matchMedia("(max-width: 767px)").matches
+    )
+      return;
+    const nav = navigation.current;
+    const active = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (nav && active)
+      nav.scrollLeft +=
+        active.getBoundingClientRect().left -
+        nav.getBoundingClientRect().left -
+        12;
+  }, [pathname, user?.workspace_preview_enabled]);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem("wallpanels.nav-collapsed") === "true";
@@ -132,7 +148,11 @@ export default function Shell() {
             </button>
           </div>
         </div>
-        <nav id="main-navigation" aria-label={t("Main navigation")}>
+        <nav
+          ref={navigation}
+          id="main-navigation"
+          aria-label={t("Main navigation")}
+        >
           {user?.sales_control_enabled && (
             <NavLink
               to="/sales-control"
