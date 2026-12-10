@@ -543,3 +543,14 @@ body[data-workspace-preview="true"] {
     }
   }
 }
+
+/* The owner's feedback launcher needs its own clearance below fixed-rail actions. */
+body[data-workspace-preview="true"]:has(.workspace-feedback-host) {
+  --feedback-clearance: 64px;
+  .project-summary {
+    padding-bottom: calc(16px + var(--feedback-clearance));
+  }
+  .main-page {
+    padding-bottom: calc(24px + var(--feedback-clearance));
+  }
+}

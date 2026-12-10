@@ -6,7 +6,7 @@ export default function FeedbackToolbar() {
   const portalContainer = useFeedbackOverlay();
   const [session, setSession] = useState<string>();
   return (
-    <div data-agentation-session={session}>
+    <div className="workspace-feedback-host" data-agentation-session={session}>
       <Agentation
         portalContainer={portalContainer}
         appName="WallPanels Estimate Platform"
