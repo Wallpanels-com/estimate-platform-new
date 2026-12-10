@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { paymentsQuery } from "../lib/paymentQuery";
 import { useEffect, useRef, useState } from "react";
 import { LanguageSwitch, useI18n } from "../lib/i18n";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -19,6 +21,7 @@ import { embeddedModule, isEmbedded } from "../lib/portal";
 import { canAccess, firstPage } from "../lib/access";
 import { Button } from "./ui";
 export function Brand() {
+  const { user } = useAuth();
   return (
     <span className="brand" translate="no">
       <img
@@ -28,7 +31,7 @@ export function Brand() {
         width={2172}
         height={724}
       />
-      <small>Estimate Platform</small>
+      {!user?.workspace_preview_enabled && <small>Estimate Platform</small>}
     </span>
   );
 }
@@ -37,6 +40,19 @@ export default function Shell() {
 
   const { user, signOut } = useAuth();
   const { pathname } = useLocation();
+  const client = useQueryClient();
+  const warmPayments = () => {
+    if (!user?.workspace_preview_enabled || !canAccess(user, "payments"))
+      return;
+    void import("../pages/Payments").catch(() => {});
+    void client.prefetchQuery(paymentsQuery(user.id));
+  };
+  useEffect(() => {
+    if (!user?.workspace_preview_enabled || !canAccess(user, "payments"))
+      return;
+    const timer = window.setTimeout(warmPayments, 500);
+    return () => window.clearTimeout(timer);
+  }, [user?.id, user?.workspace_preview_enabled, user?.page_access, client]);
   const navigation = useRef<HTMLElement>(null);
   useEffect(() => {
     if (
@@ -82,7 +98,13 @@ export default function Shell() {
               <NavLink to="/sales-control">Sales Control</NavLink>
             )}
             {canAccess(user, "payments") && (
-              <NavLink to="/payments">Payments</NavLink>
+              <NavLink
+                to="/payments"
+                onPointerEnter={warmPayments}
+                onFocus={warmPayments}
+              >
+                Payments
+              </NavLink>
             )}
             {(
               [
@@ -166,6 +188,8 @@ export default function Shell() {
           {canAccess(user, "payments") && (
             <NavLink
               to="/payments"
+              onPointerEnter={warmPayments}
+              onFocus={warmPayments}
               aria-label="Payments"
               title={collapsed ? "Payments" : undefined}
             >

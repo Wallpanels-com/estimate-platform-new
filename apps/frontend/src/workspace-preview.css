@@ -554,3 +554,320 @@ body[data-workspace-preview="true"]:has(.workspace-feedback-host) {
     padding-bottom: calc(24px + var(--feedback-clearance));
   }
 }
+
+/* Compact owner workspace: keep one zone per row and reserve height for the list. */
+body[data-workspace-preview="true"] {
+  .zones-list {
+    padding: 16px 12px;
+  }
+  .zone-list-items {
+    gap: 6px;
+    margin: 12px 0;
+  }
+  .zone-select {
+    padding: 8px 0 8px 10px;
+  }
+  .zone-card-index {
+    margin-bottom: 2px;
+  }
+  .zone-card-bottom {
+    margin-top: 4px;
+    gap: 4px;
+  }
+  .project-summary {
+    padding: 12px;
+  }
+  .builder-grand-total {
+    margin-bottom: 8px;
+    gap: 2px 8px;
+  }
+  .builder-grand-total > span {
+    font-size: 12px;
+  }
+  .builder-grand-total .grand-total-settings {
+    min-height: 32px;
+    height: 32px;
+  }
+  .grand-total strong {
+    font-size: 24px;
+  }
+  .manual-total-help {
+    margin-top: 4px;
+    font-size: 11px;
+  }
+  .button.manual-total-reset {
+    margin-top: 6px;
+    min-height: 32px;
+    padding: 5px 8px;
+    font-weight: 500;
+  }
+  .presentation-controls {
+    margin: 8px 0;
+    gap: 6px;
+  }
+  .presentation-brand-actions {
+    grid-template-columns: minmax(0, 1fr) 36px;
+  }
+  .presentation-brand-actions > .button {
+    min-height: 36px;
+    height: 36px;
+  }
+  .proposal-brand-switch button {
+    min-height: 36px;
+    font-size: 11px;
+  }
+  .presentation-visibility {
+    gap: 6px;
+  }
+  .project-summary .presentation-visibility button {
+    min-height: 36px;
+    padding: 6px 8px;
+  }
+  .summary-note {
+    line-height: 1.5;
+    margin-bottom: 6px;
+  }
+  .summary-document-actions {
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .summary-document-actions > .button {
+    min-height: 40px;
+    padding: 8px;
+  }
+  .export-pdf-icon {
+    color: #b93831;
+  }
+  .export-excel-icon {
+    color: #217346;
+  }
+  .presentation-visibility button,
+  .zone-card,
+  .zone-select {
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+  }
+
+  /* Stable action columns and a single identity block replace scattered cells. */
+  .team-page {
+    gap: 24px;
+  }
+  .team-page .page-heading {
+    align-items: center;
+  }
+  .team-page .page-heading h1 {
+    font-size: 28px;
+    margin-bottom: 6px;
+  }
+  .team-page .page-heading p {
+    font-size: 13px;
+  }
+  .team-table {
+    table-layout: fixed;
+  }
+  .team-table th,
+  .team-table td {
+    padding: 16px;
+  }
+  .team-table th {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .team-table th:nth-child(2) {
+    width: 132px;
+  }
+  .team-table th:last-child {
+    width: 352px;
+  }
+  .team-table td:last-child {
+    width: auto;
+  }
+  .team-identity strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .team-identity > span {
+    display: block;
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .team-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: #f0f0ec;
+    color: #646760;
+    font-size: 12px;
+  }
+  .team-status::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .team-status.is-active {
+    color: #356047;
+    background: #edf3ed;
+  }
+  .team-table .row-actions {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr;
+    gap: 6px;
+  }
+  .team-table .row-actions .button {
+    min-width: 0;
+    padding: 8px;
+    gap: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .team-table .row-actions .button:last-child {
+    color: var(--bronze-dark);
+    border-color: #c9bca5;
+    background: #fbf8f0;
+  }
+  .team-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .user-editor-preview {
+    width: min(520px, calc(100vw - 32px));
+  }
+  .user-editor-preview .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .user-editor-preview .form-grid > * {
+    grid-column: 1 / -1;
+  }
+  .user-editor-preview .modal-header {
+    padding: 24px;
+  }
+  .user-editor-preview .modal-body {
+    padding: 24px;
+  }
+  .user-editor-preview .modal-footer {
+    padding: 16px 24px;
+    gap: 8px;
+  }
+  .user-editor-preview .modal-footer .button {
+    min-width: 104px;
+  }
+  .user-editor-preview .field {
+    gap: 8px;
+  }
+
+  @media (min-width: 1100px) {
+    /* Feedback occupies the empty end of the export row, not an entire extra row. */
+    &:has(.workspace-feedback-host) .project-summary {
+      padding-bottom: 12px;
+    }
+    &:has(.workspace-feedback-host) .summary-document-actions {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 50px;
+      grid-template-rows: auto minmax(48px, auto);
+      align-items: center;
+    }
+  }
+  @media (max-width: 1099px) {
+    .project-summary {
+      padding: 20px;
+    }
+    .zones-list {
+      padding: 20px;
+    }
+    .team-table th:last-child {
+      width: 326px;
+    }
+    .team-table th:nth-child(2) {
+      width: 118px;
+    }
+    .team-table th,
+    .team-table td {
+      padding: 12px;
+    }
+  }
+  @media (max-width: 900px) {
+    .team-table,
+    .team-table tbody,
+    .team-table tr,
+    .team-table td {
+      display: block;
+      width: 100%;
+    }
+    .team-table thead {
+      display: none;
+    }
+    .team-table tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding: 16px;
+      gap: 14px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .team-table tbody tr:last-child {
+      border-bottom: 0;
+    }
+    .team-table td {
+      padding: 0;
+      border: 0;
+    }
+    .team-table td:last-child {
+      grid-column: 1 / -1;
+    }
+    .team-table .row-actions {
+      grid-template-columns: 1.35fr 1fr 1fr;
+    }
+  }
+  @media (max-width: 767px) {
+    .team-page .page-heading {
+      align-items: stretch;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .team-page .page-heading > .button {
+      align-self: start;
+    }
+    .team-table .row-actions .button {
+      min-height: 44px;
+    }
+    .project-summary .presentation-visibility button,
+    .presentation-brand-actions > .button,
+    .proposal-brand-switch button,
+    .button.manual-total-reset,
+    .summary-document-actions > .button {
+      min-height: 44px;
+    }
+    .user-editor-preview .modal-header,
+    .user-editor-preview .modal-body {
+      padding: 20px;
+    }
+    .user-editor-preview .modal-footer {
+      padding: 16px 20px;
+    }
+  }
+  @media (max-width: 360px) {
+    .team-table tbody tr {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .team-table .row-actions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .team-table .row-actions .button {
+      justify-content: flex-start;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .presentation-visibility button,
+    .zone-card,
+    .zone-select {
+      transition: none;
+    }
+  }
+}

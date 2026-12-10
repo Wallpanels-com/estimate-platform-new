@@ -270,7 +270,9 @@ export default function ManualPresentationTotal({
       {(editing || amount !== null) && (
         <p id="manual-total-help" className="manual-total-help">
           {t(
-            "PDF shows your amount or range. Item prices are hidden; no extra tax is added.",
+            preview && !editing
+              ? "Custom total. Prices and tax are hidden."
+              : "PDF shows your amount or range. Item prices are hidden; no extra tax is added.",
           )}
         </p>
       )}
@@ -278,11 +280,12 @@ export default function ManualPresentationTotal({
         <Button
           variant="secondary"
           className="manual-total-reset"
+          aria-label={t("Restore calculated total")}
           disabled={locked}
           onClick={() => void save({ amount: null })}
         >
           <RotateCcw size={15} aria-hidden="true" />
-          {t("Restore calculated total")}
+          {t(preview ? "Use calculated total" : "Restore calculated total")}
         </Button>
       )}
       {error && (

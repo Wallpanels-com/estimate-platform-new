@@ -69,7 +69,9 @@ import EstimateRecords from "../components/EstimateRecords";
 import AiInput from "../components/AiInput";
 import EstimatePdfPreview from "../components/EstimatePdfPreview";
 import ProposalBrandSwitch from "../components/ProposalBrandSwitch";
-import PresentationOptions from "../components/PresentationOptions";
+import PresentationOptions, {
+  type PresentationVisibility,
+} from "../components/PresentationOptions";
 import ManualPresentationTotal from "../components/ManualPresentationTotal";
 import ServiceAgreement from "../components/ServiceAgreement";
 import PresentationTaxForm from "../components/PresentationTaxForm";
@@ -115,6 +117,8 @@ export default function Builder() {
   >(null);
   const [ai, setAi] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pendingVisibility, setPendingVisibility] =
+    useState<PresentationVisibility | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const drafts = useRef(new Set<string>());
   const [hasDrafts, setHasDrafts] = useState(false);
@@ -285,6 +289,7 @@ export default function Builder() {
   async function mutate(
     task: () => Promise<unknown>,
     message = "Changes saved",
+    returnsEstimate = false,
   ) {
     writeCount.current += 1;
     setBusy(true);
@@ -295,8 +300,14 @@ export default function Builder() {
     });
     await previous;
     try {
-      await task();
-      await refresh();
+      if (returnsEstimate)
+        await client.cancelQueries({ queryKey: ["estimate", id] });
+      const saved = await task();
+      if (returnsEstimate) {
+        // This endpoint already returns the authoritative estimate and revision.
+        client.setQueryData(["estimate", id], saved as Estimate);
+        void client.invalidateQueries({ queryKey: ["estimates"] });
+      } else await refresh();
       setSaveFailed(false);
       notify(message);
       return true;
@@ -1007,13 +1018,15 @@ export default function Builder() {
                     <strong>{z.label}</strong>
                     <span className="zone-card-bottom">
                       <span>
-                        {zoneOnly
-                          ? t("Zone price in PDF")
-                          : z.square_footage != null
-                            ? `${Number(z.square_footage)} SF`
-                            : z.linear_footage != null
-                              ? `${Number(z.linear_footage)} LF`
-                              : t("{0} items", z.line_items.length)}
+                        {preview
+                          ? t("{0} items", z.line_items.length)
+                          : zoneOnly
+                            ? t("Zone price in PDF")
+                            : z.square_footage != null
+                              ? `${Number(z.square_footage)} SF`
+                              : z.linear_footage != null
+                                ? `${Number(z.linear_footage)} LF`
+                                : t("{0} items", z.line_items.length)}
                       </span>
                       <b>
                         {zoneOnly
@@ -1142,8 +1155,10 @@ export default function Builder() {
                   disabled={busy || hasDrafts || saveFailed || !!exporting}
                   onChange={(brand) => {
                     if (brand === proposalBrand) return;
-                    void mutate(() =>
-                      patch(`/estimates/${id}/proposal-brand`, { brand }),
+                    void mutate(
+                      () => patch(`/estimates/${id}/proposal-brand`, { brand }),
+                      "Changes saved",
+                      preview,
                     );
                   }}
                 />
@@ -1169,7 +1184,7 @@ export default function Builder() {
                         show_grand_total: true,
                         show_calculations: false,
                       }
-                    : presentationVisibility
+                    : (pendingVisibility ?? presentationVisibility)
                 }
                 taxEnabled={
                   !manualTotalActive &&
@@ -1186,9 +1201,17 @@ export default function Builder() {
                   !!exporting
                 }
                 onChange={(value) => {
-                  void mutate(() =>
-                    patch(`/estimates/${id}/presentation-options`, value),
-                  );
+                  if (writeCount.current) return;
+                  if (preview) setPendingVisibility(value);
+                  void mutate(
+                    () =>
+                      patch<Estimate>(
+                        `/estimates/${id}/presentation-options`,
+                        value,
+                      ),
+                    "Changes saved",
+                    preview,
+                  ).finally(() => setPendingVisibility(null));
                 }}
               />
             </div>
@@ -1199,7 +1222,7 @@ export default function Builder() {
             ) : null}
             {pdfMode === "pre" && !manualTotalActive && !zoneOnly ? (
               <p className="summary-note">
-                {t("Pre-estimate PDF range")}
+                {t(preview ? "PDF price range" : "Pre-estimate PDF range")}
                 <br />
                 {rangeTrial && rangeQuery.data?.active
                   ? rangeLabel(
@@ -1261,7 +1284,15 @@ export default function Builder() {
                     : t("Download Final PDF")
                 }
               >
-                <Download size={20} aria-hidden="true" />
+                {preview ? (
+                  <FileText
+                    className="export-pdf-icon"
+                    size={20}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Download size={20} aria-hidden="true" />
+                )}
                 {preview && <span>PDF</span>}
               </Button>
               <Button
@@ -1271,8 +1302,12 @@ export default function Builder() {
                 aria-label={t("Project passport (XLSX)")}
                 title={t("Project passport (XLSX)")}
               >
-                <FileSpreadsheet size={20} aria-hidden="true" />
-                {preview && <span>XLSX</span>}
+                <FileSpreadsheet
+                  className={preview ? "export-excel-icon" : undefined}
+                  size={20}
+                  aria-hidden="true"
+                />
+                {preview && <span>Excel</span>}
               </Button>
             </div>
           </section>

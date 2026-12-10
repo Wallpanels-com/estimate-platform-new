@@ -22,6 +22,7 @@ export default function Users() {
   const { t } = useI18n();
   const { user: me, signOut } = useAuth();
   const client = useQueryClient();
+  const preview = !!me?.workspace_preview_enabled;
   const query = useQuery({
     queryKey: ["team-users"],
     queryFn: () => request<User[]>("/users"),
@@ -108,7 +109,11 @@ export default function Users() {
         <div>
           <h1>{t("Access")}</h1>
           <p>
-            {t("Page access is assigned individually by the platform owner.")}
+            {t(
+              preview
+                ? "Accounts and page access"
+                : "Page access is assigned individually by the platform owner.",
+            )}
           </p>
         </div>
         {me?.can_manage_access ? (
@@ -134,8 +139,12 @@ export default function Users() {
             <thead>
               <tr>
                 <th>{t("Name")}</th>
-                <th>{t("Login")}</th>
-                <th>{t("Role")}</th>
+                {!preview && (
+                  <>
+                    <th>{t("Login")}</th>
+                    <th>{t("Role")}</th>
+                  </>
+                )}
                 <th>{t("Status")}</th>
                 <th>{t("Actions")}</th>
               </tr>
@@ -143,10 +152,33 @@ export default function Users() {
             <tbody>
               {query.data?.map((user) => (
                 <tr key={user.id}>
-                  <td>{user.name}</td>
-                  <td>{user.email}</td>
-                  <td>{t("User")}</td>
-                  <td>{t(user.is_active ? "Active" : "Disabled")}</td>
+                  <td className={preview ? "team-identity" : undefined}>
+                    {preview ? (
+                      <>
+                        <strong>{user.name || user.email}</strong>
+                        <span>{user.email}</span>
+                      </>
+                    ) : (
+                      user.name
+                    )}
+                  </td>
+                  {!preview && (
+                    <>
+                      <td>{user.email}</td>
+                      <td>{t("User")}</td>
+                    </>
+                  )}
+                  <td>
+                    {preview ? (
+                      <span
+                        className={`team-status ${user.is_active ? "is-active" : ""}`}
+                      >
+                        {t(user.is_active ? "Active" : "Disabled")}
+                      </span>
+                    ) : (
+                      t(user.is_active ? "Active" : "Disabled")
+                    )}
+                  </td>
                   <td>
                     {me?.can_manage_access ? (
                       <div className="row-actions">
@@ -154,9 +186,12 @@ export default function Users() {
                           <Pencil size={15} />
                           {t("Edit")}
                         </Button>
-                        <Button onClick={() => setPasswordUser(user)}>
+                        <Button
+                          onClick={() => setPasswordUser(user)}
+                          aria-label={t("Reset password")}
+                        >
                           <KeyRound size={15} />
-                          {t("Reset password")}
+                          {t(preview ? "Password" : "Reset password")}
                         </Button>
                         <Button onClick={() => setAccessUser(user)}>
                           <ShieldCheck size={15} />
@@ -181,6 +216,7 @@ export default function Users() {
       <ModalPresence>
         {editing || passwordUser ? (
           <Modal
+            className={preview ? "user-editor-preview" : undefined}
             title={t(
               passwordUser
                 ? "Reset password"

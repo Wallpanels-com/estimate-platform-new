@@ -1138,7 +1138,7 @@
   "Remove row": "Удалить строку",
   "I checked this line and its amount": "Я проверил эту строку и сумму",
   "Calculated total": "Сумма по расчёту",
-  "Use calculated total": "Использовать расчёт",
+  "Use calculated total": "Вернуть расчёт",
   "Keep entered total": "Оставить введённую сумму",
   "Each": "шт.",
   "Add row": "Добавить строку",
@@ -1336,5 +1336,8 @@
   "Amount": "Сумма",
   "Without prices": "Без цен",
   "Summary total": "Итог",
-  "Amounts in USD": "Суммы в USD"
+  "Amounts in USD": "Суммы в USD",
+  "PDF price range": "Диапазон PDF",
+  "Custom total. Prices and tax are hidden.": "Своя сумма. Без цен и налога.",
+  "Accounts and page access": "Сотрудники и права доступа"
 }

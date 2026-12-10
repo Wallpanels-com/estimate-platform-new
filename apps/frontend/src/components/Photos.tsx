@@ -1,3 +1,4 @@
+import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useRef, useState } from "react";
 import { ImagePlus, Expand, Trash2, Upload, Star } from "lucide-react";
@@ -37,6 +38,7 @@ export default function Photos({
   onSelectCover?: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const { user } = useAuth();
 
   const [view, setView] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
@@ -292,15 +294,17 @@ export default function Photos({
           />
         ) : null}
       </ModalPresence>
-      <p className="rail-footnote">
-        {t("Up to 4 photos · JPEG, PNG, WebP")}
-        <br />
-        {t(
-          pairMode
-            ? "Choose up to two stars. 1 is left or top; 2 is right or bottom. Layout is automatic."
-            : "T selects the title photo. The star selects this zone’s slide photo.",
-        )}
-      </p>
+      {!user?.workspace_preview_enabled && (
+        <p className="rail-footnote">
+          {t("Up to 4 photos · JPEG, PNG, WebP")}
+          <br />
+          {t(
+            pairMode
+              ? "Choose up to two stars. 1 is left or top; 2 is right or bottom. Layout is automatic."
+              : "T selects the title photo. The star selects this zone’s slide photo.",
+          )}
+        </p>
+      )}
       <ModalPresence>
         {view !== null ? (
           <Modal

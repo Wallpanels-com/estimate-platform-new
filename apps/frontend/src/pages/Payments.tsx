@@ -10,6 +10,7 @@ import {
   ExternalLink,
   RefreshCw,
 } from "lucide-react";
+import { paymentsQuery } from "../lib/paymentQuery";
 import { useAuth } from "../lib/auth";
 import { canAccess, firstPage } from "../lib/access";
 import { useI18n } from "../lib/i18n";
@@ -42,6 +43,7 @@ export default function Payments() {
 }
 function PaymentsView({ userId }: { userId: string }) {
   const { language } = useI18n();
+  const { user } = useAuth();
   const s = (ru: string, en: string) => (language === "ru" ? ru : en);
   const tableRef = useRef<HTMLDivElement>(null);
   const [saved] = useState(() => readPaymentView(userId));
@@ -72,6 +74,7 @@ function PaymentsView({ userId }: { userId: string }) {
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     staleTime: 0,
+    ...(user?.workspace_preview_enabled ? paymentsQuery(userId) : {}),
   });
   const data = query.data,
     rows = data?.rows || [];

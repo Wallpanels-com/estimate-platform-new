@@ -81,7 +81,10 @@ let est = structuredClone(original),
   owner = true,
   fail = false,
   saves = [],
-  listMode = "normal";
+  listMode = "normal",
+  estimateReads = 0,
+  paymentReads = 0,
+  paymentAmount = 200;
 const browser = await chromium.launch({ headless: true, channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const errors = [];
@@ -109,11 +112,14 @@ await page.route("**/api/v1/**", async (route) => {
         "price_book",
         "users",
         "trash",
+        "payments",
       ],
       can_manage_access: owner,
     };
   else if (req.method() === "PATCH") {
     assert.equal(req.headers()["if-match"], est.revision);
+    if (path.endsWith("/presentation-options"))
+      await new Promise((resolve) => setTimeout(resolve, 700));
     if (fail) {
       fail = false;
       return route.fulfill({
@@ -133,11 +139,58 @@ await page.route("**/api/v1/**", async (route) => {
       est.zone_price_presentation.prices[zone.id] = body;
       est.zone_price_presentation.lower = body.amount;
       est.zone_price_presentation.upper = body.upper ?? body.amount;
+    } else if (path.endsWith("/presentation-options")) {
+      est.pdf_layout.presentation_options = body;
     } else throw Error("Unexpected mutation " + path);
     est.revision = "rev-" + (saves.length + 1);
     data = est;
   } else if (path.endsWith("/final-check")) data = { errors: [], warnings: [] };
-  else if (path.endsWith("/estimates/" + est.id)) data = est;
+  else if (path.endsWith("/estimates/" + est.id)) {
+    estimateReads++;
+    data = est;
+  } else if (path.endsWith("/payments")) {
+    paymentReads++;
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    data = {
+      rows: [
+        {
+          source_row: 2,
+          source_url: "https://example.com/sheet",
+          date: "12/10/2026",
+          date_iso: "2026-12-10",
+          amount: String(paymentAmount),
+          amount_value: paymentAmount,
+          project_id: "QA-1",
+          client: "Payment fixture",
+          what_for: "Deposit",
+          sales_first: "QA",
+          sales_second: "",
+          partners: "",
+          paid: "",
+          new_project: "",
+        },
+      ],
+      source_url: "https://example.com/sheet",
+      checked_at: new Date().toISOString(),
+      version: String(paymentAmount),
+      stale: false,
+      refresh_seconds: 20,
+    };
+  } else if (path.endsWith("/users"))
+    data = [
+      {
+        id: "member",
+        name: "Alex Morgan",
+        email: "alex.morgan",
+        is_active: true,
+      },
+      {
+        id: "inactive",
+        name: "Long employee name for responsive alignment",
+        email: "long.login@example.com",
+        is_active: false,
+      },
+    ];
   else if (path.endsWith("/estimates") || path.endsWith("/estimates/trash")) {
     if (listMode === "error")
       return route.fulfill({
@@ -374,6 +427,64 @@ try {
   console.log(
     "PASS manual price: comma, range validation, conflict preservation, retry, reload, range to single, Enter/Escape, reset",
   );
+  const priceToggle = page.getByRole("button", {
+    name: label("PDF without prices"),
+    exact: true,
+  });
+  await page.waitForFunction(
+    () => !document.querySelector(".presentation-visibility button").disabled,
+  );
+  const beforeReads = estimateReads;
+  const clickAt = performance.now();
+  await priceToggle.click();
+  assert.equal(
+    await priceToggle.getAttribute("aria-pressed"),
+    "true",
+    "Immediate visual feedback during a slow save",
+  );
+  assert.ok(
+    performance.now() - clickAt < 600,
+    "Feedback must precede the 700 ms response",
+  );
+  assert.ok(
+    await priceToggle.isDisabled(),
+    "No competing writes while a toggle is saving",
+  );
+  await page.waitForFunction(
+    () => !document.querySelector(".presentation-visibility button").disabled,
+  );
+  assert.equal(
+    estimateReads,
+    beforeReads,
+    "Use saved estimate without a redundant GET",
+  );
+  assert.equal(est.pdf_layout.presentation_options.show_prices, false);
+  fail = true;
+  await priceToggle.click();
+  assert.equal(await priceToggle.getAttribute("aria-pressed"), "false");
+  await page.waitForFunction(
+    () => !document.querySelector(".presentation-visibility button").disabled,
+  );
+  assert.equal(
+    await priceToggle.getAttribute("aria-pressed"),
+    "true",
+    "Rollback after conflict",
+  );
+  assert.equal(est.pdf_layout.presentation_options.show_prices, false);
+  await priceToggle.click();
+  await page.waitForFunction(
+    () => !document.querySelector(".presentation-visibility button").disabled,
+  );
+  await page.reload();
+  await priceToggle.waitFor();
+  assert.equal(
+    await priceToggle.getAttribute("aria-pressed"),
+    "false",
+    "Persisted after reload",
+  );
+  console.log(
+    "PASS immediate toggle feedback, one save request, conflict rollback, retry and reload",
+  );
   await page
     .getByRole("button", { name: label("By zone"), exact: true })
     .click();
@@ -425,8 +536,99 @@ try {
   console.log(
     "PASS zone price: same fields at 6 widths, conflict, save/reload; base calculations unchanged",
   );
+  for (const width of [1440, 1280, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(origin + "/users");
+    await page.locator(".team-table").waitFor();
+    await fits("access " + width);
+    assert.equal(await page.locator(".brand small").count(), 0);
+    const clipped = await page
+      .locator(".team-table .row-actions button")
+      .evaluateAll((es) =>
+        es
+          .filter((e) => e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.textContent),
+      );
+    assert.deepEqual(clipped, [], "Access button labels " + width);
+    await page.locator(".team-table .row-actions button").first().click();
+    await page.locator("dialog[open]").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await fits("edit user " + width);
+    const controls = await page
+      .locator("dialog .field input, dialog .field .choice")
+      .evaluateAll((es) =>
+        es.map((e) => {
+          const r = e.getBoundingClientRect();
+          return [r.left, r.right];
+        }),
+      );
+    assert.ok(
+      controls.every(
+        (r) =>
+          Math.abs(r[0] - controls[0][0]) < 1 &&
+          Math.abs(r[1] - controls[0][1]) < 1,
+      ),
+      "Form fields aligned",
+    );
+    await capture("Access edit " + width);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(origin);
+  await page.locator(".estimate-row").first().waitFor();
+  const warmCount = paymentReads;
+  await page.waitForTimeout(1400); // Owner prefetch includes a deliberately slow 700 ms response.
+  assert.ok(paymentReads > warmCount, "Owner warms Payments before navigation");
+  const loadedCount = paymentReads;
+  const paymentsLink = page.locator('#main-navigation a[href="/payments"]');
+  const openedAt = performance.now();
+  await paymentsLink.click();
+  await page
+    .locator(".payments-table")
+    .getByText("Payment fixture", { exact: true })
+    .waitFor();
+  assert.ok(
+    performance.now() - openedAt < 650,
+    "Cached navigation avoids the 700 ms request",
+  );
+  assert.equal(
+    paymentReads,
+    loadedCount,
+    "Fresh prefetch reused on navigation",
+  );
+  paymentAmount = 300;
+  await page
+    .getByRole("button", {
+      name: language === "ru" ? "Обновить платежи" : "Refresh payments",
+      exact: true,
+    })
+    .click();
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".payments-result-bar strong")
+      ?.textContent.includes("300"),
+  );
+  assert.equal(
+    paymentReads,
+    loadedCount + 1,
+    "Explicit refresh bypasses freshness cache",
+  );
+  await page.locator('#main-navigation a[href="/"]').click();
+  await page.locator('#main-navigation a[href="/payments"]').click();
+  assert.ok(
+    (await page.locator(".payments-result-bar strong").textContent()).includes(
+      "300",
+    ),
+  );
+  assert.equal(
+    paymentReads,
+    loadedCount + 1,
+    "Return navigation retains the latest snapshot",
+  );
+  console.log(
+    "PASS Access alignment at 6 widths; Payments prefetch, instant return and fresh explicit refresh",
+  );
   owner = false;
-  await page.reload();
+  await page.goto(origin + "/estimates/" + est.id);
   await page
     .getByRole("button", { name: label("Zones and prices only"), exact: true })
     .waitFor();

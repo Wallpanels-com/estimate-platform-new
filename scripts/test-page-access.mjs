@@ -47,6 +47,7 @@ try {
     format: "esm",
     jsx: "automatic",
     write: false,
+    loader: { ".css": "empty" },
     define: { "import.meta.env.VITE_API_ORIGIN": '""' },
   });
   await writeFile(resolve(dir, "app.mjs"), bundle.outputFiles[0].contents);
