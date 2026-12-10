@@ -1,3 +1,4 @@
+import StableLabel from "./StableLabel";
 import { useAuth } from "../lib/auth";
 import PriceFields from "./PriceFields";
 import { useEffect, useState, useRef } from "react";
@@ -120,7 +121,9 @@ function PriceRow({
             }}
           >
             <Pencil size={15} />
-            {t(price?.amount == null ? "Set zone price" : "Edit")}
+            <StableLabel
+              text={price?.amount == null ? "Set zone price" : "Edit"}
+            />
           </Button>
         )}
       </div>
@@ -227,11 +230,11 @@ function PriceRow({
               disabled={saving || disabled}
             >
               <Check size={16} />
-              {t("Save")}
+              <StableLabel text="Save" />
             </Button>
             <Button disabled={saving} onClick={close}>
               <X size={16} />
-              {t("Cancel")}
+              <StableLabel text="Cancel" />
             </Button>
           </div>
           {error && (
@@ -272,9 +275,7 @@ export default function ZonePrices({
   return (
     <section className="zone-prices" aria-label={t("Zones and prices only")}>
       <p id="manual-total-help" className="form-hint">
-        {t(
-          "Set a single amount or range for each zone. The PDF total adds all lower and upper prices separately. No extra tax or markup is added.",
-        )}
+        <StableLabel text="Set a single amount or range for each zone. The PDF total adds all lower and upper prices separately. No extra tax or markup is added." />
       </p>
       {!zones.length && <p>{t("Add a zone to set its price.")}</p>}
       {zones.map((zone) => (

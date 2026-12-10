@@ -7,6 +7,7 @@ import { ModalPresence, Button, Confirm, Modal, useNotice } from "./ui";
 import ActionMenu from "./ActionMenu";
 import ProtectedImage from "./ProtectedImage";
 import PastePhoto from "./PastePhoto";
+import StableLabel from "./StableLabel";
 import PhotoPicker from "./PhotoPicker";
 export default function Photos({
   zone,
@@ -103,9 +104,7 @@ export default function Photos({
       {finalMode && !zone.images.length ? (
         <p className="rail-footnote" role="status">
           <strong>
-            {t(
-              "Add at least one photo to this zone to generate a Final Estimate.",
-            )}
+            <StableLabel text="Add at least one photo to this zone to generate a Final Estimate." />
           </strong>
         </p>
       ) : null}

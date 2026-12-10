@@ -444,12 +444,12 @@ fieldset.form-grid {
   display: flex;
   justify-content: flex-end;
 }
-html[lang="ru"] .project-summary .button {
+.project-summary .button {
   white-space: normal;
   text-align: center;
   line-height: 1.4;
 }
-html[lang="ru"] .line-head {
+.line-head {
   line-height: 1.4;
 }
 .app-shell {

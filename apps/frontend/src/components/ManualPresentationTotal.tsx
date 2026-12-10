@@ -1,3 +1,4 @@
+import StableLabel from "./StableLabel";
 import { useAuth } from "../lib/auth";
 import PriceFields from "./PriceFields";
 import { useEffect, useRef, useState } from "react";
@@ -269,11 +270,13 @@ export default function ManualPresentationTotal({
       )}
       {(editing || amount !== null) && (
         <p id="manual-total-help" className="manual-total-help">
-          {t(
-            preview && !editing
-              ? "Custom total. Prices and tax are hidden."
-              : "PDF shows your amount or range. Item prices are hidden; no extra tax is added.",
-          )}
+          <StableLabel
+            text={
+              preview && !editing
+                ? "Custom total. Prices and tax are hidden."
+                : "PDF shows your amount or range. Item prices are hidden; no extra tax is added."
+            }
+          />
         </p>
       )}
       {amount !== null && !editing && (
@@ -285,7 +288,9 @@ export default function ManualPresentationTotal({
           onClick={() => void save({ amount: null })}
         >
           <RotateCcw size={15} aria-hidden="true" />
-          {t(preview ? "Use calculated total" : "Restore calculated total")}
+          <StableLabel
+            text={preview ? "Use calculated total" : "Restore calculated total"}
+          />
         </Button>
       )}
       {error && (

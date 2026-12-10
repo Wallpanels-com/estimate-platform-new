@@ -1343,5 +1343,9 @@
   "Delete employee?": "Удалить сотрудника?",
   "Delete {0}? They will lose access and disappear from this list. Their estimates and history will be kept.": "Удалить {0}? Сотрудник потеряет доступ и исчезнет из списка. Его сметы и история сохранятся.",
   "You cannot delete your own account or the platform owner.": "Нельзя удалить свой аккаунт или владельца платформы.",
-  "Delete": "Удалить"
+  "Delete": "Удалить",
+  "No prices": "Без цен",
+  "Zones": "Зоны",
+  "PDF total": "Итог",
+  "Qty": "Кол-во"
 }

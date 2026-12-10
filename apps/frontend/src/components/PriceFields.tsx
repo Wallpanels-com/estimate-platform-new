@@ -1,3 +1,4 @@
+import StableLabel from "./StableLabel";
 import { useId } from "react";
 import { useI18n } from "../lib/i18n";
 import PresentationAmountInput from "./PresentationAmountInput";
@@ -24,7 +25,9 @@ export default function PriceFields({
     <div className="price-entry">
       <div className="price-entry-fields">
         <label>
-          <span>{t("Amount / from ($)")}</span>
+          <span>
+            <StableLabel text="Amount / from ($)" />
+          </span>
           <PresentationAmountInput
             autoFocus
             value={lower}
@@ -37,7 +40,10 @@ export default function PriceFields({
         </label>
         <label>
           <span>
-            {t("Up to ($)")} <small>{t("optional")}</small>
+            <StableLabel text="Up to ($)" />{" "}
+            <small>
+              <StableLabel text="optional" />
+            </small>
           </span>
           <PresentationAmountInput
             value={upper}
@@ -49,7 +55,9 @@ export default function PriceFields({
           />
         </label>
       </div>
-      <p id={help}>{t("For one price, leave the second field empty.")}</p>
+      <p id={help}>
+        <StableLabel text="For one price, leave the second field empty." />
+      </p>
     </div>
   );
 }

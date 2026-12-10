@@ -85,6 +85,22 @@ for (const dir of ["pages", "components"])
           `Missing translation in ${file}: ${node.arguments[0].text}`,
         );
       }
+      if (
+        (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+        node.tagName.getText(source) === "StableLabel"
+      ) {
+        const text = node.attributes.properties.find(
+          (attribute) =>
+            ts.isJsxAttribute(attribute) &&
+            attribute.name.getText(source) === "text",
+        )?.initializer;
+        if (text && ts.isStringLiteral(text)) {
+          assert.ok(
+            text.text in dict,
+            `Missing stable-label translation in ${file}: ${text.text}`,
+          );
+        }
+      }
       // Data sent to the API must remain independent from display language.
       if (
         ts.isJsxAttribute(node) &&
@@ -106,8 +122,19 @@ assert.ok(
   "Default section grouping must use its stored English key",
 );
 const builder = readFileSync(`${root}/pages/Builder.tsx`, "utf8");
-assert.ok(builder.includes('["estimate", t("Estimate"), List]'));
-assert.ok(builder.includes('["zones", t("Zones & summary"), Layers]'));
+assert.ok(builder.includes('["estimate", "Estimate", List]'));
+assert.ok(builder.includes('["zones", "Zones & summary", Layers]'));
+assert.ok(builder.includes("aria-label={t(String(label))}"));
+for (const key of [
+  "Estimate",
+  "Photos",
+  "Zones & summary",
+  "Zones",
+  "No prices",
+  "PDF total",
+]) {
+  assert.ok(key in dict, `Missing workspace control translation: ${key}`);
+}
 console.log(
   "EN/RU tests passed: persistence/fallback, translations, plural forms, placeholders and unchanged API data keys.",
 );

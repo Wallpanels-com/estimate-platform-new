@@ -1,3 +1,4 @@
+import StableLabel from "./StableLabel";
 import type { ClipboardEvent } from "react";
 import { useI18n } from "../lib/i18n";
 
@@ -28,7 +29,9 @@ export default function PastePhoto({
   }
   return (
     <label className="photo-paste">
-      <span>{t("Or paste an image")}</span>
+      <span>
+        <StableLabel text="Or paste an image" />
+      </span>
       <textarea
         rows={2}
         value=""

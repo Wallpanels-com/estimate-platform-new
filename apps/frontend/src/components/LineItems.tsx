@@ -1,4 +1,5 @@
 import Select from "./Select";
+import StableLabel from "./StableLabel";
 import AutosaveNumber from "./AutosaveNumber";
 import { useI18n } from "../lib/i18n";
 import { useId, useState } from "react";
@@ -19,8 +20,6 @@ interface Props {
 }
 
 export function Description({ text }: { text: string }) {
-  const { t } = useI18n();
-
   const [expanded, setExpanded] = useState(false);
   const id = useId();
   return (
@@ -43,7 +42,7 @@ export function Description({ text }: { text: string }) {
           aria-controls={id}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? t("Show less") : t("Read description")}
+          <StableLabel text={expanded ? "Show less" : "Read description"} />
         </button>
       ) : null}
     </div>
@@ -277,10 +276,10 @@ export default function LineItems({
               </strong>
             </header>
             <div className="line-head" aria-hidden="true">
-              <span>{t("Work item")}</span>
-              <span>{t("Quantity")}</span>
-              <span>{t("Unit price")}</span>
-              <span>{t("Total")}</span>
+              <StableLabel text="Work item" />
+              <StableLabel text="Quantity" />
+              <StableLabel text="Unit price" />
+              <StableLabel text="Total" />
               <span />
             </div>
             {group.map((item) => (
@@ -309,7 +308,9 @@ export default function LineItems({
                 item.quantity == null &&
                 item.unit_price == null &&
                 Number(item.total_price) > 0 ? (
-                  <div className="fixed-amount-label">{t("Fixed amount")}</div>
+                  <div className="fixed-amount-label">
+                    <StableLabel text="Fixed amount" />
+                  </div>
                 ) : (
                   (["quantity", "unit_price"] as const).map((field) => (
                     <label
@@ -317,7 +318,9 @@ export default function LineItems({
                       key={field}
                     >
                       <span>
-                        {field === "quantity" ? t("Quantity") : t("Unit price")}
+                        <StableLabel
+                          text={field === "quantity" ? "Qty" : "Unit price"}
+                        />
                       </span>
                       <div className="number-control">
                         <AutosaveNumber

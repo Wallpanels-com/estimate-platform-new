@@ -1,3 +1,4 @@
+import StableLabel from "../components/StableLabel";
 import { estimateHeading, estimateSubtitle } from "../lib/estimateHeading";
 import FittedAmount from "../components/FittedAmount";
 import ZonePrices, {
@@ -426,7 +427,7 @@ export default function Builder() {
       <div className="error-page">
         <Link to={firstPage(me)} className="button secondary">
           <ArrowLeft size={16} />
-          {t("Estimates")}
+          <StableLabel text="Estimates" />
         </Link>
         <ErrorNotice retry={() => query.refetch()}>
           {errorMessage(query.error)}
@@ -476,7 +477,9 @@ export default function Builder() {
         <div className="builder-heading">
           <Link to={firstPage(me)} className="back-link">
             <ArrowLeft size={17} />
-            <span>{t("Estimates")}</span>
+            <span>
+              <StableLabel text="Estimates" />
+            </span>
           </Link>
           <div className="min-zero">
             <h1 title={estimate.title || ""}>{heading}</h1>
@@ -524,13 +527,17 @@ export default function Builder() {
             ) : (
               <Check size={14} aria-hidden="true" />
             )}
-            {busy
-              ? t("Saving…")
-              : saveFailed
-                ? t("Not saved")
-                : hasDrafts
-                  ? t("Unsaved changes")
-                  : t("Saved")}
+            <StableLabel
+              text={
+                busy
+                  ? "Saving…"
+                  : saveFailed
+                    ? "Not saved"
+                    : hasDrafts
+                      ? "Unsaved changes"
+                      : "Saved"
+              }
+            />
           </span>
           {canAccess(me, "estimates") ? (
             <div
@@ -542,14 +549,14 @@ export default function Builder() {
                 disabled={busy || hasDrafts || exporting === "pdf"}
                 onClick={() => switchMode("pre")}
               >
-                {t("Pre-estimate")}
+                <StableLabel text="Pre-estimate" />
               </button>
               <button
                 aria-pressed={pdfMode === "final"}
                 disabled={busy || hasDrafts || exporting === "pdf"}
                 onClick={() => switchMode("final")}
               >
-                {t("Final")}
+                <StableLabel text="Final" />
               </button>
             </div>
           ) : null}
@@ -567,19 +574,20 @@ export default function Builder() {
       ) : null}
       <nav className="workspace-tabs" aria-label={t("Builder panels")}>
         {[
-          ["estimate", t("Estimate"), List],
-          ["photos", t("Photos"), Image],
-          ["zones", t("Zones & summary"), Layers],
+          ["estimate", "Estimate", List],
+          ["photos", "Photos", Image],
+          ["zones", "Zones & summary", Layers],
         ].map(([value, label, Icon]) => {
           const I = Icon as typeof List;
           return (
             <button
               key={String(value)}
+              aria-label={t(String(label))}
               aria-pressed={panel === value}
               onClick={() => setPanel(String(value))}
             >
               <I size={17} />
-              {t(String(label))}
+              <StableLabel text={value === "zones" ? "Zones" : String(label)} />
             </button>
           );
         })}
@@ -720,14 +728,16 @@ export default function Builder() {
             <>
               <div className="scope-toolbar">
                 <div>
-                  <h2>{t("Zone prices")}</h2>
+                  <h2>
+                    <StableLabel text="Zone prices" />
+                  </h2>
                   {!preview && (
                     <span>{t("Grand total is calculated automatically")}</span>
                   )}
                 </div>
                 <Button onClick={() => setZoneForm("new")}>
                   <Plus size={16} />
-                  {t("Add zone")}
+                  <StableLabel text="Add zone" />
                 </Button>
               </div>
               <ZonePrices
@@ -803,7 +813,9 @@ export default function Builder() {
                     onClick={() => setZoneForm("edit")}
                   >
                     <Pencil size={15} />
-                    <span>{t("Edit zone")}</span>
+                    <span>
+                      <StableLabel text="Edit zone" />
+                    </span>
                   </Button>
                 </div>
                 {[
@@ -852,7 +864,7 @@ export default function Builder() {
                     onClick={() => setAdding("calculator")}
                   >
                     <Plus size={16} />
-                    {t("Add items")}
+                    <StableLabel text="Add items" />
                   </Button>
                 </div>
               </div>
@@ -900,13 +912,15 @@ export default function Builder() {
                       onClick={() => setNotesZone(zone.id)}
                     >
                       <Pencil size={16} />
-                      {t(
-                        estimate.pdf_layout?.zone_presentation_notes_trial?.[
-                          zone.id
-                        ]?.notes.length
-                          ? "Edit notes"
-                          : "Add note",
-                      )}
+                      <StableLabel
+                        text={
+                          estimate.pdf_layout?.zone_presentation_notes_trial?.[
+                            zone.id
+                          ]?.notes.length
+                            ? "Edit notes"
+                            : "Add note"
+                        }
+                      />
                     </Button>
                   </div>
                   {estimate.pdf_layout?.zone_presentation_notes_trial?.[zone.id]
@@ -920,7 +934,7 @@ export default function Builder() {
                     </ul>
                   ) : (
                     <p className="form-hint">
-                      {t("Add exclusions or other notes without a price.")}
+                      <StableLabel text="Add exclusions or other notes without a price." />
                     </p>
                   )}
                 </section>
@@ -955,7 +969,7 @@ export default function Builder() {
                     onClick={() => setRangeZone(zone.id)}
                   >
                     <Settings2 size={16} />
-                    {t("Price range")}
+                    <StableLabel text="Price range" />
                   </Button>
                   {rangeQuery.isError ? (
                     <ErrorNotice retry={() => void rangeQuery.refetch()}>
@@ -981,7 +995,7 @@ export default function Builder() {
               action={
                 <Button variant="primary" onClick={() => setZoneForm("new")}>
                   <Plus size={16} />
-                  {t("Add zone")}
+                  <StableLabel text="Add zone" />
                 </Button>
               }
             >
@@ -1085,7 +1099,7 @@ export default function Builder() {
               disabled={busy}
             >
               <Plus size={16} />
-              {t("Add zone")}
+              <StableLabel text="Add zone" />
             </Button>
           </section>
           <section
@@ -1112,11 +1126,13 @@ export default function Builder() {
                     <strong>{t("Total pending")}</strong>
                   )}
                   <p className="form-hint">
-                    {t(
-                      zonePrices.complete
-                        ? "Sum of zone prices. Updates automatically."
-                        : "Set a price for every zone to complete the total.",
-                    )}
+                    <StableLabel
+                      text={
+                        zonePrices.complete
+                          ? "Sum of zone prices. Updates automatically."
+                          : "Set a price for every zone to complete the total."
+                      }
+                    />
                   </p>
                 </div>
               ) : estimate.manual_total_trial ? (

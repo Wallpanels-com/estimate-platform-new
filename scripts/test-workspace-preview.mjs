@@ -33,7 +33,41 @@ const zone = {
   linear_footage: null,
   notes: null,
   subtotal: 43770,
-  line_items: [],
+  line_items: [
+    {
+      id: "fixture-calculated-item",
+      estimate_id: "00000000-0000-4000-8000-000000000001",
+      zone_id: "00000000-0000-4000-8000-000000000002",
+      section: "General",
+      sort_order: 0,
+      name: "Wall panels",
+      description:
+        "A long description for the wall panels that can be expanded to read all of the installation details and finishes.",
+      calc_type: "sf",
+      quantity: 108,
+      unit: "SF",
+      unit_price: 391.3888889,
+      original_unit_price: 391.3888889,
+      total_price: 42270,
+      is_tbd: false,
+    },
+    {
+      id: "fixture-fixed-item",
+      estimate_id: "00000000-0000-4000-8000-000000000001",
+      zone_id: "00000000-0000-4000-8000-000000000002",
+      section: "General",
+      sort_order: 1,
+      name: "Installation",
+      description: null,
+      calc_type: "fixed",
+      quantity: null,
+      unit: null,
+      unit_price: null,
+      original_unit_price: null,
+      total_price: 1500,
+      is_tbd: false,
+    },
+  ],
   images: [],
 };
 const original = {
@@ -319,8 +353,62 @@ async function buttonLabelsFit(label) {
     label + " equal export row",
   );
 }
+async function stableLanguageGeometry(name) {
+  if (!(await page.locator(".builder-root").count())) return;
+  const selectors =
+    ".builder-root button, .builder-header .back-link, .price-entry-fields input, .number-control input";
+  const geometry = () =>
+    page.locator(selectors).evaluateAll((es) =>
+      es
+        .map((e, index) => {
+          const r = e.getBoundingClientRect();
+          return {
+            index,
+            label: e.textContent,
+            x: r.x,
+            y: r.y + scrollY,
+            w: r.width,
+            h: r.height,
+          };
+        })
+        .filter((r) => r.w && r.h),
+    );
+  const before = await geometry();
+  const other = language === "ru" ? "en" : "ru";
+  await page
+    .getByRole("button", {
+      name: other === "ru" ? "Русский" : "English",
+      exact: true,
+    })
+    .click();
+  await page.waitForFunction(
+    (lang) => document.documentElement.lang === lang,
+    other,
+  );
+  const after = await geometry();
+  const shifts = before.flatMap((r) => {
+    const next = after.find((e) => e.index === r.index);
+    return !next ||
+      ["x", "y", "w", "h"].some((k) => Math.abs(r[k] - next[k]) > 1)
+      ? [{ before: r, after: next }]
+      : [];
+  });
+  assert.deepEqual(shifts, [], name + " language layout shift");
+  await buttonLabelsFit(name + " alternate language");
+  await page
+    .getByRole("button", {
+      name: language === "ru" ? "Русский" : "English",
+      exact: true,
+    })
+    .click();
+  await page.waitForFunction(
+    (lang) => document.documentElement.lang === lang,
+    language,
+  );
+}
 async function capture(name) {
   await buttonLabelsFit(name);
+  await stableLanguageGeometry(name);
   await page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
 }
 try {
