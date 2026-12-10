@@ -1267,9 +1267,9 @@ export default function Builder() {
                 }
               >
                 <Eye size={20} aria-hidden="true" />
-                {preview && <span>{t("Preview")}</span>}
               </Button>
               <Button
+                className={preview ? "export-pdf" : undefined}
                 busy={exporting === "pdf"}
                 disabled={!!exporting || busy}
                 onClick={() => exportFile("pdf")}
@@ -1296,6 +1296,7 @@ export default function Builder() {
                 {preview && <span>PDF</span>}
               </Button>
               <Button
+                className={preview ? "export-excel" : undefined}
                 busy={exporting === "xlsx"}
                 disabled={!!exporting || busy}
                 onClick={() => exportFile("xlsx")}

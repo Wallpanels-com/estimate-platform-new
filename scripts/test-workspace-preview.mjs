@@ -105,7 +105,7 @@ await page.route("**/api/v1/**", async (route) => {
       role: "user",
       is_active: true,
       onboarding_completed: true,
-      workspace_preview_enabled: owner,
+      workspace_preview_enabled: true,
       page_access: [
         "estimates",
         "quick_estimate",
@@ -299,6 +299,25 @@ async function buttonLabelsFit(label) {
       }),
     );
   assert.deepEqual(problems, [], label + " button text clipping");
+  const geometry = await page
+    .locator(".summary-document-actions button")
+    .evaluateAll((es) =>
+      es
+        .map((e) => {
+          const r = e.getBoundingClientRect();
+          return { width: r.width, height: r.height, top: r.top };
+        })
+        .filter((r) => r.width),
+    );
+  assert.ok(
+    geometry.every(
+      (r) =>
+        Math.abs(r.width - geometry[0].width) < 1 &&
+        Math.abs(r.height - geometry[0].height) < 1 &&
+        Math.abs(r.top - geometry[0].top) < 1,
+    ),
+    label + " equal export row",
+  );
 }
 async function capture(name) {
   await buttonLabelsFit(name);
@@ -630,11 +649,11 @@ try {
   owner = false;
   await page.goto(origin + "/estimates/" + est.id);
   await page
-    .getByRole("button", { name: label("Zones and prices only"), exact: true })
+    .getByRole("button", { name: label("By zone"), exact: true })
     .waitFor();
   assert.equal(
     await page.locator("body").getAttribute("data-workspace-preview"),
-    null,
+    "true",
   );
   await page
     .getByRole("button", {
@@ -646,10 +665,10 @@ try {
     await page
       .getByRole("button", { name: label("Range"), exact: true })
       .count(),
-    1,
+    0,
   );
-  assert.equal(await lower().count(), 0);
-  await capture("Employee unchanged");
+  assert.equal(await lower().count(), 1);
+  await capture("Employee shared interface");
   await page.getByRole("textbox").first().press("Escape");
   owner = true;
   listMode = "empty";
@@ -663,7 +682,7 @@ try {
     .first()
     .waitFor();
   await capture("Register error");
-  console.log("PASS employee isolation and register empty/error states");
+  console.log("PASS shared employee interface and register empty/error states");
   assert.deepEqual(errors, []);
   console.log("PASS no browser JavaScript errors");
 } finally {

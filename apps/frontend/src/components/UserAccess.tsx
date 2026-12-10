@@ -106,15 +106,6 @@ function AccessForm({
       }}
     >
       <div className="modal-body access-body" aria-busy={busy}>
-        <div>
-          <strong>{user.name || user.email}</strong>
-          <p className="form-hint">{user.email}</p>
-        </div>
-        <p className="form-hint">
-          {t(
-            "Choose which pages this employee can open. Changes apply to their current session.",
-          )}
-        </p>
         {error ? <ErrorNotice retry={reload}>{error}</ErrorNotice> : null}
         <PageAccessOptions
           pages={pages}

@@ -36,7 +36,7 @@ async def get_current_user(
         raise HTTPException(status_code=401, detail="Invalid token payload")
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if not user or not user.is_active or payload.get("ver", 0) != user.token_version:
+    if not user or getattr(user, "deleted_at", None) or not user.is_active or payload.get("ver", 0) != user.token_version:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     db.info["actor"] = {"id": user.id, "name": user.name or user.email}
     if request is not None:

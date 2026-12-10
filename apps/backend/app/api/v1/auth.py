@@ -58,7 +58,7 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db), request:
         return TokenResponse(access_token=await sign_in(db, claims))
     result = await db.execute(select(User).where(User.email == str(data.email).lower()))
     user = result.scalar_one_or_none()
-    if not user or not user.is_active or not verify_password(data.password, user.password_hash):
+    if not user or getattr(user, "deleted_at", None) or not user.is_active or not verify_password(data.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     token = create_access_token({"sub": str(user.id), "ver": user.token_version})
     return TokenResponse(access_token=token)
@@ -77,10 +77,11 @@ async def portal_exchange(data: PortalCode, db: AsyncSession = Depends(get_db)):
 
 def user_profile(user: User) -> UserOut:
     profile = UserOut.model_validate(user)
-    from app.services.page_access import allowed_pages, is_access_manager, can_use_owner_preview
+    from app.services.page_access import allowed_pages, is_access_manager
     profile.page_access = allowed_pages(user)
     profile.can_manage_access = is_access_manager(user)
-    profile.workspace_preview_enabled = can_use_owner_preview(user)
+    # Compatibility field for the released interface; not an authorization grant.
+    profile.workspace_preview_enabled = bool(user.is_active and not getattr(user, "deleted_at", None))
     from app.services.page_access import can_view_sales
     profile.sales_control_enabled = can_view_sales(user)
     from app.services.zone_ranges import available

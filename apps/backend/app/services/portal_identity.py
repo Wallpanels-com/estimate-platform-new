@@ -53,7 +53,7 @@ async def resolve_user(db, claims):
             password_hash=get_password_hash(secrets.token_urlsafe(32)), page_access=[], token_version=0
         ).on_conflict_do_nothing(index_elements=['id']))
         user = await db.get(User, user_id, populate_existing=True)
-    if not user.is_active:
+    if getattr(user, "deleted_at", None) or not user.is_active:
         raise HTTPException(401, 'This account is inactive.')
     if not owner and user.name != claims['name']:
         user.name = claims['name']

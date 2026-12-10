@@ -89,7 +89,10 @@ try {
     grants,
     puts = [],
     creates = [],
-    fail = false;
+    fail = false,
+    removed = false,
+    deletes = 0,
+    deleteFail = false;
   const employee = {
     id: "employee",
     email: "staff",
@@ -105,6 +108,12 @@ try {
   globalThis.fetch = async (path, options = {}) => {
     let body;
     if (path.endsWith("/auth/me")) body = profile;
+    else if (path.endsWith("/users/employee") && options.method === "DELETE") {
+      deletes++;
+      if (deleteFail) return new Response(JSON.stringify({detail:"Deletion failed. Retry."}), {status:500});
+      removed = true;
+      return new Response(null, {status:204});
+    }
     else if (path.endsWith("/users/employee/access")) {
       if (options.method === "PUT") {
         puts.push(JSON.parse(options.body));
@@ -121,7 +130,7 @@ try {
       body = grants;
     } else if (path.endsWith("/users")) {
       if (options.method === "POST") { creates.push(JSON.parse(options.body)); body = {...employee, ...creates.at(-1)}; }
-      else body = [employee];
+      else body = removed ? [] : [employee];
     }
     else throw Error("Unexpected request " + path);
     return new Response(JSON.stringify(body), {
@@ -143,6 +152,7 @@ try {
       protected_owner: false,
     };
     puts = [];
+    removed = false; deletes = 0; deleteFail = false;
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: 0 } },
     });
@@ -215,6 +225,8 @@ try {
     for (let i = 0; i < 10 && !document.querySelector(".access-options"); i++)
       await act(async () => new Promise((r) => setTimeout(r, 10)));
     const boxes = [...document.querySelectorAll(".access-options input")];
+    assert.equal(document.querySelector('.access-body > div'), null, 'Redundant identity block removed');
+    assert.equal(document.querySelector('.access-body > .form-hint'), null, 'Redundant instructions removed');
     assert.equal(boxes.length, PAGES.length);
     assert.ok(boxes.every((b) => b.checked));
     await act(async () => boxes[2].click());
@@ -255,11 +267,31 @@ try {
     document.querySelector('input[name=password]').value = 'SyntheticPassword123';
     await act(async () => document.querySelector('dialog form').dispatchEvent(new Event('submit', {bubbles:true,cancelable:true})));
     assert.deepEqual(creates.at(-1).page_access, ['estimates','hr']);
+    const remove = lang === 'ru' ? 'Удалить' : 'Delete';
+    const cancel = lang === 'ru' ? 'Отмена' : 'Cancel';
+    await act(async () => buttons(remove)[0].click());
+    assert.ok(document.querySelector('dialog').textContent.includes('Employee'));
+    assert.equal(deletes, 0, 'Opening confirmation does not delete');
+    await act(async () => buttons(cancel)[0].click());
+    assert.equal(deletes, 0, 'Cancel leaves employee intact');
+    await act(async () => buttons(remove)[0].click());
+    deleteFail = true;
+    await act(async () => document.querySelector('dialog .button.danger').click());
+    assert.equal(deletes, 1);
+    assert.ok(document.querySelector('dialog [role="alert"]'));
+    assert.equal(document.querySelectorAll('.team-table tbody tr').length, 1);
+    deleteFail = false;
+    await act(async () => document.querySelector('dialog .button.danger').click());
+    assert.equal(deletes, 2);
+    assert.equal(document.querySelector('dialog'), null);
+    assert.equal(document.querySelectorAll('.team-table tbody tr').length, 0, 'Deleted employee removed from list');
+
 
     await act(async () => root.unmount());
     client.clear();
     ({ root, client } = await mount(lang, false));
     assert.equal(buttons(access).length, 0);
+    assert.equal(buttons(lang === 'ru' ? 'Удалить' : 'Delete').length, 0, 'Employee cannot delete accounts');
     assert.equal(
       buttons(lang === "ru" ? "Сбросить пароль" : "Reset password").length,
       0,

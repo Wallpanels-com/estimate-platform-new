@@ -1,5 +1,5 @@
-/* Personal preview: the server grants this attribute to the active owner only.
-   Keep every rule scoped, including portals and responsive overrides. */
+/* Released workspace interface. The compatibility attribute is supplied by auth
+   for active accounts; it does not grant page access or owner-only features. */
 body[data-workspace-preview="true"] {
   --text-caption: 12px;
   -webkit-font-smoothing: antialiased;
@@ -176,7 +176,7 @@ body[data-workspace-preview="true"] {
     font-size: 12px;
   }
   .summary-document-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .summary-document-actions > .button {
     gap: 8px;
@@ -184,7 +184,7 @@ body[data-workspace-preview="true"] {
     min-height: 44px;
   }
   .summary-document-actions > .button:first-child {
-    grid-column: 1 / -1;
+    grid-column: auto;
   }
 
   /* Same direct-entry form for zone prices and the presentation total. */
@@ -544,18 +544,7 @@ body[data-workspace-preview="true"] {
   }
 }
 
-/* The owner's feedback launcher needs its own clearance below fixed-rail actions. */
-body[data-workspace-preview="true"]:has(.workspace-feedback-host) {
-  --feedback-clearance: 64px;
-  .project-summary {
-    padding-bottom: calc(16px + var(--feedback-clearance));
-  }
-  .main-page {
-    padding-bottom: calc(24px + var(--feedback-clearance));
-  }
-}
-
-/* Compact owner workspace: keep one zone per row and reserve height for the list. */
+/* Compact workspace: keep one zone per row and reserve height for the list. */
 body[data-workspace-preview="true"] {
   .zones-list {
     padding: 16px 12px;
@@ -632,14 +621,44 @@ body[data-workspace-preview="true"] {
     margin-top: 8px;
   }
   .summary-document-actions > .button {
-    min-height: 40px;
-    padding: 8px;
+    min-height: 44px;
+    height: 44px;
+    min-width: 0;
+    padding: 8px 4px;
+    gap: 4px;
+    font-size: 12px;
+    white-space: nowrap;
   }
-  .export-pdf-icon {
-    color: #b93831;
+  .summary-document-actions > .button svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
   }
+  .summary-document-actions > .button:first-child svg {
+    width: 20px;
+    height: 20px;
+  }
+  .summary-document-actions .export-pdf {
+    background: #b93831;
+    border-color: #b93831;
+    color: white;
+  }
+  .summary-document-actions .export-pdf:hover:not(:disabled) {
+    background: #9f2f29;
+    border-color: #9f2f29;
+  }
+  .summary-document-actions .export-excel {
+    background: #217346;
+    border-color: #217346;
+    color: white;
+  }
+  .summary-document-actions .export-excel:hover:not(:disabled) {
+    background: #195c37;
+    border-color: #195c37;
+  }
+  .export-pdf-icon,
   .export-excel-icon {
-    color: #217346;
+    color: currentColor;
   }
   .presentation-visibility button,
   .zone-card,
@@ -679,7 +698,7 @@ body[data-workspace-preview="true"] {
     width: 132px;
   }
   .team-table th:last-child {
-    width: 352px;
+    width: 458px;
   }
   .team-table td:last-child {
     width: auto;
@@ -719,7 +738,7 @@ body[data-workspace-preview="true"] {
   }
   .team-table .row-actions {
     display: grid;
-    grid-template-columns: 1.35fr 1fr 1fr;
+    grid-template-columns: 1.45fr repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
   .team-table .row-actions .button {
@@ -729,10 +748,22 @@ body[data-workspace-preview="true"] {
     font-size: 12px;
     white-space: nowrap;
   }
-  .team-table .row-actions .button:last-child {
+  .team-table .row-actions .team-access-action {
     color: var(--bronze-dark);
     border-color: #c9bca5;
     background: #fbf8f0;
+  }
+  .team-table .row-actions .team-delete-action {
+    color: #a9322c;
+    background: #fff2f0;
+    border-color: #edceca;
+  }
+  .team-table .row-actions .team-delete-action:hover:not(:disabled) {
+    background: #fce4df;
+    border-color: #dcb2ab;
+  }
+  .team-readonly .team-table th:last-child {
+    width: 120px;
   }
   .team-table tbody tr:last-child td {
     border-bottom: 0;
@@ -764,17 +795,6 @@ body[data-workspace-preview="true"] {
     gap: 8px;
   }
 
-  @media (min-width: 1100px) {
-    /* Feedback occupies the empty end of the export row, not an entire extra row. */
-    &:has(.workspace-feedback-host) .project-summary {
-      padding-bottom: 12px;
-    }
-    &:has(.workspace-feedback-host) .summary-document-actions {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 50px;
-      grid-template-rows: auto minmax(48px, auto);
-      align-items: center;
-    }
-  }
   @media (max-width: 1099px) {
     .project-summary {
       padding: 20px;
@@ -783,7 +803,7 @@ body[data-workspace-preview="true"] {
       padding: 20px;
     }
     .team-table th:last-child {
-      width: 326px;
+      width: 438px;
     }
     .team-table th:nth-child(2) {
       width: 118px;
@@ -822,7 +842,7 @@ body[data-workspace-preview="true"] {
       grid-column: 1 / -1;
     }
     .team-table .row-actions {
-      grid-template-columns: 1.35fr 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
   @media (max-width: 767px) {

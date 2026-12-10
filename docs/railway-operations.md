@@ -9,12 +9,14 @@ personal infrastructure must not be edited.
 - Repository: https://github.com/Wallpanels-com/estimate-platform-new, branch `main`.
 - Single Docker app serves the SPA and authenticated API, using PostgreSQL 18
   over Railway's private network and the `estimate-files` volume at `/data`.
-- Seven employee accounts use unique usernames and the same `user` role.
+- Employee accounts use unique usernames and the same `user` role.
   `email` remains the legacy API/database field name; a real email is not required.
   Temporary credentials are outside Git in a local owner-readable file.
-- Self-registration and permanent deletion are disabled. Any User can manage
-  employee accounts and edit the shared catalogue. Password changes revoke
-  previous tokens. Passwords are stored as bcrypt hashes.
+- Self-registration is disabled. Only the configured owner can manage employee
+  accounts and page access. Employee removal records `users.deleted_at`, revokes
+  sessions, and hides the account; authored estimates and history are preserved.
+  Temporary disabling remains reversible. Password changes revoke previous tokens.
+  Passwords are stored as bcrypt hashes.
 
 ## Releases and collaboration
 

@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, KeyRound, Pencil, ShieldCheck } from "lucide-react";
+import { Plus, KeyRound, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { request, post, patch, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import type { User } from "../lib/types";
 import {
   ModalPresence,
+  Confirm,
   Button,
   Field,
   Modal,
@@ -30,6 +31,9 @@ export default function Users() {
   });
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [accessUser, setAccessUser] = useState<User | null>(null);
+  const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteLock = useRef(false);
   const [passwordUser, setPasswordUser] = useState<User | null>(null);
   const [newPages, setNewPages] = useState<PageKey[]>([]);
   const [busy, setBusy] = useState(false);
@@ -104,7 +108,9 @@ export default function Users() {
       </section>
     );
   return (
-    <div className="team-page">
+    <div
+      className={`team-page${me?.can_manage_access ? "" : " team-readonly"}`}
+    >
       <header className="page-heading">
         <div>
           <h1>{t("Access")}</h1>
@@ -193,9 +199,23 @@ export default function Users() {
                           <KeyRound size={15} />
                           {t(preview ? "Password" : "Reset password")}
                         </Button>
-                        <Button onClick={() => setAccessUser(user)}>
+                        <Button
+                          className="team-access-action"
+                          onClick={() => setAccessUser(user)}
+                        >
                           <ShieldCheck size={15} />
                           {t("Access")}
+                        </Button>
+                        <Button
+                          className="team-delete-action"
+                          disabled={user.id === me?.id}
+                          onClick={() => {
+                            setDeleteError("");
+                            setDeletingUser(user);
+                          }}
+                        >
+                          <Trash2 size={15} />
+                          {t("Delete")}
                         </Button>
                       </div>
                     ) : (
@@ -208,6 +228,45 @@ export default function Users() {
           </table>
         </div>
       )}
+      <ModalPresence>
+        {deletingUser && (
+          <Confirm
+            title={t("Delete employee?")}
+            action={t("Delete")}
+            busy={busy}
+            error={deleteError}
+            onClose={() => {
+              if (!busy) setDeletingUser(null);
+            }}
+            onConfirm={async () => {
+              if (deleteLock.current) return;
+              deleteLock.current = true;
+              setBusy(true);
+              setDeleteError("");
+              try {
+                await request(`/users/${deletingUser.id}`, {
+                  method: "DELETE",
+                });
+                client.setQueryData<User[]>(["team-users"], (rows) =>
+                  rows?.filter((row) => row.id !== deletingUser.id),
+                );
+                await client.invalidateQueries({ queryKey: ["team-users"] });
+                setDeletingUser(null);
+              } catch (err) {
+                setDeleteError(errorMessage(err));
+              } finally {
+                deleteLock.current = false;
+                setBusy(false);
+              }
+            }}
+          >
+            {t(
+              "Delete {0}? They will lose access and disappear from this list. Their estimates and history will be kept.",
+              deletingUser.name || deletingUser.email,
+            )}
+          </Confirm>
+        )}
+      </ModalPresence>
       <ModalPresence>
         {accessUser ? (
           <UserAccess user={accessUser} onClose={() => setAccessUser(null)} />

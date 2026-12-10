@@ -13,6 +13,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String, nullable=True)
     role: Mapped[str] = mapped_column(String, default="user")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     page_access: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False)

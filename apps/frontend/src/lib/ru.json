@@ -1339,5 +1339,9 @@
   "Amounts in USD": "Суммы в USD",
   "PDF price range": "Диапазон PDF",
   "Custom total. Prices and tax are hidden.": "Своя сумма. Без цен и налога.",
-  "Accounts and page access": "Сотрудники и права доступа"
+  "Accounts and page access": "Сотрудники и права доступа",
+  "Delete employee?": "Удалить сотрудника?",
+  "Delete {0}? They will lose access and disappear from this list. Their estimates and history will be kept.": "Удалить {0}? Сотрудник потеряет доступ и исчезнет из списка. Его сметы и история сохранятся.",
+  "You cannot delete your own account or the platform owner.": "Нельзя удалить свой аккаунт или владельца платформы.",
+  "Delete": "Удалить"
 }
