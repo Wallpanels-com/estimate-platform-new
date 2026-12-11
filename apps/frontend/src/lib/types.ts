@@ -5,6 +5,8 @@ export interface User {
   photo_pair_trial_enabled?: boolean;
   service_agreement_trial_enabled?: boolean;
   sales_control_enabled?: boolean;
+  hr_preview_sections?: readonly string[];
+  hr_preview_team_enabled?: boolean;
   portal_managed?: boolean;
   id: string;
   email: string;

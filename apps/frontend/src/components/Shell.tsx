@@ -20,6 +20,7 @@ import { useAuth } from "../lib/auth";
 import { embeddedModule, isEmbedded } from "../lib/portal";
 import { canAccess, firstPage } from "../lib/access";
 import { Button } from "./ui";
+import HRPreviewNavigation from "./HRPreviewNavigation";
 export function Brand() {
   const { user } = useAuth();
   return (
@@ -106,6 +107,7 @@ export default function Shell() {
                 Payments
               </NavLink>
             )}
+            <HRPreviewNavigation />
             {(
               [
                 ["estimates", "/", "Estimates"],
@@ -128,7 +130,9 @@ export default function Shell() {
       </div>
     );
   return (
-    <div className={`app-shell${collapsed ? " nav-collapsed" : ""}`}>
+    <div
+      className={`app-shell${collapsed ? " nav-collapsed" : ""}${pathname.startsWith("/hr-preview") ? " hr2-workspace" : ""}`}
+    >
       <a className="skip-link" href="#main-content">
         {t("Skip to content")}
       </a>
@@ -238,6 +242,7 @@ export default function Shell() {
               <span className="nav-label">{t("HR department")}</span>
             </NavLink>
           ) : null}
+          <HRPreviewNavigation collapsed={collapsed} />
           {canAccess(user, "users") ? (
             <NavLink
               aria-label={t("Access")}

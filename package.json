@@ -28,6 +28,7 @@
     "audit:performance": ".venv/bin/python scripts/audit_performance.py",
     "test:access-ui": "node scripts/test-page-access.mjs",
     "test:hr-ui": "node scripts/test-hr-actions.mjs",
+    "test:hr-preview-ui": "node scripts/test-hr-preview-ui.mjs",
     "test:hr-ai-ui": "node scripts/test-hr-ai-ui.mjs",
     "test:modal-motion": "node scripts/test-modal-motion.mjs",
     "test:staff-profile": "node scripts/test-staff-profile.mjs",

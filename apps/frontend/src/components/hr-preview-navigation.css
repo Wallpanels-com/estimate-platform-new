@@ -1,0 +1,247 @@
+.hr2-nav-group {
+  position: relative;
+  width: 100%;
+}
+.hr2-workspace {
+  --nav: 232px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #fff;
+}
+.hr2-workspace .app-nav {
+  background: #202322;
+  gap: 24px;
+  padding: 24px 12px 16px;
+  overflow: hidden;
+}
+.hr2-workspace .nav-brand {
+  flex: 0 0 auto;
+}
+.hr2-workspace .app-nav #main-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.hr2-workspace .app-nav #main-navigation > a {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #d5d8d6;
+  border-radius: 4px;
+}
+.hr2-workspace .hr2-nav-trigger {
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 4px;
+  color: #f3f4f3;
+}
+.hr2-workspace .hr2-nav-children {
+  gap: 0;
+  padding: 4px 0 4px 24px;
+}
+.hr2-workspace .app-nav nav .hr2-nav-children > a {
+  min-height: 32px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 16px;
+  color: #cbd0cd;
+  border-radius: 4px;
+}
+.hr2-workspace .app-nav nav .hr2-nav-children > a:hover {
+  background: #303532;
+  color: #fff;
+}
+.hr2-workspace .app-nav nav .hr2-nav-children > a.active {
+  background: #3a413d;
+  color: #fff;
+}
+.hr2-workspace .nav-footer {
+  flex: 0 0 auto;
+  margin-top: auto;
+  gap: 8px;
+}
+.hr2-workspace .main-page {
+  padding: 24px 32px;
+  background: #fff;
+}
+.hr2-workspace.nav-collapsed {
+  --nav: 88px;
+}
+.hr2-workspace .hr2-nav-group.is-collapsed .hr2-nav-children {
+  padding: 8px;
+}
+.hr2-workspace .hr2-nav-group.is-collapsed .hr2-nav-children a {
+  color: #272c29;
+}
+@media (max-width: 767px) {
+  .hr2-workspace .app-nav {
+    overflow: visible;
+    gap: 12px;
+    padding: 16px 12px 8px;
+  }
+  .hr2-workspace .app-nav #main-navigation {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .hr2-workspace .main-page {
+    padding: 20px 16px;
+  }
+  .hr2-workspace .app-nav nav .hr2-nav-children > a {
+    color: #272c29;
+  }
+}
+.hr2-nav-trigger {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.hr2-nav-trigger:hover,
+.hr2-nav-group.is-active > .hr2-nav-trigger {
+  background: rgba(140, 153, 146, 0.13);
+}
+.hr2-nav-trigger > svg:first-child {
+  flex-shrink: 0;
+}
+.hr2-nav-chevron {
+  margin-left: auto;
+  transition: transform 0.15s ease;
+}
+.hr2-nav-chevron.is-open {
+  transform: rotate(180deg);
+}
+.hr2-nav-children {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0 8px 28px;
+}
+.app-nav nav .hr2-nav-children > a {
+  min-height: 32px;
+  padding: 7px 12px;
+  font-size: 11px;
+  border-radius: 6px;
+  white-space: normal;
+}
+.hr2-nav-children > strong {
+  font-size: 12px;
+  padding: 9px 12px;
+}
+.hr2-nav-group.is-collapsed .hr2-nav-chevron {
+  display: none;
+}
+.hr2-nav-group.is-collapsed .hr2-nav-trigger {
+  justify-content: center;
+  padding: 12px;
+}
+.hr2-nav-group.is-collapsed .hr2-nav-children {
+  position: fixed;
+  z-index: 90;
+  left: 76px;
+  top: 180px;
+  width: 225px;
+  max-height: calc(100dvh - 210px);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #dce2df;
+  border-radius: 12px;
+  background: #fff;
+  color: #283c34;
+  box-shadow: 0 12px 35px #172e2126;
+}
+.hr2-nav-group.is-collapsed .hr2-nav-children a {
+  color: #283c34;
+}
+.hr2-access-group {
+  grid-column: 1 / -1;
+  border: 1px solid #dae1dc;
+  border-radius: 12px;
+  padding: 12px;
+}
+.hr2-access-group > p {
+  font-size: 11px;
+  color: #68756d;
+  line-height: 1.6;
+  margin: 4px 5px 12px;
+}
+.hr2-access-group small {
+  margin-left: auto;
+  font-size: 10px;
+  color: #64766c;
+}
+.hr2-access-children {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding-left: 16px;
+}
+.hr2-access-children .access-option {
+  font-size: 12px;
+}
+.hr2-nav-trigger:focus-visible,
+.hr2-nav-children a:focus-visible {
+  outline: 2px solid #597d6c;
+  outline-offset: 2px;
+}
+.embedded-navigation .hr2-nav-group {
+  width: auto;
+}
+.embedded-navigation .hr2-nav-children {
+  position: absolute;
+  z-index: 80;
+  top: 100%;
+  left: 0;
+  min-width: 220px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #dce2df;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px #172e2120;
+}
+@media (max-width: 767px) {
+  .app-nav nav .hr2-nav-group {
+    width: auto;
+    flex-shrink: 0;
+  }
+  .hr2-nav-children {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 120px;
+    z-index: 90;
+    max-height: 65dvh;
+    overflow: auto;
+    padding: 10px;
+    border: 1px solid #dce2df;
+    border-radius: 12px;
+    background: #fff;
+    color: #283c34;
+    box-shadow: 0 12px 30px #172e2120;
+  }
+  .app-nav nav .hr2-nav-children > a {
+    color: #283c34;
+  }
+  .hr2-access-children {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hr2-nav-chevron {
+    transition: none;
+  }
+}

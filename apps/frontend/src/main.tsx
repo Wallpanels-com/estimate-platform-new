@@ -16,6 +16,8 @@ import PortalEmbed from "./components/PortalEmbed";
 import Shell from "./components/Shell";
 import ButtonHints from "./components/ButtonHints";
 import { PageGate, NoPageAccess } from "./components/PageGate";
+import { HRPreviewLanding } from "./components/HRPreviewNavigation";
+import { HR_PREVIEW_PAGES } from "./lib/access";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Auth from "./pages/Auth";
 import StaffFeedback from "./components/StaffFeedback";
@@ -30,6 +32,7 @@ const PriceBook = lazy(() => import("./pages/PriceBook"));
 const QuickEstimate = lazy(() => import("./pages/QuickEstimate"));
 const Staff = lazy(() => import("./pages/Staff"));
 const HR = lazy(() => import("./pages/HR"));
+const HRPreview = lazy(() => import("./pages/HRPreview"));
 const Users = lazy(() => import("./pages/Users"));
 const SalesControl = lazy(() => import("./pages/SalesControl"));
 const Payments = lazy(() => import("./pages/Payments"));
@@ -70,6 +73,19 @@ function App() {
           <Route element={<Shell />}>
             <Route path="sales-control" element={<SalesControl />} />
             <Route path="payments" element={<Payments />} />
+            <Route path="hr-preview" element={<HRPreviewLanding />} />
+            {HR_PREVIEW_PAGES.map((page) => (
+              <Route
+                key={page.key}
+                path={page.path}
+                element={
+                  <PageGate page={page.key}>
+                    <HRPreview section={page.section} />
+                  </PageGate>
+                }
+              />
+            ))}
+            <Route path="hr-preview/*" element={<HRPreviewLanding />} />
             <Route
               index
               element={

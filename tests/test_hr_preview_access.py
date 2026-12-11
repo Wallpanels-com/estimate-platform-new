@@ -1,0 +1,70 @@
+"""The pilot stays owner-only independently of prepared team grants."""
+import sys
+import uuid
+from pathlib import Path
+from types import SimpleNamespace as User
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from starlette.requests import Request
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'apps/backend'))
+from app.services import page_access as access
+
+
+class HRPreviewAccess(IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.owner = User(id=uuid.uuid4(), is_active=True, deleted_at=None, page_access=[])
+        self.employee = User(id=uuid.uuid4(), is_active=True, deleted_at=None, page_access=list(access.PAGES))
+
+    def request(self, path, method='GET'):
+        return Request({'type': 'http', 'method': method, 'path': '/api/v1' + path,
+                        'headers': [], 'query_string': b''})
+
+    async def test_every_section_and_export_stays_private_even_with_all_grants(self):
+        with patch.object(access.settings, 'ACCESS_MANAGER_USER_ID', self.owner.id), patch.object(access.settings, 'HR_PREVIEW_TEAM_ENABLED', False):
+            for section in access.HR_PREVIEW_SECTIONS:
+                for prefix in ('/hr-preview/', '/hr-preview/export/'):
+                    await access.authorize_request(self.owner, None, self.request(prefix + section))
+                    with self.assertRaises(HTTPException) as denied:
+                        await access.authorize_request(self.employee, None, self.request(prefix + section))
+                    self.assertEqual(denied.exception.status_code, 403)
+
+    async def test_owner_cannot_mutate_preview(self):
+        with patch.object(access.settings, 'ACCESS_MANAGER_USER_ID', self.owner.id):
+            for method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+                for section in access.HR_PREVIEW_SECTIONS:
+                    with self.assertRaises(HTTPException) as denied:
+                        await access.authorize_request(self.owner, None, self.request('/hr-preview/' + section, method))
+                    self.assertEqual(denied.exception.status_code, 405)
+
+    async def test_future_rollout_requires_parent_and_exact_section_no_old_hr_inheritance(self):
+        with patch.object(access.settings, 'HR_PREVIEW_TEAM_ENABLED', True):
+            for grants in (None, ['hr'], ['hr_preview'], ['hr_preview_leave']):
+                self.employee.page_access = grants
+                self.assertFalse(access.can_view_hr_preview(self.employee, 'leave'))
+            self.employee.page_access = ['hr_preview', 'hr_preview_leave']
+            self.assertTrue(access.can_view_hr_preview(self.employee, 'leave'))
+            self.assertFalse(access.can_view_hr_preview(self.employee, 'documents'))
+            self.assertFalse(access.can_view_hr_preview(self.employee, 'settings'))
+            self.assertFalse(access.can_view_hr_preview(self.employee, 'unknown'))
+            self.employee.page_access = []
+            self.assertFalse(access.can_view_hr_preview(self.employee, 'leave'))
+
+    async def test_owner_identity_inactive_deleted_and_portal_module_are_enforced(self):
+        with patch.object(access.settings, 'ACCESS_MANAGER_USER_ID', self.owner.id):
+            for attribute, value in (('is_active', False), ('deleted_at', '2026-12-11')):
+                original = getattr(self.owner, attribute)
+                setattr(self.owner, attribute, value)
+                self.assertFalse(access.can_view_hr_preview(self.owner, 'leave'))
+                setattr(self.owner, attribute, original)
+            self.owner._portal_profile = {'owner': True, 'module': 'other', 'pages': list(access.PAGES)}
+            self.assertFalse(access.can_view_hr_preview(self.owner, 'leave'))
+            self.employee._portal_profile = {'owner': True, 'module': None, 'pages': list(access.PAGES)}
+            self.assertFalse(access.can_view_hr_preview(self.employee, 'leave'))
+
+    async def test_original_hr_grant_is_unchanged(self):
+        self.employee.page_access = ['hr']
+        await access.authorize_request(self.employee, None, self.request('/hr/vacancies'))
+        self.assertFalse(access.can_view_hr_preview(self.employee, 'recruitment'))

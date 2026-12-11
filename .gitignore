@@ -8,9 +8,9 @@
 *.key
 
 # Dependencies and virtual environments
-.venv/
+.venv
 venv/
-node_modules/
+node_modules
 **/node_modules/
 
 # Runtime data: may contain clients, users, uploads and generated exports

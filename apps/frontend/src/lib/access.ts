@@ -1,9 +1,76 @@
+export const HR_PREVIEW_PAGES = [
+  {
+    key: "hr_preview_overview",
+    section: "overview",
+    label: "Overview",
+    ru: "Обзор",
+    path: "/hr-preview/overview",
+  },
+  {
+    key: "hr_preview_recruitment",
+    section: "recruitment",
+    label: "Recruitment",
+    ru: "Подбор",
+    path: "/hr-preview/recruitment",
+  },
+  {
+    key: "hr_preview_employees",
+    section: "employees",
+    label: "Employees",
+    ru: "Сотрудники",
+    path: "/hr-preview/employees",
+  },
+  {
+    key: "hr_preview_leave",
+    section: "leave",
+    label: "Leave & absences",
+    ru: "Отпуска и отсутствия",
+    path: "/hr-preview/leave",
+  },
+  {
+    key: "hr_preview_documents",
+    section: "documents",
+    label: "Documents",
+    ru: "Документы",
+    path: "/hr-preview/documents",
+  },
+  {
+    key: "hr_preview_onboarding",
+    section: "onboarding",
+    label: "Onboarding",
+    ru: "Адаптация",
+    path: "/hr-preview/onboarding",
+  },
+  {
+    key: "hr_preview_compensation",
+    section: "compensation",
+    label: "Compensation",
+    ru: "Начисления",
+    path: "/hr-preview/compensation",
+  },
+  {
+    key: "hr_preview_analytics",
+    section: "analytics",
+    label: "Analytics",
+    ru: "Аналитика",
+    path: "/hr-preview/analytics",
+  },
+  {
+    key: "hr_preview_settings",
+    section: "settings",
+    label: "Sources & settings",
+    ru: "Настройки",
+    path: "/hr-preview/settings",
+  },
+] as const;
 export const PAGES = [
   { key: "estimates", label: "Estimates", path: "/" },
   { key: "quick_estimate", label: "Quick estimate", path: "/quick-estimate" },
   { key: "price_book", label: "Price book", path: "/price-book" },
   { key: "users", label: "Access", path: "/users" },
   { key: "hr", label: "HR department", path: "/hr" },
+  { key: "hr_preview", label: "HR department 2", path: "/hr-preview" },
+  ...HR_PREVIEW_PAGES,
   { key: "sales_control", label: "Sales Control", path: "/sales-control" },
   { key: "payments", label: "Payments", path: "/payments" },
   { key: "trash", label: "Trash", path: "/trash" },
@@ -12,8 +79,15 @@ export type PageKey = (typeof PAGES)[number]["key"];
 type Grants = {
   page_access?: readonly string[] | null;
   can_manage_access?: boolean;
+  hr_preview_sections?: readonly string[];
 };
 export function canAccess(user: Grants | undefined, page: PageKey) {
+  if (page === "hr_preview") return !!user?.hr_preview_sections?.length;
+  if (page.startsWith("hr_preview_"))
+    return (
+      user?.hr_preview_sections?.includes(page.slice("hr_preview_".length)) ===
+      true
+    );
   return (
     !!user &&
     (user.can_manage_access === true ||

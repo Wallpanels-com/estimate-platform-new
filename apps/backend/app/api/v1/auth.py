@@ -84,6 +84,9 @@ def user_profile(user: User) -> UserOut:
     profile.workspace_preview_enabled = bool(user.is_active and not getattr(user, "deleted_at", None))
     from app.services.page_access import can_view_sales
     profile.sales_control_enabled = can_view_sales(user)
+    from app.services.page_access import can_view_hr_preview, HR_PREVIEW_SECTIONS
+    profile.hr_preview_sections = [section for section in HR_PREVIEW_SECTIONS if can_view_hr_preview(user, section)]
+    profile.hr_preview_team_enabled = settings.HR_PREVIEW_TEAM_ENABLED
     from app.services.zone_ranges import available
     profile.zone_ranges_enabled = available(user)
     from app.services.presentation_notes import available as notes_available

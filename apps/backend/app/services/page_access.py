@@ -6,7 +6,24 @@ from sqlalchemy import select
 from app.core.config import settings
 
 LEGACY_PAGES = ('estimates', 'quick_estimate', 'price_book', 'users', 'trash')
-PAGES = (*LEGACY_PAGES, 'hr', 'sales_control', 'payments')
+HR_PREVIEW_SECTIONS = ('overview', 'recruitment', 'employees', 'leave', 'documents',
+                       'onboarding', 'compensation', 'analytics', 'settings')
+HR_PREVIEW_PAGES = ('hr_preview', *(f'hr_preview_{section}' for section in HR_PREVIEW_SECTIONS))
+PAGES = (*LEGACY_PAGES, 'hr', 'sales_control', 'payments', *HR_PREVIEW_PAGES)
+
+
+def can_view_hr_preview(user, section):
+    if section not in HR_PREVIEW_SECTIONS or not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
+        return False
+    if can_use_owner_preview(user):
+        return True
+    if not settings.HR_PREVIEW_TEAM_ENABLED:
+        return False
+    identity = getattr(user, '_portal_profile', None)
+    if identity is not None and identity.get('module') not in (None, 'estimating'):
+        return False
+    grants = allowed_pages(user)
+    return 'hr_preview' in grants and f'hr_preview_{section}' in grants
 
 
 def can_use_owner_preview(user):
@@ -80,6 +97,14 @@ async def authorize_request(user, db, request):
     """One boundary for every authenticated API, including media and exports."""
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
+    if path == '/hr-preview' or path.startswith('/hr-preview/'):
+        match = re.fullmatch(r'/hr-preview/(?:export/)?([a-z]+)', path)
+        section = match.group(1) if match else ''
+        if not can_view_hr_preview(user, section):
+            raise HTTPException(403, 'HR department 2 is not available for your account.')
+        if method not in ('GET', 'HEAD'):
+            raise HTTPException(405, 'HR department 2 is read-only.')
+        return
     if path == '/payments' or path.startswith('/payments/'):
         if not can_view_payments(user):
             raise HTTPException(403, 'You do not have access to Payments. Contact Dmitry.')

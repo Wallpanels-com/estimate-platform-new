@@ -1,0 +1,119 @@
+"""Collector safety and heterogeneous-sheet regression checks; no personal data."""
+import importlib.util
+import io
+from datetime import datetime, time
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+MODULE = Path(__file__).resolve().parents[1] / 'scripts/hr_preview_sync.py'
+spec = importlib.util.spec_from_file_location('hr_preview_sync', MODULE)
+sync = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sync)
+
+
+class SyncTests(unittest.TestCase):
+    def source(self, ident=None, values=None):
+        return {'id':ident or next(i for i in sync.SOURCE_ALLOWLIST if i not in {sync.EMPLOYEES_ID,sync.VACATIONS_ID,sync.ARCHIVE_ID,sync.VACANCIES_ID}),
+                'title':'Fixture','last_success_at':'2026-01-01T00:00:00+00:00','state':'ready',
+                'tabs':[{'title':'Data','sheet_id':0,'read':True,'values':values or []}]}
+
+    def snapshot(self, source):
+        return sync.build_snapshot({'captured_at':'2026-01-01T00:00:00+00:00','sources':[source]})
+
+    def test_repeated_header_changes_mapping_and_does_not_invent_stage(self):
+        source = self.source(values=[['full_name','phone_number','lead_status'],['Candidate A','11111111','CREATED'],
+                                   ['email','full_name','phone_number'],['a@example.test','Candidate B','22222222']])
+        rows = self.snapshot(source)['sections']['recruitment']['rows']
+        self.assertEqual(len(rows),2)
+        self.assertEqual(rows[1]['name'],'Candidate B')
+        self.assertEqual(rows[1]['email'],'a@example.test')
+        self.assertTrue(all(row['stage']=='' for row in rows))
+        self.assertEqual(rows[0]['raw_status'],'CREATED')
+
+    def test_placeholder_columns_and_formula_rows_are_not_candidates(self):
+        source = self.source(values=[['Столбец 1','Столбец 2'],['Candidate','11111111']])
+        self.assertEqual(self.snapshot(source)['sections']['recruitment']['rows'],[])
+        source['tabs'][0]['values'] = [['Имя','Телефон'],['FALSE','11111111'],['12345','22222222']]
+        self.assertEqual(self.snapshot(source)['sections']['recruitment']['rows'],[])
+
+    def test_error_preserves_last_good_and_timestamp(self):
+        source = self.source(values=[['Имя','Телефон'],['Candidate','11111111']])
+        raw = {'captured_at':'2026-01-01T00:00:00+00:00','sources':[source]}
+        with patch.object(sync,'fetch_source',side_effect=ValueError('not_xlsx')):
+            result = sync.refresh(raw)
+        self.assertEqual(result['sources'][0]['tabs'],source['tabs'])
+        self.assertEqual(result['sources'][0]['last_success_at'],source['last_success_at'])
+        self.assertEqual(result['sources'][0]['state'],'stale')
+        self.assertEqual(result['captured_at'],raw['captured_at'])
+
+    def test_payment_and_birth_data_do_not_leave_employee_projection(self):
+        source = self.source(sync.EMPLOYEES_ID, [['ФИО'],['Employee','Active','','','Role','11111111','Team','','','', 'PayPal: payments@example.test','2000-01-01','https://drive.google.com/drive/folders/example']])
+        source['tabs'][0]['title']='Main'
+        sections = self.snapshot(source)['sections']
+        employee = sections['employees']['rows'][0]
+        self.assertEqual(employee['email'],'')
+        self.assertNotIn('birth_date',employee)
+        self.assertNotIn('url',employee)
+        self.assertEqual(len(sections['documents']['rows']),1)
+
+    def test_atomic_failure_does_not_replace_good_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'snapshot.json'
+            sync.atomic_json(path,{'good':True})
+            with self.assertRaises(TypeError):
+                sync.atomic_json(path,{'bad':object()})
+            self.assertEqual(path.read_text(),'{"good":true}')
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+
+    def test_export_preserves_dates_time_and_hyperlinks(self):
+        from openpyxl import Workbook
+        book=Workbook()
+        sheet=book.active
+        sheet.title='Data'
+        sheet.append(['Name','Date','Time','Document'])
+        sheet.append(['Candidate',datetime(2026,12,11),time(9,30),'Document'])
+        sheet['D2'].hyperlink='https://drive.google.com/drive/folders/example'
+        stream=io.BytesIO()
+        book.save(stream)
+        with patch.object(sync,'request',return_value=stream.getvalue()):
+            result=sync.fetch_source(self.source())
+        tab=result['tabs'][0]
+        self.assertEqual(tab['values'][1][1:3],['2026-12-11','09:30:00'])
+        self.assertEqual(tab['links']['2:4'],'https://drive.google.com/drive/folders/example')
+        self.assertEqual(result['mode'],'public_export_readonly')
+
+    def test_changed_tab_manifest_is_not_silently_mapped(self):
+        from openpyxl import Workbook
+        book=Workbook()
+        book.active.title='New unexpected title'
+        stream=io.BytesIO()
+        book.save(stream)
+        with patch.object(sync,'request',return_value=stream.getvalue()):
+            with self.assertRaisesRegex(ValueError,'tab_manifest_changed'):
+                sync.fetch_source(self.source())
+
+    def test_source_answers_keep_questions_but_not_meta_identifiers(self):
+        header=['id','created_time','ad_id','ad_name','adset_id','adset_name','campaign_id','campaign_name','form_id','form_name','is_organic','platform','Опыт работы?','full_name','phone_number','Столбец 1']
+        row=['id-1','2026-01-01','a','b','c','d','e','f','g','h',False,'fb','5 лет','Candidate','11111111','Обсудить график']
+        source=self.source(values=[header,row])
+        fields=self.snapshot(source)['sections']['recruitment']['rows'][0]['source_fields']
+        self.assertEqual(fields,[{'label':'Опыт работы?','value':'5 лет'}, {'label':'Дополнительная заметка · колонка P','value':'Обсудить график'}])
+
+    def test_overview_aggregates_active_departments_and_source_records(self):
+        people=self.source(sync.EMPLOYEES_ID,[['ФИО'],['Employee A','Active','','','','','Sales'],
+                       ['Employee B','Active','','','','','Sales'],['Employee C','Paused','','','','','Sales']])
+        people['tabs'][0]['title']='Main'
+        candidates=self.source(values=[['Имя','Телефон'],['Candidate','11111111'],['Candidate','11111111']])
+        raw={'captured_at':'2026-01-01T00:00:00+00:00','sources':[people,candidates]}
+        rows=sync.build_snapshot(raw)['sections']['overview']['rows']
+        department=next(r for r in rows if r['kind']=='department')
+        vacancy=next(r for r in rows if r['kind']=='vacancy')
+        self.assertEqual(department['count'],2)
+        self.assertEqual(vacancy['count'],2)
+        self.assertIn('не уникальные',vacancy['detail'])
+
+
+if __name__ == '__main__':
+    unittest.main()

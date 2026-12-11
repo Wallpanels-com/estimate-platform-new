@@ -20,6 +20,7 @@ WORKDIR /app
 COPY apps/backend/requirements.txt apps/backend/constraints-local.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -c constraints-local.txt
 COPY apps/backend /app/apps/backend
+COPY scripts/hr_preview_sync.py /app/scripts/hr_preview_sync.py
 COPY --from=frontend /build/apps/frontend/dist /app/apps/frontend/dist
 ENV FRONTEND_DIST=/app/apps/frontend/dist STORAGE_PATH=/data PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN mkdir -p /data/images /data/voice /data/pdfs /data/passports

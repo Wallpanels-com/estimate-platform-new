@@ -13,6 +13,8 @@ from app.api.v1 import sales, agreements
 from app.api.v1 import sales_preestimates
 from app.api.v1 import client_reports
 from app.api.v1 import payments
+from app.api.v1 import hr_preview
+from app.api.v1 import hr_preview_seed
 from app.services import audit  # register transaction-level audit hooks
 
 
@@ -39,9 +41,13 @@ async def lifespan(app: FastAPI):
     backup_task = asyncio.create_task(daily_backups()) if settings.BACKUP_ENABLED else None
     from app.services.sales.sync import run_worker
     sales_task = asyncio.create_task(run_worker()) if settings.SALES_SYNC_ENABLED else None
+    from app.services.hr_preview_worker import HRPreviewWorker
+    hr_preview_worker = HRPreviewWorker.from_settings(settings)
+    await hr_preview_worker.start()
     try:
         yield
     finally:
+        await hr_preview_worker.stop()
         if sales_task:
             sales_task.cancel()
             try:
@@ -98,6 +104,8 @@ app.include_router(sales.router, prefix="/api/v1")
 app.include_router(sales_preestimates.router, prefix="/api/v1")
 app.include_router(client_reports.router, prefix="/api/v1")
 app.include_router(payments.router, prefix="/api/v1")
+app.include_router(hr_preview.router, prefix="/api/v1")
+app.include_router(hr_preview_seed.router, prefix="/api/v1")
 
 
 @app.get("/health")

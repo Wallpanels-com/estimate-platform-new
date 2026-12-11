@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     MANUAL_IMPORT_GROQ_API_KEY: str = Field(default="", repr=False)
     MANUAL_IMPORT_AI_MODEL: str = "openai/gpt-oss-120b"
     HR_AI_MODEL: str = "openai/gpt-oss-120b"
+    HR_PREVIEW_SNAPSHOT_PATH: str = ""
+    # Keep the pilot private even when future per-section grants are prepared.
+    HR_PREVIEW_TEAM_ENABLED: bool = False
+    HR_PREVIEW_SYNC_ENABLED: bool = False
+    HR_PREVIEW_SEED_ENABLED: bool = False
     SALES_GHL_LOCATION_ID: str = ""
     SALES_GHL_TOKEN: str = Field(default="", repr=False)
     SALES_GROQ_API_KEY: str = Field(default="", repr=False)
