@@ -678,7 +678,7 @@ try {
     await settle();
   };
   await renderNavigation();
-  await click("HR отдел 3");
+  await click("Для Марьяны 2");
   assert.equal(
     document.querySelectorAll("#hr3-navigation a").length,
     9,

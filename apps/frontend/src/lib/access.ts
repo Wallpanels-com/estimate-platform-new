@@ -69,7 +69,7 @@ export const PAGES = [
   { key: "price_book", label: "Price book", path: "/price-book" },
   { key: "users", label: "Access", path: "/users" },
   { key: "hr", label: "HR department", path: "/hr" },
-  { key: "hr_preview", label: "HR department 2", path: "/hr-preview" },
+  { key: "hr_preview", label: "For Marianna", path: "/hr-preview" },
   ...HR_PREVIEW_PAGES,
   { key: "sales_control", label: "Sales Control", path: "/sales-control" },
   { key: "payments", label: "Payments", path: "/payments" },

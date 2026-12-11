@@ -35,6 +35,11 @@ def can_use_owner_preview(user):
     return identity is None or (identity.get('owner') is True and identity.get('module') in (None, 'estimating'))
 
 
+def can_use_employee_pilot(user):
+    """Employee pilot remains owner-only independently of every team grant."""
+    return not getattr(user, 'deleted_at', None) and can_use_owner_preview(user)
+
+
 def can_view_hr_design(user):
     """HR department 3 is a separate owner-only design trial, never a team grant."""
     return not getattr(user, 'deleted_at', None) and can_use_owner_preview(user)
@@ -102,6 +107,12 @@ async def authorize_request(user, db, request):
     """One boundary for every authenticated API, including media and exports."""
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
+    if path == '/employee-pilot' or path.startswith('/employee-pilot/'):
+        if not can_use_employee_pilot(user):
+            raise HTTPException(403, 'Личный пилот сотрудника доступен только владельцу.')
+        if (path == '/employee-pilot' and method in ('GET', 'HEAD')) or (path == '/employee-pilot/actions' and method == 'POST'):
+            return
+        raise HTTPException(405, 'Это действие недоступно в пилоте сотрудника.')
     if path == '/hr-design' or path.startswith('/hr-design/'):
         match = re.fullmatch(r'/hr-design/(?:export/)?([a-z]+)', path)
         section = match.group(1) if match else ''

@@ -1,0 +1,57 @@
+/* The employee pilot shares HR2's restrained shell without changing HR2 content. */
+.employee-nav-group {
+  flex: 0 0 auto;
+}
+.employee-nav-trigger > svg {
+  flex-shrink: 0;
+}
+.employee-shell .hr3-nav-trigger {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #f3f4f3;
+}
+.employee-shell .app-nav nav .hr3-nav-children > a {
+  color: #cbd0cd;
+}
+.employee-shell .app-nav nav .hr3-nav-children > a:hover {
+  background: #303532;
+  color: #fff;
+}
+.employee-shell .hr3-nav-group.is-collapsed .hr3-nav-children > a {
+  color: #272c29;
+}
+.employee-shell .employee-nav-trigger {
+  line-height: 20px;
+}
+.employee-shell .app-nav nav .employee-nav-children > a {
+  font-weight: 400;
+}
+.employee-shell .app-nav nav .employee-nav-children > a.active {
+  background: #3a413d;
+  color: #fff;
+}
+.employee-nav-trigger:focus-visible,
+.employee-nav-children a:focus-visible {
+  outline: 2px solid #668b7a;
+  outline-offset: 2px;
+}
+.embedded-workspace.employee-shell,
+.employee-shell .embedded-content {
+  background: #fff;
+  color: #202124;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.embedded-navigation .employee-nav-children > a {
+  color: #3d4842;
+  text-decoration: none;
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.embedded-navigation .employee-nav-children > a:hover,
+.embedded-navigation .employee-nav-children > a.active {
+  background: #eef1ef;
+  color: #203d30;
+}

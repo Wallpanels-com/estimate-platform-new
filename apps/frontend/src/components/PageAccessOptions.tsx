@@ -48,7 +48,7 @@ export default function PageAccessOptions({
               )
             }
           />
-          <span>{ru ? "HR отдел 2" : "HR department 2"}</span>
+          <span>{ru ? "Для Марьяны" : "For Marianna"}</span>
           {!user?.hr_preview_team_enabled && (
             <small>{ru ? "Личный пилот" : "Private pilot"}</small>
           )}

@@ -87,7 +87,7 @@ export default function HRDesignNavigation({
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open, popup]);
   if (user?.hr_design_enabled !== true) return null;
-  const title = language === "ru" ? "HR отдел 3" : "HR department 3";
+  const title = language === "ru" ? "Для Марьяны 2" : "For Marianna 2";
   return (
     <div
       ref={group}

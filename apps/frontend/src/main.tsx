@@ -18,6 +18,11 @@ import ButtonHints from "./components/ButtonHints";
 import { PageGate, NoPageAccess } from "./components/PageGate";
 import { HRPreviewLanding } from "./components/HRPreviewNavigation";
 import { HRDesignGate, HRDesignLanding } from "./components/HRDesignNavigation";
+import {
+  EmployeeGate,
+  EmployeeLanding,
+  EMPLOYEE_PAGES,
+} from "./components/EmployeeNavigation";
 import { HR_PREVIEW_PAGES } from "./lib/access";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Auth from "./pages/Auth";
@@ -35,6 +40,7 @@ const Staff = lazy(() => import("./pages/Staff"));
 const HR = lazy(() => import("./pages/HR"));
 const HRPreview = lazy(() => import("./pages/HRPreview"));
 const HRDesign = lazy(() => import("./pages/HRDesign"));
+const EmployeePilot = lazy(() => import("./pages/EmployeePilot"));
 const Users = lazy(() => import("./pages/Users"));
 const SalesControl = lazy(() => import("./pages/SalesControl"));
 const Payments = lazy(() => import("./pages/Payments"));
@@ -101,6 +107,19 @@ function App() {
               />
             ))}
             <Route path="hr-design/*" element={<HRDesignLanding />} />
+            <Route path="employee-pilot" element={<EmployeeLanding />} />
+            {EMPLOYEE_PAGES.map((page) => (
+              <Route
+                key={`employee-pilot-${page.section}`}
+                path={`/employee-pilot/${page.section}`}
+                element={
+                  <EmployeeGate>
+                    <EmployeePilot section={page.section} />
+                  </EmployeeGate>
+                }
+              />
+            ))}
+            <Route path="employee-pilot/*" element={<EmployeeLanding />} />
             <Route
               index
               element={

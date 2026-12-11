@@ -28,7 +28,7 @@ export default function HRPreviewNavigation({
   }, [pathname, collapsed, active]);
   const pages = HR_PREVIEW_PAGES.filter((page) => canAccess(user, page.key));
   if (!pages.length) return null;
-  const title = language === "ru" ? "HR отдел 2" : "HR department 2";
+  const title = language === "ru" ? "Для Марьяны" : "For Marianna";
   return (
     <div
       className={`hr2-nav-group${active ? " is-active" : ""}${collapsed ? " is-collapsed" : ""}`}
