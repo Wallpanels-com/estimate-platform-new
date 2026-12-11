@@ -461,7 +461,7 @@ async def update_presentation_work_groups(estimate_id: uuid.UUID, data: WorkGrou
     est = await load_estimate(estimate_id, current_user, db)
     if not available(current_user, est):
         raise HTTPException(403, 'Work groups are not available for this account and estimate.')
-    select_groups(est, current_user, data.enabled)
+    select_groups(est, data.enabled)
     touch(est, current_user)
     await db.commit()
     return await load_estimate(estimate_id, current_user, db)

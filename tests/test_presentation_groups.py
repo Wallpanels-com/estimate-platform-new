@@ -1,10 +1,10 @@
-"""Owner/estimate isolation and real PDF pagination for optional work groups."""
+"""Shared access, restricted account isolation and real PDF work-group pagination."""
 import sys, uuid, tempfile
 from pathlib import Path
 from types import SimpleNamespace as O
 from copy import deepcopy
 from unittest import TestCase, IsolatedAsyncioTestCase
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch
 from decimal import Decimal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'apps/backend'))
@@ -24,6 +24,7 @@ from test_final_layout import estimate, zone, item, AuditedCanvas
 
 OWNER = O(id=uuid.uuid4(), is_active=True, name='Owner', page_access=['estimates'])
 OTHER = O(id=uuid.uuid4(), is_active=True, name='Employee', page_access=['estimates'])
+RESTRICTED = O(id=uuid.uuid4(), is_active=True, name='HR', page_access=['hr'])
 
 
 def fixture(mode='final'):
@@ -34,7 +35,7 @@ def fixture(mode='final'):
                         ('TV Wall', 'Shelving units'), ('TV Wall', 'Slat panels'),
                         ('TV Wall', 'Marble panels'), ('TV Wall', 'TV stand'),
                         ('TV Wall', 'Electrical fireplace')])]
-    est = estimate([z]); est.id = uuid.UUID(groups.TRIAL_ESTIMATE_ID)
+    est = estimate([z]); est.id = uuid.uuid4()
     est.type = mode; est.prepared_by = 'QA'
     return est
 
@@ -50,22 +51,39 @@ class WorkGroups(TestCase):
             with self.assertRaises(ValidationError): groups.WorkGroupsInput(enabled=value)
         est = fixture()
         self.assertEqual(groups.snapshot(est, OWNER), {'enabled': False})
-        groups.select_groups(est, OWNER, True)
+        groups.select_groups(est, True)
         self.assertEqual(groups.snapshot(est, OWNER), {'enabled': True})
-        for user in [OTHER, O(id=OWNER.id, is_active=False),
-                     O(**vars(OWNER), _portal_profile={'owner': False, 'pages': ['estimates']}),
+        for user in [OWNER, OTHER, O(id=uuid.uuid4(), is_active=True, page_access=None),
+                     O(**vars(OTHER), _portal_profile={'owner': False, 'module': 'estimating', 'pages': ['estimates']}),
+                     O(**vars(OTHER), _portal_profile={'owner': False, 'module': None, 'pages': ['estimates']})]:
+            self.assertEqual(groups.snapshot(est, user), {'enabled': True})
+        for user in [RESTRICTED, O(id=OWNER.id, is_active=False),
+                     O(**vars(OTHER), deleted_at='deleted'),
+                     O(**vars(OTHER), _portal_profile={'owner': False, 'pages': ['hr']}),
                      O(**vars(OWNER), _portal_profile={'owner': True, 'module': 'hr', 'pages': ['estimates']})]:
             self.assertIsNone(groups.snapshot(est, user))
             self.assertIs(groups.presentation_view(est, user), est)
-        est.id = uuid.uuid4(); est.title = 'Anton Owner Test'
-        self.assertIsNone(groups.snapshot(est, OWNER))
-        est.source_estimate_id = uuid.UUID(groups.TRIAL_ESTIMATE_ID)
-        self.assertTrue(groups.available(OWNER, est))
+        est.id = uuid.uuid4(); est.title = 'Any customer presentation'
+        self.assertEqual(groups.snapshot(est, OTHER), {'enabled': True})
+        est.source_estimate_id = uuid.uuid4()
+        self.assertTrue(groups.available(OTHER, est))
         est.type = 'quick'; self.assertFalse(groups.available(OWNER, est))
         est.type = 'final'; est.deleted_at = 'deleted'
         self.assertFalse(groups.available(OWNER, est))
 
-    def test_pdfs_toggle_isolation_prices_and_source_immutability(self):
+    def test_existing_trial_values_are_shared_and_private_estimates_stay_private(self):
+        est = fixture()
+        est.pdf_layout = {groups.KEY: {'enabled': True, 'owner': str(OWNER.id)}}
+        before = deepcopy(est)
+        self.assertEqual(groups.snapshot(est, OTHER), {'enabled': True})
+        self.assertTrue(groups.presentation_view(est, OTHER)._show_work_groups)
+        self.assertEqual(est, before)
+        est.pdf_layout['private_preview_owner'] = str(OWNER.id)
+        self.assertTrue(groups.available(OWNER, est))
+        self.assertIsNone(groups.snapshot(est, OTHER))
+        self.assertIs(groups.presentation_view(est, OTHER), est)
+
+    def test_pdfs_shared_choice_prices_and_source_immutability(self):
         with tempfile.TemporaryDirectory() as directory:
             for mode, module, renderer in [('pre', pre, pre.generate_pre_estimate), ('final', final, final.generate_final_client)]:
                 for brand in ['wallpanels', 'verona']:
@@ -77,7 +95,7 @@ class WorkGroups(TestCase):
                             return renderer(presentation_view(view), destination)
                         render_for_user(OWNER, render, est, path)
                         baseline = path.read_bytes()
-                        groups.select_groups(est, OWNER, True)
+                        groups.select_groups(est, True)
                         source = deepcopy(est)
                         AuditedCanvas.records = []; AuditedCanvas.rules = []
                         with patch.object(module.canvas, 'Canvas', AuditedCanvas):
@@ -91,9 +109,10 @@ class WorkGroups(TestCase):
                         for page, left, bottom, right, top, value in AuditedCanvas.records:
                             self.assertGreaterEqual(bottom, 25, (mode, value))
                             self.assertLessEqual(right, 1400, (mode, value))
+                        enabled_pdf = path.read_bytes()
                         render_for_user(OTHER, render, est, path)
-                        self.assertEqual(path.read_bytes(), baseline)
-                        groups.select_groups(est, OWNER, False)
+                        self.assertEqual(path.read_bytes(), enabled_pdf)
+                        groups.select_groups(est, False)
                         render_for_user(OWNER, render, est, path)
                         self.assertEqual(path.read_bytes(), baseline)
 
@@ -111,7 +130,7 @@ class WorkGroups(TestCase):
                 z.line_items[2].description = 'Long finish specification and installation details. ' * 50
                 z.line_items[-1].section = 'Wall 2 (with a shelving unit)'
                 z._presentation_notes = ['Note after the final group.']
-                groups.select_groups(est, OWNER, True)
+                groups.select_groups(est, True)
                 view = presentation_view(groups.presentation_view(est, OWNER)); zone_view = view.zones[0]
                 pages = layout.paginate(zone_view, 1, quote(view), photo_required=False, show_descriptions=True)
                 seen = []
@@ -139,7 +158,7 @@ class WorkGroups(TestCase):
                     i.sort_order = n
                     i.section = 'Wall 1 (where the washing machines are)' if n < 2 else 'Wall 2 (with a shelving unit)'
                 z.line_items[-1].description = 'Finish and fitting specification. ' * 80
-                groups.select_groups(est, OWNER, True)
+                groups.select_groups(est, True)
                 inherited = initial_layout(est)
                 self.assertEqual(inherited[groups.KEY], est.pdf_layout[groups.KEY])
                 view = presentation_view(groups.presentation_view(est, OWNER))
@@ -166,7 +185,7 @@ class WorkGroupsEndpoint(IsolatedAsyncioTestCase):
             Base.metadata.create_all(engine)
             with Session(engine, expire_on_commit=False) as session, patch.object(settings, 'ACCESS_MANAGER_USER_ID', OWNER.id), patch.object(settings, 'REQUIRE_ESTIMATE_REVISION', True):
                 db = AsyncSessionAdapter(session)
-                est = Estimate(id=uuid.UUID(groups.TRIAL_ESTIMATE_ID), user_id=OWNER.id, type='pre', subtotal=Decimal(6300), final_total=Decimal(6300))
+                est = Estimate(id=uuid.uuid4(), user_id=OWNER.id, type='pre', subtotal=Decimal(6300), final_total=Decimal(6300))
                 session.add(est); session.commit()
                 initial = await estimates.load_estimate(est.id, OWNER, db); revision = initial.revision
                 session.info.update(write_request=True)
@@ -174,7 +193,7 @@ class WorkGroupsEndpoint(IsolatedAsyncioTestCase):
                     await estimates.update_presentation_work_groups(est.id, groups.WorkGroupsInput(enabled=True), db, OWNER)
                 self.assertEqual(missing.exception.status_code, 428)
                 session.info.clear(); session.info.update(write_request=True, expected_revision=revision)
-                await estimates.update_presentation_work_groups(est.id, groups.WorkGroupsInput(enabled=True), db, OWNER)
+                await estimates.update_presentation_work_groups(est.id, groups.WorkGroupsInput(enabled=True), db, OTHER)
                 session.expire_all(); session.info.clear()
                 saved = await estimates.load_estimate(est.id, OWNER, db)
                 self.assertEqual(saved.work_groups_trial, {'enabled': True})
@@ -184,15 +203,15 @@ class WorkGroupsEndpoint(IsolatedAsyncioTestCase):
                 self.assertEqual(stale.exception.status_code, 409)
                 session.info.clear(); session.info.update(write_request=True, expected_revision=saved.revision)
                 with self.assertRaises(HTTPException) as denied:
-                    await estimates.update_presentation_work_groups(est.id, groups.WorkGroupsInput(enabled=False), db, OTHER)
+                    await estimates.update_presentation_work_groups(est.id, groups.WorkGroupsInput(enabled=False), db, RESTRICTED)
                 self.assertEqual(denied.exception.status_code, 403)
                 session.info.clear(); session.info.update(write_request=True, expected_revision=saved.revision)
                 await estimates.update_estimate(est.id, estimates.EstimateUpdate(pdf_layout={groups.KEY: {'enabled': False}}), db, OTHER)
                 self.assertEqual(groups.snapshot(est, OWNER), {'enabled': True})
                 session.info.clear()
-                self.assertIsNone((await estimates.load_estimate(est.id, OTHER, db)).work_groups_trial)
+                self.assertEqual((await estimates.load_estimate(est.id, OTHER, db)).work_groups_trial, {'enabled': True})
                 session.info.clear(); session.info.update(write_request=True, expected_revision=est.revision)
-                await estimates.update_presentation_work_groups(est.id, groups.WorkGroupsInput(enabled=False), db, OWNER)
+                await estimates.update_presentation_work_groups(est.id, groups.WorkGroupsInput(enabled=False), db, OTHER)
                 session.expire_all(); session.info.clear()
                 restored = await estimates.load_estimate(est.id, OWNER, db)
                 self.assertEqual(restored.work_groups_trial, {'enabled': False})

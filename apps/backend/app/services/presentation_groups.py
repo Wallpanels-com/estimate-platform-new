@@ -1,11 +1,11 @@
-"""Opt-in work-group headings for the owner's Anton Owner Test presentation."""
+"""Opt-in work-group headings shared by authorized estimate collaborators."""
 from pydantic import BaseModel, ConfigDict, StrictBool
-from .page_access import can_use_owner_preview, allowed_pages
+from .page_access import allowed_pages
+from .photo_pair_trial import can_read
 from .proposal_display import _View
 
 KEY = 'work_groups_owner_trial'
-# Deliberately pin the trial to the approved record, never a mutable title.
-TRIAL_ESTIMATE_ID = '807afe33-90f9-486b-9c96-6d73e7fd3ee1'
+# Retain the stored key and response field so existing trial choices survive.
 
 
 class WorkGroupsInput(BaseModel):
@@ -14,26 +14,27 @@ class WorkGroupsInput(BaseModel):
 
 
 def available(user, estimate):
-    return bool(can_use_owner_preview(user)
+    identity = getattr(user, '_portal_profile', None)
+    return bool(getattr(user, 'is_active', False)
+                and not getattr(user, 'deleted_at', None)
                 and 'estimates' in allowed_pages(user)
+                and (identity is None or identity.get('module') in (None, 'estimating'))
                 and getattr(estimate, 'type', None) in ('pre', 'final')
                 and not getattr(estimate, 'deleted_at', None)
-                and TRIAL_ESTIMATE_ID in (
-                    str(getattr(estimate, 'id', '')),
-                    str(getattr(estimate, 'source_estimate_id', ''))))
+                and can_read(getattr(estimate, 'pdf_layout', None), user))
 
 
 def snapshot(estimate, user):
     if not available(user, estimate):
         return None
     saved = (getattr(estimate, 'pdf_layout', None) or {}).get(KEY, {})
-    return {'enabled': saved.get('enabled') is True and saved.get('owner') == str(user.id)}
+    return {'enabled': saved.get('enabled') is True}
 
 
-def select_groups(estimate, user, enabled):
+def select_groups(estimate, enabled):
     layout = dict(estimate.pdf_layout or {})
     if enabled:
-        layout[KEY] = {'enabled': True, 'owner': str(user.id)}
+        layout[KEY] = {'enabled': True}
     else:
         layout.pop(KEY, None)
     estimate.pdf_layout = layout or None
