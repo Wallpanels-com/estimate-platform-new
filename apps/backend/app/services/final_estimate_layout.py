@@ -789,6 +789,7 @@ def generate_final_client(est, output_path):
     if direct:
         zones.append(
             SimpleNamespace(
+                _show_work_groups=bool(getattr(est, '_show_work_groups', False)),
                 _hide_prices=not display_options(est).show_prices,
                 label="Additional scope",
                 line_items=direct,

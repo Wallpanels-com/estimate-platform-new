@@ -922,6 +922,9 @@ body[data-workspace-preview="true"] {
     white-space: nowrap;
     line-height: 1.4;
   }
+  .project-summary .presentation-visibility .presentation-work-groups {
+    grid-column: 1 / -1;
+  }
   .presentation-visibility button svg {
     flex-shrink: 0;
   }

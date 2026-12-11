@@ -58,4 +58,8 @@ def initial_layout(estimate):
     if (getattr(estimate, "pdf_layout", None) or {}).get(KEY):
         from copy import deepcopy
         result[KEY] = deepcopy(estimate.pdf_layout[KEY])
+    from .presentation_groups import KEY as GROUPS_KEY
+    if (getattr(estimate, 'pdf_layout', None) or {}).get(GROUPS_KEY):
+        from copy import deepcopy
+        result[GROUPS_KEY] = deepcopy(estimate.pdf_layout[GROUPS_KEY])
     return result or None

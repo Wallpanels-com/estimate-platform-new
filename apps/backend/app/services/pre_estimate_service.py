@@ -39,6 +39,7 @@ def generate_pre_estimate(est, output_path):
         and not getattr(est, "_agreement_scope", False)
         and not getattr(est, "_pre_range_summary", None)
         and not getattr(est, "_presentation_notes_enabled", False)
+        and not getattr(est, "_show_work_groups", False)
         and not selected_photos
     ):
         from .pre_estimate_v1 import generate_pre_estimate as render

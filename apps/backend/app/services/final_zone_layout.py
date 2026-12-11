@@ -108,6 +108,8 @@ class Row:
     detail_size: float = 0
     price_line: int = 0
     note: bool = False
+    group_heading: bool = False
+    top_gap: float = 0
 
 
 @dataclass
@@ -335,6 +337,9 @@ def paginate(zone, number, quote, selected_slot=None, photo_required=True, show_
         for t in introductions
     ]
     items = sorted(zone.line_items, key=lambda i: i.sort_order)
+    if getattr(zone, '_show_work_groups', False):
+        from .final_grouped_scope import paginate as grouped_paginate
+        return grouped_paginate(zone, number, quote, assets, result, show_calculations, show_descriptions)
     remaining = list(items)
     # Name fragments use the same measured width on their continuation; no row
     # is discarded. Source media is strictly limited to four per zone.
@@ -645,14 +650,14 @@ def draw(c, page, quote):
             40 if page.sparse else 30,
             max(0, (page.body_top - page.body_bottom - natural) / row_count),
         )
-        if row_count <= 5 and page.columns == 1
+        if row_count <= 5 and page.columns == 1 and not getattr(page.zone, '_show_work_groups', False)
         else 0
     )
     for row in page.rows:
         col = getattr(row, "column", 0)
         x = X + col * (width + 66)
         right = x + width
-        y = page.body_top - used[col]
+        y = page.body_top - used[col] - row.top_gap
         for n, name in enumerate(row.names):
             detail = row.detail_start is not None and n >= row.detail_start
             text(
@@ -661,7 +666,7 @@ def draw(c, page, quote):
                 x,
                 y - n * row.lead,
                 row.detail_size if detail else row.size,
-                "Regular" if detail else "Medium" if page.sparse or row.note else "Regular",
+                "Bold" if row.group_heading else "Regular" if detail else "Medium" if page.sparse or row.note else "Regular",
                 MUTED if detail else INK,
             )
         if row.price:
@@ -673,10 +678,9 @@ def draw(c, page, quote):
         used[col] += row.height + extra
         # Center the rule in the measured gap between this row and the next.
         # A fixed offset from the next baseline can cross its ascenders.
-        if any(
-            getattr(r, "column", 0) == col
-            for r in page.rows[page.rows.index(row) + 1 :]
-        ):
+        next_row = next((r for r in page.rows[page.rows.index(row) + 1 :]
+                         if getattr(r, "column", 0) == col), None)
+        if next_row is not None and not row.group_heading and not next_row.group_heading:
             face = pdfmetrics.getFont("WP-Regular").face
             bottom = (
                 y - (len(row.names) - 1) * row.lead + face.descent * row.size / 1000

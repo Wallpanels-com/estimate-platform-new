@@ -62,6 +62,7 @@ export interface Estimate {
   zone_price_presentation?:
     import("../components/ZonePrices").ZonePriceSummary | null;
   manual_total_trial?: { amount: string | null; upper?: string | null } | null;
+  work_groups_trial?: { enabled: boolean } | null;
   pdf_layout?: {
     proposal_brand?: "wallpanels" | "verona";
     presentation_options?: {

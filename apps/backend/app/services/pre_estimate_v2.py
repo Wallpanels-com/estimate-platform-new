@@ -337,26 +337,35 @@ def zone_pages(zone, factor, media):
         page.rows.append(row)
         remaining -= row.height
 
+    work_groups = bool(getattr(zone, '_show_work_groups', False))
+    if work_groups:
+        from .presentation_groups import grouped_items, heading
+        grouped = dict(grouped_items(zone.line_items))
     for section, items in grouped.items():
-        show_section = len(grouped) > 1 or section.strip().lower() not in {
+        show_section = work_groups or len(grouped) > 1 or section.strip().lower() not in {
             "general",
             "project components",
         }
         section_price = (
             money(sum((number(i.total_price) for i in items), Decimal(0)) * factor)
-            if len(grouped) > 1 and not getattr(zone, "_hide_prices", False)
+            if not work_groups and len(grouped) > 1 and not getattr(zone, "_hide_prices", False)
             else ""
         )
         header = None
         if show_section:
-            sec_lines = _wrap(section, name_width, 14, "WP-Medium")
-            max_lines = max(1, int((capacity - 85) // 22))
+            section_size, section_lead = (22, 28) if work_groups else (14, 22)
+            section_weight = 'Bold' if work_groups else 'Medium'
+            section_color = INK if work_groups else MUTED
+            sec_lines = _wrap(heading(section) if work_groups else section,
+                              page.text_width if work_groups else name_width,
+                              section_size, 'WP-' + section_weight)
+            max_lines = max(1, int((capacity - 110) // section_lead)) if work_groups else max(1, int((capacity - 85) // 22))
             for start in range(0, len(sec_lines), max_lines):
                 part = sec_lines[start : start + max_lines]
                 header = Row(
                     "section",
-                    [(s, "Medium", 14, 22, MUTED) for s in part],
-                    len(part) * 22 + 10,
+                    [(s, section_weight, section_size, section_lead, section_color) for s in part],
+                    len(part) * section_lead + (20 if work_groups else 10),
                     section_price if start == 0 else "",
                 )
                 if remaining < header.height + 44:
@@ -417,6 +426,8 @@ def zone_pages(zone, factor, media):
                 height <= capacity - (header.height if header else 0)
                 and height > remaining
             ):
+                if work_groups and header and page.rows and page.rows[-1] is header:
+                    page.rows.pop()  # Move the heading with its first item.
                 new_page()
                 if header:
                     put(header)
@@ -433,6 +444,8 @@ def zone_pages(zone, factor, media):
                     used += line[3]
                 if not chunk:
                     new_page()
+                    if work_groups and header:
+                        put(header)
                     continue
                 put(Row("item", chunk, max(min_height, used), value, continuation))
                 value = ""
@@ -440,6 +453,8 @@ def zone_pages(zone, factor, media):
                 content = content[len(chunk) :]
                 if content:
                     new_page()
+                    if work_groups and header:
+                        put(header)
     if not grouped and not getattr(zone, "_zone_price_only", False):
         put(
             Row(
@@ -877,6 +892,7 @@ def generate_pre_estimate(est, output_path):
     if direct:
         zones.append(
             SimpleNamespace(
+                _show_work_groups=bool(getattr(est, '_show_work_groups', False)),
                 _hide_prices=not display_options(est).show_prices,
                 _pre_exact=(getattr(est, "_pre_range_summary", None) or {}).get("direct_total"),
                 label="Additional scope",

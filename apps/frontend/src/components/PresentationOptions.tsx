@@ -1,5 +1,11 @@
 import { useAuth } from "../lib/auth";
-import { Calculator, Sigma, Percent, BadgeDollarSign } from "lucide-react";
+import {
+  Calculator,
+  Sigma,
+  Percent,
+  BadgeDollarSign,
+  ListTree,
+} from "lucide-react";
 import { useI18n } from "../lib/i18n";
 
 export type PresentationVisibility = {
@@ -14,12 +20,14 @@ export default function PresentationOptions({
   onChange,
   taxEnabled,
   onTax,
+  workGroups,
 }: {
   value: PresentationVisibility;
   disabled: boolean;
   onChange: (value: PresentationVisibility) => void;
   taxEnabled?: boolean;
   onTax?: () => void;
+  workGroups?: { enabled: boolean; disabled: boolean; onChange: () => void };
 }) {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -82,6 +90,22 @@ export default function PresentationOptions({
           {preview && <span>{t("Tax")}</span>}
         </button>
       ) : null}
+      {workGroups && (
+        <button
+          type="button"
+          className="presentation-work-groups"
+          disabled={workGroups.disabled}
+          aria-label={t("Show work groups in PDF")}
+          aria-pressed={workGroups.enabled}
+          title={t(
+            "Show group headings and separate their items in the presentation",
+          )}
+          onClick={workGroups.onChange}
+        >
+          <ListTree size={17} aria-hidden="true" />
+          <span>{t("Work groups")}</span>
+        </button>
+      )}
     </div>
   );
 }

@@ -109,6 +109,8 @@ def render_for_user(user, renderer, estimate, destination):
         from .manual_total_trial import presentation_view as total_view
         from .zone_prices import presentation_view as zone_price_view
         view = zone_price_view(total_view(pair_view(notes_view(presentation_view(estimate, user), user), user), user), user)
+        from .presentation_groups import presentation_view as groups_view
+        view = groups_view(view, user)
         if getattr(view, '_zone_price_only', False):
             from .pre_estimate_service import generate_pre_estimate
             from .proposal_display import presentation_view as display_view

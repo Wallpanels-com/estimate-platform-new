@@ -184,6 +184,7 @@ class EstimateUpdate(BaseModel):
 
 
 class EstimateOut(BaseModel):
+    work_groups_trial: dict | None = None
     zone_price_presentation: dict | None = None
     manual_total_trial: dict | None = None
     revision: str | None = None

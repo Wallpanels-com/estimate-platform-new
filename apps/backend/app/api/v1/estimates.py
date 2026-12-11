@@ -87,6 +87,8 @@ async def load_estimate(estimate_id: uuid.UUID, user: User, db: AsyncSession) ->
     est.manual_total_trial = manual_total_snapshot(est, user)
     from app.services.zone_prices import snapshot as zone_price_snapshot
     est.zone_price_presentation = zone_price_snapshot(est, user)
+    from app.services.presentation_groups import snapshot as work_groups_snapshot
+    est.work_groups_trial = work_groups_snapshot(est, user)
     return est
 
 
@@ -294,7 +296,8 @@ async def update_estimate(
         from app.services.service_agreement import KEY as AGREEMENT_KEY
         from app.services.manual_total_trial import KEY as MANUAL_TOTAL_KEY
         from app.services.zone_prices import KEY as ZONE_PRICE_KEY
-        for reserved in (KEY, NOTES_KEY, PAIR_KEY, PRIVATE_KEY, AGREEMENT_KEY, MANUAL_TOTAL_KEY, ZONE_PRICE_KEY):
+        from app.services.presentation_groups import KEY as GROUPS_KEY
+        for reserved in (KEY, NOTES_KEY, PAIR_KEY, PRIVATE_KEY, AGREEMENT_KEY, MANUAL_TOTAL_KEY, ZONE_PRICE_KEY, GROUPS_KEY):
             layout.pop(reserved, None)
             if reserved in (est.pdf_layout or {}):
                 layout[reserved] = est.pdf_layout[reserved]
@@ -449,6 +452,21 @@ async def update_presentation_tax(estimate_id: uuid.UUID, data: TaxOptions, db: 
     return await load_estimate(estimate_id, current_user, db)
 
 
+from app.services.presentation_groups import WorkGroupsInput
+
+
+@router.patch("/{estimate_id}/presentation-work-groups", response_model=EstimateOut)
+async def update_presentation_work_groups(estimate_id: uuid.UUID, data: WorkGroupsInput, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from app.services.presentation_groups import available, select_groups
+    est = await load_estimate(estimate_id, current_user, db)
+    if not available(current_user, est):
+        raise HTTPException(403, 'Work groups are not available for this account and estimate.')
+    select_groups(est, current_user, data.enabled)
+    touch(est, current_user)
+    await db.commit()
+    return await load_estimate(estimate_id, current_user, db)
+
+
 class PresentationOptionsUpdate(BaseModel):
     model_config = ConfigDict(extra='forbid')
     show_prices: StrictBool | None = None
@@ -564,6 +582,8 @@ async def duplicate_estimate(
     layout = deepcopy(src.pdf_layout or {})
     from app.services.manual_total_trial import KEY as MANUAL_TOTAL_KEY
     layout.pop(MANUAL_TOTAL_KEY, None)
+    from app.services.presentation_groups import KEY as GROUPS_KEY
+    layout.pop(GROUPS_KEY, None)
     layout['final_zone_photos'] = {
         mappings['maps']['zones'][ident]: slot
         for ident, slot in layout.get('final_zone_photos', {}).items()

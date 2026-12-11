@@ -208,6 +208,7 @@ export default function Builder() {
         presentationVisibility.show_grand_total,
         presentationVisibility.show_calculations,
         estimate.pdf_layout?.presentation_tax,
+        estimate.work_groups_trial,
         notesEnabled ? "zone-notes-v1" : null,
         notesEnabled
           ? estimate.pdf_layout?.zone_presentation_notes_trial
@@ -1193,6 +1194,33 @@ export default function Builder() {
                 )}
               </div>
               <PresentationOptions
+                workGroups={
+                  estimate.work_groups_trial
+                    ? {
+                        enabled: estimate.work_groups_trial.enabled,
+                        disabled:
+                          zoneOnly ||
+                          busy ||
+                          hasDrafts ||
+                          saveFailed ||
+                          !!exporting,
+                        onChange: () => {
+                          if (writeCount.current) return;
+                          void mutate(
+                            () =>
+                              patch<Estimate>(
+                                `/estimates/${id}/presentation-work-groups`,
+                                {
+                                  enabled: !estimate.work_groups_trial?.enabled,
+                                },
+                              ),
+                            "Changes saved",
+                            preview,
+                          );
+                        },
+                      }
+                    : undefined
+                }
                 value={
                   manualTotalActive || zoneOnly
                     ? {
