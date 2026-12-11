@@ -47,6 +47,7 @@ class UserOut(BaseModel):
     sales_control_enabled: bool = False
     hr_preview_sections: list[str] = Field(default_factory=list)
     hr_preview_team_enabled: bool = False
+    hr_design_enabled: bool = False
     portal_managed: bool = False
     created_at: datetime
 

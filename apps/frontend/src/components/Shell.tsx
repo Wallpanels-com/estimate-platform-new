@@ -21,6 +21,7 @@ import { embeddedModule, isEmbedded } from "../lib/portal";
 import { canAccess, firstPage } from "../lib/access";
 import { Button } from "./ui";
 import HRPreviewNavigation from "./HRPreviewNavigation";
+import HRDesignNavigation from "./HRDesignNavigation";
 export function Brand() {
   const { user } = useAuth();
   return (
@@ -89,7 +90,9 @@ export default function Shell() {
   };
   if (isEmbedded)
     return (
-      <div className="embedded-workspace">
+      <div
+        className={`embedded-workspace${pathname.startsWith("/hr-design") ? " hr3-shell" : ""}`}
+      >
         {embeddedModule === "estimating" && (
           <nav
             className="embedded-navigation"
@@ -108,6 +111,7 @@ export default function Shell() {
               </NavLink>
             )}
             <HRPreviewNavigation />
+            <HRDesignNavigation />
             {(
               [
                 ["estimates", "/", "Estimates"],
@@ -131,7 +135,7 @@ export default function Shell() {
     );
   return (
     <div
-      className={`app-shell${collapsed ? " nav-collapsed" : ""}${pathname.startsWith("/hr-preview") ? " hr2-workspace" : ""}`}
+      className={`app-shell${collapsed ? " nav-collapsed" : ""}${pathname.startsWith("/hr-preview") ? " hr2-workspace" : ""}${pathname.startsWith("/hr-design") ? " hr3-shell" : ""}`}
     >
       <a className="skip-link" href="#main-content">
         {t("Skip to content")}
@@ -243,6 +247,7 @@ export default function Shell() {
             </NavLink>
           ) : null}
           <HRPreviewNavigation collapsed={collapsed} />
+          <HRDesignNavigation collapsed={collapsed} />
           {canAccess(user, "users") ? (
             <NavLink
               aria-label={t("Access")}

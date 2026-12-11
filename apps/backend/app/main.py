@@ -14,6 +14,7 @@ from app.api.v1 import sales_preestimates
 from app.api.v1 import client_reports
 from app.api.v1 import payments
 from app.api.v1 import hr_preview
+from app.api.v1 import hr_design
 from app.api.v1 import hr_preview_seed
 from app.services import audit  # register transaction-level audit hooks
 
@@ -105,6 +106,7 @@ app.include_router(sales_preestimates.router, prefix="/api/v1")
 app.include_router(client_reports.router, prefix="/api/v1")
 app.include_router(payments.router, prefix="/api/v1")
 app.include_router(hr_preview.router, prefix="/api/v1")
+app.include_router(hr_design.router, prefix="/api/v1")
 app.include_router(hr_preview_seed.router, prefix="/api/v1")
 
 

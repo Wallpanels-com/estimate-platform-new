@@ -7,6 +7,7 @@ export interface User {
   sales_control_enabled?: boolean;
   hr_preview_sections?: readonly string[];
   hr_preview_team_enabled?: boolean;
+  hr_design_enabled?: boolean;
   portal_managed?: boolean;
   id: string;
   email: string;

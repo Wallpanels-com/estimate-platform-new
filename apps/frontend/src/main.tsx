@@ -17,6 +17,7 @@ import Shell from "./components/Shell";
 import ButtonHints from "./components/ButtonHints";
 import { PageGate, NoPageAccess } from "./components/PageGate";
 import { HRPreviewLanding } from "./components/HRPreviewNavigation";
+import { HRDesignGate, HRDesignLanding } from "./components/HRDesignNavigation";
 import { HR_PREVIEW_PAGES } from "./lib/access";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Auth from "./pages/Auth";
@@ -33,6 +34,7 @@ const QuickEstimate = lazy(() => import("./pages/QuickEstimate"));
 const Staff = lazy(() => import("./pages/Staff"));
 const HR = lazy(() => import("./pages/HR"));
 const HRPreview = lazy(() => import("./pages/HRPreview"));
+const HRDesign = lazy(() => import("./pages/HRDesign"));
 const Users = lazy(() => import("./pages/Users"));
 const SalesControl = lazy(() => import("./pages/SalesControl"));
 const Payments = lazy(() => import("./pages/Payments"));
@@ -86,6 +88,19 @@ function App() {
               />
             ))}
             <Route path="hr-preview/*" element={<HRPreviewLanding />} />
+            <Route path="hr-design" element={<HRDesignLanding />} />
+            {HR_PREVIEW_PAGES.map((page) => (
+              <Route
+                key={`hr-design-${page.section}`}
+                path={`/hr-design/${page.section}`}
+                element={
+                  <HRDesignGate>
+                    <HRDesign section={page.section} />
+                  </HRDesignGate>
+                }
+              />
+            ))}
+            <Route path="hr-design/*" element={<HRDesignLanding />} />
             <Route
               index
               element={

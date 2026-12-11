@@ -87,6 +87,8 @@ def user_profile(user: User) -> UserOut:
     from app.services.page_access import can_view_hr_preview, HR_PREVIEW_SECTIONS
     profile.hr_preview_sections = [section for section in HR_PREVIEW_SECTIONS if can_view_hr_preview(user, section)]
     profile.hr_preview_team_enabled = settings.HR_PREVIEW_TEAM_ENABLED
+    from app.services.page_access import can_view_hr_design
+    profile.hr_design_enabled = can_view_hr_design(user)
     from app.services.zone_ranges import available
     profile.zone_ranges_enabled = available(user)
     from app.services.presentation_notes import available as notes_available

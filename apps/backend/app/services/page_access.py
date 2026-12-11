@@ -35,6 +35,11 @@ def can_use_owner_preview(user):
     return identity is None or (identity.get('owner') is True and identity.get('module') in (None, 'estimating'))
 
 
+def can_view_hr_design(user):
+    """HR department 3 is a separate owner-only design trial, never a team grant."""
+    return not getattr(user, 'deleted_at', None) and can_use_owner_preview(user)
+
+
 def can_view_sales(user):
     if not getattr(user, 'is_active', False):
         return False
@@ -97,6 +102,14 @@ async def authorize_request(user, db, request):
     """One boundary for every authenticated API, including media and exports."""
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
+    if path == '/hr-design' or path.startswith('/hr-design/'):
+        match = re.fullmatch(r'/hr-design/(?:export/)?([a-z]+)', path)
+        section = match.group(1) if match else ''
+        if not can_view_hr_design(user) or section not in HR_PREVIEW_SECTIONS:
+            raise HTTPException(403, 'HR department 3 is not available for your account.')
+        if method not in ('GET', 'HEAD'):
+            raise HTTPException(405, 'HR department 3 is read-only.')
+        return
     if path == '/hr-preview' or path.startswith('/hr-preview/'):
         match = re.fullmatch(r'/hr-preview/(?:export/)?([a-z]+)', path)
         section = match.group(1) if match else ''

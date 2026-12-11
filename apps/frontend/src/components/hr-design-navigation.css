@@ -1,0 +1,298 @@
+.hr3-nav-group {
+  position: relative;
+  width: 100%;
+  flex: 0 0 auto;
+}
+.hr3-nav-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+.hr3-nav-trigger:hover {
+  background: #8c999222;
+}
+.hr3-nav-trigger > svg {
+  flex-shrink: 0;
+}
+.hr3-nav-chevron {
+  margin-left: auto;
+  transition: transform 160ms ease-out;
+}
+.hr3-nav-chevron.is-open {
+  transform: rotate(180deg);
+}
+.hr3-nav-children {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0 8px 12px;
+}
+.app-nav nav .hr3-nav-children > a,
+.embedded-navigation .hr3-nav-children > a {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  text-decoration: none;
+}
+.hr3-nav-children > a > svg {
+  flex-shrink: 0;
+}
+.hr3-nav-children > strong {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.hr3-nav-trigger:focus-visible,
+.hr3-nav-children a:focus-visible {
+  outline: 2px solid #235cdb;
+  outline-offset: 2px;
+}
+.hr3-nav-group.is-collapsed .hr3-nav-chevron {
+  display: none;
+}
+.hr3-nav-group.is-collapsed .hr3-nav-trigger {
+  justify-content: center;
+  padding: 8px;
+}
+.hr3-nav-group.is-collapsed .hr3-nav-children {
+  position: fixed;
+  z-index: 90;
+  left: 76px;
+  top: 128px;
+  width: 248px;
+  max-height: calc(100dvh - 152px);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #dfe3e9;
+  border-radius: 12px;
+  background: #fff;
+  color: #17202b;
+  box-shadow: 0 8px 24px #17202b14;
+}
+.app-nav nav .hr3-nav-group.is-collapsed .hr3-nav-children > a {
+  color: #475569;
+}
+.app-nav nav .hr3-nav-group.is-collapsed .hr3-nav-children > a:hover,
+.app-nav nav .hr3-nav-group.is-collapsed .hr3-nav-children > a.active {
+  background: #edf2ff;
+  color: #235cdb;
+}
+
+/* Only the new HR3 route changes the shared application shell. */
+.app-shell.hr3-shell {
+  --nav: 232px;
+  background: #f6f7f9;
+  color: #17202b;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.app-shell.hr3-shell.nav-collapsed {
+  --nav: 88px;
+}
+.hr3-shell .app-nav {
+  background: #fff;
+  color: #475569;
+  border-right: 1px solid #e7eaf0;
+  gap: 24px;
+  padding: 24px 12px 16px;
+  overflow: hidden;
+}
+.hr3-shell .app-nav .brand-logo {
+  filter: brightness(0);
+}
+.hr3-shell .app-nav .brand small {
+  color: #5d6776;
+}
+.hr3-shell .nav-brand,
+.hr3-shell .nav-footer {
+  flex: 0 0 auto;
+}
+.hr3-shell .app-nav #main-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.hr3-shell .app-nav nav > a {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #536071;
+  font-size: 13px;
+  line-height: 20px;
+}
+.hr3-shell .app-nav nav a:hover,
+.hr3-shell .hr2-nav-trigger:hover,
+.hr3-shell .hr3-nav-trigger:hover {
+  background: #f2f4f7;
+  color: #17202b;
+}
+.hr3-shell .hr2-nav-trigger,
+.hr3-shell .hr3-nav-trigger {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #536071;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.hr3-shell .hr3-nav-group.is-active > .hr3-nav-trigger {
+  color: #17202b;
+}
+.hr3-shell .app-nav nav .hr3-nav-children > a,
+.hr3-shell .app-nav nav .hr2-nav-children > a {
+  color: #536071;
+}
+.hr3-shell .app-nav nav .hr3-nav-children > a.active {
+  background: #edf2ff;
+  color: #235cdb;
+  font-weight: 500;
+}
+.hr3-shell .main-page {
+  padding: 28px 32px;
+  max-width: 1800px;
+  background: #f6f7f9;
+}
+.hr3-shell .nav-footer {
+  gap: 8px;
+}
+.hr3-shell .nav-user {
+  border-top-color: #e7eaf0;
+  padding-top: 16px;
+  color: #17202b;
+}
+.hr3-shell .nav-user small {
+  color: #647082;
+}
+.hr3-shell .nav-user .button {
+  color: #647082;
+}
+.hr3-shell .nav-user .button:hover {
+  color: #17202b;
+  background: #f2f4f7;
+}
+.hr3-shell .nav-user .avatar {
+  background: #edf2ff;
+  color: #235cdb;
+}
+.hr3-shell .nav-toggle,
+.hr3-shell .app-nav .language-switch {
+  border-color: #dfe3e9;
+  color: #536071;
+  background: #fff;
+}
+.hr3-shell .nav-toggle:hover {
+  color: #17202b;
+  background: #f2f4f7;
+}
+.hr3-shell .app-nav .language-switch button {
+  color: #647082;
+}
+.hr3-shell .app-nav .language-switch button[aria-pressed="true"] {
+  background: #f2f4f7;
+  color: #17202b;
+  border-color: #dfe3e9;
+}
+.embedded-navigation .hr3-nav-group {
+  width: auto;
+}
+.embedded-navigation .hr3-nav-children {
+  position: absolute;
+  z-index: 80;
+  top: 100%;
+  left: 0;
+  width: 248px;
+  padding: 8px;
+  border: 1px solid #dfe3e9;
+  border-radius: 12px;
+  background: #fff;
+  color: #17202b;
+  box-shadow: 0 8px 24px #17202b14;
+}
+.embedded-navigation .hr3-nav-children a:hover,
+.embedded-navigation .hr3-nav-children a.active {
+  background: #edf2ff;
+  color: #235cdb;
+}
+.embedded-workspace.hr3-shell,
+.hr3-shell .embedded-content {
+  background: #f6f7f9;
+}
+.hr3-shell .embedded-navigation {
+  background: #fff;
+  border-color: #e7eaf0;
+}
+@media (max-width: 767px) {
+  .app-shell.hr3-shell .app-nav {
+    height: auto;
+    gap: 12px;
+    padding: 16px 12px 8px;
+    overflow: visible;
+  }
+  .hr3-shell .app-nav #main-navigation {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .app-nav nav .hr3-nav-group {
+    width: auto;
+    flex-shrink: 0;
+  }
+  .app-nav .hr3-nav-children,
+  .app-nav .hr3-nav-group.is-collapsed .hr3-nav-children {
+    position: fixed;
+    z-index: 90;
+    left: 12px;
+    right: 12px;
+    top: 128px;
+    width: auto;
+    max-height: calc(100dvh - 152px);
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid #dfe3e9;
+    border-radius: 12px;
+    background: #fff;
+    color: #17202b;
+    box-shadow: 0 8px 24px #17202b14;
+  }
+  .app-nav nav .hr3-nav-children > a {
+    color: #536071;
+  }
+  .app-nav nav .hr3-nav-children > a:hover,
+  .app-nav nav .hr3-nav-children > a.active {
+    background: #edf2ff;
+    color: #235cdb;
+  }
+  .hr3-shell .main-page,
+  .hr3-shell .embedded-content {
+    padding: 20px 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hr3-nav-chevron {
+    transition: none;
+  }
+}
