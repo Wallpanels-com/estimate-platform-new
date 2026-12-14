@@ -30,7 +30,7 @@ window.matchMedia = () => ({
   addEventListener() {},
   removeEventListener() {},
 });
-globalThis.employeeNavUser = { id: "owner", employee_pilot_enabled: true };
+globalThis.employeeNavUser = { id: "owner", employee_sections: ["overview","leave","tasks","documents","onboarding","profile"],employee_pilot_enabled: true };
 await mkdir(resolve(".local"), { recursive: true });
 const dir = await mkdtemp(resolve(".local/employee-navigation-"));
 let root;
@@ -124,6 +124,17 @@ try {
     document.activeElement,
     document.querySelector(".employee-nav-trigger"),
   );
+  const fullUser = globalThis.employeeNavUser;
+  globalThis.employeeNavUser = {id:"partial", employee_pilot_enabled:true, employee_sections:["tasks"],page_access:["employee_pilot","employee_pilot_tasks"]};
+  await render(h(Navigation));
+  assert.deepEqual([...document.querySelectorAll("#employee-navigation a")].map(a=>new URL(a.href).pathname),["/employee-pilot/tasks"]);
+  await render(h(Routes,null,
+    h(Route,{path:"/employee-pilot/overview",element:h(EmployeeGate,{section:"overview"},h("p",null,"forbidden"))}),
+    h(Route,{path:"/employee-pilot",element:h(EmployeeLanding)}),
+    h(Route,{path:"/employee-pilot/tasks",element:h("p",null,"tasks-only")})
+  ));
+  assert.equal(document.body.textContent,"tasks-only");
+  globalThis.employeeNavUser=fullUser;
   const gated = h(
     Routes,
     null,
@@ -151,7 +162,7 @@ try {
   await render(gated);
   assert.ok(document.body.textContent.includes("Home"));
   assert.ok(!document.body.textContent.includes("Employee workspace"));
-  globalThis.employeeNavUser = { id: "owner", employee_pilot_enabled: true };
+  globalThis.employeeNavUser = { id: "owner", employee_sections: ["overview","leave","tasks","documents","onboarding","profile"],employee_pilot_enabled: true };
   await render(
     h(
       Routes,

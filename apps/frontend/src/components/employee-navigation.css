@@ -23,10 +23,10 @@
 .employee-shell .hr3-nav-group.is-collapsed .hr3-nav-children > a {
   color: #272c29;
 }
-.employee-shell .employee-nav-trigger {
+.employee-nav-trigger {
   line-height: 20px;
 }
-.employee-shell .app-nav nav .employee-nav-children > a {
+.app-shell .app-nav nav .employee-nav-children > a {
   font-weight: 400;
 }
 .employee-shell .app-nav nav .employee-nav-children > a.active {
@@ -42,7 +42,7 @@
 .employee-shell .embedded-content {
   background: #fff;
   color: #202124;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
 }
 .embedded-navigation .employee-nav-children > a {
   color: #3d4842;

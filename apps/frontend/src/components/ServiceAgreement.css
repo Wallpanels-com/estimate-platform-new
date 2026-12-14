@@ -247,9 +247,7 @@
   min-height: 0;
   overflow: hidden;
   padding: 8px;
-  font:
-    15px/1.5 Arial,
-    sans-serif;
+  font: 15px/1.5 var(--font-ui);
   border: 1px solid transparent;
   border-radius: 3px;
   background: transparent;

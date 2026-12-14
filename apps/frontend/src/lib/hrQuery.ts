@@ -5,9 +5,18 @@ import type { QueryClient } from "@tanstack/react-query";
 import { mayWarm } from "./pageIntent";
 
 // The list, portrait picker and prefetch share the same in-flight request.
-export function hrQuery(id: string | undefined, section: HRPreviewSection) {
+export function hrQuery(
+  id: string | undefined,
+  section: HRPreviewSection,
+  sections?: readonly string[],
+) {
   return {
-    queryKey: ["hr-preview", id, section] as const,
+    queryKey:
+      section === "overview" &&
+      sections &&
+      !["employees", "leave", "recruitment"].every((s) => sections.includes(s))
+        ? (["hr-preview", id, section, sections] as const)
+        : (["hr-preview", id, section] as const),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       request<HRPreviewData>(`/hr-preview/${section}`, { signal }),
     staleTime: 60_000,
@@ -21,12 +30,11 @@ export function warmSection(
 ) {
   if (
     !user?.is_active ||
-    !user.employee_pilot_enabled ||
     !user.hr_preview_sections?.includes(section) ||
     !mayWarm()
   )
     return;
-  const options = hrQuery(user.id, section);
+  const options = hrQuery(user.id, section, user.hr_preview_sections);
   if (client.isFetching({ queryKey: options.queryKey, exact: true })) return;
   void client.prefetchQuery({ ...options, retry: false });
 }

@@ -23,6 +23,9 @@ export type LeaveChange = {
   withdrawn_at?: string;
 };
 export type EmployeeRequest = {
+  person?: import("./useHRTeam").TeamPerson;
+  revision?: number;
+  can_review?: boolean;
   id: string;
   type: LeaveType;
   start_date: string;
@@ -104,7 +107,9 @@ export type EmployeeAction =
     }
   | { action: "change_withdraw"; request_id: string; change_id: string }
   | { action: "task_set"; task_id: string; completed: boolean }
-  | (({ action: "task_create" } | { action: "task_update"; task_id: string }) & {
+  | ((
+      { action: "task_create" } | { action: "task_update"; task_id: string }
+    ) & {
       title: string;
       due_date: string | null;
       priority: TaskPriority;

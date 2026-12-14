@@ -60,7 +60,7 @@ globalThis.employeeTestUser = {
   id: "synthetic-owner",
   name: "Тестовый сотрудник",
   email: "owner@example.invalid",
-  employee_pilot_enabled: true,
+  employee_sections: ["overview","leave","tasks","documents","onboarding","profile"],hr_preview_sections:["leave","overview"],employee_pilot_enabled: true,
 };
 const hostile = '<img src=x onerror="globalThis.employeeXss=true">';
 let state = {
@@ -113,10 +113,12 @@ const json = (payload, status = 200) =>
   });
 globalThis.fetch = async (url, options = {}) => {
   const body = options.body ? JSON.parse(options.body) : null;
+  if(url==="/api/v1/employee-pilot/team")return json({people:[],active_count:0,requests:state.requests.map(r=>({...r,revision:state.revision,can_review:true,person:{id:"synthetic-owner",name:"Тестовый сотрудник"}}))});
+  if(url==="/api/v1/employee-pilot/team/synthetic-owner")assert.ok(["request_review","change_review"].includes(body.action));
   calls.push({ url, method: options.method || "GET", body });
   assert.ok(
     url === "/api/v1/employee-pilot" ||
-      url === "/api/v1/employee-pilot/actions",
+      url === "/api/v1/employee-pilot/actions" || url==="/api/v1/employee-pilot/team/synthetic-owner",
     `Unexpected endpoint: ${url}`,
   );
   if (!body) return json(state);
@@ -273,7 +275,7 @@ let act;
 try {
   const bundle = await build({
     stdin: {
-      contents: `export {ProgressList} from './apps/frontend/src/components/HRProgress'; export {default as HRRequests} from './apps/frontend/src/components/HRRequests'; export {useEmployeePilot} from './apps/frontend/src/lib/useEmployeePilot'; export {default as EmployeePilot} from './apps/frontend/src/pages/EmployeePilot'; export {groupedTasks,planningDays} from './apps/frontend/src/lib/employeeTasks'; export {employeeToday,calendarDayCount} from './apps/frontend/src/lib/employeePilot'; export {previewDate} from './apps/frontend/src/lib/hrPreview'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter} from 'react-router-dom'; export {QueryClient,QueryClientProvider} from '@tanstack/react-query';`,
+      contents: `export {useHRTeam} from "./apps/frontend/src/lib/useHRTeam"; export {ProgressList} from './apps/frontend/src/components/HRProgress'; export {default as HRRequests} from './apps/frontend/src/components/HRRequests'; export {useEmployeePilot} from './apps/frontend/src/lib/useEmployeePilot'; export {default as EmployeePilot} from './apps/frontend/src/pages/EmployeePilot'; export {groupedTasks,planningDays} from './apps/frontend/src/lib/employeeTasks'; export {employeeToday,calendarDayCount} from './apps/frontend/src/lib/employeePilot'; export {previewDate} from './apps/frontend/src/lib/hrPreview'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter} from 'react-router-dom'; export {QueryClient,QueryClientProvider} from '@tanstack/react-query';`,
       resolveDir: process.cwd(),
       loader: "tsx",
     },
@@ -345,6 +347,7 @@ try {
   });
   function Counter({ tab }) {
     const { pendingCount, enabled } = useEmployeePilot({ watch: true });
+    mod.useHRTeam(true);
     return enabled ? h("span", { id: tab }, pendingCount) : null;
   }
   // Two separate QueryClient instances behave like two open browser tabs.
@@ -859,7 +862,7 @@ try {
   const beforeDenied = calls.length;
   globalThis.employeeTestUser = {
     ...globalThis.employeeTestUser,
-    employee_pilot_enabled: false,
+    hr_preview_sections:[], employee_sections:[],employee_pilot_enabled: false,
     can_manage_access: true,
   };
   await render("overview", leaveInbox);

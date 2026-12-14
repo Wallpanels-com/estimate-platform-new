@@ -13,7 +13,7 @@ import EmployeeAvatar, {
   EmployeeContact,
   telegramLabel,
 } from "../components/EmployeeAvatar";
-import { useEmployeePilot } from "../lib/useEmployeePilot";
+import { useHRTeam } from "../lib/useHRTeam";
 import { employeeToday, countLabel } from "../lib/employeePilot";
 import { projectPilot } from "../lib/hrPilot";
 import {
@@ -166,7 +166,10 @@ function Cell({
   if (row.pilot_id && column.key === "employee_name")
     return (
       <span className="hrp-person">
-        <PilotAvatar size={28} />
+        <PilotAvatar
+          person={row.pilot_person as import("../lib/useHRTeam").TeamPerson}
+          size={28}
+        />
         {text}
       </span>
     );
@@ -200,7 +203,7 @@ export default function HRPreview({
     (isHRPreviewSection(params.section) ? params.section : "overview");
   return (
     <PreviewWorkspace
-      key={`${user?.id || "anonymous"}-${section}`}
+      key={`${user?.id || "anonymous"}-${section}-${user?.hr_preview_sections?.join(",")}`}
       section={section}
     />
   );
@@ -210,20 +213,20 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
   const details = meta[section];
   const { user } = useAuth();
   const query = useQuery({
-    ...hrQuery(user?.id, section),
+    ...hrQuery(user?.id, section, user?.hr_preview_sections),
     refetchInterval: 300_000,
     refetchOnReconnect: true,
     enabled: !!user?.hr_preview_sections?.includes(section),
   });
   const sync = useHRSync("hr-preview", section, query.data);
-  const { state: pilot } = useEmployeePilot();
+  const { state: pilot } = useHRTeam();
   const [selection, setSelection] = useState<{ id: string } | null>(null);
   const data = useMemo(
     () => projectPilot(query.data, pilot, user),
     [query.data, pilot, user],
   );
   const asOf = pilot ? employeeToday() : data?.as_of || data?.captured_at;
-  const pilotName = user?.name?.trim() || user?.email || "Сотрудник";
+
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [view, setView] = useState<"table" | "board" | "calendar">(
@@ -469,15 +472,16 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
           }}
         />
       )}
-      {(section === "overview" || section === "leave") && (
-        <HRRequests
-          basePath="/hr-preview"
-          section={section}
-          selection={selection}
-        />
-      )}
+      {user?.hr_preview_sections?.includes("leave") &&
+        (section === "overview" || section === "leave") && (
+          <HRRequests
+            basePath="/hr-preview"
+            section={section}
+            selection={selection}
+          />
+        )}
       {section === "documents" && pilot && (
-        <HRProgress pilot={pilot} name={pilotName} documents />
+        <HRProgress team={pilot} documents />
       )}
       {exportError && (
         <p className="hrp-error-inline" role="alert">
@@ -504,7 +508,7 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
             </p>
           )}
           {section === "onboarding" && pilot && !rows.length ? (
-            <HRProgress pilot={pilot} name={pilotName} />
+            <HRProgress team={pilot} />
           ) : section === "overview" ? (
             <Overview
               data={data}
@@ -1110,7 +1114,12 @@ function Overview({
                 onClick={() => open(row)}
               >
                 {row.pilot_id ? (
-                  <PilotAvatar size={36} />
+                  <PilotAvatar
+                    person={
+                      row.pilot_person as import("../lib/useHRTeam").TeamPerson
+                    }
+                    size={36}
+                  />
                 ) : (
                   <span className="employee-avatar" aria-hidden>
                     {previewInitials(row.name)}
@@ -1453,7 +1462,12 @@ function LeaveCalendar({
             >
               <span className="hrp-person">
                 {row.pilot_id ? (
-                  <PilotAvatar size={32} />
+                  <PilotAvatar
+                    person={
+                      row.pilot_person as import("../lib/useHRTeam").TeamPerson
+                    }
+                    size={32}
+                  />
                 ) : (
                   <span className="hrp-avatar">
                     {previewInitials(row.employee_name || row.name)}

@@ -16,7 +16,7 @@ const { pageForPath, watchPageIntent, shareImport } = await import(
 const user = {
   is_active: true,
   page_access: ["hr_preview", "estimates", "price_book", "payments", "hr"],
-  employee_pilot_enabled: true,
+  employee_sections: ["overview","leave","tasks","documents","onboarding","profile"],employee_pilot_enabled: true,
   hr_preview_sections: ["employees"],
   sales_control_enabled: false,
 };

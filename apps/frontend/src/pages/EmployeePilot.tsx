@@ -25,6 +25,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { employeeAllowed } from "../lib/access";
 import { useAuth } from "../lib/auth";
 import Select from "../components/Select";
 import PilotAvatar, { PilotAvatarPicker } from "../components/PilotAvatar";
@@ -66,7 +67,12 @@ export default function EmployeePilot({
   const section =
     provided ||
     (isEmployeeSection(params.section) ? params.section : "overview");
-  return <Workspace key={`${user?.id}-${section}`} section={section} />;
+  return (
+    <Workspace
+      key={`${user?.id}-${section}-${user?.employee_sections?.join(",")}`}
+      section={section}
+    />
+  );
 }
 function Workspace({ section }: { section: EmployeeSection }) {
   const { user } = useAuth();
@@ -90,6 +96,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
       </div>
     );
   const common = { act, busy };
+  const has = (s: string) => employeeAllowed(user, s);
   const selectedRequest =
     modal?.kind === "request_detail"
       ? state?.requests.find((item) => item.id === modal.id)
@@ -103,27 +110,40 @@ function Workspace({ section }: { section: EmployeeSection }) {
       <header className="ep-header">
         <h1 id="ep-page-title">{employeeTitles[section]}</h1>
         <div className="ep-header-actions">
-          {section === "overview" && state && (
-            <div className="ep-shortcuts">
-              <button onClick={() => open({ kind: "request", type: "annual" })}>
-                <CalendarDays size={17} />
-                Запросить отпуск
-              </button>
-              <button onClick={() => open({ kind: "request", type: "sick" })}>
-                <Plus size={17} />
-                Сообщить о больничном
-              </button>
-              <button onClick={() => open({ kind: "task" })}>
-                <List size={17} />
-                Добавить задачу
-              </button>
-            </div>
-          )}
-          {section === "leave" && (
-            <Link className="ep-inline-link" to="/hr-preview/leave">
-              Согласование в HR
-            </Link>
-          )}
+          {section === "overview" &&
+            state &&
+            (has("leave") || has("tasks")) && (
+              <div className="ep-shortcuts">
+                {has("leave") && (
+                  <>
+                    <button
+                      onClick={() => open({ kind: "request", type: "annual" })}
+                    >
+                      <CalendarDays size={17} />
+                      Запросить отпуск
+                    </button>
+                    <button
+                      onClick={() => open({ kind: "request", type: "sick" })}
+                    >
+                      <Plus size={17} />
+                      Сообщить о больничном
+                    </button>
+                  </>
+                )}{" "}
+                {has("tasks") && (
+                  <button onClick={() => open({ kind: "task" })}>
+                    <List size={17} />
+                    Добавить задачу
+                  </button>
+                )}
+              </div>
+            )}
+          {section === "leave" &&
+            user.hr_preview_sections?.includes("leave") && (
+              <Link className="ep-inline-link" to="/hr-preview/leave">
+                Согласование в HR
+              </Link>
+            )}
           {section === "tasks" && state && (
             <button
               className="ep-button ep-button--primary"
@@ -291,26 +311,36 @@ function Overview({
   act: Act;
   busy: boolean;
 }) {
+  const { user } = useAuth();
+  const has = (s: string) => employeeAllowed(user, s);
   const pending = state.requests.filter(needsReview);
-  const tasks = state.tasks.filter((task) => !task.completed).sort(byDeadline);
+  const tasks = state.tasks
+    .filter((task) => !task.completed)
+    .sort(byDeadline);
   const steps = state.tasks.filter((t) => t.category === "onboarding");
   const completed = steps.filter((t) => t.completed).length;
   const unread = state.documents.filter((item) => !item.acknowledged_at);
   return (
     <>
       <div className="ep-metrics">
-        <Metric
-          label="Заявок на рассмотрении"
-          value={pending.length}
-          section="leave"
-        />
-        <Metric label="Открытых задач" value={tasks.length} section="tasks" />
-        <Metric
-          label="Документов к прочтению"
-          value={unread.length}
-          section="documents"
-        />
-        {steps.length > 0 && (
+        {has("leave") && (
+          <Metric
+            label="Заявок на рассмотрении"
+            value={pending.length}
+            section="leave"
+          />
+        )}
+        {has("tasks") && (
+          <Metric label="Открытых задач" value={tasks.length} section="tasks" />
+        )}
+        {has("documents") && (
+          <Metric
+            label="Документов к прочтению"
+            value={unread.length}
+            section="documents"
+          />
+        )}
+        {has("onboarding") && steps.length > 0 && (
           <Link
             className="ep-metric ep-steps-link"
             to="/employee-pilot/onboarding"
@@ -328,32 +358,40 @@ function Overview({
         )}
       </div>
       <div className="ep-overview-grid">
-        <section>
-          <SectionHeading title="Мои заявки" href="leave" label="Все заявки" />
-          <RequestsTable
-            items={[
-              ...pending,
-              ...state.requests.filter((x) => !needsReview(x)),
-            ].slice(0, 5)}
-            open={(id) => open({ kind: "request_detail", id })}
-          />
-        </section>
-        <section>
-          <SectionHeading
-            title="Ближайшие задачи"
-            href="tasks"
-            label="Все задачи"
-          />
-          {tasks.length ? (
-            tasks
-              .slice(0, 5)
-              .map((task) => (
-                <TaskRow key={task.id} task={task} act={act} busy={busy} />
-              ))
-          ) : (
-            <p className="ep-empty-inline">Все задачи выполнены</p>
-          )}
-        </section>
+        {has("leave") && (
+          <section>
+            <SectionHeading
+              title="Мои заявки"
+              href="leave"
+              label="Все заявки"
+            />
+            <RequestsTable
+              items={[
+                ...pending,
+                ...state.requests.filter((x) => !needsReview(x)),
+              ].slice(0, 5)}
+              open={(id) => open({ kind: "request_detail", id })}
+            />
+          </section>
+        )}
+        {has("tasks") && (
+          <section>
+            <SectionHeading
+              title="Ближайшие задачи"
+              href="tasks"
+              label="Все задачи"
+            />
+            {tasks.length ? (
+              tasks
+                .slice(0, 5)
+                .map((task) => (
+                  <TaskRow key={task.id} task={task} act={act} busy={busy} />
+                ))
+            ) : (
+              <p className="ep-empty-inline">Все задачи выполнены</p>
+            )}
+          </section>
+        )}
       </div>
       <section className="ep-activity">
         <SectionHeading title="Последние действия" />
@@ -700,6 +738,7 @@ function Onboarding({
   busy: boolean;
   open: (value: ModalState) => void;
 }) {
+  const { user } = useAuth();
   const items = tasks.filter((task) => task.category === "onboarding");
   const completed = items.filter((task) => task.completed).length;
   return (
@@ -729,18 +768,21 @@ function Onboarding({
                 <TaskRow task={task} act={act} busy={busy} />
                 {task.completed ? (
                   <span className="ep-step-done">Выполнено</span>
-                ) : task.id === "profile" ? (
+                ) : task.id === "profile" &&
+                  employeeAllowed(user, "profile") ? (
                   <Link className="ep-inline-link" to="/employee-pilot/profile">
                     Открыть профиль
                   </Link>
-                ) : task.id === "handbook" ? (
+                ) : task.id === "handbook" &&
+                  employeeAllowed(user, "documents") ? (
                   <button
                     className="ep-text-button"
                     onClick={() => open({ kind: "document", id: "welcome" })}
                   >
                     Открыть памятку
                   </button>
-                ) : task.id === "first-request" ? (
+                ) : task.id === "first-request" &&
+                  employeeAllowed(user, "leave") ? (
                   <button
                     className="ep-text-button"
                     onClick={() => open({ kind: "request", type: "annual" })}

@@ -156,7 +156,7 @@ try {
   // A warm directory paints in one render without any photo HTTP calls.
   globalThis.owner = {
     id: "warm",
-    employee_pilot_enabled: true,
+    hr_design_enabled:true,employee_pilot_enabled: true,
     hr_preview_sections: ["employees"],
   };
   const thumbnail = "data:image/jpeg;base64,BBBB";
@@ -184,7 +184,7 @@ try {
   // Never trust a prepared thumbnail for a different contact.
   globalThis.owner = {
     id: "other-owner",
-    employee_pilot_enabled: true,
+    hr_design_enabled:true,employee_pilot_enabled: true,
     hr_preview_sections: ["employees"],
   };
   client.setQueryData(["hr-preview", "other-owner", "employees"], {
@@ -201,7 +201,7 @@ try {
   // Picking a roster portrait must survive a re-sort without relying on names.
   globalThis.owner = {
     id: "qa",
-    employee_pilot_enabled: true,
+    hr_design_enabled:true,employee_pilot_enabled: true,
     hr_preview_sections: ["employees"],
     name: "Test Employee",
   };
@@ -281,7 +281,7 @@ try {
   await click(".pilot-photo-trigger");
   await click(".pilot-photo-remove");
   assert.deepEqual(saved, ["person_3", ""]);
-  globalThis.owner.employee_pilot_enabled = false;
+  globalThis.owner.hr_preview_sections=[];globalThis.owner.hr_design_enabled=false;globalThis.owner.employee_pilot_enabled = false;
   await redraw();
   assert.equal(document.querySelector(".pilot-photo-trigger"), null);
   await act(async () => root.unmount());

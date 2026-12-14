@@ -8,8 +8,20 @@ from app.core.config import settings
 LEGACY_PAGES = ('estimates', 'quick_estimate', 'price_book', 'users', 'trash')
 HR_PREVIEW_SECTIONS = ('overview', 'recruitment', 'employees', 'leave', 'documents',
                        'onboarding', 'compensation', 'analytics', 'settings')
-HR_PREVIEW_PAGES = ('hr_preview', *(f'hr_preview_{section}' for section in HR_PREVIEW_SECTIONS))
-PAGES = (*LEGACY_PAGES, 'hr', 'sales_control', 'payments', *HR_PREVIEW_PAGES)
+HR_PREVIEW_PAGES = ('hr_workspace', *(f'hr_preview_{section}' for section in HR_PREVIEW_SECTIONS))
+EMPLOYEE_SECTIONS = ('overview', 'leave', 'tasks', 'documents', 'onboarding', 'profile')
+EMPLOYEE_PAGES = ('employee_pilot', *(f'employee_pilot_{s}' for s in EMPLOYEE_SECTIONS))
+PAGES = (*LEGACY_PAGES, 'hr', 'sales_control', 'payments', *HR_PREVIEW_PAGES, *EMPLOYEE_PAGES)
+
+
+def effective_pages(grants):
+    # The pilot allowed staging dormant hr_preview permissions. Only the new
+    # parent, explicitly saved after release, activates individual grants.
+    if not isinstance(grants, (list, tuple)):
+        return []
+    return [p for p in PAGES if p in grants
+            and (p not in HR_PREVIEW_PAGES or 'hr_workspace' in grants)
+            and (p not in EMPLOYEE_PAGES or 'employee_pilot' in grants)]
 
 
 def can_view_hr_preview(user, section):
@@ -17,13 +29,11 @@ def can_view_hr_preview(user, section):
         return False
     if can_use_owner_preview(user):
         return True
-    if not settings.HR_PREVIEW_TEAM_ENABLED:
-        return False
     identity = getattr(user, '_portal_profile', None)
     if identity is not None and identity.get('module') not in (None, 'estimating'):
         return False
     grants = allowed_pages(user)
-    return 'hr_preview' in grants and f'hr_preview_{section}' in grants
+    return 'hr_workspace' in grants and f'hr_preview_{section}' in grants
 
 
 def can_use_owner_preview(user):
@@ -35,9 +45,24 @@ def can_use_owner_preview(user):
     return identity is None or (identity.get('owner') is True and identity.get('module') in (None, 'estimating'))
 
 
+def employee_sections(user):
+    if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
+        return []
+    if can_use_owner_preview(user):
+        return list(EMPLOYEE_SECTIONS)
+    identity = getattr(user, '_portal_profile', None)
+    if identity is not None and identity.get('module') not in (None, 'estimating'):
+        return []
+    grants = allowed_pages(user)
+    return [s for s in EMPLOYEE_SECTIONS if f'employee_pilot_{s}' in grants]
+
+
 def can_use_employee_pilot(user):
-    """Employee pilot remains owner-only independently of every team grant."""
-    return not getattr(user, 'deleted_at', None) and can_use_owner_preview(user)
+    return bool(employee_sections(user))
+
+
+def can_read_team(user):
+    return any(can_view_hr_preview(user, s) for s in ('leave', 'onboarding', 'documents', 'analytics'))
 
 
 def can_view_hr_design(user):
@@ -79,11 +104,11 @@ def is_access_manager(user):
 def allowed_pages(user):
     identity = getattr(user, '_portal_profile', None)
     if identity is not None:
-        return [p for p in PAGES if p in identity.get('pages', [])]
+        return effective_pages(identity.get('pages', []))
     if is_access_manager(user):
         return list(PAGES)
     configured = getattr(user, 'page_access', None)
-    return list(LEGACY_PAGES) if configured is None else [p for p in PAGES if p in configured]
+    return list(LEGACY_PAGES) if configured is None else effective_pages(configured)
 
 
 def require_manager(user):
@@ -108,14 +133,18 @@ async def authorize_request(user, db, request):
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
     if path == '/hr-avatars' or path.startswith('/hr-avatars/'):
-        if path != '/hr-avatars' or not can_view_hr_design(user):
+        if path != '/hr-avatars' or not can_view_hr_preview(user, 'employees'):
             raise HTTPException(403, 'Employee photos are private.')
         if method != 'GET':
             raise HTTPException(405, 'Employee photos are read-only.')
         return
     if path == '/employee-pilot' or path.startswith('/employee-pilot/'):
+        if path == '/employee-pilot/team' and method == 'GET' and can_read_team(user):
+            return
+        if re.fullmatch(r'/employee-pilot/team/[0-9a-f-]{36}', path) and method == 'POST' and can_view_hr_preview(user, 'leave'):
+            return
         if not can_use_employee_pilot(user):
-            raise HTTPException(403, 'Личный пилот сотрудника доступен только владельцу.')
+            raise HTTPException(403, 'Нет доступа к кабинету сотрудника.')
         if (path == '/employee-pilot' and method in ('GET', 'HEAD')) or (path == '/employee-pilot/actions' and method == 'POST'):
             return
         raise HTTPException(405, 'Это действие недоступно в пилоте сотрудника.')

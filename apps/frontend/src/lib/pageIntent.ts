@@ -1,4 +1,9 @@
-import { canAccess, HR_PREVIEW_PAGES, type PageKey } from "./access";
+import {
+  canAccess,
+  employeeAllowed,
+  HR_PREVIEW_PAGES,
+  type PageKey,
+} from "./access";
 import type { User } from "./types";
 
 const destinations = {
@@ -18,9 +23,11 @@ export function pageForPath(path: string, user: User) {
   if (/^\/estimates\/[^/]+$/.test(path))
     return canAccess(user, "estimates") ? "Builder" : undefined;
   if (path === "/employee-pilot" || path.startsWith("/employee-pilot/"))
-    return user.employee_pilot_enabled ? "EmployeePilot" : undefined;
+    return employeeAllowed(user, path.split("/")[2])
+      ? "EmployeePilot"
+      : undefined;
   if (path === "/hr-preview" || path === "/hr-design")
-    return canAccess(user, "hr_preview") ? "HRPreview" : undefined;
+    return canAccess(user, "hr_workspace") ? "HRPreview" : undefined;
   const section = HR_PREVIEW_PAGES.find(
     (p) => p.path === path || path === "/hr-design/" + p.section,
   );

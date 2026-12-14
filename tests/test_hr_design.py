@@ -89,7 +89,7 @@ class HRDesignAccessTests(IsolatedAsyncioTestCase):
             self.assertFalse(access.can_view_hr_design(self.owner))
 
     async def test_hr2_grants_are_unchanged(self):
-        employee = person(page_access=['hr_preview', 'hr_preview_employees'])
+        employee = person(page_access=['hr_workspace', 'hr_preview_employees'])
         with patch.object(access.settings, 'HR_PREVIEW_TEAM_ENABLED', True):
             self.assertTrue(access.can_view_hr_preview(employee, 'employees'))
             self.assertFalse(access.can_view_hr_preview(employee, 'leave'))

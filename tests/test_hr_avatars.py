@@ -137,7 +137,7 @@ class AvatarRouteTests(TestCase):
         with patch.object(api, 'snapshot_path') as path:
             for value in ('@arbitrary', '1,2,3,4,5,6,7,8,9', 'https://test.invalid', '0', '-1', '3,'):
                 self.assertEqual(self.get(value).status_code, 422)
-            for override in ({'id': uuid4(), 'role': 'admin', 'page_access': list(access.PAGES)},
+            for override in ({'id': uuid4(), 'role': 'admin', 'page_access': list(access.LEGACY_PAGES)+['hr_preview', 'hr_preview_employees']},
                              {'id': self.owner_id, 'is_active': False},
                              {'id': self.owner_id, '_portal_profile': {'owner': True, 'module': 'hr'}}):
                 self.current = SimpleNamespace(**({'is_active': True} | override))
@@ -166,7 +166,7 @@ class AvatarBoundaryTests(IsolatedAsyncioTestCase):
 
     async def test_central_authorization(self):
         owner = SimpleNamespace(id=uuid4(), is_active=True)
-        admin = SimpleNamespace(id=uuid4(), is_active=True, role='admin', page_access=list(access.PAGES))
+        admin = SimpleNamespace(id=uuid4(), is_active=True, role='admin', page_access=list(access.LEGACY_PAGES)+['hr_preview', 'hr_preview_employees'])
         def request(method='GET', suffix=''):
             return Request({'type': 'http', 'method': method, 'path': '/api/v1/hr-avatars' + suffix,
                             'headers': [], 'query_string': b'rows=2'})

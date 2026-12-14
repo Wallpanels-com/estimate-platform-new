@@ -35,9 +35,7 @@ function choices(data: HRPreviewData): Entry[] {
 function useEmployees(needed: boolean) {
   const { user } = useAuth();
   const allowed = !!(
-    user?.id &&
-    user.employee_pilot_enabled &&
-    user.hr_preview_sections?.includes("employees")
+    user?.id && user.hr_preview_sections?.includes("employees")
   );
   const query = useQuery({
     ...hrQuery(user?.id, "employees"),
@@ -51,14 +49,44 @@ function useEmployees(needed: boolean) {
   };
 }
 
-export default function PilotAvatar({ size = 36 }: { size?: number }) {
+export default function PilotAvatar({
+  size = 36,
+  person,
+}: {
+  size?: number;
+  person?: import("../lib/useHRTeam").TeamPerson;
+}) {
+  return person ? (
+    <PersonAvatar name={person.name} handle={person.handle} size={size} />
+  ) : (
+    <SelfAvatar size={size} />
+  );
+}
+function SelfAvatar({ size }: { size: number }) {
   const { user } = useAuth();
   const { state } = useEmployeePilot();
   const profile = state?.profile;
   const handle = profile?.avatar_handle;
+  return (
+    <PersonAvatar
+      size={size}
+      handle={handle}
+      name={profile?.display_name?.trim() || user?.name || user?.email}
+    />
+  );
+}
+function PersonAvatar({
+  name,
+  handle,
+  size,
+}: {
+  name?: string;
+  handle?: string;
+  size: number;
+}) {
   const { entries } = useEmployees(!!handle);
   const row = entries.find((entry) => entry.handle === handle)?.row;
-  const name = profile?.display_name?.trim() || user?.name || user?.email;
+
   return (
     <EmployeeAvatar
       size={size}
@@ -82,7 +110,8 @@ export function PilotAvatarPicker({
   const [error, setError] = useState("");
   const [limit, setLimit] = useState(8);
   const { allowed, query, entries } = useEmployees(open);
-  if (!allowed) return null;
+  const { user } = useAuth();
+  if (!allowed || !user?.hr_design_enabled) return null;
   const normalized = term.trim().toLocaleLowerCase();
   const matches = entries
     .filter((entry) =>

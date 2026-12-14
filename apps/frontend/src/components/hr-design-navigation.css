@@ -103,7 +103,7 @@
   --nav: 232px;
   background: #f6f7f9;
   color: #17202b;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
 }
 .app-shell.hr3-shell.nav-collapsed {
   --nav: 88px;

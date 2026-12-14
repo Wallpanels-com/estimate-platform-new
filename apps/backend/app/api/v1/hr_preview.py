@@ -9,7 +9,7 @@ from app.services import hr_avatars
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.services.hr_preview import SECTIONS, export_filename, export_section, get_section
-from app.services.page_access import can_view_hr_preview, can_view_hr_design
+from app.services.page_access import can_view_hr_preview
 
 router = APIRouter(prefix='/hr-preview', tags=['HR preview'])
 
@@ -29,6 +29,7 @@ def authorize(user, section):
 async def export(section: str, user=Depends(get_current_user)):
     authorize(user, section)
     payload = await run_in_threadpool(get_section, snapshot_path(), section)
+    payload = restrict_overview(payload, grants(user))
     try:
         content = await run_in_threadpool(export_section, payload)
     except ValueError as exc:
@@ -38,7 +39,34 @@ async def export(section: str, user=Depends(get_current_user)):
                              'X-Content-Type-Options': 'nosniff'})
 
 
-def section_response(path, section, include_photos):
+def grants(user):
+    return {s for s in ('employees', 'leave', 'recruitment') if can_view_hr_preview(user, s)}
+
+
+def restrict_overview(payload, access):
+    # The overview spreadsheet includes raw absence rows and recruitment
+    # sources. Apply the same section boundaries to JSON and the XLSX export.
+    if payload['section'] != 'overview' or access is None:
+        return payload
+    from app.services.hr_preview_sources import EMPLOYEES_ID, VACATIONS_ID
+    def source_visible(sid):
+        if sid == EMPLOYEES_ID:
+            return 'employees' in access
+        return ('leave' if sid == VACATIONS_ID else 'recruitment') in access
+
+    rows = [r for r in payload['rows'] if r.get('kind') == 'department'
+            or source_visible(r.get('source_id'))]
+    if 'employees' not in access:
+        rows = [{key: r.get(key) for key in ('kind', 'name', 'count', 'detail', 'id')}
+                if r.get('kind') == 'department' else r for r in rows]
+    return {**payload, 'rows': rows,
+            'sources': [s for s in payload['sources'] if source_visible(s['id'])],
+            'metrics': [m for m in payload['metrics']
+                        if ('отсутств' not in m['label'].lower() or 'leave' in access)
+                        and ('подбор' not in m['label'].lower() or 'recruitment' in access)]}
+
+
+def section_response(path, section, include_photos, access=None):
     # get_section already selects and sanitizes JSON primitives. Encode here,
     # outside the event loop, avoiding a second traversal of large registers.
     payload = get_section(path, section)
@@ -49,11 +77,11 @@ def section_response(path, section, include_photos):
             payload['portraits'] = portraits
         if missing:
             payload['missing_portraits'] = missing
-    return JSONResponse(payload, headers={'Cache-Control': 'private, no-store'})
+    return JSONResponse(restrict_overview(payload, access), headers={'Cache-Control': 'private, no-store'})
 
 
 @router.get('/{section}')
 async def read_section(section: str, user=Depends(get_current_user)):
     authorize(user, section)
     return await run_in_threadpool(section_response, snapshot_path(), section,
-                                   section == 'employees' and can_view_hr_design(user))
+                                   section == 'employees', grants(user))

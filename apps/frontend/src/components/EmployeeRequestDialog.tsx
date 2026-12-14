@@ -65,7 +65,7 @@ export function RequestDetail({
       <div className="ep-request-status" role="status">
         {applicant && (
           <span className="hri-applicant">
-            <PilotAvatar />
+            <PilotAvatar person={item.person} />
             {applicant}
           </span>
         )}
@@ -111,12 +111,16 @@ export function RequestDetail({
       {last && <ChangeSummary item={item} change={last} />}
       {needsReview(item) ? (
         applicant ? (
-          <ReviewControls
-            key={change?.id || item.id}
-            item={item}
-            act={act}
-            busy={busy}
-          />
+          item.can_review === false ? (
+            <p>Вашу заявку должен согласовать другой сотрудник HR.</p>
+          ) : (
+            <ReviewControls
+              key={change?.id || item.id}
+              item={item}
+              act={act}
+              busy={busy}
+            />
+          )
         ) : (
           <Withdraw
             key={change?.id || item.id}

@@ -1,3 +1,4 @@
+import { useHRTeam } from "../lib/useHRTeam";
 import { useEmployeePilot } from "../lib/useEmployeePilot";
 import { useQueryClient } from "@tanstack/react-query";
 import { paymentsQuery } from "../lib/paymentQuery";
@@ -46,7 +47,8 @@ export default function Shell() {
   const { user, signOut } = useAuth();
   const { pathname } = useLocation();
   const client = useQueryClient();
-  const { pendingCount } = useEmployeePilot({ watch: true });
+  useEmployeePilot({ watch: true });
+  const { pendingCount } = useHRTeam(true);
   const warmPayments = () => {
     if (!user?.workspace_preview_enabled || !canAccess(user, "payments"))
       return;
@@ -60,7 +62,7 @@ export default function Shell() {
     return () => window.clearTimeout(timer);
   }, [user?.id, user?.workspace_preview_enabled, user?.page_access, client]);
   useEffect(() => {
-    if (!user?.employee_pilot_enabled) return;
+    if (!user?.hr_preview_sections?.length) return;
     const page = HR_PREVIEW_PAGES.find((p) => p.path === pathname);
     if (page) warmSection(client, user, page.section);
     // Prioritize the current screen. Warm the directory only inside the

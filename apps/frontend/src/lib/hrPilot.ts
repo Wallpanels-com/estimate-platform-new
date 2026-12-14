@@ -10,12 +10,17 @@ import type { User } from "./types";
 // These are view rows only. No generated sheet link and no write to Google.
 export function projectPilot(
   source: HRPreviewData | undefined,
-  state: EmployeeState | undefined,
+  state: EmployeeState | import("./useHRTeam").TeamState | undefined,
   user?: User,
 ): HRPreviewData | undefined {
-  if (!source || !state || !user?.employee_pilot_enabled) return source;
+  if (!source || !state || !user) return source;
+  if ("people" in state && !user.hr_preview_sections?.includes(source.section))
+    return source;
+  if ("profile" in state && !user.employee_pilot_enabled) return source;
   const employee =
-    state.profile.display_name.trim() || user.name?.trim() || user.email;
+    ("profile" in state && state.profile.display_name.trim()) ||
+    user.name?.trim() ||
+    user.email;
   const current = state.requests.filter(
     (r) => r.status === "pending" || r.status === "approved",
   );
@@ -24,7 +29,8 @@ export function projectPilot(
       id: "estimate-" + r.id,
       pilot_id: r.id,
       pilot_status: r.status,
-      employee_name: employee,
+      employee_name: r.person?.name || employee,
+      pilot_person: r.person,
       requested_at: r.created_at,
       start_date: r.start_date,
       end_date: r.end_date,
@@ -57,7 +63,8 @@ export function projectPilot(
         kind: "absence",
         pilot_id: r.id,
         status: "Ближайшая запись",
-        name: employee,
+        name: r.person?.name || employee,
+        pilot_person: r.person,
         start_date: r.start_date,
         end_date: r.end_date,
         type: leaveTypes[r.type],
@@ -79,7 +86,12 @@ export function projectPilot(
       ...source,
       rows: source.rows.map((row) =>
         row.id === "leave"
-          ? { ...row, value: Number(row.value) + current.length }
+          ? {
+              ...row,
+              value:
+                Number(row.value) +
+                ("active_count" in state ? state.active_count : current.length),
+            }
           : row,
       ),
     };

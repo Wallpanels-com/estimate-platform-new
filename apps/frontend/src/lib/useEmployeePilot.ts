@@ -17,14 +17,14 @@ function denied(error: unknown) {
   return error instanceof ApiError && [401, 403].includes(error.status);
 }
 
-// The employee and both HR views read one owner-scoped query. Only revision
+// Self-service state is scoped to the account and granted sections. Only revision
 // numbers travel between tabs; each tab authenticates its own read.
 export function useEmployeePilot({ watch = false } = {}) {
   const { user } = useAuth();
   const id = user?.id;
   const client = useQueryClient();
   const allowed = !!id && user?.employee_pilot_enabled === true;
-  const queryKey = ["employee-pilot", id];
+  const queryKey = ["employee-pilot", id, user?.employee_sections];
   const query = useQuery({
     queryKey,
     enabled: allowed,
@@ -44,14 +44,14 @@ export function useEmployeePilot({ watch = false } = {}) {
     if (!watch || !enabled || !window.BroadcastChannel) return;
     const bus = new window.BroadcastChannel("estimate:employee-pilot:" + id);
     bus.onmessage = ({ data }) => {
-      const key = ["employee-pilot", id];
+      const key = ["employee-pilot", id, user?.employee_sections];
       const cached = client.getQueryData<EmployeeState>(key);
       if (!Number.isSafeInteger(data) || (cached && cached.revision >= data))
         return;
       void client.invalidateQueries({ queryKey: key, exact: true });
     };
     return () => bus.close();
-  }, [client, enabled, id, watch]);
+  }, [client, enabled, id, watch, user?.employee_sections]);
   const state = enabled ? query.data : undefined;
   const pendingCount = state?.requests.filter(needsReview).length ?? 0;
 
@@ -65,6 +65,7 @@ export function useEmployeePilot({ watch = false } = {}) {
       });
     },
     onSuccess: (next) => {
+      void client.invalidateQueries({ queryKey: ["hr-team", id] });
       client.setQueryData<EmployeeState>(queryKey, (current) =>
         current && current.revision > next.revision ? current : next,
       );

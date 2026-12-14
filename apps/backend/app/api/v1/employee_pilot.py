@@ -1,39 +1,145 @@
-"""Owner-only, persisted employee self-service trial."""
+"""Self-service and a separately authorized HR projection."""
+from uuid import UUID
+from typing import Annotated
 from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.schemas.employee_pilot import EmployeeCommand
+from app.models.user import User
+from app.models.employee_pilot import EmployeePilotState
+from app.schemas.employee_pilot import EmployeeCommand, RequestReview, ChangeReview
 from app.services.employee_directory import directory_entry, with_directory
-from app.services.employee_pilot import read_state, apply_command
-from app.services.page_access import can_use_employee_pilot
+from app.services.employee_pilot import read_state, apply_command, envelope
+from app.services.page_access import (
+    employee_sections, can_view_hr_preview, can_use_owner_preview, can_read_team,
+)
 
 router = APIRouter(prefix='/employee-pilot', tags=['Employee pilot'])
+ACTIONS = {
+    'leave': {'request_create', 'request_cancel', 'request_change', 'change_withdraw'},
+    'tasks': {'task_create', 'task_update', 'task_set'},
+    'onboarding': {'task_set'},
+    'profile': {'profile_update', 'avatar_update'},
+    'documents': {'document_ack'},
+}
 
 
-def authorize(user):
-    if not can_use_employee_pilot(user):
-        raise HTTPException(403, 'Личный пилот сотрудника доступен только владельцу.')
+def authorize(user, command=None):
+    sections = employee_sections(user)
+    if sections and command is None:
+        return sections
+    if sections and command:
+        for section in sections:
+            if command.action not in ACTIONS.get(section, ()):
+                continue
+            if command.action == 'avatar_update' and not can_use_owner_preview(user):
+                continue
+            if command.action in ('task_set', 'task_update'):
+                onboard = command.task_id in ('profile', 'handbook', 'first-request')
+                if onboard and command.action == 'task_update' and 'onboarding' in sections:
+                    return sections
+                if onboard != (section == 'onboarding'):
+                    continue
+            return sections
+    raise HTTPException(403, 'Нет доступа к этому действию в кабинете сотрудника.')
+
+
+def project(state, sections, entry=None):
+    visible = {'documents': state['documents'] if 'documents' in sections else []}
+    visible['revision'] = state['revision']
+    visible['requests'] = state['requests'] if 'leave' in sections else []
+    visible['tasks'] = [t for t in state['tasks']
+                        if ('onboarding' if t['category'] == 'onboarding' else 'tasks') in sections]
+    visible['activity'] = [a for a in state['activity'] if 'overview' in sections and
+                           (a['kind'] not in ('task_set', 'task_update') or {'tasks', 'onboarding'} <= set(sections)) and
+                           (any(a['kind'] in ACTIONS.get(s, ()) for s in sections)
+                            or ('leave' in sections and a['kind'] in ('request_review', 'change_review')))]
+    visible['profile'] = state['profile'] if 'profile' in sections else envelope()['profile']
+    return with_directory(visible, entry) if 'profile' in sections else visible
 
 
 @router.get('')
 async def read(response: Response, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    authorize(user)
+    sections = authorize(user)
     response.headers['Cache-Control'] = 'private, no-store'
     state = await read_state(db, user.id)
-    return with_directory(state, await run_in_threadpool(directory_entry, user.id, user.email))
+    entry = await run_in_threadpool(directory_entry, user.id, user.email) if 'profile' in sections else None
+    return project(state, sections, entry)
 
 
 @router.post('/actions')
 async def act(command: EmployeeCommand, response: Response,
               user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    authorize(user)
+    sections = authorize(user, command)
     response.headers['Cache-Control'] = 'private, no-store'
-    entry = await run_in_threadpool(directory_entry, user.id, user.email)
-    # Keep inherited contacts live across source updates. Only save local overrides.
+    entry = await run_in_threadpool(directory_entry, user.id, user.email) if 'profile' in sections else None
     if command.action == 'profile_update' and entry:
         inherited = {key: '' for key in ('display_name', 'phone', 'location', 'contact_email')
                      if getattr(command, key) == entry[key]}
         command = command.model_copy(update=inherited)
-    return with_directory(await apply_command(db, user.id, command), entry)
+    return project(await apply_command(db, user.id, command), sections, entry)
+
+
+def team_projection(user, records):
+    leave = can_view_hr_preview(user, 'leave')
+    documents = can_view_hr_preview(user, 'documents')
+    onboarding = can_view_hr_preview(user, 'onboarding')
+    analytics = can_view_hr_preview(user, 'analytics')
+    result = {'requests': [], 'people': [], 'active_count': 0}
+    roster = can_view_hr_preview(user, 'employees')
+    for account, record in records:
+        if not account.is_active or account.deleted_at:
+            continue
+        sections = employee_sections(account)
+        data = record.data if record else None
+        if not data and not sections:
+            continue
+        data = data or envelope()
+        # Reviewers see the account identity, never a self-edited contact or personal tasks.
+        person = {'id': str(account.id), 'name': account.name or account.email}
+        if roster:
+            person['handle'] = data['profile'].get('avatar_handle')
+        if analytics:
+            result['active_count'] += sum(r['status'] in ('pending', 'approved') for r in data['requests'])
+        if leave:
+            result['requests'].extend({
+                **r, 'person': dict(person), 'revision': record.revision,
+                'can_review': user.id != account.id or can_use_owner_preview(user),
+            } for r in data['requests'])
+        if sections and (documents or onboarding):
+            if documents and 'documents' in sections:
+                person['documents'] = [{k: d.get(k) for k in ('id', 'title', 'acknowledged_at')}
+                                       for d in data['documents']]
+            if onboarding and 'onboarding' in sections:
+                person['steps'] = [{k: t.get(k) for k in ('id', 'title', 'completed', 'completed_at')}
+                                   for t in data['tasks'] if t['category'] == 'onboarding']
+            if 'documents' in person or 'steps' in person:
+                result['people'].append(person)
+    result['requests'].sort(key=lambda r: (r.get('changes') or [r])[0]['created_at'], reverse=True)
+    return result
+
+
+@router.get('/team')
+async def team(response: Response, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    if not can_read_team(user):
+        raise HTTPException(403, 'Нет доступа к данным команды.')
+    response.headers['Cache-Control'] = 'private, no-store'
+    rows = await db.execute(select(User, EmployeePilotState).outerjoin(
+        EmployeePilotState, EmployeePilotState.user_id == User.id
+    ).where(User.is_active.is_(True), User.deleted_at.is_(None)).order_by(User.name, User.id))
+    return team_projection(user, rows)
+
+
+@router.post('/team/{account_id}')
+async def review(account_id: UUID, command: Annotated[RequestReview | ChangeReview, Field(discriminator='action')],
+                 user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    if not can_view_hr_preview(user, 'leave') or (user.id == account_id and not can_use_owner_preview(user)):
+        raise HTTPException(403, 'Нет прав на согласование этой заявки.')
+    account = await db.get(User, account_id)
+    if not account or account.deleted_at or not account.is_active:
+        raise HTTPException(404, 'Сотрудник не найден.')
+    await apply_command(db, account_id, command)
+    return Response(status_code=204, headers={'Cache-Control': 'private, no-store'})

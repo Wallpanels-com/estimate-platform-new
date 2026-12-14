@@ -1,7 +1,33 @@
-import { PAGES, HR_PREVIEW_PAGES, type PageKey } from "../lib/access";
+import {
+  PAGES,
+  EMPLOYEE_GRANTS,
+  HR_PREVIEW_PAGES,
+  type PageKey,
+} from "../lib/access";
 import { useI18n } from "../lib/i18n";
-import { useAuth } from "../lib/auth";
 import "./hr-preview-navigation.css";
+
+const groups = [
+  {
+    key: "hr_workspace",
+    ru: "Для Марьяны",
+    label: "For Marianna",
+    items: HR_PREVIEW_PAGES,
+  },
+  {
+    key: "employee_pilot",
+    ru: "Для сотрудника",
+    label: "For employee",
+    items: EMPLOYEE_GRANTS,
+  },
+] as const;
+const grouped = new Set<PageKey>(
+  groups.flatMap((group) => [
+    group.key,
+    ...group.items.map((page) => page.key),
+  ]),
+);
+
 export default function PageAccessOptions({
   pages,
   onChange,
@@ -12,76 +38,65 @@ export default function PageAccessOptions({
   disabled?: boolean;
 }) {
   const { t, language } = useI18n();
-  const { user } = useAuth();
   const ru = language === "ru";
+  function update(keys: PageKey[], checked: boolean) {
+    const selected = new Set(pages);
+    for (const key of keys) checked ? selected.add(key) : selected.delete(key);
+    for (const group of groups) {
+      if (group.items.some((page) => selected.has(page.key)))
+        selected.add(group.key);
+      else selected.delete(group.key);
+    }
+    onChange(PAGES.map((page) => page.key).filter((key) => selected.has(key)));
+  }
   return (
     <fieldset className="access-options" disabled={disabled}>
       <legend className="sr-only">{t("Available pages")}</legend>
-      {PAGES.filter((page) => !page.key.startsWith("hr_preview")).map(
-        (page) => (
-          <label className="access-option" key={page.key}>
-            <input
-              type="checkbox"
-              checked={pages.includes(page.key)}
-              onChange={(e) =>
-                onChange(
-                  e.target.checked
-                    ? [...pages, page.key]
-                    : pages.filter((key) => key !== page.key),
-                )
-              }
-            />
-            <span>{t(page.label)}</span>
-          </label>
-        ),
-      )}
-      <div className="hr2-access-group">
-        <label className="access-option">
+      {PAGES.filter((page) => !grouped.has(page.key)).map((page) => (
+        <label className="access-option" key={page.key}>
           <input
             type="checkbox"
-            checked={pages.includes("hr_preview")}
-            onChange={(event) =>
-              onChange(
-                event.target.checked
-                  ? [...pages, "hr_preview"]
-                  : pages.filter((key) => !key.startsWith("hr_preview")),
-              )
-            }
+            checked={pages.includes(page.key)}
+            onChange={(e) => update([page.key], e.target.checked)}
           />
-          <span>{ru ? "Для Марьяны" : "For Marianna"}</span>
-          {!user?.hr_preview_team_enabled && (
-            <small>{ru ? "Личный пилот" : "Private pilot"}</small>
-          )}
+          <span>{t(page.label)}</span>
         </label>
-        <p>
-          {user?.hr_preview_team_enabled
-            ? ru
-              ? "Выберите доступные вкладки. Доступ к старому HR настраивается отдельно."
-              : "Choose permitted sections. Access to the original HR is separate."
-            : ru
-              ? "Пока доступен только владельцу. Выбранные права начнут действовать после запуска для команды."
-              : "Currently owner-only. Selected permissions take effect after the team rollout."}
-        </p>
-        <div className="hr2-access-children">
-          {HR_PREVIEW_PAGES.map((page) => (
-            <label className="access-option" key={page.key}>
+      ))}
+      {groups.map((group) => {
+        const keys = group.items.map((page) => page.key);
+        const count = keys.filter((key) => pages.includes(key)).length;
+        const partial = count > 0 && count < keys.length;
+        return (
+          <div className="hr2-access-group" key={group.key}>
+            <label className="access-option">
               <input
                 type="checkbox"
-                disabled={disabled || !pages.includes("hr_preview")}
-                checked={pages.includes(page.key)}
-                onChange={(event) =>
-                  onChange(
-                    event.target.checked
-                      ? [...pages, page.key]
-                      : pages.filter((key) => key !== page.key),
-                  )
-                }
+                checked={count === keys.length}
+                ref={(node) => {
+                  if (node) node.indeterminate = partial;
+                }}
+                onChange={() => update(keys, count !== keys.length)}
               />
-              <span>{ru ? page.ru : page.label}</span>
+              <strong>{ru ? group.ru : group.label}</strong>
+              <small>
+                {count} / {keys.length}
+              </small>
             </label>
-          ))}
-        </div>
-      </div>
+            <div className="hr2-access-children">
+              {group.items.map((page) => (
+                <label className="access-option" key={page.key}>
+                  <input
+                    type="checkbox"
+                    checked={pages.includes(page.key)}
+                    onChange={(e) => update([page.key], e.target.checked)}
+                  />
+                  <span>{ru ? page.ru : page.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </fieldset>
   );
 }

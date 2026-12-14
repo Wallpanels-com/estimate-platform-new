@@ -98,38 +98,49 @@ export function ProgressList({
 export function HRProgress({
   pilot,
   name,
+  team,
   documents = false,
 }: {
-  pilot: EmployeeState;
-  name: string;
+  pilot?: EmployeeState;
+  name?: string;
+  team?: import("../lib/useHRTeam").TeamState;
   documents?: boolean;
 }) {
-  const items = documents
-    ? pilot.documents.map((d) => ({
-        id: d.id,
-        title: d.title,
-        done: !!d.acknowledged_at,
-        date: d.acknowledged_at,
-      }))
-    : pilot.tasks
-        .filter((t) => t.category === "onboarding")
-        .map((t) => ({
-          id: t.id,
-          title: t.title,
-          date: t.completed_at,
-          done: t.completed,
-        }));
-  return (
-    <ProgressList
-      documents={documents}
-      people={[
-        {
-          id: "owner",
-          name: pilot.profile.display_name.trim() || name,
-          avatar: <PilotAvatar size={38} />,
-          items,
-        },
-      ]}
-    />
+  const people =
+    team?.people ??
+    (pilot
+      ? [
+          {
+            id: "owner",
+            name: pilot.profile.display_name.trim() || name || "Сотрудник",
+            documents: pilot.documents,
+            steps: pilot.tasks.filter((t) => t.category === "onboarding"),
+          },
+        ]
+      : []);
+  const visible = people
+    .map((person) => ({
+      id: person.id,
+      name: person.name,
+      avatar: <PilotAvatar person={person} size={38} />,
+      items: documents
+        ? (person.documents || []).map((d) => ({
+            id: d.id,
+            title: d.title,
+            done: !!d.acknowledged_at,
+            date: d.acknowledged_at,
+          }))
+        : (person.steps || []).map((t) => ({
+            id: t.id,
+            title: t.title,
+            date: t.completed_at,
+            done: t.completed,
+          })),
+    }))
+    .filter((p) => p.items.length);
+  return visible.length ? (
+    <ProgressList documents={documents} people={visible} />
+  ) : documents ? null : (
+    <p>Пока нет сотрудников на адаптации</p>
   );
 }

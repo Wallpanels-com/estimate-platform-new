@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # Trusted account UUID to confirmed handle. Never sourced from editable profile fields.
     EMPLOYEE_DIRECTORY_HANDLES: str = Field(default="", repr=False)
     HR_PREVIEW_SNAPSHOT_PATH: str = ""
-    # Keep the pilot private even when future per-section grants are prepared.
+    # Legacy environment switch for the isolated import/thumbnail worker, not account grants.
     HR_PREVIEW_TEAM_ENABLED: bool = False
     HR_PREVIEW_SYNC_ENABLED: bool = False
     HR_PREVIEW_SEED_ENABLED: bool = False

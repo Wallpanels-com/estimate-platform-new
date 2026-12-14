@@ -1,7 +1,7 @@
 """Employee pilot state transitions and transactional persistence.
 
 No source integration, outbound notification, HR personnel mutation or account edits.
-Every command changes only the authenticated owner's isolated pilot row.
+Employee commands are isolated by account. HR review targets one locked request.
 """
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
@@ -26,7 +26,7 @@ GUIDES = {
                    'запросите отмену или укажите первый день работы для досрочного выхода. '
                    'До решения HR прежние даты остаются в календаре.\n\n'
                    'Решения и комментарии доступны в разделе «Отпуск и больничный».\n\n'
-                   'Это тест. Заявки не передаются сотрудникам HR и не меняют баланс отпуска.',
+                   'Заявки видны HR в Estimate и не меняют баланс отпуска в таблице.',
 }
 
 

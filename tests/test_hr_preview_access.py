@@ -1,4 +1,4 @@
-"""The pilot stays owner-only independently of prepared team grants."""
+"""Owner-only until the owner assigns a fresh root and specific sections."""
 import sys
 import uuid
 from pathlib import Path
@@ -22,7 +22,8 @@ class HRPreviewAccess(IsolatedAsyncioTestCase):
         return Request({'type': 'http', 'method': method, 'path': '/api/v1' + path,
                         'headers': [], 'query_string': b''})
 
-    async def test_every_section_and_export_stays_private_even_with_all_grants(self):
+    async def test_staged_grants_do_not_activate_after_deployment(self):
+        self.employee.page_access = ['hr_preview', *access.HR_PREVIEW_PAGES[1:]]
         with patch.object(access.settings, 'ACCESS_MANAGER_USER_ID', self.owner.id), patch.object(access.settings, 'HR_PREVIEW_TEAM_ENABLED', False):
             for section in access.HR_PREVIEW_SECTIONS:
                 for prefix in ('/hr-preview/', '/hr-preview/export/'):
@@ -39,12 +40,12 @@ class HRPreviewAccess(IsolatedAsyncioTestCase):
                         await access.authorize_request(self.owner, None, self.request('/hr-preview/' + section, method))
                     self.assertEqual(denied.exception.status_code, 405)
 
-    async def test_future_rollout_requires_parent_and_exact_section_no_old_hr_inheritance(self):
+    async def test_requires_parent_and_exact_section_no_old_hr_inheritance(self):
         with patch.object(access.settings, 'HR_PREVIEW_TEAM_ENABLED', True):
             for grants in (None, ['hr'], ['hr_preview'], ['hr_preview_leave']):
                 self.employee.page_access = grants
                 self.assertFalse(access.can_view_hr_preview(self.employee, 'leave'))
-            self.employee.page_access = ['hr_preview', 'hr_preview_leave']
+            self.employee.page_access = ['hr_workspace', 'hr_preview_leave']
             self.assertTrue(access.can_view_hr_preview(self.employee, 'leave'))
             self.assertFalse(access.can_view_hr_preview(self.employee, 'documents'))
             self.assertFalse(access.can_view_hr_preview(self.employee, 'settings'))
@@ -59,9 +60,9 @@ class HRPreviewAccess(IsolatedAsyncioTestCase):
                 setattr(self.owner, attribute, value)
                 self.assertFalse(access.can_view_hr_preview(self.owner, 'leave'))
                 setattr(self.owner, attribute, original)
-            self.owner._portal_profile = {'owner': True, 'module': 'other', 'pages': list(access.PAGES)}
+            self.owner._portal_profile = {'owner': True, 'module': 'other', 'pages': ['hr_preview','hr_preview_leave']}
             self.assertFalse(access.can_view_hr_preview(self.owner, 'leave'))
-            self.employee._portal_profile = {'owner': True, 'module': None, 'pages': list(access.PAGES)}
+            self.employee._portal_profile = {'owner': True, 'module': None, 'pages': ['hr_preview','hr_preview_leave']}
             self.assertFalse(access.can_view_hr_preview(self.employee, 'leave'))
 
     async def test_original_hr_grant_is_unchanged(self):

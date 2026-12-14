@@ -3,24 +3,21 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, NavLink, useLocation } from "react-router-dom";
 import { ChevronDown, UserRound } from "lucide-react";
 import { useAuth } from "../lib/auth";
-import { firstPage } from "../lib/access";
+import { firstPage, EMPLOYEE_PAGES, employeeAllowed } from "../lib/access";
 import { useI18n } from "../lib/i18n";
 import { isEmbedded } from "../lib/portal";
 import "./employee-navigation.css";
 
-export const EMPLOYEE_PAGES = [
-  { section: "overview", ru: "Обзор", label: "Overview" },
-  { section: "leave", ru: "Отпуск и больничный", label: "Leave & sick leave" },
-  { section: "tasks", ru: "Мои задачи", label: "My tasks" },
-  { section: "documents", ru: "Документы", label: "Documents" },
-  { section: "onboarding", ru: "Адаптация", label: "Onboarding" },
-  { section: "profile", ru: "Мой профиль", label: "My profile" },
-] as const;
-
-/** Employee pilot access is an explicit server flag, not an administrator grant. */
-export function EmployeeGate({ children }: { children: ReactNode }) {
+export { EMPLOYEE_PAGES };
+export function EmployeeGate({
+  children,
+  section,
+}: {
+  children: ReactNode;
+  section?: string;
+}) {
   const { user } = useAuth();
-  return user?.employee_pilot_enabled === true ? (
+  return employeeAllowed(user, section) ? (
     children
   ) : (
     <Navigate to={firstPage(user)} replace />
@@ -29,13 +26,10 @@ export function EmployeeGate({ children }: { children: ReactNode }) {
 
 export function EmployeeLanding() {
   const { user } = useAuth();
+  const first = EMPLOYEE_PAGES.find((p) => employeeAllowed(user, p.section));
   return (
     <Navigate
-      to={
-        user?.employee_pilot_enabled === true
-          ? "/employee-pilot/overview"
-          : firstPage(user)
-      }
+      to={first ? "/employee-pilot/" + first.section : firstPage(user)}
       replace
     />
   );
@@ -73,7 +67,7 @@ export default function EmployeeNavigation({
       if (reason === "escape") trigger.current?.focus();
     },
   );
-  if (user?.employee_pilot_enabled !== true) return null;
+  if (!employeeAllowed(user)) return null;
   const title = language === "ru" ? "Для сотрудника" : "For employee";
   return (
     <div
@@ -110,7 +104,9 @@ export default function EmployeeNavigation({
           id="employee-navigation"
         >
           {collapsed && <strong>{title}</strong>}
-          {EMPLOYEE_PAGES.map((page) => (
+          {EMPLOYEE_PAGES.filter((page) =>
+            employeeAllowed(user, page.section),
+          ).map((page) => (
             <NavLink
               key={page.section}
               to={`/employee-pilot/${page.section}`}

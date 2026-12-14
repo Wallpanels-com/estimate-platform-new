@@ -275,11 +275,11 @@ class EmployeePilotFlowTests(TestCase):
 
 
 class EmployeePilotAccessTests(IsolatedAsyncioTestCase):
-    async def test_owner_only_for_every_request_and_profile(self):
+    async def test_no_implicit_access_for_admin_or_inactive_accounts(self):
         owner = person()
         with patch.object(access.settings,'ACCESS_MANAGER_USER_ID',owner.id):
             self.assertTrue(user_profile(owner).employee_pilot_enabled)
-            for candidate in (person(role='admin', page_access=list(access.PAGES)), person(id=owner.id,is_active=False),
+            for candidate in (person(role='admin', page_access=list(access.LEGACY_PAGES)+['hr','hr_preview','hr_preview_leave']), person(id=owner.id,is_active=False),
                               person(id=owner.id,deleted_at=datetime.now(timezone.utc)),
                               person(id=owner.id,_portal_profile={'owner':False,'module':None}),
                               person(id=owner.id,_portal_profile={'owner':True,'module':'hr'})):
@@ -334,14 +334,30 @@ class EmployeePilotApiTests(TestCase):
             self.assertEqual(result.json()['directory']['telegram'], 'test_user')
             saved = apply.call_args.args[2]
             self.assertEqual((saved.phone, saved.display_name, saved.location), ('', '', 'Львов'))
-            self.current = person(role='admin',page_access=list(access.PAGES))
+            self.current = person(role='admin',page_access=list(access.LEGACY_PAGES)+['hr','hr_preview','hr_preview_leave'])
             self.assertEqual(self.client.get('/api/v1/employee-pilot').status_code, 403)
             self.assertEqual(get.call_count, 2)
+
+    def test_review_endpoint_only_accepts_hr_decisions(self):
+        other = person()
+        self.current = person(page_access=['employee_pilot', 'employee_pilot_leave'])
+        path = f'/api/v1/employee-pilot/team/{other.id}'
+        review = dict(action='request_review', revision=1, request_id='abc', decision='approved')
+        self.assertEqual(self.client.post(path,json=review).status_code,403)
+        self.current.page_access = ['hr_workspace', 'hr_preview_leave']
+        db = AsyncMock()
+        db.get.return_value = other
+        self.client.app.dependency_overrides[get_db] = lambda:db
+        with patch.object(api,'apply_command',new=AsyncMock()) as apply:
+            self.assertEqual(self.client.post(path,json=dict(action='task_create',revision=1,title='Rejected')).status_code,422)
+            self.assertEqual(self.client.post(path,json=review).status_code,204)
+            self.assertEqual(apply.await_args.args[1],other.id)
+            apply.assert_awaited_once()
 
     def test_validation_and_denial_never_touch_persistence(self):
         with patch.object(api,'apply_command',new=AsyncMock()) as apply, patch.object(api,'read_state',new=AsyncMock()) as read:
             self.assertEqual(self.client.post('/api/v1/employee-pilot/actions',json={'action':'profile_update','revision':0,'display_name':'Name','user_id':str(uuid4())}).status_code,422)
-            self.current=person(role='admin',page_access=list(access.PAGES))
+            self.current=person(role='admin',page_access=list(access.LEGACY_PAGES)+['hr','hr_preview','hr_preview_leave'])
             self.assertEqual(self.client.get('/api/v1/employee-pilot').status_code,403)
             self.assertEqual(self.client.post('/api/v1/employee-pilot/actions',json={'action':'document_ack','revision':0,'document_id':'welcome'}).status_code,403)
             apply.assert_not_called();read.assert_not_called()
@@ -418,6 +434,39 @@ class EmployeePilotPostgresTests(IsolatedAsyncioTestCase):
             self.assertEqual(result['revision'],1)
             self.assertEqual(len(result['tasks']),4)
 
+    async def test_hr_review_across_accounts_with_immediate_revocation(self):
+        from fastapi import Response
+        async with self.sessions.begin() as db:
+            employee = await db.get(User, self.other)
+            employee.page_access = ['employee_pilot', 'employee_pilot_leave']
+            hr = await db.get(User, self.owner)
+            hr.page_access = ['hr_workspace', 'hr_preview_leave']
+            created = await api.act(absence(), Response(), employee, db)
+            self.assertEqual(created['requests'][0]['status'], 'pending')
+            request_id = created['requests'][0]['id']
+        async with self.sessions.begin() as db:
+            hr = await db.get(User, self.owner)
+            employee = await db.get(User, self.other)
+            inbox = await api.team(Response(), hr, db)
+            self.assertEqual(inbox['requests'][0]['person']['id'], str(employee.id))
+            decision = adapter.validate_python(dict(action='request_review',request_id=request_id,
+                                                    revision=1,decision='approved'))
+            with self.assertRaises(HTTPException):
+                await api.team(Response(), employee, db)
+            employee.page_access = list(access.PAGES)
+            with self.assertRaises(HTTPException):
+                await api.review(employee.id, decision, employee, db)
+            with self.assertRaises(HTTPException):
+                await api.act(decision, Response(), employee, db)
+            await api.review(employee.id, decision, hr, db)
+            hr.page_access = []
+            with self.assertRaises(HTTPException):
+                await api.team(Response(), hr, db)
+        async with self.sessions.begin() as db:
+            state = await service.read_state(db, self.other)
+            self.assertEqual(state['requests'][0]['status'], 'approved')
+            self.assertEqual((await service.read_state(db, self.owner))['requests'], [])
+
     async def test_additive_migration_creates_usable_state_table(self):
         import importlib.util
         from alembic.migration import MigrationContext
@@ -435,3 +484,53 @@ class EmployeePilotPostgresTests(IsolatedAsyncioTestCase):
         async with self.sessions.begin() as db:
             self.assertEqual((await service.apply_command(db,self.owner,command('document_ack',document_id='welcome')))['revision'],1)
             self.assertIsNotNone(await db.get(User,self.other))
+
+
+class WorkspacePermissions(TestCase):
+    def test_independent_sections_and_revocation(self):
+        actor = person(page_access=['employee_pilot', 'employee_pilot_tasks'])
+        self.assertEqual(user_profile(actor).employee_sections, ['tasks'])
+        state = service.envelope()
+        state['profile']['phone'] = 'private'
+        state['requests'].append({'comment': 'private'})
+        limited = api.project(state, api.authorize(actor))
+        self.assertNotIn('private', str(limited))
+        self.assertEqual(limited['tasks'], [])
+        self.assertEqual(limited['documents'], [])
+        api.authorize(actor, command('task_create', title='Private'))
+        for action in [absence(), command('document_ack', document_id='welcome'),
+                       command('task_set', task_id='profile', completed=True),
+                       command('request_review', request_id='abc', decision='approved')]:
+            with self.assertRaises(HTTPException) as denied:
+                api.authorize(actor, action)
+            self.assertEqual(denied.exception.status_code, 403)
+        actor.page_access = ['employee_pilot_tasks']
+        self.assertFalse(user_profile(actor).employee_pilot_enabled)
+        actor.page_access = ['employee_pilot', 'employee_pilot_tasks', 'hr_workspace', 'hr_preview_leave']
+        self.assertEqual(user_profile(actor).hr_preview_sections, ['leave'])
+        self.assertEqual(user_profile(actor).employee_sections, ['tasks'])
+        actor.page_access = ['hr_workspace', 'hr_preview_leave']
+        self.assertFalse(user_profile(actor).employee_pilot_enabled)
+        self.assertTrue(access.can_read_team(actor))
+
+    def test_hr_roles_never_expose_personal_notes_or_employee_profile(self):
+        actor = person(page_access=['hr_workspace','hr_preview_documents'])
+        account = person(page_access=list(access.EMPLOYEE_PAGES))
+        state = service.transition(service.initial_data(), command('task_create', title='private'))
+        state = service.transition(state, absence(comment='leave only'))
+        state['profile']['contact_email'] = 'private'
+        rows = [(account, SimpleNamespace(data=state, revision=2))]
+        team = api.team_projection(actor, rows)
+        self.assertNotIn('private', str(team))
+        self.assertNotIn('leave only', str(team))
+        self.assertNotIn('steps', team['people'][0])
+        self.assertEqual(len(team['people'][0]['documents']),2)
+        actor.page_access = ['hr_workspace', 'hr_preview_onboarding']
+        self.assertEqual(len(api.team_projection(actor, rows)['people'][0]['steps']), 3)
+        actor.page_access = ['hr_workspace', 'hr_preview_analytics']
+        self.assertEqual(api.team_projection(actor, rows), {'requests': [], 'people': [], 'active_count': 1})
+        actor.page_access = ['hr_workspace', 'hr_preview_leave']
+        team = api.team_projection(actor, rows)
+        self.assertIn('leave only', str(team))
+        self.assertNotIn('private', str(team))
+        self.assertEqual(team['people'], [])

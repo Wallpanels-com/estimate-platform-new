@@ -28,7 +28,6 @@ import Auth from "./pages/Auth";
 import StaffFeedback from "./components/StaffFeedback";
 import Estimates from "./pages/Estimates";
 import { shareImport, watchPageIntent } from "./lib/pageIntent";
-import "@fontsource-variable/montserrat";
 import "./styles.css";
 import "./workspace-preview.css";
 import { LanguageProvider } from "./lib/i18n";
@@ -127,7 +126,7 @@ function App() {
                 key={`employee-pilot-${page.section}`}
                 path={`/employee-pilot/${page.section}`}
                 element={
-                  <EmployeeGate>
+                  <EmployeeGate section={page.section}>
                     <EmployeePilot section={page.section} />
                   </EmployeeGate>
                 }

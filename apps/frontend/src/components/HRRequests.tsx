@@ -10,7 +10,7 @@ import {
   needsReview,
   pendingChange,
 } from "../lib/employeePilot";
-import { useEmployeePilot } from "../lib/useEmployeePilot";
+import { useHRTeam } from "../lib/useHRTeam";
 import {
   Dialog,
   RequestDetail,
@@ -27,7 +27,7 @@ type Props = {
 
 export default function HRRequests(props: Props) {
   const { user } = useAuth();
-  if (!user?.employee_pilot_enabled) return null;
+  if (!user?.hr_preview_sections?.includes("leave")) return null;
   return (
     <Inbox
       key={user.id + props.section}
@@ -44,7 +44,7 @@ function Inbox({
   accountName,
 }: Props & { accountName: string }) {
   const { enabled, query, state, act, busy, error, setError, pendingCount } =
-    useEmployeePilot();
+    useHRTeam();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showHistory, setHistory] = useState(false);
   const historyId = useId();
@@ -57,11 +57,15 @@ function Inbox({
 
   if (!enabled) return null;
   const selected = state?.requests.find((item) => item.id === selectedId);
-  const applicant = state?.profile.display_name.trim() || accountName;
-  const pending = state?.requests.filter(needsReview) ?? [];
+  const applicant = accountName;
+  const pending =
+    state?.requests.filter((r) => needsReview(r) && r.can_review !== false) ??
+    [];
   const history = overview
     ? []
-    : (state?.requests.filter((item) => !needsReview(item)) ?? []);
+    : (state?.requests.filter(
+        (item) => !needsReview(item) || item.can_review === false,
+      ) ?? []);
   const open = (id: string) => {
     setError("");
     setSelectedId(id);
@@ -130,7 +134,7 @@ function Inbox({
         >
           <RequestDetail
             item={selected}
-            applicant={applicant}
+            applicant={selected.person?.name || applicant}
             act={act}
             busy={busy}
           />
@@ -162,8 +166,8 @@ function RequestRows({
           onClick={() => open(item.id)}
         >
           <strong className="hri-applicant">
-            <PilotAvatar />
-            {applicant}
+            <PilotAvatar person={item.person} />
+            {item.person?.name || applicant}
           </strong>
           <span>
             {pendingChange(item)?.kind === "cancel"
@@ -179,7 +183,9 @@ function RequestRows({
           </span>
           <Status item={item} compact />
           <span className="hri-action">
-            {needsReview(item) ? "Рассмотреть" : "Открыть"}
+            {needsReview(item) && item.can_review !== false
+              ? "Рассмотреть"
+              : "Открыть"}
           </span>
         </button>
       ))}

@@ -49,6 +49,7 @@ class UserOut(BaseModel):
     hr_preview_team_enabled: bool = False
     hr_design_enabled: bool = False
     employee_pilot_enabled: bool = False
+    employee_sections: list[str] = Field(default_factory=list)
     portal_managed: bool = False
     created_at: datetime
 
@@ -68,13 +69,15 @@ class PasswordInput(BaseModel):
 
 
 PageKey = Literal["estimates", "quick_estimate", "price_book", "users", "trash", "hr", "sales_control", "payments",
-                  "hr_preview", "hr_preview_overview", "hr_preview_recruitment", "hr_preview_employees",
+                  "hr_workspace", "hr_preview_overview", "hr_preview_recruitment", "hr_preview_employees",
                   "hr_preview_leave", "hr_preview_documents", "hr_preview_onboarding",
-                  "hr_preview_compensation", "hr_preview_analytics", "hr_preview_settings"]
+                  "hr_preview_compensation", "hr_preview_analytics", "hr_preview_settings",
+                  "employee_pilot", "employee_pilot_overview", "employee_pilot_leave", "employee_pilot_tasks",
+                  "employee_pilot_documents", "employee_pilot_onboarding", "employee_pilot_profile"]
 
 
 class UserCreate(PasswordInput):
-    page_access: list[PageKey] = Field(default_factory=list, max_length=18)
+    page_access: list[PageKey] = Field(default_factory=list, max_length=25)
 
     @field_validator("page_access")
     @classmethod
@@ -108,7 +111,7 @@ class ProfileUpdate(BaseModel):
 
 
 class UserAccessUpdate(BaseModel):
-    pages: list[PageKey] = Field(max_length=18)
+    pages: list[PageKey] = Field(max_length=25)
     expected_updated_at: datetime
 
     @field_validator('pages')

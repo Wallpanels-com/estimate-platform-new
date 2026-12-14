@@ -1,5 +1,5 @@
 :root {
-  --font-ui: "Montserrat Variable", "Montserrat", system-ui, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --text-caption: 12px;
   --text-control: 13px;
   --text-body: 14px;

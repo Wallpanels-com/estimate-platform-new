@@ -97,7 +97,8 @@ export default function EmployeeAvatar({
   const number = Number(row.source_row);
   const enabled = !!(
     user?.id &&
-    (user.hr_design_enabled || user.employee_pilot_enabled) &&
+    (user.hr_design_enabled ||
+      user.hr_preview_sections?.includes("employees")) &&
     handle &&
     Number.isSafeInteger(number) &&
     number > 0 &&

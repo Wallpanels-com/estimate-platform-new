@@ -37,10 +37,10 @@ try {
         setup(builder) {
           builder.onLoad({ filter: /\/lib\/auth\.tsx$/ }, () => ({
             contents:
-              "export const useAuth=()=>({user:{id:'test',name:'Test',employee_pilot_enabled:true}});",
+              "export const useAuth=()=>({user:{id:'test',name:'Test',hr_preview_sections:['leave']}});",
           }));
-          builder.onLoad({ filter: /\/lib\/useEmployeePilot\.ts$/ }, () => ({
-            contents: "export const useEmployeePilot=()=>globalThis.inbox;",
+          builder.onLoad({ filter: /\/lib\/useHRTeam\.ts$/ }, () => ({
+            contents: "export const useHRTeam=()=>globalThis.inbox;",
           }));
           builder.onLoad({ filter: /\/PilotAvatar\.tsx$/ }, () => ({
             contents: "export default ()=>null;",

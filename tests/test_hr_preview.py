@@ -290,7 +290,7 @@ class PreviewApiTests(unittest.TestCase):
             context.start()
             self.addCleanup(context.stop)
 
-    def test_only_private_roster_includes_prepared_portraits(self):
+    def test_only_authorized_roster_includes_prepared_portraits(self):
         photos = {'2': {'handle': 'example', 'image': 'data:image/jpeg;base64,AA=='}}
         with patch.object(self.api.hr_avatars, 'cached_portraits', return_value=photos) as read, \
                 patch.object(self.api.hr_avatars, 'cached_missing', return_value=['3']):
@@ -300,13 +300,30 @@ class PreviewApiTests(unittest.TestCase):
             self.assertIn('no-store', result.headers['cache-control'])
             self.assertNotIn('portraits', self.client.get('/api/v1/hr-preview/overview').json())
             self.person.id = uuid.uuid4()
-            self.person.page_access = ['hr_preview', 'hr_preview_employees']
+            self.person.page_access = ['hr_workspace', 'hr_preview_employees']
             with patch.object(self.access.settings, 'HR_PREVIEW_TEAM_ENABLED', True):
                 team = self.client.get('/api/v1/hr-preview/employees')
                 self.assertEqual(team.status_code, 200)
-                self.assertNotIn('portraits', team.json())
-                self.assertNotIn('missing_portraits', team.json())
-            read.assert_called_once()
+                self.assertEqual(team.json()['portraits'], photos)
+                self.assertEqual(team.json()['missing_portraits'], ['3'])
+            self.assertEqual(read.call_count,2)
+
+    def test_overview_does_not_expose_ungranted_sections(self):
+        from app.services.hr_preview_sources import EMPLOYEES_ID, VACATIONS_ID
+        preview = dict(section="overview",
+                       sources=[dict(id=key) for key in [EMPLOYEES_ID, VACATIONS_ID, "recruitment"]],
+                       rows=[dict(kind="department", count=2, source_id=EMPLOYEES_ID, source_url="private"),
+                             dict(kind="absence", source_id=VACATIONS_ID, name="private"),
+                             dict(kind="vacancy", source_id="recruitment", name="private")],
+                       metrics=[dict(label="Записи отсутствий"),dict(label="Записи подбора")])
+        overview = self.api.restrict_overview(preview, set())
+        self.assertNotIn("private",str(overview))
+        self.assertEqual(overview["sources"],[])
+        self.assertEqual(len(overview["rows"]),1)
+        self.assertEqual(overview["metrics"],[])
+        leave = self.api.restrict_overview(preview, {"leave"})
+        self.assertEqual(leave["sources"],[dict(id=VACATIONS_ID)])
+        self.assertEqual([row["kind"] for row in leave["rows"]],["department","absence"])
 
     def test_owner_get_export_and_no_mutation_routes(self):
         response = self.client.get('/api/v1/hr-preview/employees')
@@ -326,7 +343,8 @@ class PreviewApiTests(unittest.TestCase):
         with patch.object(self.api, 'get_section') as reader:
             self.assertEqual(self.client.get('/api/v1/hr-preview/employees').status_code, 403)
             reader.assert_not_called()
-        with patch.object(self.access.settings, 'HR_PREVIEW_TEAM_ENABLED', True):
+        self.person.page_access = ['hr_workspace', 'hr_preview_employees']
+        with patch.object(self.access.settings, 'HR_PREVIEW_TEAM_ENABLED', False):
             self.assertEqual(self.client.get('/api/v1/hr-preview/employees').status_code, 200)
             self.assertEqual(self.client.get('/api/v1/hr-preview/documents').status_code, 403)
             self.assertEqual(self.client.get('/api/v1/hr-preview/export/documents').status_code, 403)

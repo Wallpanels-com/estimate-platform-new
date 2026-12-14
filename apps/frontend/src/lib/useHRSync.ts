@@ -21,7 +21,7 @@ export function useHRSync(
   const id = user?.id;
   const active =
     !!id &&
-    !!user?.employee_pilot_enabled &&
+    !!user?.can_manage_access &&
     !user.hr_preview_team_enabled &&
     !!data?.sources.length;
   const client = useQueryClient();

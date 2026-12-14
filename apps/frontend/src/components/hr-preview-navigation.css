@@ -3,20 +3,19 @@
   width: 100%;
 }
 .hr2-workspace {
-  --nav: 232px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   background: #fff;
 }
-.hr2-workspace .app-nav {
+.app-shell .app-nav {
   background: #202322;
   gap: 24px;
   padding: 24px 12px 16px;
   overflow: hidden;
 }
-.hr2-workspace .nav-brand {
+.app-shell .nav-brand {
   flex: 0 0 auto;
 }
-.hr2-workspace .app-nav #main-navigation {
+.app-shell .app-nav #main-navigation {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -24,7 +23,7 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.hr2-workspace .app-nav #main-navigation > a {
+.app-shell .app-nav #main-navigation > a {
   flex: 0 0 auto;
   min-height: 36px;
   padding: 8px 12px;
@@ -32,7 +31,7 @@
   color: #d5d8d6;
   border-radius: 4px;
 }
-.hr2-workspace .hr2-nav-trigger {
+.app-shell .hr2-nav-trigger {
   min-height: 36px;
   padding: 8px 12px;
   font-size: 13px;
@@ -40,11 +39,11 @@
   border-radius: 4px;
   color: #f3f4f3;
 }
-.hr2-workspace .hr2-nav-children {
+.app-shell .hr2-nav-children {
   gap: 0;
   padding: 4px 0 4px 24px;
 }
-.hr2-workspace .app-nav nav .hr2-nav-children > a {
+.app-shell .app-nav nav .hr2-nav-children > a {
   min-height: 32px;
   padding: 8px 12px;
   font-size: 13px;
@@ -52,15 +51,15 @@
   color: #cbd0cd;
   border-radius: 4px;
 }
-.hr2-workspace .app-nav nav .hr2-nav-children > a:hover {
+.app-shell .app-nav nav .hr2-nav-children > a:hover {
   background: #303532;
   color: #fff;
 }
-.hr2-workspace .app-nav nav .hr2-nav-children > a.active {
+.app-shell .app-nav nav .hr2-nav-children > a.active {
   background: #3a413d;
   color: #fff;
 }
-.hr2-workspace .nav-footer {
+.app-shell .nav-footer {
   flex: 0 0 auto;
   margin-top: auto;
   gap: 8px;
@@ -69,22 +68,20 @@
   padding: 24px 32px;
   background: #fff;
 }
-.hr2-workspace.nav-collapsed {
-  --nav: 88px;
-}
-.hr2-workspace .hr2-nav-group.is-collapsed .hr2-nav-children {
+
+.app-shell .hr2-nav-group.is-collapsed .hr2-nav-children {
   padding: 8px;
 }
-.hr2-workspace .hr2-nav-group.is-collapsed .hr2-nav-children a {
+.app-shell .hr2-nav-group.is-collapsed .hr2-nav-children a {
   color: #272c29;
 }
 @media (max-width: 767px) {
-  .hr2-workspace .app-nav {
+  .app-shell .app-nav {
     overflow: visible;
     gap: 12px;
     padding: 16px 12px 8px;
   }
-  .hr2-workspace .app-nav #main-navigation {
+  .app-shell .app-nav #main-navigation {
     flex-direction: row;
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -92,7 +89,7 @@
   .hr2-workspace .main-page {
     padding: 20px 16px;
   }
-  .hr2-workspace .app-nav nav .hr2-nav-children > a {
+  .app-shell .app-nav nav .hr2-nav-children > a {
     color: #272c29;
   }
 }
@@ -181,7 +178,7 @@
 }
 .hr2-access-group small {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 12px;
   color: #64766c;
 }
 .hr2-access-children {
@@ -269,4 +266,27 @@
   position: absolute;
   top: 0;
   right: 4px;
+}
+
+.access-options .hr2-access-group {
+  padding: 8px 10px;
+}
+.access-options .hr2-access-group .access-option {
+  min-height: 34px;
+  padding: 6px 9px;
+  gap: 8px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+}
+.access-options .hr2-access-group > .access-option {
+  margin-bottom: 4px;
+  background: var(--soft);
+}
+.access-options .hr2-access-group small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.access-options .hr2-access-children .access-option:hover {
+  background: #f1f4f1;
 }
