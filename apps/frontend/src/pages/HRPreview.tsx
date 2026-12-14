@@ -1020,10 +1020,19 @@ function Overview({
 }) {
   const departments = data.rows.filter((row) => row.kind === "department");
   const today = employeeToday();
-  const absences = data.rows.filter(
-    (row) =>
-      row.kind === "absence" && (previewDay(row.end_date) || "") >= today,
-  );
+  const absences = allowed.includes("leave")
+    ? data.rows.filter((row) => {
+        const first = previewDay(row.start_date);
+        const last = previewDay(row.end_date);
+        return (
+          row.kind === "absence" &&
+          first &&
+          last &&
+          first <= last &&
+          last >= today
+        );
+      })
+    : [];
   const metrics = data.metrics.filter((m) =>
     ["Активные сотрудники", "На паузе"].includes(m.label),
   );
@@ -1103,7 +1112,7 @@ function Overview({
                 {row.pilot_id ? (
                   <PilotAvatar size={36} />
                 ) : (
-                  <span className="hrp-avatar" aria-hidden>
+                  <span className="employee-avatar" aria-hidden>
                     {previewInitials(row.name)}
                   </span>
                 )}

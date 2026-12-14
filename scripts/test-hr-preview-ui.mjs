@@ -109,7 +109,23 @@ const payloads = {
   employees: envelope("employees", people, personColumns),
   overview: envelope(
     "overview",
-    [{ kind: "department", name: "Design", count: 12 }],
+    [
+      { kind: "department", name: "Design", count: 12 },
+      { kind: "vacancy", name: "Hidden recruitment", count: 56 },
+      {
+        kind: "absence",
+        name: "Future absence",
+        type: "Leave",
+        start_date: "2099-12-30",
+        end_date: "2100-01-03",
+      },
+      {
+        kind: "absence",
+        name: "Past absence",
+        start_date: "2010-01-01",
+        end_date: "2010-01-01",
+      },
+    ],
     [],
   ),
   recruitment: envelope(
@@ -527,6 +543,16 @@ try {
     null,
     "Escape closes the detail drawer",
   );
+  await render("overview");
+  const overview = document.querySelector(".hrp-overview");
+  assert.ok(overview.querySelector('a[href="/hr-preview/employees?view=map"]'));
+  assert.doesNotMatch(overview.textContent, /Hidden recruitment|Past absence/);
+  const upcoming = overview.querySelector(".hrp-upcoming");
+  assert.match(upcoming.textContent, /Future absence/);
+  assert.ok(upcoming.querySelector(".employee-avatar"));
+  await act(async () => upcoming.click());
+  assert.equal(document.querySelectorAll("dialog .erc-month").length, 2);
+  await click("Закрыть карточку");
   await render("leave");
   assert.equal(document.querySelectorAll(".hrp-day").length, 42);
   assert.ok(
@@ -601,6 +627,7 @@ try {
     hr_preview_sections: ["overview", "employees"],
   };
   await render("overview");
+  assert.equal(document.querySelector(".hrp-upcoming"), null);
   assert.equal(
     document.querySelectorAll(".hrp-overview a").length,
     1,
