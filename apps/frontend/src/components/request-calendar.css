@@ -1,0 +1,128 @@
+.erc-period {
+  --erc-edge: #355f4e;
+  --erc-fill: #dfeee5;
+  --erc-text: #254839;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(204px, 50%);
+  gap: 14px;
+  align-items: center;
+  background: #fafbfa;
+  padding: 14px 16px;
+  margin-bottom: 8px;
+  border: 1px solid #dfe5e1;
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.erc-period[data-inactive="true"] {
+  --erc-edge: #616870;
+  --erc-fill: #e4e7ea;
+  --erc-text: #373b40;
+}
+.erc-summary,
+.erc-dates {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.erc-summary {
+  color: #565f5a;
+}
+.erc-dates {
+  color: #202824;
+  font-size: 15px;
+  font-weight: 600;
+}
+.erc-dates > span {
+  display: none;
+}
+.erc-period[data-pair="true"] {
+  grid-template-columns: 1fr;
+}
+.erc-period[data-pair="true"] .erc-dates {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.erc-period[data-pair="true"] .erc-dates > span {
+  display: inline;
+}
+.erc-summary:has(.erc-nav) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+.erc-nav {
+  display: flex;
+  gap: 6px;
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+}
+.erc-nav button {
+  display: grid;
+  place-items: center;
+  border: 1px solid #dce4df;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: white;
+  color: #334e43;
+  border-radius: 5px;
+}
+.erc-nav button:hover:not(:disabled) {
+  background: #e9efeb;
+}
+.erc-months {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.erc-month {
+  text-align: center;
+}
+.erc-month strong {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.erc-month strong::first-letter {
+  text-transform: uppercase;
+}
+.erc-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  line-height: 23px;
+  font-size: 12px;
+  row-gap: 2px;
+}
+.erc-grid > span,
+.erc-grid > time:nth-child(7n),
+.erc-grid > time:nth-child(7n - 1) {
+  color: #636d68;
+}
+.erc-grid > time[data-range="true"] {
+  background: var(--erc-fill);
+  color: var(--erc-text);
+  font-weight: 500;
+}
+.erc-grid > time[data-range="true"]:nth-child(7n + 1) {
+  border-radius: 5px 0 0 5px;
+}
+.erc-grid > time[data-range="true"]:nth-child(7n) {
+  border-radius: 0 5px 5px 0;
+}
+.erc-grid > time[data-edge="true"][data-range="true"] {
+  border-radius: 5px;
+  background: var(--erc-edge);
+  color: white;
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .erc-period {
+    grid-template-columns: 1fr;
+  }
+  .erc-months {
+    grid-auto-flow: row;
+  }
+}

@@ -1,0 +1,297 @@
+@import "@xyflow/react/dist/style.css";
+
+.dm-canvas {
+  height: clamp(618px, calc(100dvh - 248px), 790px);
+  background: #f8faf9;
+  border: 1px solid #dde5df;
+  border-radius: 12px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.dm-canvas .react-flow__handle {
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border: 2px solid #79998c;
+  pointer-events: none;
+  z-index: 1;
+}
+.dm-canvas .react-flow__edge-path {
+  stroke: #97b1a5;
+  stroke-width: 1.6;
+}
+.dm-canvas .dm-trace .react-flow__edge-path {
+  stroke: #3d735f;
+  stroke-width: 2;
+}
+.dm-hub,
+.dm-canvas .dm-leaf {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  justify-content: center;
+}
+.dm-hub {
+  background: #294f43;
+  color: #fff;
+  padding: 10px 16px;
+  align-items: center;
+  pointer-events: auto;
+  text-align: center;
+  box-shadow:
+    0 8px 22px #244c3f24,
+    0 2px 4px #244c3f18;
+  line-height: 1.3;
+}
+.dm-hub strong {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 9px 0 4px;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.dm-hub span,
+.dm-hub svg {
+  color: #d8eae2;
+}
+.dm-hub .react-flow__handle {
+  border-color: #3a6353;
+}
+.dm-canvas .dm-leaf {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 13px 16px;
+  background: white;
+  color: var(--hp-ink);
+  border: 1px solid #d5ded9;
+  box-shadow:
+    0 5px 13px #3246390b,
+    0 1px 3px #3246390c;
+  line-height: 1.4;
+  text-align: left;
+  align-items: stretch;
+  gap: 15px;
+}
+.dm-canvas .dm-leaf:is(:hover, :focus-visible) {
+  border-color: #729885;
+  box-shadow:
+    0 9px 19px #32463919,
+    0 1px 3px #3246390a;
+}
+.dm-team-name,
+.dm-team-line,
+.dm-stack,
+.dm-person,
+.dm-location,
+.dm-places,
+.dm-places > span {
+  display: flex;
+  align-items: center;
+}
+.dm-team-name {
+  gap: 10px;
+}
+.dm-team-name svg {
+  margin-left: auto;
+  color: #62756c;
+}
+.dm-team-name strong,
+.dm-identity strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.15px;
+}
+.dm-team-name > span {
+  color: #52695f;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.dm-team-line {
+  justify-content: space-between;
+  gap: 8px;
+}
+.dm-stack {
+  padding-left: 7px;
+}
+.dm-stack span.employee-avatar {
+  margin-left: -7px;
+  box-shadow: 0 0 0 2px white;
+}
+.dm-places {
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+  color: #495b53;
+  font-size: 12px;
+}
+.dm-places > span {
+  gap: 4px;
+}
+.dm-person {
+  gap: 12px;
+}
+.dm-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+  color: #52605b;
+}
+.dm-identity strong {
+  color: var(--hp-ink);
+  font-size: 14px;
+}
+.dm-team-name strong,
+.dm-identity strong,
+.dm-identity > span:not(.dm-location),
+.dm-location span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dm-location {
+  font-size: 12px;
+  gap: 6px;
+  margin-top: 3px;
+  min-height: 17px;
+}
+.dm-paused,
+.dm-inactive {
+  flex-shrink: 0;
+  font-weight: 500;
+}
+.dm-paused {
+  color: #805409;
+}
+.dm-inactive {
+  color: #864531;
+}
+.dm-canvas .dm-tools {
+  display: flex;
+  align-items: center;
+  border: 1px solid #dbe1de;
+  border-radius: 9px;
+  box-shadow: 0 2px 7px #263f320d;
+  background: #fff;
+  padding: 3px;
+  gap: 2px;
+  color: #33433c;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.dm-tools > span,
+.dm-tools output {
+  padding: 0 7px;
+}
+.dm-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  gap: 7px;
+  padding: 0 8px;
+}
+.dm-tools button:hover:not(:disabled) {
+  background: #edf3ef;
+}
+
+/* Draw the flags locally, including on Windows where flag emoji can render as letters. */
+.dm-flag {
+  display: inline-block;
+  width: 17px;
+  height: 12px;
+  border-radius: 2px;
+  flex: none;
+  position: relative;
+  box-shadow: inset 0 0 0 0.5px #0002;
+  overflow: hidden;
+}
+.dm-flag-UA {
+  background: linear-gradient(#0057b8 50%, #ffd700 50%);
+}
+.dm-flag-PL {
+  background: linear-gradient(white 50%, #dc143c 50%);
+}
+.dm-flag-US {
+  background: repeating-linear-gradient(
+    #b22234 0 7.6923%,
+    white 7.6923% 15.3846%
+  );
+}
+.dm-flag-US::before {
+  content: "";
+  display: block;
+  width: 45%;
+  height: 54%;
+  background: radial-gradient(#fff 0.48px, transparent 0.6px) 0 0 / 1.5px 1.5px
+    #3c3b6e;
+}
+.dm-flag-TR {
+  background: #e30a17;
+}
+.dm-flag-TR::before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin: 3px 0 0 5px;
+  box-shadow: -1.5px 0 0 white;
+}
+.dm-flag-TR::after {
+  content: "★";
+  position: absolute;
+  top: 3px;
+  left: 9px;
+  color: white;
+  font: 5px/6px sans-serif;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dm-leaf {
+    transition:
+      translate 150ms ease-out,
+      border-color 150ms,
+      box-shadow 150ms;
+    animation: dm-arrive 0.24s ease-out;
+  }
+  .dm-leaf:is(:hover, :focus-visible) {
+    translate: 0 -2px;
+  }
+  .dm-canvas .dm-trace .react-flow__edge-path {
+    stroke-dasharray: 6 5;
+    animation: dm-signal 0.9s linear infinite;
+  }
+  @keyframes dm-arrive {
+    from {
+      transform: translateY(5px) scale(0.985);
+      opacity: 0.65;
+    }
+  }
+  @keyframes dm-signal {
+    to {
+      stroke-dashoffset: -22;
+    }
+  }
+}
+
+.dm-compact .dm-leaf {
+  padding: 12px;
+}
+
+.dm-compact .dm-identity {
+  gap: 4px;
+}
+.dm-compact .dm-person {
+  gap: 8px;
+}
+.dm-compact .dm-hub {
+  padding-inline: 8px;
+}

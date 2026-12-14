@@ -800,8 +800,16 @@ a.ep-metric:focus-visible span {
   margin-top: 24px;
 }
 .ep-documents {
-  max-width: 900px;
-  border-top: 1px solid var(--ep-line);
+  width: 100%;
+  border: 1px solid #dce3df;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.ep-document-row:last-child {
+  border-bottom: 0;
+}
+.ep-document-row:focus-visible {
+  outline-offset: -3px;
 }
 .ep-document-row {
   display: flex;
@@ -810,7 +818,7 @@ a.ep-metric:focus-visible span {
   width: 100%;
   border: 0;
   border-bottom: 1px solid #eeeef0;
-  padding: 20px 12px;
+  padding: 16px 20px;
   text-align: left;
   background: #fff;
   color: var(--ep-secondary);
@@ -837,7 +845,7 @@ a.ep-metric:focus-visible span {
   margin-top: 40px;
 }
 .ep-steps {
-  max-width: 940px;
+  width: 100%;
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid #dce3df;
@@ -925,14 +933,57 @@ a.ep-metric:focus-visible span {
   display: none;
 }
 .ep-profile-form {
-  max-width: 760px;
+  width: 100%;
+  border: 1px solid #dce3df;
+  border-radius: 10px;
+}
+.ep-profile-form h2 {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 24px 24px 16px;
+}
+.ep-profile-form .ep-form-grid {
+  padding: 0 24px;
+  row-gap: 0;
+}
+.ep-profile-form .ep-field > span {
+  font-size: 13px;
+}
+.ep-profile-identity > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ep-profile-identity > div > span {
+  display: block;
+  font-size: 14px;
+  color: var(--ep-secondary);
+  margin-top: 2px;
+}
+.ep-employment {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  margin: 0;
+  padding: 20px 24px;
+  gap: 16px;
+  border-bottom: 1px solid var(--ep-line);
+}
+.ep-employment dt {
+  font-size: 12px;
+  color: var(--ep-muted);
+}
+.ep-employment dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 .ep-profile-identity {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 8px 0 28px;
-  margin-bottom: 28px;
+  padding: 24px;
+  background: #f5f8f6;
+  border-radius: 10px 10px 0 0;
   border-bottom: 1px solid var(--ep-line);
 }
 .ep-profile-identity > span {
@@ -947,8 +998,8 @@ a.ep-metric:focus-visible span {
   font-size: 15px;
 }
 .ep-profile-identity strong {
-  font-size: 16px;
-  font-weight: 500;
+  font-size: 20px;
+  font-weight: 600;
   display: block;
 }
 .ep-profile-identity small {
@@ -1030,7 +1081,12 @@ a.ep-metric:focus-visible span {
   color: var(--ep-muted);
 }
 .ep-profile-form .ep-form-footer {
-  justify-content: flex-start;
+  padding: 16px 24px;
+  margin-top: 4px;
+  justify-content: flex-end;
+}
+.ep-restore {
+  margin-right: auto;
 }
 .ep-dialog {
   position: fixed;

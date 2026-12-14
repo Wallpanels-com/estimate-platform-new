@@ -195,6 +195,43 @@ class EmployeePilotFlowTests(TestCase):
         with self.assertRaises(ValidationError): command('task_set', task_id='profile', completed='true')
         with self.assertRaises(ValidationError): command('request_review', request_id='id', decision='rejected', comment='   ')
 
+    def test_task_planning_preserves_legacy_rows_and_onboarding(self):
+        source = service.initial_data()
+        record = SimpleNamespace(data=source, revision=7)
+        self.assertEqual(service.envelope(record)['tasks'][0]['priority'], 'normal')
+        self.assertNotIn('priority', source['tasks'][0])
+        created = service.transition(source, command('task_create', title='Report', priority='urgent',
+                                                    due_date='2026-12-28'))
+        task = created['tasks'][0]
+        self.assertEqual(task['priority'], 'urgent')
+        update = dict(task_id=task['id'], title='  Dec report ', priority='low', due_date=None)
+        changed = service.transition(created, command('task_update', **update))
+        self.assertEqual((changed['tasks'][0]['title'], changed['tasks'][0]['priority'],
+                          changed['tasks'][0]['due_date']), ('Dec report', 'low', None))
+        self.assertEqual(task['due_date'], '2026-12-28')
+        self.assertEqual(changed['tasks'][0]['id'], task['id'])
+        self.assertEqual(changed['activity'][0]['kind'], 'task_update')
+        step = source['tasks'][0]
+        with self.assertRaises(HTTPException):
+            service.transition(source, command('task_update', **dict(update, task_id=step['id'])))
+        planned = service.transition(source, command('task_update', **dict(update, task_id=step['id'],
+                                      title=step['title'], due_date='2027-01-01')))
+        self.assertEqual(planned['tasks'][0]['category'], 'onboarding')
+        self.assertEqual(planned['tasks'][0]['due_date'], '2027-01-01')
+        self.assertFalse(planned['tasks'][0]['completed'])
+        done = service.transition(changed, command('task_set', task_id=task['id'], completed=True))
+        with self.assertRaises(HTTPException):
+            service.transition(done, command('task_update', **update))
+        with self.assertRaises(HTTPException):
+            service.transition(changed, command('task_update', **dict(update, task_id='unknown')))
+        for field in [dict(priority='admin'), dict(due_date='2027-02-29'), dict(title='  '),
+                      dict(category='personal')]:
+            with self.assertRaises(ValidationError):
+                command('task_update', **(update | field))
+        with self.assertRaises(ValidationError):
+            command('task_create', title='A', priority='invalid')
+        self.assertEqual(command('task_create', title='A').priority, 'normal')
+
     def test_tasks_profile_and_document_ack_are_persistent_state_transitions(self):
         state = service.transition(service.initial_data(), command('task_create', title='  Связаться с HR  ', due_date=None), now=NOW)
         task = state['tasks'][0]
@@ -280,6 +317,26 @@ class EmployeePilotApiTests(TestCase):
             response=self.client.post('/api/v1/employee-pilot/actions',json={'action':'task_set','revision':0,'task_id':'profile','completed':True})
             self.assertEqual(response.status_code,200)
             self.assertEqual(apply.call_args.args[1],self.owner.id)
+
+    def test_directory_applies_to_reads_and_commands_without_copying_inherited_contacts(self):
+        entry = dict(display_name="Test User", phone="+1234567890", location="Украина", contact_email="",
+                     department="Design", title="Designer", telegram="test_user", employment="", start_date="")
+        with patch.object(api, "directory_entry", return_value=entry) as get, \
+                patch.object(api, "read_state", new=AsyncMock(return_value=service.envelope())), \
+                patch.object(api, "apply_command", new=AsyncMock(return_value=service.envelope())) as apply:
+            response = self.client.get('/api/v1/employee-pilot')
+            get.assert_called_once_with(self.owner.id, self.owner.email)
+            self.assertEqual(response.json()['profile']['phone'], entry['phone'])
+            update = dict(action="profile_update", revision=0, display_name=entry['display_name'],
+                          phone=entry['phone'], location="Львов")
+            result = self.client.post('/api/v1/employee-pilot/actions', json=update)
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json()['directory']['telegram'], 'test_user')
+            saved = apply.call_args.args[2]
+            self.assertEqual((saved.phone, saved.display_name, saved.location), ('', '', 'Львов'))
+            self.current = person(role='admin',page_access=list(access.PAGES))
+            self.assertEqual(self.client.get('/api/v1/employee-pilot').status_code, 403)
+            self.assertEqual(get.call_count, 2)
 
     def test_validation_and_denial_never_touch_persistence(self):
         with patch.object(api,'apply_command',new=AsyncMock()) as apply, patch.object(api,'read_state',new=AsyncMock()) as read:

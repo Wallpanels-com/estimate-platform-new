@@ -1,6 +1,7 @@
 .hs-progress {
   margin-bottom: 28px;
-  max-width: 1100px;
+  min-width: 0;
+  width: 100%;
   display: grid;
   gap: 14px;
 }

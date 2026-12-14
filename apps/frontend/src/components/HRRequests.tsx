@@ -1,9 +1,15 @@
 import { previewDate } from "../lib/hrPreview";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { ChevronDown, History } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import PilotAvatar from "./PilotAvatar";
-import { leaveTypes, needsReview, pendingChange } from "../lib/employeePilot";
+import {
+  type EmployeeRequest,
+  leaveTypes,
+  needsReview,
+  pendingChange,
+} from "../lib/employeePilot";
 import { useEmployeePilot } from "../lib/useEmployeePilot";
 import {
   Dialog,
@@ -41,7 +47,7 @@ function Inbox({
     useEmployeePilot();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showHistory, setHistory] = useState(false);
-  const [limit, setLimit] = useState(3);
+  const historyId = useId();
   const overview = section === "overview";
   useEffect(() => {
     if (!selection) return;
@@ -52,16 +58,16 @@ function Inbox({
   if (!enabled) return null;
   const selected = state?.requests.find((item) => item.id === selectedId);
   const applicant = state?.profile.display_name.trim() || accountName;
-  const archivedCount = (state?.requests.length ?? 0) - pendingCount;
-  // A change request can move the only archived vacation back to the inbox.
-  const history = showHistory && archivedCount > 0;
-  const items =
-    state?.requests.filter((item) =>
-      history ? !needsReview(item) : needsReview(item),
-    ) ?? [];
-  const showBlock = pendingCount > 0 || (!overview && archivedCount > 0);
-  const visible = items.slice(0, limit);
-  if (!selected && !showBlock && !query.isError) return null;
+  const pending = state?.requests.filter(needsReview) ?? [];
+  const history = overview
+    ? []
+    : (state?.requests.filter((item) => !needsReview(item)) ?? []);
+  const open = (id: string) => {
+    setError("");
+    setSelectedId(id);
+  };
+  if (!selected && !pendingCount && !history.length && !query.isError)
+    return null;
   return (
     <>
       {query.isError && (
@@ -72,78 +78,43 @@ function Inbox({
           </button>
         </div>
       )}
-      {showBlock && (
+      {pendingCount > 0 && (
         <section
-          className={
-            pendingCount && !history ? "hri-inbox hri-pending" : "hri-inbox"
-          }
+          className="hri-inbox hri-pending"
           aria-label="Заявки из Estimate"
         >
           <header>
             <h2 aria-live="polite">
-              {history ? "История заявок" : "На согласовании"}
-              <span>{history ? archivedCount : pendingCount}</span>
+              На согласовании<span>{pendingCount}</span>
             </h2>
-            {overview ? (
-              <Link to={basePath + "/leave"}>Все заявки</Link>
-            ) : (
-              archivedCount > 0 && (
-                <button
-                  type="button"
-                  className="hri-toggle"
-                  aria-pressed={history}
-                  onClick={() => {
-                    setHistory(!history);
-                    setLimit(3);
-                  }}
-                >
-                  {history ? "Входящие" : "История"}{" "}
-                  <span>{history ? pendingCount : archivedCount}</span>
-                </button>
-              )
-            )}
+            {overview && <Link to={basePath + "/leave"}>Все заявки</Link>}
           </header>
-          {visible.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              className="hri-entry"
-              onClick={() => {
-                setError("");
-                setSelectedId(item.id);
-              }}
-            >
-              <strong className="hri-applicant">
-                <PilotAvatar />
-                {applicant}
-              </strong>
-              <span>
-                {pendingChange(item)?.kind === "cancel"
-                  ? "Отмена отпуска"
-                  : pendingChange(item)
-                    ? "Досрочный выход"
-                    : leaveTypes[item.type]}
-              </span>
-              <span className="hri-period">
-                {pendingChange(item)?.return_date
-                  ? "На работу " + previewDate(pendingChange(item)?.return_date)
-                  : requestPeriod(item)}
-              </span>
-              <Status item={item} compact />
-              <span className="hri-action">
-                {needsReview(item) ? "Рассмотреть" : "Открыть"}
-              </span>
-            </button>
-          ))}
-          {!overview && items.length > limit && (
-            <button
-              type="button"
-              className="hri-more"
-              onClick={() => setLimit(limit + 10)}
-            >
-              Показать ещё {Math.min(10, items.length - limit)}
-            </button>
-          )}
+          <RequestRows
+            items={pending}
+            applicant={applicant}
+            open={open}
+            overview={overview}
+          />
+        </section>
+      )}
+      {history.length > 0 && (
+        <section className="hri-inbox hri-archive" aria-label="История заявок">
+          <button
+            type="button"
+            className="hri-toggle"
+            aria-expanded={showHistory}
+            aria-controls={historyId}
+            onClick={() => setHistory((value) => !value)}
+          >
+            <History size={17} aria-hidden />
+            История заявок
+            <ChevronDown size={16} aria-hidden />
+          </button>
+          <div id={historyId} hidden={!showHistory}>
+            {showHistory && (
+              <RequestRows items={history} applicant={applicant} open={open} />
+            )}
+          </div>
         </section>
       )}
       {selected && (
@@ -164,6 +135,62 @@ function Inbox({
             busy={busy}
           />
         </Dialog>
+      )}
+    </>
+  );
+}
+
+function RequestRows({
+  items,
+  applicant,
+  open,
+  overview = false,
+}: {
+  items: EmployeeRequest[];
+  applicant: string;
+  open: (id: string) => void;
+  overview?: boolean;
+}) {
+  const [limit, setLimit] = useState(3);
+  return (
+    <>
+      {items.slice(0, limit).map((item) => (
+        <button
+          type="button"
+          key={item.id}
+          className="hri-entry"
+          onClick={() => open(item.id)}
+        >
+          <strong className="hri-applicant">
+            <PilotAvatar />
+            {applicant}
+          </strong>
+          <span>
+            {pendingChange(item)?.kind === "cancel"
+              ? "Отмена отпуска"
+              : pendingChange(item)
+                ? "Досрочный выход"
+                : leaveTypes[item.type]}
+          </span>
+          <span className="hri-period">
+            {pendingChange(item)?.return_date
+              ? "На работу " + previewDate(pendingChange(item)?.return_date)
+              : requestPeriod(item)}
+          </span>
+          <Status item={item} compact />
+          <span className="hri-action">
+            {needsReview(item) ? "Рассмотреть" : "Открыть"}
+          </span>
+        </button>
+      ))}
+      {!overview && items.length > limit && (
+        <button
+          type="button"
+          className="hri-more"
+          onClick={() => setLimit(limit + 10)}
+        >
+          Показать ещё {Math.min(10, items.length - limit)}
+        </button>
       )}
     </>
   );

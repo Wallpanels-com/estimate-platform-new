@@ -1,3 +1,5 @@
+import { Tasks, TaskForm, TaskRow } from "../components/EmployeeTasks";
+import { byDeadline } from "../lib/employeeTasks";
 import { useState, type FormEvent } from "react";
 import {
   useEmployeePilot,
@@ -21,7 +23,6 @@ import {
   List,
   Plus,
   RefreshCw,
-  Search,
   X,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
@@ -50,7 +51,7 @@ import {
 
 type ModalState =
   | { kind: "request"; type: LeaveType }
-  | { kind: "task" }
+  | { kind: "task"; task?: EmployeeTask }
   | { kind: "request_detail"; id: string }
   | { kind: "document"; id: string }
   | null;
@@ -187,7 +188,8 @@ function Workspace({ section }: { section: EmployeeSection }) {
             <Tasks
               tasks={state.tasks}
               {...common}
-              create={() => open({ kind: "task" })}
+              key={state.tasks.length}
+              edit={(task) => open({ kind: "task", task })}
             />
           )}
           {section === "documents" && (
@@ -202,6 +204,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
           {section === "profile" && (
             <Profile
               profile={state.profile}
+              directory={state.directory}
               name={user.name || ""}
               login={user.email}
               {...common}
@@ -220,8 +223,13 @@ function Workspace({ section }: { section: EmployeeSection }) {
         </Dialog>
       )}
       {modal?.kind === "task" && (
-        <Dialog title="Новая задача" close={close} busy={busy} error={error}>
-          <TaskForm {...common} close={close} />
+        <Dialog
+          title={modal.task ? "Изменить задачу" : "Новая задача"}
+          close={close}
+          busy={busy}
+          error={error}
+        >
+          <TaskForm {...common} task={modal.task} close={close} />
         </Dialog>
       )}
       {selectedRequest && (
@@ -284,9 +292,7 @@ function Overview({
   busy: boolean;
 }) {
   const pending = state.requests.filter(needsReview);
-  const tasks = state.tasks
-    .filter((task) => !task.completed)
-    .sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999"));
+  const tasks = state.tasks.filter((task) => !task.completed).sort(byDeadline);
   const steps = state.tasks.filter((t) => t.category === "onboarding");
   const completed = steps.filter((t) => t.completed).length;
   const unread = state.documents.filter((item) => !item.acknowledged_at);
@@ -642,130 +648,6 @@ function LeaveCalendar({
     </div>
   );
 }
-function Tasks({
-  tasks,
-  act,
-  busy,
-  create,
-}: {
-  tasks: EmployeeTask[];
-  act: Act;
-  busy: boolean;
-  create: () => void;
-}) {
-  const [view, setView] = useState("open");
-  const [search, setSearch] = useState("");
-  const filtered = tasks.filter(
-    (task) =>
-      (view === "all" || (view === "done") === task.completed) &&
-      task.title.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
-  );
-  return (
-    <>
-      <div className="ep-toolbar">
-        <div className="ep-tabs" aria-label="Фильтр задач">
-          {[
-            ["open", "Открытые"],
-            ["done", "Выполненные"],
-            ["all", "Все"],
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              aria-pressed={view === value}
-              onClick={() => setView(value)}
-            >
-              {label}
-              <span>
-                {
-                  tasks.filter(
-                    (task) =>
-                      value === "all" || (value === "done") === task.completed,
-                  ).length
-                }
-              </span>
-            </button>
-          ))}
-        </div>
-        <label className="ep-search">
-          <Search size={15} />
-          <input
-            aria-label="Поиск задачи"
-            placeholder="Поиск задачи"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-      </div>
-      <div className="ep-task-list">
-        {filtered.length ? (
-          filtered.map((task) => (
-            <TaskRow key={task.id} task={task} act={act} busy={busy} />
-          ))
-        ) : (
-          <div className="ep-empty">
-            <p>
-              {search
-                ? "Задачи не найдены"
-                : view === "done"
-                  ? "Выполненных задач пока нет"
-                  : "Открытых задач нет"}
-            </p>
-            {!search && view !== "done" && (
-              <button className="ep-text-button" onClick={create}>
-                Добавить задачу
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
-function TaskRow({
-  task,
-  act,
-  busy,
-}: {
-  task: EmployeeTask;
-  act: Act;
-  busy: boolean;
-}) {
-  const overdue =
-    !!task.due_date && task.due_date < employeeToday() && !task.completed;
-  return (
-    <div className={`ep-task${task.completed ? " is-completed" : ""}`}>
-      <label>
-        <input
-          type="checkbox"
-          checked={task.completed}
-          disabled={busy}
-          aria-label={`Выполнено: ${task.title}`}
-          onChange={(e) =>
-            void act(
-              {
-                action: "task_set",
-                task_id: task.id,
-                completed: e.target.checked,
-              },
-              e.target.checked
-                ? "Задача выполнена"
-                : "Задача возвращена в работу",
-            )
-          }
-        />
-        <span>{task.title}</span>
-      </label>
-      <span className="ep-task-category">
-        {task.category === "onboarding" ? "Адаптация" : "Личная"}
-      </span>
-      {task.due_date && (
-        <time className={overdue ? "ep-overdue" : undefined}>
-          {previewDate(task.due_date)}
-        </time>
-      )}
-    </div>
-  );
-}
 function Documents({
   documents,
   open,
@@ -876,12 +758,14 @@ function Onboarding({
 }
 function Profile({
   profile,
+  directory,
   name,
   login,
   act,
   busy,
 }: {
   profile: EmployeeProfile;
+  directory?: EmployeeState["directory"];
   name: string;
   login: string;
   act: Act;
@@ -889,10 +773,21 @@ function Profile({
 }) {
   const initial = {
     display_name: profile.display_name || name,
-    contact_email: profile.contact_email,
+    contact_email:
+      profile.contact_email ||
+      (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login) ? login : ""),
     phone: profile.phone,
     location: profile.location,
   };
+  const work = [
+    ["Отдел", directory?.department],
+    [
+      "Дата выхода",
+      directory?.start_date ? previewDate(directory.start_date) : "",
+    ],
+    ["Занятость", directory?.employment],
+    ["Telegram", directory?.telegram ? "@" + directory.telegram : ""],
+  ].filter(([, value]) => value);
   const [draft, setDraft] = useState<Partial<EmployeeProfile>>({});
   const values = { ...initial, ...draft };
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
@@ -906,10 +801,11 @@ function Profile({
   return (
     <form className="ep-profile-form" onSubmit={(e) => void submit(e)}>
       <div className="ep-profile-identity">
-        <PilotAvatar size={48} />
+        <PilotAvatar size={64} />
         <div>
           <strong>{values.display_name || name || login}</strong>
-          <small>Логин: {login}</small>
+          {directory?.title && <span>{directory.title}</span>}
+          <small>Логин · {login}</small>
         </div>
         <PilotAvatarPicker
           value={profile.avatar_handle || ""}
@@ -919,6 +815,17 @@ function Profile({
           }
         />
       </div>
+      {work.length > 0 && (
+        <dl className="ep-employment">
+          {work.map(([key, value]) => (
+            <div key={key}>
+              <dt>{key}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <h2>Контакты</h2>
       <div className="ep-form-grid">
         <Field label="Имя и фамилия">
           <input
@@ -932,10 +839,11 @@ function Profile({
             }
           />
         </Field>
-        <Field label="Контактный email">
+        <Field label="Электронная почта">
           <input
             type="email"
             name="contact_email"
+            placeholder="Необязательно"
             disabled={busy}
             value={values.contact_email}
             maxLength={254}
@@ -965,6 +873,29 @@ function Profile({
         </Field>
       </div>
       <div className="ep-form-footer">
+        {directory &&
+          (
+            ["phone", "contact_email", "location", "display_name"] as const
+          ).some(
+            (key) => !!directory[key] && directory[key] !== values[key],
+          ) && (
+            <button
+              type="button"
+              className="ep-text-button ep-restore"
+              disabled={busy}
+              onClick={() =>
+                setDraft({
+                  display_name: directory.display_name || values.display_name,
+                  phone: directory.phone || values.phone,
+                  location: directory.location || values.location,
+                  contact_email:
+                    directory.contact_email || values.contact_email,
+                })
+              }
+            >
+              Вернуть данные из реестра
+            </button>
+          )}
         <button
           type="submit"
           className="ep-button ep-button--primary"
@@ -1112,66 +1043,6 @@ function RequestForm({
           disabled={busy || invalid}
         >
           {busy ? "Отправка…" : "Отправить заявку"}
-        </button>
-      </div>
-    </form>
-  );
-}
-function TaskForm({
-  act,
-  busy,
-  close,
-}: {
-  act: Act;
-  busy: boolean;
-  close: () => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [due, setDue] = useState("");
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || busy) return;
-    if (
-      await act(
-        { action: "task_create", title: title.trim(), due_date: due || null },
-        "Задача добавлена",
-      )
-    )
-      close();
-  };
-  return (
-    <form onSubmit={(e) => void submit(e)}>
-      <Field label="Название задачи">
-        <input
-          autoFocus
-          required
-          maxLength={200}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </Field>
-      <Field label="Срок — необязательно">
-        <input
-          type="date"
-          value={due}
-          onChange={(e) => setDue(e.target.value)}
-        />
-      </Field>
-      <div className="ep-form-footer">
-        <button
-          type="button"
-          className="ep-button"
-          disabled={busy}
-          onClick={close}
-        >
-          Отмена
-        </button>
-        <button
-          type="submit"
-          className="ep-button ep-button--primary"
-          disabled={busy || !title.trim()}
-        >
-          {busy ? "Сохранение…" : "Добавить"}
         </button>
       </div>
     </form>

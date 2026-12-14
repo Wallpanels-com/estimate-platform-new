@@ -54,6 +54,9 @@ def initial_data():
 
 def envelope(record=None):
     data = deepcopy(record.data) if record else initial_data()
+    # Existing pilot rows predate priorities. Reading never writes defaults back.
+    for task in data['tasks']:
+        task.setdefault('priority', 'normal')
     # Guide text evolves with the UI. Existing rows keep their acknowledgement dates.
     for document in data['documents']:
         if document['id'] in GUIDES:
@@ -155,8 +158,17 @@ def transition(previous, command, *, now=None):
         if len(data['tasks']) >= 500:
             raise HTTPException(409, 'Достигнут лимит задач пилота.')
         data['tasks'].insert(0, {'id': str(uuid4()), 'title': command.title, 'category': 'personal',
-                               'completed': False, 'completed_at': None, 'due_date': command.due_date})
+                                  'completed': False, 'completed_at': None, 'due_date': command.due_date,
+                                  'priority': command.priority})
         title = 'Добавлена личная задача'
+    elif action == 'task_update':
+        task = find(data['tasks'], command.task_id, 'Задача')
+        if task['completed']:
+            raise HTTPException(409, 'Сначала верните задачу в работу.')
+        if task['category'] != 'personal' and task['title'] != command.title:
+            raise HTTPException(422, 'Название шага адаптации изменить нельзя.')
+        task.update(title=command.title, priority=command.priority, due_date=command.due_date)
+        title = 'Задача обновлена'
     elif action == 'avatar_update':
         data['profile']['avatar_handle'] = command.avatar_handle
         return data

@@ -35,7 +35,9 @@ export type EmployeeRequest = {
   reviewed_at?: string | null;
   changes?: LeaveChange[];
 };
+export type TaskPriority = "urgent" | "normal" | "low";
 export type EmployeeTask = {
+  priority?: TaskPriority;
   id: string;
   title: string;
   category: "onboarding" | "personal";
@@ -59,6 +61,13 @@ export type EmployeeProfile = {
 export type EmployeeState = {
   revision: number;
   profile: EmployeeProfile;
+  directory?: EmployeeProfile & {
+    department: string;
+    title: string;
+    start_date: string;
+    employment: string;
+    telegram: string;
+  };
   requests: EmployeeRequest[];
   tasks: EmployeeTask[];
   documents: EmployeeDocument[];
@@ -95,7 +104,11 @@ export type EmployeeAction =
     }
   | { action: "change_withdraw"; request_id: string; change_id: string }
   | { action: "task_set"; task_id: string; completed: boolean }
-  | { action: "task_create"; title: string; due_date: string | null }
+  | (({ action: "task_create" } | { action: "task_update"; task_id: string }) & {
+      title: string;
+      due_date: string | null;
+      priority: TaskPriority;
+    })
   | { action: "avatar_update"; avatar_handle: string }
   | ({ action: "profile_update" } & Omit<EmployeeProfile, "avatar_handle">)
   | { action: "document_ack"; document_id: string };

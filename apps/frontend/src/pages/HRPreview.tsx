@@ -1,3 +1,4 @@
+import RequestCalendar from "../components/RequestCalendar";
 import PilotAvatar from "../components/PilotAvatar";
 import { PopupDetails } from "../components/Popup";
 import { useHRSync } from "../lib/useHRSync";
@@ -15,9 +16,17 @@ import EmployeeAvatar, {
 import { useEmployeePilot } from "../lib/useEmployeePilot";
 import { employeeToday, countLabel } from "../lib/employeePilot";
 import { projectPilot } from "../lib/hrPilot";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
@@ -29,6 +38,7 @@ import {
   FileText,
   Info,
   List,
+  Network,
   Search,
   SlidersHorizontal,
   X,
@@ -55,6 +65,9 @@ import {
 import { useAuth } from "../lib/auth";
 import Select from "../components/Select";
 import "./hr-preview.css";
+
+const loadMap = () => import("../components/DepartmentMap");
+const DepartmentMap = lazy(loadMap);
 
 const meta: Record<HRPreviewSection, { title: string }> = {
   overview: { title: "Обзор" },
@@ -216,6 +229,18 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
   const [view, setView] = useState<"table" | "board" | "calendar">(
     section === "leave" ? "calendar" : "table",
   );
+  const [params, setParams] = useSearchParams();
+  const isMap = section === "employees" && params.get("view") === "map";
+  const showMap = (map: boolean) => {
+    const next = new URLSearchParams(params);
+    if (map) next.set("view", "map");
+    else next.delete("view");
+    setParams(next, { replace: true });
+  };
+  const [mapStatus, setMapStatus] = useState<string>();
+  const status = isMap
+    ? (mapStatus ?? (filters.status || "current"))
+    : filters.status;
   const [selected, setSelected] = useState<PreviewRow | null>(null);
   const openRow = (row: PreviewRow) => {
     if (row.pilot_id) setSelection({ id: String(row.pilot_id) });
@@ -313,7 +338,17 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
         1,
   );
   const filtered = useMemo(() => {
-    const result = filterPreviewRows(rows, columns, search, filters);
+    const currentTeam = isMap && status === "current";
+    const result = filterPreviewRows(
+      currentTeam
+        ? rows.filter((row) =>
+            /^(active|paused)$/i.test(previewText(row.status)),
+          )
+        : rows,
+      columns,
+      search,
+      isMap ? { ...filters, status: currentTeam ? "" : status || "" } : filters,
+    );
     if (sort)
       result.sort(
         (a, b) =>
@@ -324,7 +359,7 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
           ) * sort.direction,
       );
     return result;
-  }, [rows, columns, search, filters, sort]);
+  }, [rows, columns, search, filters, sort, isMap, status]);
   const lastPage = Math.max(1, Math.ceil(filtered.length / 25)),
     currentPage = Math.min(page, lastPage);
   const stages = [
@@ -347,9 +382,12 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
   const clear = () => {
     setSearch("");
     setFilters({});
+    setMapStatus(isMap ? "" : undefined);
     setPage(1);
   };
-  const hasFilters = !!search || Object.values(filters).some(Boolean);
+  const hasFilters =
+    !!search ||
+    Object.values(isMap ? { ...filters, status } : filters).some(Boolean);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -468,7 +506,11 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
           {section === "onboarding" && pilot && !rows.length ? (
             <HRProgress pilot={pilot} name={pilotName} />
           ) : section === "overview" ? (
-            <Overview data={data} allowed={user?.hr_preview_sections || []} />
+            <Overview
+              data={data}
+              allowed={user?.hr_preview_sections || []}
+              open={openRow}
+            />
           ) : section === "settings" && data.sources.length > 0 ? (
             <HRSourceCatalog
               readings={sync.progress?.readings}
@@ -481,6 +523,29 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
               {rows.length > 0 ? (
                 <section className="hrp-data-panel" aria-label={details.title}>
                   <div className="hrp-data-heading">
+                    {section === "employees" && (
+                      <div
+                        className="hrp-view-switch hrp-employee-views"
+                        role="group"
+                        aria-label="Представление сотрудников"
+                      >
+                        <button
+                          aria-pressed={!isMap}
+                          onClick={() => showMap(false)}
+                        >
+                          <List size={16} />
+                          Список
+                        </button>
+                        <button
+                          aria-pressed={isMap}
+                          onPointerEnter={() => void loadMap().catch(() => {})}
+                          onClick={() => showMap(true)}
+                        >
+                          <Network size={16} />
+                          Карта отделов
+                        </button>
+                      </div>
+                    )}
                     {section === "leave" && hasCalendar && (
                       <div
                         className="hrp-view-switch"
@@ -607,12 +672,21 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                             columns.find((column) => column.key === key)
                               ?.label || key
                           }
-                          value={filters[key] || ""}
+                          value={
+                            isMap && key === "status"
+                              ? status
+                              : filters[key] || ""
+                          }
                           onChange={(event) => {
-                            setFilters({
-                              ...filters,
-                              [key]: event.target.value,
-                            });
+                            if (key === "status" && isMap)
+                              setMapStatus(event.target.value);
+                            else {
+                              if (key === "status") setMapStatus(undefined);
+                              setFilters({
+                                ...filters,
+                                [key]: event.target.value,
+                              });
+                            }
                             setPage(1);
                           }}
                         >
@@ -621,6 +695,11 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                               ?.label || key}
                             : все
                           </option>
+                          {isMap && key === "status" && (
+                            <option value="current">
+                              В команде и на паузе
+                            </option>
+                          )}
                           {[
                             ...new Set(
                               rows
@@ -631,13 +710,21 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                             .sort((a, b) => a.localeCompare(b, "ru"))
                             .map((value) => (
                               <option key={value} value={value}>
-                                {value}
+                                {section === "employees" && key === "status"
+                                  ? (
+                                      {
+                                        Active: "Активные",
+                                        Paused: "На паузе",
+                                        Inactive: "Неактивные",
+                                      } as Record<string, string>
+                                    )[value] || value
+                                  : value}
                               </option>
                             ))}
                         </Select>
                       </div>
                     ))}
-                    {columns.length > 5 && (
+                    {!isMap && columns.length > 5 && (
                       <PopupDetails className="hrp-columns">
                         <summary>
                           <Columns3 size={14} />
@@ -706,6 +793,18 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
 
                   {filtered.length === 0 ? (
                     <Empty title="Ничего не найдено" text="" clear={clear} />
+                  ) : isMap ? (
+                    <Suspense fallback={<LoadingWorkspace />}>
+                      <DepartmentMap
+                        key={JSON.stringify([
+                          search,
+                          filters.department,
+                          status,
+                        ])}
+                        rows={filtered}
+                        onSelect={openRow}
+                      />
+                    </Suspense>
                   ) : activeView === "calendar" && hasCalendar ? (
                     <LeaveCalendar
                       rows={filtered}
@@ -784,9 +883,16 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
       {selected && data && (
         <DetailDrawer
           row={selected}
-          columns={columns}
+          columns={
+            section === "overview"
+              ? [
+                  { key: "type", label: "Тип" },
+                  { key: "approval_status", label: "Решение" },
+                ]
+              : columns
+          }
           sources={data.sources}
-          section={section}
+          section={section === "overview" ? "leave" : section}
           close={() => setSelected(null)}
         />
       )}
@@ -906,22 +1012,35 @@ function DataTable({
 function Overview({
   data,
   allowed,
+  open,
 }: {
+  open: (row: PreviewRow) => void;
   data: HRPreviewData;
   allowed: readonly string[];
 }) {
   const departments = data.rows.filter((row) => row.kind === "department");
-  const vacancies = data.rows.filter((row) => row.kind === "vacancy");
-  const absences = data.rows.filter((row) => row.kind === "absence");
+  const today = employeeToday();
+  const absences = data.rows.filter(
+    (row) =>
+      row.kind === "absence" && (previewDay(row.end_date) || "") >= today,
+  );
+  const metrics = data.metrics.filter((m) =>
+    ["Активные сотрудники", "На паузе"].includes(m.label),
+  );
+  if (departments.length)
+    metrics.push({
+      label: "Отделов в команде",
+      value: departments.length,
+    });
   const maxDepartment = Math.max(
     1,
     ...departments.map((row) => Number(row.count) || 0),
   );
   return (
     <div className="hrp-overview">
-      {data.metrics.length > 0 && (
+      {metrics.length > 0 && (
         <div className="hrp-overview-stats">
-          {data.metrics.map((metric, index) => (
+          {metrics.map((metric, index) => (
             <div key={index}>
               <strong>
                 {typeof metric.value === "number"
@@ -937,9 +1056,9 @@ function Overview({
         {departments.length > 0 && (
           <section className="hrp-departments">
             <header>
-              <h2>Состав команды</h2>
+              <h2>Активные сотрудники по отделам</h2>
               {allowed.includes("employees") && (
-                <Link to="/hr-preview/employees">Сотрудники</Link>
+                <Link to="/hr-preview/employees?view=map">Карта отделов</Link>
               )}
             </header>
             <div className="hrp-department-bars">
@@ -959,80 +1078,58 @@ function Overview({
             </div>
           </section>
         )}
-        {absences.length > 0 && (
+        {(absences.length > 0 || allowed.includes("leave")) && (
           <section className="hrp-overview-absences">
             <header>
-              <h2>
-                {absences.some(
-                  (row) => previewText(row.status) === "Ближайшая запись",
-                )
-                  ? "Ближайшие отсутствия"
-                  : "Последние заявки на отсутствие"}
-              </h2>
+              <h2>Текущие и ближайшие отсутствия</h2>
               {allowed.includes("leave") && (
                 <Link to="/hr-preview/leave">Календарь</Link>
               )}
             </header>
-            <table>
-              <tbody>
-                {absences.map((row, index) => (
-                  <tr key={index}>
-                    <td>
-                      {row.pilot_id ? (
-                        <span className="hrp-person">
-                          <PilotAvatar size={32} />
-                          <span>
-                            {previewText(row.name)}
-                            <small>{previewText(row.type)}</small>
-                          </span>
-                        </span>
-                      ) : (
-                        <>
-                          {previewText(row.name)}
-                          <small>{previewText(row.type)}</small>
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      {previewDate(row.start_date)}
-                      <small>по {previewDate(row.end_date)}</small>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        )}
-        {vacancies.length > 0 && (
-          <section className="hrp-overview-vacancies">
-            <header>
-              <h2>Отклики по вакансиям</h2>
-              {allowed.includes("recruitment") && (
-                <Link to="/hr-preview/recruitment">Подбор</Link>
-              )}
-            </header>
-            <table>
-              <thead>
-                <tr>
-                  <th>Вакансия / источник</th>
-                  <th>Записей</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vacancies.map((row, index) => (
-                  <tr key={index}>
-                    <td>{previewText(row.name)}</td>
-                    <td>{Number(row.count).toLocaleString("ru-RU")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {!absences.length && (
+              <p className="hrp-no-upcoming">
+                {["error", "unavailable"].includes(data.state)
+                  ? "Данные недоступны"
+                  : "В календаре нет ближайших отсутствий"}
+              </p>
+            )}
+            {absences.map((row, index) => (
+              <button
+                key={String(row.pilot_id || row.id || index)}
+                type="button"
+                className="hrp-upcoming"
+                onClick={() => open(row)}
+              >
+                {row.pilot_id ? (
+                  <PilotAvatar size={36} />
+                ) : (
+                  <span className="hrp-avatar" aria-hidden>
+                    {previewInitials(row.name)}
+                  </span>
+                )}
+                <span>
+                  <strong>{previewText(row.name)}</strong>
+                  <small>
+                    {[
+                      previewText(row.type),
+                      leaveIntersects(row, today) ? "Сейчас" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                </span>
+                <time>{leavePeriod(row)}</time>
+                <ChevronRight size={16} />
+              </button>
+            ))}
           </section>
         )}
       </div>
-      {!departments.length && !vacancies.length && !absences.length && (
-        <p className="hrp-empty">Данные обзора не подключены</p>
-      )}
+      {!departments.length &&
+        !absences.length &&
+        !allowed.includes("leave") && (
+          <p className="hrp-empty">Данные обзора не подключены</p>
+        )}
     </div>
   );
 }
@@ -1149,6 +1246,9 @@ function DetailDrawer({
         </button>
       </header>
       <div className="hrp-drawer-content">
+        {section === "leave" && (
+          <RequestCalendar start={row.start_date} end={row.end_date} />
+        )}
         <dl className="hrp-detail-fields">
           {detailColumns
             .filter(

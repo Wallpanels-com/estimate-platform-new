@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     MANUAL_IMPORT_GROQ_API_KEY: str = Field(default="", repr=False)
     MANUAL_IMPORT_AI_MODEL: str = "openai/gpt-oss-120b"
     HR_AI_MODEL: str = "openai/gpt-oss-120b"
+    # Trusted account UUID to confirmed handle. Never sourced from editable profile fields.
+    EMPLOYEE_DIRECTORY_HANDLES: str = Field(default="", repr=False)
     HR_PREVIEW_SNAPSHOT_PATH: str = ""
     # Keep the pilot private even when future per-section grants are prepared.
     HR_PREVIEW_TEAM_ENABLED: bool = False

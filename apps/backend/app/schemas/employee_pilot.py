@@ -96,15 +96,29 @@ class TaskSet(Command):
     completed: StrictBool
 
 
-class TaskCreate(Command):
-    action: Literal['task_create']
+TaskPriority = Literal['urgent', 'normal', 'low']
+
+
+class TaskFields(Command):
     title: str = Field(min_length=1, max_length=200)
-    due_date: str | None = None
+    due_date: str | None
+    priority: TaskPriority
 
     @field_validator('due_date', mode='before')
     @classmethod
     def validate_due_date(cls, value):
         return None if value is None else calendar_date(value)
+
+
+class TaskCreate(TaskFields):
+    action: Literal['task_create']
+    due_date: str | None = None
+    priority: TaskPriority = 'normal'
+
+
+class TaskUpdate(TaskFields):
+    action: Literal['task_update']
+    task_id: str = Field(min_length=1, max_length=80)
 
 
 class AvatarUpdate(Command):
@@ -138,5 +152,5 @@ class DocumentAck(Command):
 
 
 EmployeeCommand = Annotated[Union[RequestCreate, RequestCancel, RequestReview, RequestChange, ChangeReview,
-                                  ChangeWithdraw, TaskSet, TaskCreate,
+                                  ChangeWithdraw, TaskSet, TaskCreate, TaskUpdate,
                                   ProfileUpdate, AvatarUpdate, DocumentAck], Field(discriminator='action')]

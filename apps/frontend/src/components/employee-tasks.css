@@ -1,0 +1,202 @@
+.ep-task-toolbar {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ep-task-toolbar .ep-tabs {
+  margin-right: auto;
+}
+.ep-task-toolbar .ep-search {
+  margin-left: 0;
+  width: clamp(170px, 15vw, 260px);
+  height: 34px;
+}
+.ept-segments {
+  display: inline-flex;
+  border-radius: 7px;
+  padding: 3px;
+  gap: 2px;
+  background: #f0f2f1;
+}
+.ept-segments button,
+.ept-shortcuts button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--ep-secondary);
+  white-space: nowrap;
+}
+.ept-segments button:hover,
+.ept-shortcuts button:hover {
+  background: #e5ebe7;
+}
+.ept-segments button[aria-pressed="true"] {
+  background: #fff;
+  color: #254c39;
+  font-weight: 500;
+  box-shadow: 0 1px 3px #20372a1a;
+}
+.ept-group,
+.ept-empty {
+  border: 1px solid #dce1df;
+  border-radius: 10px;
+}
+.ept-group + .ept-group {
+  margin-top: 18px;
+}
+.ept-group h2 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 16px;
+  background: #f6f8f7;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 9px 9px 0 0;
+  border-bottom: 1px solid var(--ep-line);
+}
+.ept-group h2 span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ep-muted);
+}
+.ept-group[data-group="today"] h2 {
+  background: #edf5f0;
+  color: #244d37;
+}
+.ept-group:is([data-group="overdue"], [data-group="urgent"]) h2 {
+  background: #fff4ee;
+  color: #933328;
+}
+.ept-group .ep-task,
+.ept-group .ep-task:has(.ep-overdue) {
+  min-height: 52px;
+  padding: 0 16px;
+  box-shadow: none;
+  background: #fff;
+}
+.ept-group .ep-task:hover {
+  background: #f8faf9;
+}
+.ept-group .ep-task:last-child {
+  border-bottom: none;
+  border-radius: 0 0 9px 9px;
+}
+.ept-group .ep-task.is-completed {
+  padding-block: 12px;
+}
+.ept-edit {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 100px 110px 120px 16px;
+  gap: 16px;
+  align-items: center;
+  justify-items: start;
+  align-self: stretch;
+  border: 0;
+  border-radius: 4px;
+  padding: 12px 0;
+  color: var(--ep-ink);
+  text-align: left;
+  background: none;
+}
+.ept-edit span:first-child {
+  overflow-wrap: anywhere;
+}
+.ept-edit > svg {
+  color: var(--ep-muted);
+}
+.ept-edit:hover > svg {
+  color: var(--ep-accent);
+}
+.ept-group[data-group="none"] .ept-no-date {
+  visibility: hidden;
+}
+.ept-priority,
+.ept-no-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ep-muted);
+}
+.ept-priority[data-priority="urgent"],
+.ept-segments [data-priority="urgent"][aria-pressed="true"] {
+  color: #a33625;
+}
+.ept-priority[data-priority="urgent"] svg,
+.ept-segments [data-priority="urgent"] svg {
+  fill: currentColor;
+}
+.ept-priority[data-priority="low"],
+.ept-segments [data-priority="low"][aria-pressed="true"] {
+  color: #395f88;
+}
+.ept-empty {
+  display: flex;
+  min-height: 170px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ep-secondary);
+  font-size: 14px;
+}
+.ept-empty svg {
+  color: var(--ep-accent);
+}
+.ept-priorities {
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+.ept-priorities legend {
+  color: var(--ep-secondary);
+  font-size: 12px;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.ept-priorities .ept-segments {
+  display: flex;
+}
+.ept-priorities button {
+  flex: 1;
+  min-height: 32px;
+}
+.ept-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -12px 0 20px;
+}
+.ept-shortcuts button[aria-pressed="true"] {
+  color: #254c39;
+  background: #e4eee8;
+}
+.ept-step-name {
+  margin: 0 0 20px;
+  font-size: 15px;
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ept-segments button,
+  .ept-shortcuts button,
+  .ept-group .ep-task {
+    transition: background-color 120ms ease-out;
+  }
+}
+@media (max-width: 1080px) {
+  .ept-edit {
+    grid-template-columns: minmax(0, 1fr) 96px 108px 16px;
+    gap: 8px;
+  }
+  .ept-edit .ep-task-category {
+    display: none;
+  }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import PilotAvatar from "./PilotAvatar";
+import RequestCalendar from "./RequestCalendar";
 import {
   countLabel,
   requestStatuses,
@@ -62,39 +63,28 @@ export function RequestDetail({
   return (
     <>
       <div className="ep-request-status" role="status">
+        {applicant && (
+          <span className="hri-applicant">
+            <PilotAvatar />
+            {applicant}
+          </span>
+        )}
         <Status item={item} />
       </div>
+      <RequestCalendar
+        start={item.start_date}
+        end={item.end_date}
+        days={item.days}
+        note={
+          item.status === "revoked"
+            ? "Отменённый период"
+            : change
+              ? "Сейчас в календаре"
+              : undefined
+        }
+        inactive={item.status !== "pending" && item.status !== "approved"}
+      />
       <dl className="ep-details">
-        {applicant && (
-          <div>
-            <dt>Сотрудник</dt>
-            <dd className="hri-applicant">
-              <PilotAvatar />
-              {applicant}
-            </dd>
-          </div>
-        )}
-        <div>
-          <dt>
-            {item.status === "revoked"
-              ? "Отменённый период"
-              : change
-                ? "Сейчас в календаре"
-                : "Период"}
-          </dt>
-          <dd>{requestPeriod(item)}</dd>
-        </div>
-        <div>
-          <dt>Длительность</dt>
-          <dd>
-            {countLabel(
-              item.days,
-              "календарный день",
-              "календарных дня",
-              "календарных дней",
-            )}
-          </dd>
-        </div>
         <div>
           <dt>Подана</dt>
           <dd>{previewDate(item.created_at, true)}</dd>

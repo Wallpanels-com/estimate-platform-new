@@ -218,9 +218,20 @@ globalThis.fetch = async (url, options = {}) => {
         id: `task-${state.revision}`,
         title: body.title,
         due_date: body.due_date,
+        priority: body.priority,
         category: "personal",
         completed: false,
       });
+      break;
+    case "task_update":
+      Object.assign(
+        state.tasks.find((item) => item.id === body.task_id),
+        {
+          due_date: body.due_date,
+          priority: body.priority,
+          title: body.title,
+        },
+      );
       break;
     case "task_set":
       state.tasks.find((item) => item.id === body.task_id).completed =
@@ -262,7 +273,7 @@ let act;
 try {
   const bundle = await build({
     stdin: {
-      contents: `export {ProgressList} from './apps/frontend/src/components/HRProgress'; export {default as HRRequests} from './apps/frontend/src/components/HRRequests'; export {useEmployeePilot} from './apps/frontend/src/lib/useEmployeePilot'; export {default as EmployeePilot} from './apps/frontend/src/pages/EmployeePilot'; export {employeeToday,calendarDayCount} from './apps/frontend/src/lib/employeePilot'; export {previewDate} from './apps/frontend/src/lib/hrPreview'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter} from 'react-router-dom'; export {QueryClient,QueryClientProvider} from '@tanstack/react-query';`,
+      contents: `export {ProgressList} from './apps/frontend/src/components/HRProgress'; export {default as HRRequests} from './apps/frontend/src/components/HRRequests'; export {useEmployeePilot} from './apps/frontend/src/lib/useEmployeePilot'; export {default as EmployeePilot} from './apps/frontend/src/pages/EmployeePilot'; export {groupedTasks,planningDays} from './apps/frontend/src/lib/employeeTasks'; export {employeeToday,calendarDayCount} from './apps/frontend/src/lib/employeePilot'; export {previewDate} from './apps/frontend/src/lib/hrPreview'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter} from 'react-router-dom'; export {QueryClient,QueryClientProvider} from '@tanstack/react-query';`,
       resolveDir: process.cwd(),
       loader: "tsx",
     },
@@ -400,6 +411,45 @@ try {
     );
     await settle();
   };
+  // Monday boundaries, including a weekend that crosses the year.
+  assert.deepEqual(mod.planningDays("2023-12-31"), {
+    today: "2023-12-31",
+    tomorrow: "2024-01-01",
+    after: "2024-01-02",
+    next: "2024-01-01",
+    later: "2024-01-08",
+  });
+  const planning = [
+    "2026-12-27",
+    "2026-12-28",
+    "2026-12-29",
+    "2026-12-30",
+    "2027-01-03",
+    "2027-01-04",
+    "2027-01-11",
+    null,
+  ].map((due_date) => ({ due_date, completed: false }));
+  planning.push(
+    { due_date: "2026-12-28", completed: false, priority: "urgent" },
+    { due_date: "2026-12-10", completed: true },
+  );
+  const groups = mod.groupedTasks(planning, "date", "2026-12-28");
+  assert.deepEqual(
+    groups.map((group) => group.key),
+    [
+      "overdue",
+      "today",
+      "tomorrow",
+      "after",
+      "week",
+      "next",
+      "later",
+      "none",
+      "done",
+    ],
+  );
+  assert.equal(groups[1].rows[0].priority, "urgent");
+  assert.equal(groups.flatMap((group) => group.rows).length, planning.length);
   const today = employeeToday();
   const [year, month] = today.split("-").map(Number);
   const date = (monthOffset, day) =>
@@ -693,6 +743,7 @@ try {
   assert.equal(button("Добавить", dialog()).disabled, true);
   await input(find('input:not([type="date"])', dialog()), hostile);
   await input(find('input[type="date"]', dialog()), date(1, 20));
+  await click(button("Срочный", dialog()));
   await submit();
   assert.equal(
     document.querySelector("dialog"),
@@ -704,6 +755,20 @@ try {
   );
   assert.ok(task);
   assert.equal(task.querySelector("img"), null, "Task title is escaped");
+  assert.equal(state.tasks.at(-1).priority, "urgent");
+  assert.equal(state.tasks.at(-1).due_date, date(1, 20));
+  await click(button("По приоритету"));
+  await click(find('[data-group="urgent"] .ept-edit'));
+  assert.ok(button("Сохранить", dialog()).disabled);
+  await click(button("Низкий", dialog()));
+  await click(button("Сегодня", dialog()));
+  await submit();
+  assert.equal(state.tasks.at(-1).priority, "low");
+  assert.equal(state.tasks.at(-1).due_date, today);
+  assert.ok(find('[data-group="low"] .ept-edit').textContent.includes(hostile));
+  await click(button("По сроку"));
+  task = find('[data-group="today"] .ep-task');
+  assert.ok(task.textContent.includes(hostile));
   await click(find('input[type="checkbox"]', task));
   assert.ok(state.tasks.at(-1).completed);
   await click(
