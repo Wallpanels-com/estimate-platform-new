@@ -49,11 +49,11 @@ def request_check(snapshot_path, section, check_only=False):
     return {**health, 'running': running}
 
 
-def pending_groups(directory, full):
+def pending_groups(directory, full, watched=GROUPS):
     if full:
-        for group in GROUPS:
+        for group in watched:
             (directory / f'{group}.pending').touch(mode=0o600, exist_ok=True)
-    return {group for group in GROUPS if (directory / f'{group}.pending').exists()}
+    return {group for group in watched if (directory / f'{group}.pending').exists()}
 
 
 def complete_groups(directory, groups):

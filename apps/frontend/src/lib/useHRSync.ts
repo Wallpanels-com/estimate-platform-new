@@ -35,12 +35,14 @@ export function useHRSync(
     let stopped = false;
     let timer: number | undefined;
     let busy = false;
+    let nextCheck = 0;
     const controller = new AbortController();
     const key = [family, id, section];
     const check = async (checkOnly = false) => {
       if (stopped || busy || document.hidden || !navigator.onLine) return;
       window.clearTimeout(timer);
       busy = true;
+      if (!checkOnly) nextCheck = Date.now() + 20000;
       let running = false;
       try {
         const status = await request<Progress>(
@@ -73,7 +75,7 @@ export function useHRSync(
         if (!stopped && !document.hidden)
           timer = window.setTimeout(
             () => void check(running),
-            running ? 3000 : 20000,
+            running ? 3000 : Math.max(1000, nextCheck - Date.now()),
           );
       }
     };

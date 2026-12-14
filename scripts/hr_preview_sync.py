@@ -440,16 +440,36 @@ def refresh(raw, token=None, selected=None):
     return {**raw,'sources':[updated.get(s['id'], s) for s in sources],'last_refresh_at':now()}
 
 
-def watch(directory, interval):
-    # The existing lifetime flock grants exactly one collector for the entire volume.
-    next_full = 0
+def run_group(directory, groups, full, token):
+    try:
+        raw = json.loads((directory / 'raw.json').read_text())
+        selected = select_sources(raw, groups, full=full, authenticated=bool(token))
+        if selected:
+            publish_automatic(directory, raw, refresh(raw, token, selected), build_snapshot)
+        elif not (directory / 'health.json').exists():
+            publish_automatic(directory, raw, raw, build_snapshot)
+    finally:
+        complete_groups(directory, groups)
+
+
+def watch(directory, interval, *, stop=None):
+    # One supervisor and volume lock. Slow recruitment exports must never hold
+    # a leave or roster check in the queue. Only publication is serialized.
+    lanes = ({'leave', 'employees'}, {'recruitment'})
+    jobs = {}
+    next_full = {i: 0 for i in range(len(lanes))}
     token, expires = None, 0
-    while True:
-        full = time.monotonic() >= next_full
-        groups = pending_groups(directory, full)
-        if groups:
-            try:
-                raw = json.loads((directory / 'raw.json').read_text())
+    with ThreadPoolExecutor(max_workers=len(lanes)) as pool:
+        while stop is None or not stop.is_set():
+            for index, lane in enumerate(lanes):
+                if index in jobs:
+                    if not jobs[index].done():
+                        continue
+                    jobs.pop(index).result()
+                full = time.monotonic() >= next_full[index]
+                groups = pending_groups(directory, full, lane)
+                if not groups:
+                    continue
                 key_path = os.environ.get('HR_PREVIEW_GOOGLE_SERVICE_ACCOUNT_FILE')
                 if key_path and time.monotonic() >= expires:
                     try:
@@ -457,16 +477,10 @@ def watch(directory, interval):
                         expires = time.monotonic() + 3300
                     except Exception:
                         token, expires = None, time.monotonic() + 60
-                selected = select_sources(raw, groups, full=full, authenticated=bool(token))
-                if selected:
-                    publish_automatic(directory, raw, refresh(raw, token, selected), build_snapshot)
-                elif not (directory / 'health.json').exists():
-                    publish_automatic(directory, raw, raw, build_snapshot)
-            finally:
-                complete_groups(directory, groups)
-            if full:
-                next_full = time.monotonic() + interval
-        time.sleep(1)
+                jobs[index] = pool.submit(run_group, directory, groups, full, token)
+                if full:
+                    next_full[index] = time.monotonic() + interval
+            time.sleep(1)
 
 
 def main():

@@ -117,6 +117,40 @@ class SyncTests(unittest.TestCase):
             sync.refresh({'sources': [source]}, 'test-token')
             fetch.assert_called_once_with(source, 'test-token')
 
+    def test_slow_recruitment_does_not_block_leave_or_overwrite_its_result(self):
+        from threading import Event, Thread
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            candidate = self.source()
+            raw = {'captured_at': sync.now(), 'sources': [self.source(sync.VACATIONS_ID), candidate]}
+            sync.atomic_json(folder / 'raw.json', raw)
+            started, release, stop = Event(), Event(), Event()
+            def fetch(source, token):
+                if source['id'] == candidate['id']:
+                    started.set()
+                    release.wait(10)
+                return {**source, 'last_success_at': raw['captured_at']}
+            with patch.object(sync, 'fetch_source', side_effect=fetch), patch.dict(sync.os.environ, {'HR_PREVIEW_GOOGLE_SERVICE_ACCOUNT_FILE': ''}):
+                runner = Thread(target=sync.watch, args=(folder, 300), kwargs={'stop':stop})
+                runner.start()
+                try:
+                    self.assertTrue(started.wait(3))
+                    for _ in range(100):
+                        if (folder / 'leave.checked').exists():
+                            break
+                        sync.time.sleep(0.03)
+                    self.assertTrue((folder / 'leave.checked').exists())
+                    self.assertTrue((folder / 'recruitment.pending').exists())
+                    self.assertTrue((folder / 'health.json').exists())
+                finally:
+                    stop.set()
+                    release.set()
+                    runner.join(5)
+                self.assertFalse(runner.is_alive())
+                self.assertTrue((folder / 'recruitment.checked').exists())
+                merged = sync.json.loads((folder / 'raw.json').read_text())
+                self.assertEqual([s['last_success_at'] for s in merged['sources']], [raw['captured_at']] * 2)
+
     def test_interactive_reads_prioritize_operational_sources_and_rotate_only_accessible_books(self):
         sources = [self.source(ident) for ident in sync.SOURCE_ALLOWLIST]
         sources[0].update(error='http_401', state='stale')
