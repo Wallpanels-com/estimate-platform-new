@@ -165,6 +165,54 @@ globalThis.fetch = async (url, options = {}) => {
       item.reviewed_at = now;
       break;
     }
+    case "request_change": {
+      const item = state.requests.find((item) => item.id === body.request_id);
+      assert.equal(item.status, "approved");
+      item.changes ??= [];
+      assert.notEqual(item.changes[0]?.status, "pending");
+      item.changes.unshift({
+        id: "change-" + state.revision,
+        kind: body.kind,
+        created_at: now,
+        previous_end: item.end_date,
+        status: "pending",
+        return_date: body.return_date,
+        comment: body.comment,
+      });
+      break;
+    }
+    case "change_withdraw":
+    case "change_review": {
+      const item = state.requests.find((item) => item.id === body.request_id);
+      const change = item.changes[0];
+      assert.equal(change.id, body.change_id);
+      assert.equal(change.status, "pending");
+      if (body.action === "change_withdraw") {
+        change.status = "cancelled";
+        change.withdrawn_at = now;
+        break;
+      }
+      if (body.decision === "rejected") assert.ok(body.comment.trim());
+      Object.assign(change, {
+        status: body.decision,
+        review_comment: body.comment,
+        reviewed_at: now,
+      });
+      if (change.status === "approved") {
+        if (change.kind === "cancel") {
+          item.status = "revoked";
+          item.days = 0;
+        } else {
+          item.days =
+            (Date.parse(change.return_date) - Date.parse(item.start_date)) /
+            86400000;
+          item.end_date = new Date(Date.parse(change.return_date) - 86400000)
+            .toISOString()
+            .slice(0, 10);
+        }
+      }
+      break;
+    }
     case "task_create":
       state.tasks.push({
         id: `task-${state.revision}`,
@@ -214,7 +262,7 @@ let act;
 try {
   const bundle = await build({
     stdin: {
-      contents: `export {default as HRRequests} from './apps/frontend/src/components/HRRequests'; export {useEmployeePilot} from './apps/frontend/src/lib/useEmployeePilot'; export {default as EmployeePilot} from './apps/frontend/src/pages/EmployeePilot'; export {employeeToday,calendarDayCount} from './apps/frontend/src/lib/employeePilot'; export {previewDate} from './apps/frontend/src/lib/hrPreview'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter} from 'react-router-dom'; export {QueryClient,QueryClientProvider} from '@tanstack/react-query';`,
+      contents: `export {ProgressList} from './apps/frontend/src/components/HRProgress'; export {default as HRRequests} from './apps/frontend/src/components/HRRequests'; export {useEmployeePilot} from './apps/frontend/src/lib/useEmployeePilot'; export {default as EmployeePilot} from './apps/frontend/src/pages/EmployeePilot'; export {employeeToday,calendarDayCount} from './apps/frontend/src/lib/employeePilot'; export {previewDate} from './apps/frontend/src/lib/hrPreview'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter} from 'react-router-dom'; export {QueryClient,QueryClientProvider} from '@tanstack/react-query';`,
       resolveDir: process.cwd(),
       loader: "tsx",
     },
@@ -310,7 +358,7 @@ try {
     await settle();
   };
   const preview = { section: "overview", basePath: "/hr-preview" };
-  const design = { section: "leave", basePath: "/hr-design" };
+  const leaveInbox = { section: "leave", basePath: "/hr-preview" };
   const find = (selector, within = document) => {
     const node = within.querySelector(selector);
     assert.ok(node, `Missing ${selector}`);
@@ -491,22 +539,98 @@ try {
     "Decision arrived back in employee tab",
   );
   await close();
-  await render("leave", design);
+  await render("leave", leaveInbox);
   await click(find(".hri-toggle"));
   assert.equal(
     document.querySelectorAll(".hri-entry").length,
     2,
-    "HR3 shares approval and cancellation history",
+    "HR leave view shares approval and cancellation history",
   );
   await click(find(".hri-entry"));
   assert.ok(dialog().textContent.includes("Одобрено"));
   assert.equal(dialog().querySelector(".ep-review-controls"), null);
   await close();
   await click(find(".hri-toggle"));
+  // A proposed change is not another absence. Effective dates stay booked until HR accepts.
+  await click(find(".ep-row-button"));
+  await click(button("Выйти раньше", dialog()));
+  const returnDate = find('[aria-label="Первый день работы"]', dialog());
+  assert.equal(returnDate.min, date(1, 6));
+  assert.equal(returnDate.max, date(1, 6));
+  await input(returnDate, date(1, 5));
+  assert.ok(button("Отправить в HR", dialog()).disabled);
+  await input(returnDate, date(1, 6));
+  assert.ok(find(".ep-duration", dialog()).textContent.includes("1 день"));
+  await input(find("textarea", dialog()), hostile);
+  await submit();
+  await settle();
+  assert.equal(state.requests[0].end_date, date(1, 6));
+  assert.equal(state.requests.length, 2);
+  assert.equal(find("#hr-count").textContent, "1");
+  assert.ok(find(".hri-entry").textContent.includes("Досрочный выход"));
+  assert.equal(dialog().querySelector(".ep-change-form"), null);
+  await close();
+  await click(find(".hri-entry"));
+  assert.equal(dialog().querySelector("img"), null);
+  assert.ok(dialog().textContent.includes("Первый день работы"));
+  await click(button("Одобрить выход", dialog()));
+  await settle();
+  assert.equal(state.requests[0].days, 1);
+  assert.equal(state.requests[0].end_date, date(1, 5));
+  assert.equal(find(".ep-number").textContent, "1");
+  assert.equal(find("#employee-count").textContent, "0");
+  await close();
+  const askCancel = async () => {
+    await click(find(".ep-row-button"));
+    assert.equal(
+      [...dialog().querySelectorAll("button")].some(
+        (b) => b.textContent === "Выйти раньше",
+      ),
+      false,
+    );
+    await click(button("Отменить отпуск", dialog()));
+    assert.equal(find("#employee-count").textContent, "0");
+    await submit();
+    await settle();
+    assert.equal(find("#hr-count").textContent, "1");
+    assert.equal(state.requests[0].status, "approved");
+    assert.ok(find(".hri-entry").textContent.includes("Отмена отпуска"));
+  };
+  await askCancel();
+  await click(button("Отозвать изменение", dialog()));
+  await click(button("Да, отозвать", dialog()));
+  await settle();
+  assert.equal(find("#hr-count").textContent, "0");
+  assert.equal(state.requests[0].days, 1);
+  await close();
+  await askCancel();
+  await close();
+  await click(find(".hri-entry"));
+  assert.ok(button("Отклонить", dialog()).disabled);
+  await input(find("textarea", dialog()), "Сохраните текущие даты");
+  await click(button("Отклонить", dialog()));
+  await settle();
+  assert.equal(state.requests[0].status, "approved");
+  await close();
+  await askCancel();
+  await close();
+  await click(find(".hri-entry"));
+  await click(button("Одобрить отмену", dialog()));
+  await settle();
+  assert.equal(state.requests[0].status, "revoked");
+  assert.equal(state.requests[0].days, 0);
+  assert.equal(find("#employee-count").textContent, "0");
+  assert.ok(find(".ep-table tbody tr").textContent.includes("Отменено"));
+  assert.ok(
+    find(".ep-change-history", dialog()).textContent.includes(
+      "Сохраните текущие даты",
+    ),
+  );
+  await close();
   await createRequest(date(1, 10), date(1, 10));
   await settle();
   const openFromCalendar = () =>
-    render("leave", { ...design, selection: { id: state.requests[0].id } });
+    render("leave", { ...leaveInbox, selection: { id: state.requests[0].id } });
   await openFromCalendar();
   assert.ok(dialog().textContent.includes("На рассмотрении"));
   await close();
@@ -642,6 +766,30 @@ try {
   assert.ok(document.querySelector(".ep-activity li"));
   assert.equal(globalThis.employeeXss, undefined);
 
+  const people = ["Анна", "Никита", "Иван"].map((name, i) => ({
+    id: String(i),
+    name,
+    avatar: null,
+    items: [0, 1].map((n) => ({
+      id: String(n),
+      title: name + " " + n,
+      done: n < i,
+    })),
+  }));
+  await act(async () => root.render(h(mod.ProgressList, { people })));
+  const grouped = Array.from(document.querySelectorAll(".hs-person"));
+  assert.equal(grouped.length, 3);
+  assert.deepEqual(
+    grouped.map((row) => row.querySelector("progress").value),
+    [0, 1, 2],
+  );
+  await click(grouped[1].querySelector("summary"));
+  assert.deepEqual(
+    grouped.map((row) => row.open),
+    [false, true, false],
+  );
+  assert.equal(grouped[1].querySelectorAll("li[data-done=true]").length, 1);
+  assert.ok(!grouped[1].textContent.includes("Иван"));
   // Even cached owner data must not render after the backend pilot flag is removed.
   const beforeDenied = calls.length;
   globalThis.employeeTestUser = {
@@ -649,7 +797,7 @@ try {
     employee_pilot_enabled: false,
     can_manage_access: true,
   };
-  await render("overview", design);
+  await render("overview", leaveInbox);
   assert.equal(document.body.textContent, "Личный кабинет недоступен");
   assert.equal(
     calls.length,
@@ -658,7 +806,7 @@ try {
   );
   assert.equal(document.querySelector("button"), null);
   console.log(
-    "Employee pilot UI: requests, calendar, cross-tab HR2/HR3 review and history, cancellation, tasks, documents, profile, onboarding, 422/409 recovery, XSS and owner boundary passed.",
+    "Employee pilot UI: requests, calendar, cross-tab HR review, change history, early return, withdrawal, cancellation, tasks, documents, profile, onboarding, 422/409 recovery, XSS and owner boundary passed.",
   );
 } finally {
   if (root && act) await act(async () => root.unmount());

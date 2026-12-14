@@ -64,6 +64,18 @@ def roster(path):
         return {}
 
 
+async def validate_avatar_handle(handle: str) -> bool:
+    """A chosen portrait must still be unique in the live roster when saving."""
+    if handle == '':
+        return True
+    if not isinstance(handle, str) or not re.fullmatch(r'[a-z0-9_]{3,32}', handle):
+        return False
+    from app.core.config import settings
+    path = settings.HR_PREVIEW_SNAPSHOT_PATH or Path(settings.STORAGE_PATH) / 'hr-preview' / 'snapshot.json'
+    entries = await asyncio.to_thread(roster, path)
+    return sum(value == handle for value in entries.values()) == 1
+
+
 class PublicProfile(HTMLParser):
     """Ignore generic Telegram images, channel previews and bot links."""
     def __init__(self):

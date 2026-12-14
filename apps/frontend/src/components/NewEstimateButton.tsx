@@ -1,3 +1,4 @@
+import { usePopupDismiss } from "./Popup";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ClipboardCheck, FileText, Plus } from "lucide-react";
 import { useI18n } from "../lib/i18n";
@@ -26,14 +27,14 @@ export default function NewEstimateButton({
   useEffect(() => {
     if (open && focusAt !== null) options.current[focusAt]?.focus();
   }, [open, focusAt]);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) close();
-    };
-    document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [open]);
+  usePopupDismiss(
+    open,
+    () => [root.current],
+    (reason) => {
+      close();
+      if (reason === "escape") trigger.current?.focus();
+    },
+  );
   return (
     <div
       ref={root}

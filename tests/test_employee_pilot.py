@@ -68,7 +68,7 @@ class EmployeePilotFlowTests(TestCase):
         approved = service.transition(state, command('request_review', request_id=row['id'], decision='approved', comment='Тест'), now=NOW)
         self.assertEqual(approved['requests'][0]['status'], 'approved')
         self.assertEqual(approved['requests'][0]['review_comment'], 'Тест')
-        self.assertIn('Тест HR', approved['activity'][0]['title'])
+        self.assertEqual(approved['activity'][0]['title'], 'Заявка одобрена')
         for action in ('request_cancel', 'request_review'):
             values = {'request_id': row['id']}
             if action == 'request_review': values['decision'] = 'approved'
@@ -96,6 +96,95 @@ class EmployeePilotFlowTests(TestCase):
             self.assertEqual(error.exception.status_code, 409)
             self.assertEqual(state, before)
         self.assertEqual(len(service.transition(state, command('request_create', type='sick', start_date='2027-01-07', end_date='2027-01-07'))['requests']), 2)
+
+    def approved(self, request=None):
+        state = service.transition(service.initial_data(), request or absence())
+        ident = state['requests'][0]['id']
+        return service.transition(state, command('request_review', request_id=ident, decision='approved', comment='Исходное решение')), ident
+
+    def test_early_return_preserves_approval_until_review_and_frees_only_the_tail(self):
+        state, ident = self.approved(command('request_create', type='unpaid', start_date='2028-02-28', end_date='2028-03-03'))
+        change = command('request_change', request_id=ident, kind='return', return_date='2028-03-01', comment='Согласовано в отделе')
+        pending = service.transition(state, change)
+        row = pending['requests'][0]
+        self.assertEqual((row['status'],row['days'],row['end_date']), ('approved',5,'2028-03-03'))
+        self.assertNotIn('changes', state['requests'][0])
+        overlap = command('request_create', type='sick', start_date='2028-03-01', end_date='2028-03-01')
+        for forbidden in [overlap, change, command('request_change', request_id=ident, kind='cancel')]:
+            with self.assertRaises(HTTPException) as conflict:
+                service.transition(pending, forbidden)
+            self.assertEqual(conflict.exception.status_code,409)
+        decision = command('change_review', request_id=ident, change_id=row['changes'][0]['id'], decision='approved')
+        updated = service.transition(pending, decision)
+        result = updated['requests'][0]
+        self.assertEqual((result['days'], result['end_date']), (2, '2028-02-29'))
+        self.assertEqual(result['review_comment'],'Исходное решение')
+        self.assertEqual(result['changes'][0]['previous_end'], '2028-03-03')
+        self.assertEqual(result['changes'][0]['status'], 'approved')
+        self.assertEqual(len(service.transition(updated, overlap)['requests']),2)
+        with self.assertRaises(HTTPException):
+            service.transition(updated, decision)
+        with self.assertRaises(HTTPException):
+            service.transition(updated, command('request_create', type='sick', start_date='2028-02-29', end_date='2028-02-29'))
+
+    def test_cancellation_rejection_withdrawal_and_approval_preserve_history(self):
+        state, ident = self.approved()
+        cancel = command('request_change', request_id=ident, kind='cancel')
+        ids = []
+        for action in ('reject','withdraw','approve'):
+            state = service.transition(state, cancel)
+            self.assertEqual(state['requests'][0]['status'],'approved')
+            with self.assertRaises(HTTPException):
+                service.transition(state, absence())
+            if ids:
+                with self.assertRaises(HTTPException):
+                    service.transition(state, command('change_review', request_id=ident, change_id=ids[-1], decision='approved'))
+            ids.append(state['requests'][0]['changes'][0]['id'])
+            args = dict(request_id=ident, change_id=ids[-1])
+            if action=='withdraw':
+                review = command('change_withdraw', **args)
+            else:
+                review = command('change_review', **args, decision='approved' if action=='approve' else 'rejected', comment='Ответ')
+            state = service.transition(state,review)
+            row=state['requests'][0]
+            if action != 'approve':
+                self.assertEqual((row['status'], row['days']),('approved',3))
+        self.assertEqual((row['status'],row['days']),('revoked',0))
+        self.assertEqual([c['status'] for c in row['changes']], ['approved','cancelled','rejected'])
+        self.assertEqual(len(service.transition(state,absence())['requests']),2)
+
+    def test_invalid_changes_do_not_alter_dates(self):
+        state, ident = self.approved()
+        for return_date in ('2027-01-02', '2027-01-04', '2027-01-07'):
+            with self.assertRaises(HTTPException) as error:
+                service.transition(state, command('request_change', request_id=ident, kind='return', return_date=return_date))
+            self.assertEqual(error.exception.status_code,422)
+        for values in [dict(kind='return'), dict(kind='return',return_date='2027-02-29'), dict(kind='cancel',return_date='2027-01-06'),dict(kind='cancel',status='approved')]:
+            with self.assertRaises(ValidationError):
+                command('request_change', request_id=ident, **values)
+        with self.assertRaises(ValidationError):
+            command('change_review', request_id=ident, change_id='a', decision='rejected', comment='  ')
+        sick, sick_id = self.approved(command('request_create', type='sick', start_date='2027-03-01', end_date='2027-03-04'))
+        with self.assertRaises(HTTPException):
+            service.transition(sick,command('request_change',request_id=sick_id,kind='cancel'))
+        pending = service.transition(service.initial_data(),absence())
+        with self.assertRaises(HTTPException):
+            service.transition(pending,command('request_change',request_id=pending['requests'][0]['id'],kind='cancel'))
+
+    def test_avatar_is_separate_from_contacts_and_preserves_pending_requests(self):
+        state = service.transition(service.initial_data(),absence())
+        expected = deepcopy(state)
+        expected['profile']['avatar_handle']='example_user'
+        changed = service.transition(state,command('avatar_update',avatar_handle='Example_User'))
+        self.assertEqual(changed, expected)
+        contacts = service.transition(changed,command('profile_update',display_name='Example'))
+        self.assertEqual(contacts['profile']['avatar_handle'],'example_user')
+        self.assertEqual(service.transition(contacts,command('avatar_update',avatar_handle=''))['profile']['avatar_handle'],'')
+        for value in ('aa','https://example.com','@example','1234/55'):
+            with self.assertRaises(ValidationError):
+                command('avatar_update', avatar_handle=value)
+        with self.assertRaises(ValidationError):
+            command('profile_update',display_name='Example',avatar_handle='example')
 
     def test_date_bounds_and_strict_payloads(self):
         base = {'revision': 0, 'action': 'request_create', 'type': 'annual', 'start_date': '2027-01-04', 'end_date':'2027-01-06'}
@@ -239,6 +328,23 @@ class EmployeePilotPostgresTests(IsolatedAsyncioTestCase):
                 await service.apply_command(db,self.owner,absence())
         async with self.sessions.begin() as db:
             self.assertEqual((await service.read_state(db,self.owner))['revision'],1)
+
+    async def test_avatar_update_requires_verified_employee_handle(self):
+        cmd = command('avatar_update',avatar_handle='Example_User')
+        with patch('app.services.hr_avatars.validate_avatar_handle', new_callable=AsyncMock) as validate:
+            validate.return_value=False
+            with self.assertRaises(HTTPException) as error:
+                async with self.sessions.begin() as db:
+                    await service.apply_command(db,self.owner,cmd)
+            self.assertEqual(error.exception.status_code,422)
+            validate.assert_awaited_once_with('example_user')
+            validate.return_value=True
+            async with self.sessions.begin() as db:
+                state=await service.apply_command(db,self.owner,cmd)
+            self.assertEqual(state['revision'],1)
+            self.assertEqual(state['profile']['avatar_handle'],'example_user')
+            self.assertEqual(state['activity'],[])
+            self.assertFalse(state['tasks'][0]['completed'])
 
     async def test_two_first_writers_same_revision_have_exactly_one_winner(self):
         async def writer(title):

@@ -1,3 +1,4 @@
+import { usePopupDismiss } from "./Popup";
 import {
   Children,
   Fragment,
@@ -94,17 +95,16 @@ export function useChoices(
     node.addEventListener("toggle", toggle);
     return () => node.removeEventListener("toggle", toggle);
   }, []);
+  usePopupDismiss(
+    open,
+    () => [menu.current, trigger.current?.closest(".choice")],
+    (reason) => {
+      close();
+      if (reason === "escape") trigger.current?.focus();
+    },
+  );
   useEffect(() => {
     if (!open) return;
-    const outside = (event: Event) => {
-      if (!(event.target instanceof Node)) return;
-      if (
-        menu.current?.contains(event.target) ||
-        trigger.current?.closest(".choice")?.contains(event.target)
-      )
-        return;
-      close();
-    };
     const dismiss = (event: Event) => {
       if (
         event.type === "scroll" &&
@@ -118,13 +118,9 @@ export function useChoices(
     };
     window.addEventListener("resize", dismiss);
     document.addEventListener("scroll", dismiss, true);
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("focusin", outside);
     return () => {
       window.removeEventListener("resize", dismiss);
       document.removeEventListener("scroll", dismiss, true);
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("focusin", outside);
     };
   }, [open, close, position]);
   useEffect(() => {

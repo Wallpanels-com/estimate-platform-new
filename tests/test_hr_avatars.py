@@ -153,6 +153,15 @@ class AvatarRouteTests(TestCase):
 
 
 class AvatarBoundaryTests(IsolatedAsyncioTestCase):
+    async def test_avatar_link_requires_unique_confirmed_roster_handle(self):
+        with patch.object(avatars, 'roster', return_value={2:'owner', 7:'ambiguous', 10:'ambiguous', 12:None}), \
+                patch.object(avatars, '_get') as external:
+            self.assertTrue(await avatars.validate_avatar_handle('owner'))
+            self.assertTrue(await avatars.validate_avatar_handle(''))
+            for invalid in ('ambiguous', 'unknown', '@owner', 'Owner', None, 'owner.example.com', '1', 'a' * 33):
+                self.assertFalse(await avatars.validate_avatar_handle(invalid))
+            external.assert_not_called()
+
     async def test_central_authorization(self):
         owner = SimpleNamespace(id=uuid4(), is_active=True)
         admin = SimpleNamespace(id=uuid4(), is_active=True, role='admin', page_access=list(access.PAGES))

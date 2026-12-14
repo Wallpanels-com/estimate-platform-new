@@ -1,3 +1,4 @@
+import { usePopupDismiss } from "../Popup";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
 import {
@@ -20,6 +21,15 @@ export default function CategoryIconPicker({
   const [search, setSearch] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  usePopupDismiss(
+    open,
+    () => [trigger.current, panel.current],
+    (reason) => {
+      setOpen(false);
+      if (reason === "escape") trigger.current?.focus();
+    },
+  );
   const id = useId();
   const Icon = categoryIcons[value];
   const query = search.trim().toLocaleLowerCase();
@@ -65,6 +75,7 @@ export default function CategoryIconPicker({
       </div>
       {open ? (
         <section
+          ref={panel}
           id={id}
           className="category-icon-library"
           aria-label={t("Icon library")}

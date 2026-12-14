@@ -1,6 +1,6 @@
 import {
   leaveTypes,
-  requestStatuses,
+  requestLabel,
   employeeToday,
   type EmployeeState,
 } from "./employeePilot";
@@ -30,7 +30,7 @@ export function projectPilot(
       end_date: r.end_date,
       type: leaveTypes[r.type],
       days: r.days,
-      approval_status: requestStatuses[r.status],
+      approval_status: requestLabel(r),
       notes: r.comment,
     }));
     return {
@@ -55,6 +55,7 @@ export function projectPilot(
     const upcoming = [
       ...approved.map((r) => ({
         kind: "absence",
+        pilot_id: r.id,
         status: "Ближайшая запись",
         name: employee,
         start_date: r.start_date,

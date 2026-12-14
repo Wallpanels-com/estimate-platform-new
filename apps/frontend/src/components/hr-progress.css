@@ -1,0 +1,144 @@
+.hs-progress {
+  margin-bottom: 28px;
+  max-width: 1100px;
+  display: grid;
+  gap: 14px;
+}
+.hs-progress > h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.hs-person {
+  background: white;
+  border: 1px solid #dce3df;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.hs-person summary,
+.hs-person-title,
+.hs-progress-meter,
+.hs-person li {
+  display: flex;
+  align-items: center;
+}
+.hs-person summary {
+  list-style: none;
+  cursor: pointer;
+  gap: 24px;
+  background: #f5f8f6;
+  padding: 15px 20px;
+}
+.hs-person summary::-webkit-details-marker {
+  display: none;
+}
+.hs-person summary:focus-visible {
+  outline-offset: -3px;
+}
+.hs-person summary:hover {
+  background: #eef4f0;
+}
+.hs-person summary > svg {
+  color: #53635b;
+}
+.hs-person[open] summary > svg {
+  transform: rotate(180deg);
+}
+.hs-person-title {
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.hs-person-title strong {
+  font-weight: 600;
+}
+.hs-progress-meter {
+  gap: 14px;
+  min-width: max-content;
+  font-variant-numeric: tabular-nums;
+  color: #394c44;
+  font-weight: 500;
+}
+.hs-progress-meter progress {
+  appearance: none;
+  height: 6px;
+  border-radius: 6px;
+  border: none;
+  background: #dde6df;
+  overflow: hidden;
+  width: clamp(92px, 12vw, 186px);
+  accent-color: #397358;
+}
+.hs-progress-meter progress::-webkit-progress-bar {
+  background: #dde6df;
+}
+.hs-progress-meter progress::-webkit-progress-value {
+  background: #397358;
+  border-radius: 6px;
+}
+.hs-progress-meter progress::-moz-progress-bar {
+  background: #397358;
+}
+.hs-progress-state {
+  width: 90px;
+  color: #47564f;
+  text-align: right;
+}
+.hs-progress-state[data-complete="true"] {
+  color: #246044;
+  font-weight: 600;
+}
+.hs-person ul {
+  padding: 0 20px;
+  margin: 0;
+  list-style: none;
+}
+.hs-person li {
+  gap: 14px;
+  min-height: 54px;
+  font-size: 14px;
+  padding: 12px 8px;
+}
+.hs-person li + li {
+  border-top: 1px solid #ebefec;
+}
+.hs-person li > svg {
+  color: #89958e;
+}
+.hs-complete-icon {
+  display: grid;
+  place-items: center;
+  height: 19px;
+  width: 19px;
+  flex: none;
+  background: #337055;
+  border-radius: 50%;
+  color: white;
+}
+.hs-complete-icon svg {
+  stroke-width: 2.3;
+}
+.hs-person li > span:last-child {
+  margin-left: auto;
+  color: #626b67;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hs-person summary,
+  .hs-person summary > svg {
+    transition:
+      background-color 0.14s ease,
+      transform 0.14s ease;
+  }
+}
+@media (max-width: 860px) {
+  .hs-person summary {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .hs-progress-state {
+    display: none;
+  }
+}

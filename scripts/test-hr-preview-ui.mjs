@@ -368,6 +368,53 @@ try {
     ),
   );
   assert.equal(departmentSelect.getAttribute("aria-expanded"), "false");
+  const fields = document.querySelector(".hrp-columns");
+  const summary = fields.querySelector("summary");
+  const extra = [...fields.querySelectorAll("input")].find(
+    (box) => !box.checked,
+  );
+  const outside = document.querySelector("h1");
+  await act(async () => summary.click());
+  assert.ok(fields.open, "Fields opens");
+  await act(async () => extra.click());
+  assert.ok(extra.checked && fields.open, "Can change multiple fields");
+  await act(async () =>
+    outside.dispatchEvent(new Event("pointerdown", { bubbles: true })),
+  );
+  assert.equal(fields.open, false, "Outside press closes Fields");
+  await act(async () => summary.click());
+  assert.ok(extra.checked, "Closing Fields keeps the selection");
+  await act(async () => fields.querySelector("button").click());
+  assert.equal(extra.checked, false, "Reset remains clickable inside Fields");
+  await act(async () => outside.click());
+  assert.equal(
+    fields.open,
+    false,
+    "Click without pointer events closes Fields",
+  );
+  await act(async () => {
+    summary.click();
+    summary.click();
+    summary.click();
+  });
+  assert.ok(fields.open, "Fast toggles follow the last click");
+  await act(async () =>
+    extra.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        cancelable: true,
+        bubbles: true,
+      }),
+    ),
+  );
+  assert.equal(fields.open, false);
+  assert.equal(document.activeElement, summary);
+  await act(async () => summary.click());
+  await act(async () => departmentSelect.click());
+  assert.equal(fields.open, false, "A second dropdown closes Fields");
+  assert.equal(departmentSelect.getAttribute("aria-expanded"), "true");
+  await act(async () => outside.click());
+  assert.equal(departmentSelect.getAttribute("aria-expanded"), "false");
   await click("Следующая страница");
   assert.equal(document.querySelectorAll("tbody tr").length, 6);
   await click("Предыдущая страница");
@@ -513,6 +560,16 @@ try {
   assert.ok(
     document.body.textContent.includes("Не удалось прочитать данные раздела"),
   );
+  payloads.settings.sources = [
+    { ...source, sync_mode: "automatic" },
+    {
+      ...source,
+      id: "private",
+      title: "Private",
+      sync_mode: "manual",
+      url: "https://docs.google.com/spreadsheets/d/private/edit",
+    },
+  ];
   await render("settings");
   assert.ok(
     document.querySelector(".hs-expanded .hs-tab a"),
@@ -521,6 +578,24 @@ try {
   assert.ok(
     document.querySelector(".hs-expanded").textContent.includes("Roster"),
   );
+  let copied = "";
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (v) => {
+        copied = v;
+      },
+    },
+  });
+  await click("Ручная загрузка · 1");
+  assert.equal(document.querySelectorAll(".hs-expanded .hs-book").length, 1);
+  await click("Скопировать ссылки · 1");
+  assert.equal(
+    copied,
+    "Private — https://docs.google.com/spreadsheets/d/private/edit",
+  );
+  await click("Ручная загрузка · 1");
+  assert.equal(document.querySelectorAll(".hs-expanded .hs-book").length, 2);
   globalThis.hrTestUser = {
     id: "owner-b",
     hr_preview_sections: ["overview", "employees"],

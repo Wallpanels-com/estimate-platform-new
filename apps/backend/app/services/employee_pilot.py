@@ -4,7 +4,7 @@ No source integration, outbound notification, HR personnel mutation or account e
 Every command changes only the authenticated owner's isolated pilot row.
 """
 from copy import deepcopy
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -22,9 +22,10 @@ GUIDES = {
                'Кабинет доступен только вам. Ваши действия не меняют рабочие таблицы HR.',
     'leave-guide': 'Выберите тип отсутствия и даты. Длительность считается в календарных днях. '
                    'Одобренные заявки и заявки на рассмотрении не могут пересекаться.\n\n'
-                   'До принятия решения заявку можно отозвать. Чтобы проверить согласование, откройте '
-                   'раздел «Для Марьяны» или «Для Марьяны 2» и выберите заявку в обзоре. '
-                   'Решение появится в разделе «Отпуск и больничный».\n\n'
+                   'Пока заявка на рассмотрении, её можно отозвать. После одобрения откройте отпуск и '
+                   'запросите отмену или укажите первый день работы для досрочного выхода. '
+                   'До решения HR прежние даты остаются в календаре.\n\n'
+                   'Решения и комментарии доступны в разделе «Отпуск и больничный».\n\n'
                    'Это тест. Заявки не передаются сотрудникам HR и не меняют баланс отпуска.',
 }
 
@@ -73,6 +74,42 @@ def mark_task(data, ident, completed, now):
     task['completed_at'] = now if completed else None
 
 
+def change_leave(item, command, now):
+    # Original approval and effective dates survive a withdrawal or a refusal.
+    if item['status'] != 'approved' or item['type'] not in ('annual', 'unpaid'):
+        raise HTTPException(409, 'Изменить можно только одобренный отпуск.')
+    changes = item.setdefault('changes', [])
+    pending = changes[0] if changes and changes[0]['status'] == 'pending' else None
+    if command.action == 'request_change':
+        if pending:
+            raise HTTPException(409, 'Изменение отпуска уже на рассмотрении.')
+        if len(changes) >= 100:
+            raise HTTPException(409, 'Достигнут лимит изменений этой заявки.')
+        if command.kind == 'return' and not item['start_date'] < command.return_date <= item['end_date']:
+            raise HTTPException(422, 'Укажите первый день работы после начала и до конца отпуска включительно.')
+        changes.insert(0, {
+            'id': str(uuid4()), 'kind': command.kind, 'status': 'pending',
+            'created_at': now, 'comment': command.comment, 'return_date': command.return_date,
+            'previous_end': item['end_date'], 'review_comment': '', 'reviewed_at': None,
+        })
+        return 'Запрошена отмена отпуска' if command.kind == 'cancel' else 'Запрошен досрочный выход'
+    if not pending or pending['id'] != command.change_id:
+        raise HTTPException(409, 'Запрос уже рассмотрен или отозван.')
+    if command.action == 'change_withdraw':
+        pending.update(status='cancelled', withdrawn_at=now)
+        return 'Запрос на изменение отпуска отозван'
+    pending.update(status=command.decision, review_comment=command.comment, reviewed_at=now)
+    if command.decision == 'rejected':
+        return 'HR отклонил отмену отпуска' if pending['kind'] == 'cancel' else 'HR отклонил досрочный выход'
+    if pending['kind'] == 'cancel':
+        item.update(status='revoked', days=0)
+        return 'Отпуск отменён'
+    first_workday = date.fromisoformat(pending['return_date'])
+    item.update(end_date=(first_workday - timedelta(days=1)).isoformat(),
+                days=(first_workday - date.fromisoformat(item['start_date'])).days)
+    return 'Досрочный выход согласован на ' + first_workday.strftime('%d.%m.%Y')
+
+
 def transition(previous, command, *, now=None):
     """Pure transition: invalid commands leave the previous state untouched."""
     data = deepcopy(previous)
@@ -104,7 +141,13 @@ def transition(previous, command, *, now=None):
         if item['status'] != 'pending':
             raise HTTPException(409, 'Решение уже принято или заявка отозвана.')
         item.update(status=command.decision, review_comment=command.comment, reviewed_at=now)
-        title = 'Тест HR: заявка одобрена' if command.decision == 'approved' else 'Тест HR: заявка отклонена'
+        title = 'Заявка одобрена' if command.decision == 'approved' else 'Заявка отклонена'
+    elif action in ('request_change', 'change_review', 'change_withdraw'):
+        item = find(data['requests'], command.request_id, 'Заявка')
+        title = change_leave(item, command, now)
+        # Keep newly submitted or resolved changes visible on both overviews.
+        data['requests'].remove(item)
+        data['requests'].insert(0, item)
     elif action == 'task_set':
         mark_task(data, command.task_id, command.completed, now)
         title = 'Задача выполнена' if command.completed else 'Задача возвращена в работу'
@@ -114,8 +157,11 @@ def transition(previous, command, *, now=None):
         data['tasks'].insert(0, {'id': str(uuid4()), 'title': command.title, 'category': 'personal',
                                'completed': False, 'completed_at': None, 'due_date': command.due_date})
         title = 'Добавлена личная задача'
+    elif action == 'avatar_update':
+        data['profile']['avatar_handle'] = command.avatar_handle
+        return data
     elif action == 'profile_update':
-        data['profile'] = {field: getattr(command, field) for field in ('display_name', 'phone', 'contact_email', 'location')}
+        data['profile'].update({field: getattr(command, field) for field in ('display_name', 'phone', 'contact_email', 'location')})
         mark_task(data, 'profile', True, now)
         title = 'Контактные данные сохранены'
     elif action == 'document_ack':
@@ -145,6 +191,10 @@ async def apply_command(db, user_id, command):
                             .with_for_update().execution_options(populate_existing=True))).scalar_one()
     if row.revision != command.revision:
         raise HTTPException(409, 'Данные изменились в другом окне. Обновите страницу и повторите действие.')
+    if command.action == 'avatar_update' and command.avatar_handle:
+        from app.services.hr_avatars import validate_avatar_handle
+        if not await validate_avatar_handle(command.avatar_handle):
+            raise HTTPException(422, 'Выберите сотрудника из реестра.')
     row.data = transition(row.data, command)
     row.revision += 1
     await db.flush()

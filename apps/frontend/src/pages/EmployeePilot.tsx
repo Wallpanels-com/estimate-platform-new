@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import Select from "../components/Select";
+import PilotAvatar, { PilotAvatarPicker } from "../components/PilotAvatar";
 import { monthDays, previewDate } from "../lib/hrPreview";
 import {
   calendarDayCount,
@@ -35,6 +36,8 @@ import {
   isEmployeeSection,
   leaveTypes,
   requestStatuses,
+  needsReview,
+  reviewStatus,
   type EmployeeDocument,
   type EmployeeProfile,
   type EmployeeRequest,
@@ -99,6 +102,22 @@ function Workspace({ section }: { section: EmployeeSection }) {
       <header className="ep-header">
         <h1 id="ep-page-title">{employeeTitles[section]}</h1>
         <div className="ep-header-actions">
+          {section === "overview" && state && (
+            <div className="ep-shortcuts">
+              <button onClick={() => open({ kind: "request", type: "annual" })}>
+                <CalendarDays size={17} />
+                Запросить отпуск
+              </button>
+              <button onClick={() => open({ kind: "request", type: "sick" })}>
+                <Plus size={17} />
+                Сообщить о больничном
+              </button>
+              <button onClick={() => open({ kind: "task" })}>
+                <List size={17} />
+                Добавить задачу
+              </button>
+            </div>
+          )}
           {section === "leave" && (
             <Link className="ep-inline-link" to="/hr-preview/leave">
               Согласование в HR
@@ -113,7 +132,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
               Новая задача
             </button>
           )}
-          {(section === "overview" || section === "leave") && state && (
+          {section === "leave" && state && (
             <button
               className="ep-button ep-button--primary"
               onClick={() => open({ kind: "request", type: "annual" })}
@@ -264,10 +283,12 @@ function Overview({
   act: Act;
   busy: boolean;
 }) {
-  const pending = state.requests.filter((item) => item.status === "pending");
+  const pending = state.requests.filter(needsReview);
   const tasks = state.tasks
     .filter((task) => !task.completed)
     .sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999"));
+  const steps = state.tasks.filter((t) => t.category === "onboarding");
+  const completed = steps.filter((t) => t.completed).length;
   const unread = state.documents.filter((item) => !item.acknowledged_at);
   return (
     <>
@@ -283,26 +304,31 @@ function Overview({
           value={unread.length}
           section="documents"
         />
-      </div>
-      <div className="ep-shortcuts">
-        <button onClick={() => open({ kind: "request", type: "annual" })}>
-          <CalendarDays size={17} />
-          Запросить отпуск
-        </button>
-        <button onClick={() => open({ kind: "request", type: "sick" })}>
-          <Plus size={17} />
-          Сообщить о больничном
-        </button>
-        <button onClick={() => open({ kind: "task" })}>
-          <List size={17} />
-          Добавить задачу
-        </button>
+        {steps.length > 0 && (
+          <Link
+            className="ep-metric ep-steps-link"
+            to="/employee-pilot/onboarding"
+          >
+            <strong>
+              {completed} <small>из {steps.length}</small>
+            </strong>
+            <span>Адаптация</span>
+            <progress
+              aria-label="Прогресс адаптации"
+              value={completed}
+              max={steps.length}
+            />
+          </Link>
+        )}
       </div>
       <div className="ep-overview-grid">
         <section>
           <SectionHeading title="Мои заявки" href="leave" label="Все заявки" />
           <RequestsTable
-            items={state.requests.slice(0, 5)}
+            items={[
+              ...pending,
+              ...state.requests.filter((x) => !needsReview(x)),
+            ].slice(0, 5)}
             open={(id) => open({ kind: "request_detail", id })}
           />
         </section>
@@ -398,7 +424,7 @@ function RequestsTable({
                 {item.days}
               </td>
               <td>
-                <Status status={item.status} />
+                <Status item={item} />
               </td>
               <td>
                 <button
@@ -429,21 +455,20 @@ function Leave({
   const [view, setView] = useState<"list" | "calendar">("list");
   const [status, setStatus] = useState("");
   const items = state.requests.filter(
-    (item) => !status || item.status === status,
+    (item) => !status || reviewStatus(item) === status,
   );
   return (
     <>
       <div className="ep-metrics ep-metrics--small">
         <Metric
           label="На рассмотрении"
-          value={
-            state.requests.filter((item) => item.status === "pending").length
-          }
+          value={state.requests.filter(needsReview).length}
         />
         <Metric
           label="Одобрено"
           value={
-            state.requests.filter((item) => item.status === "approved").length
+            state.requests.filter((item) => reviewStatus(item) === "approved")
+              .length
           }
         />
         <Metric label="Всего заявок" value={state.requests.length} />
@@ -459,7 +484,7 @@ function Leave({
           <button
             aria-pressed={view === "calendar"}
             onClick={() => {
-              if (status === "cancelled" || status === "rejected")
+              if (status && !["pending", "approved"].includes(status))
                 setStatus("");
               setView("calendar");
             }}
@@ -797,46 +822,54 @@ function Onboarding({
   const completed = items.filter((task) => task.completed).length;
   return (
     <>
-      <div className="ep-onboarding-progress">
-        <div>
-          <h2>Знакомство с кабинетом</h2>
-          <span>
-            {completed} из {items.length} шагов
-          </span>
+      <div className="ep-steps">
+        <div className="ep-onboarding-progress">
+          <div>
+            <h2>Первые шаги</h2>
+            <span>
+              {completed} из {items.length} шагов
+            </span>
+          </div>
+          <progress
+            max={items.length || 1}
+            value={completed}
+            aria-label="Прогресс знакомства с кабинетом"
+          />
         </div>
-        <progress
-          max={items.length || 1}
-          value={completed}
-          aria-label="Прогресс знакомства с кабинетом"
-        />
-      </div>
-      <div>
-        {items.map((task) => (
-          <section className="ep-onboarding-step" key={task.id}>
-            <div>
-              <TaskRow task={task} act={act} busy={busy} />
-              {task.id === "profile" ? (
-                <Link className="ep-inline-link" to="/employee-pilot/profile">
-                  Открыть профиль
-                </Link>
-              ) : task.id === "handbook" ? (
-                <button
-                  className="ep-text-button"
-                  onClick={() => open({ kind: "document", id: "welcome" })}
-                >
-                  Открыть памятку
-                </button>
-              ) : task.id === "first-request" ? (
-                <button
-                  className="ep-text-button"
-                  onClick={() => open({ kind: "request", type: "annual" })}
-                >
-                  Создать заявку
-                </button>
-              ) : null}
-            </div>
-          </section>
-        ))}
+        <div>
+          {items.map((task) => (
+            <section
+              className="ep-onboarding-step"
+              data-done={task.completed}
+              key={task.id}
+            >
+              <div>
+                <TaskRow task={task} act={act} busy={busy} />
+                {task.completed ? (
+                  <span className="ep-step-done">Выполнено</span>
+                ) : task.id === "profile" ? (
+                  <Link className="ep-inline-link" to="/employee-pilot/profile">
+                    Открыть профиль
+                  </Link>
+                ) : task.id === "handbook" ? (
+                  <button
+                    className="ep-text-button"
+                    onClick={() => open({ kind: "document", id: "welcome" })}
+                  >
+                    Открыть памятку
+                  </button>
+                ) : task.id === "first-request" ? (
+                  <button
+                    className="ep-text-button"
+                    onClick={() => open({ kind: "request", type: "annual" })}
+                  >
+                    Создать заявку
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ))}
+        </div>
       </div>
     </>
   );
@@ -854,7 +887,12 @@ function Profile({
   act: Act;
   busy: boolean;
 }) {
-  const initial = { ...profile, display_name: profile.display_name || name };
+  const initial = {
+    display_name: profile.display_name || name,
+    contact_email: profile.contact_email,
+    phone: profile.phone,
+    location: profile.location,
+  };
   const [draft, setDraft] = useState<Partial<EmployeeProfile>>({});
   const values = { ...initial, ...draft };
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
@@ -868,18 +906,18 @@ function Profile({
   return (
     <form className="ep-profile-form" onSubmit={(e) => void submit(e)}>
       <div className="ep-profile-identity">
-        <span>
-          {(values.display_name || name || login)
-            .split(/\s+/)
-            .slice(0, 2)
-            .map((value) => value[0])
-            .join("")
-            .toUpperCase()}
-        </span>
+        <PilotAvatar size={48} />
         <div>
           <strong>{values.display_name || name || login}</strong>
           <small>Логин: {login}</small>
         </div>
+        <PilotAvatarPicker
+          value={profile.avatar_handle || ""}
+          disabled={busy}
+          onChange={(avatar_handle) =>
+            act({ action: "avatar_update", avatar_handle }, "Фото обновлено")
+          }
+        />
       </div>
       <div className="ep-form-grid">
         <Field label="Имя и фамилия">
@@ -1060,7 +1098,6 @@ function RequestForm({
         </p>
       )}
       <div className="ep-form-footer">
-        <span className="ep-form-note">Тестовая заявка · только для вас</span>
         <button
           type="button"
           className="ep-button"

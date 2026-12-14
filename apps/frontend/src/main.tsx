@@ -17,7 +17,6 @@ import Shell from "./components/Shell";
 import ButtonHints from "./components/ButtonHints";
 import { PageGate, NoPageAccess } from "./components/PageGate";
 import { HRPreviewLanding } from "./components/HRPreviewNavigation";
-import { HRDesignGate, HRDesignLanding } from "./components/HRDesignNavigation";
 import {
   EmployeeGate,
   EmployeeLanding,
@@ -39,7 +38,6 @@ const QuickEstimate = lazy(() => import("./pages/QuickEstimate"));
 const Staff = lazy(() => import("./pages/Staff"));
 const HR = lazy(() => import("./pages/HR"));
 const HRPreview = lazy(() => import("./pages/HRPreview"));
-const HRDesign = lazy(() => import("./pages/HRDesign"));
 const EmployeePilot = lazy(() => import("./pages/EmployeePilot"));
 const Users = lazy(() => import("./pages/Users"));
 const SalesControl = lazy(() => import("./pages/SalesControl"));
@@ -94,19 +92,15 @@ function App() {
               />
             ))}
             <Route path="hr-preview/*" element={<HRPreviewLanding />} />
-            <Route path="hr-design" element={<HRDesignLanding />} />
+            {/* Preserve old bookmarks without mounting a second HR workspace. */}
             {HR_PREVIEW_PAGES.map((page) => (
               <Route
-                key={`hr-design-${page.section}`}
+                key={`legacy-hr-${page.section}`}
                 path={`/hr-design/${page.section}`}
-                element={
-                  <HRDesignGate>
-                    <HRDesign section={page.section} />
-                  </HRDesignGate>
-                }
+                element={<Navigate to={page.path} replace />}
               />
             ))}
-            <Route path="hr-design/*" element={<HRDesignLanding />} />
+            <Route path="hr-design/*" element={<HRPreviewLanding />} />
             <Route path="employee-pilot" element={<EmployeeLanding />} />
             {EMPLOYEE_PAGES.map((page) => (
               <Route

@@ -8,7 +8,20 @@ export const employeeSections = [
 ] as const;
 export type EmployeeSection = (typeof employeeSections)[number];
 export type LeaveType = "annual" | "sick" | "unpaid" | "other";
-export type RequestStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type RequestStatus =
+  "pending" | "approved" | "rejected" | "cancelled" | "revoked";
+export type LeaveChange = {
+  id: string;
+  kind: "cancel" | "return";
+  status: Exclude<RequestStatus, "revoked">;
+  previous_end: string;
+  return_date: string | null;
+  created_at: string;
+  comment: string;
+  review_comment: string;
+  reviewed_at: string | null;
+  withdrawn_at?: string;
+};
 export type EmployeeRequest = {
   id: string;
   type: LeaveType;
@@ -20,6 +33,7 @@ export type EmployeeRequest = {
   created_at: string;
   review_comment?: string;
   reviewed_at?: string | null;
+  changes?: LeaveChange[];
 };
 export type EmployeeTask = {
   id: string;
@@ -36,6 +50,7 @@ export type EmployeeDocument = {
   acknowledged_at: string | null;
 };
 export type EmployeeProfile = {
+  avatar_handle?: string;
   display_name: string;
   phone: string;
   contact_email: string;
@@ -64,9 +79,25 @@ export type EmployeeAction =
       decision: "approved" | "rejected";
       comment: string;
     }
+  | {
+      action: "request_change";
+      request_id: string;
+      kind: LeaveChange["kind"];
+      return_date: string | null;
+      comment: string;
+    }
+  | {
+      action: "change_review";
+      request_id: string;
+      change_id: string;
+      decision: "approved" | "rejected";
+      comment: string;
+    }
+  | { action: "change_withdraw"; request_id: string; change_id: string }
   | { action: "task_set"; task_id: string; completed: boolean }
   | { action: "task_create"; title: string; due_date: string | null }
-  | ({ action: "profile_update" } & EmployeeProfile)
+  | { action: "avatar_update"; avatar_handle: string }
+  | ({ action: "profile_update" } & Omit<EmployeeProfile, "avatar_handle">)
   | { action: "document_ack"; document_id: string };
 export const leaveTypes: Record<LeaveType, string> = {
   annual: "Отпуск",
@@ -79,7 +110,26 @@ export const requestStatuses: Record<RequestStatus, string> = {
   approved: "Одобрено",
   rejected: "Отклонено",
   cancelled: "Отозвано",
+  revoked: "Отменено",
 };
+export function pendingChange(item: EmployeeRequest) {
+  const latest = item.changes?.[0];
+  return latest?.status === "pending" ? latest : undefined;
+}
+export function reviewStatus(item: EmployeeRequest): RequestStatus {
+  return pendingChange(item) ? "pending" : item.status;
+}
+export function needsReview(item: EmployeeRequest) {
+  return reviewStatus(item) === "pending";
+}
+export function requestLabel(item: EmployeeRequest) {
+  const change = pendingChange(item);
+  return change
+    ? change.kind === "cancel"
+      ? "Отмена на согласовании"
+      : "Выход на согласовании"
+    : requestStatuses[item.status];
+}
 export const employeeTitles: Record<EmployeeSection, string> = {
   overview: "Обзор",
   leave: "Отпуск и больничный",

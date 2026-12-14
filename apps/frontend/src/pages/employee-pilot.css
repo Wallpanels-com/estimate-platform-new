@@ -68,7 +68,8 @@
   margin-bottom: 24px;
 }
 .ep-header h1 {
-  font-size: 22px;
+  font-size: 24px;
+  font-weight: 600;
   line-height: 1.25;
 }
 .ep-header-actions {
@@ -93,9 +94,9 @@
   white-space: nowrap;
 }
 .ep-button {
-  height: 34px;
+  height: 36px;
   border: 1px solid #d7d8db;
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0 12px;
 }
 .ep-button:hover:not(:disabled) {
@@ -130,7 +131,7 @@
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0;
   background: transparent;
   color: var(--ep-muted);
@@ -147,9 +148,15 @@
   padding: 10px 12px;
   font-size: 13px;
   border: 1px solid var(--ep-line);
-  border-radius: 4px;
+  border-radius: 6px;
 }
 .ep-feedback--success {
+  position: fixed;
+  right: 32px;
+  bottom: 22px;
+  z-index: 110;
+  pointer-events: none;
+  box-shadow: 0 4px 16px #12241912;
   color: #29533d;
   background: #f4f8f5;
   border-color: #dce8df;
@@ -162,7 +169,7 @@
 }
 .ep-form-error {
   padding: 10px 12px;
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: 12px;
   margin: 12px 0;
 }
@@ -235,27 +242,86 @@ a.ep-metric:focus-visible span {
 .ep-shortcuts {
   display: flex;
   gap: 12px;
-  margin-bottom: 36px;
+  flex-wrap: wrap;
 }
 .ep-shortcuts > button {
   display: flex;
   align-items: center;
   gap: 12px;
   color: #414a45;
-  padding: 12px 16px;
-  border: 1px solid #dde1de;
-  border-radius: 4px;
+  padding: 8px 13px;
+  font-weight: 500;
+  border: 1px solid #d4dbd7;
+  border-radius: 6px;
   background: #fff;
   font-size: 13px;
+}
+.ep-shortcuts > button:first-child {
+  background: #355e4d;
+  color: white;
+  border-color: #355e4d;
+}
+.ep-shortcuts > button:first-child:hover {
+  background: #254838;
+  border-color: #254838;
 }
 .ep-shortcuts > button:hover {
   background: #f6f8f6;
   border-color: #aebdb3;
 }
+.ep-metrics:not(.ep-metrics--small) {
+  border: 1px solid #dfe5e1;
+  background: #f7f9f8;
+  border-radius: 10px;
+  margin-bottom: 32px;
+}
+.ep-metrics a.ep-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 clamp(16px, 1.8vw, 32px);
+  flex: 1;
+  min-width: 0;
+}
+.ep-metrics a.ep-metric strong {
+  font-size: 26px;
+  font-weight: 600;
+}
+.ep-metrics a.ep-metric span {
+  color: #48544f;
+}
+.ep-metric strong small {
+  font-size: 15px;
+  font-weight: 400;
+  color: #52655a;
+}
+.ep-steps-link {
+  position: relative;
+}
+.ep-steps-link progress {
+  width: clamp(45px, 5vw, 100px);
+  height: 6px;
+  position: absolute;
+  left: 100px;
+  top: 14px;
+  appearance: none;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #dce6df;
+  accent-color: #397358;
+}
+.ep-steps-link progress::-webkit-progress-bar {
+  background: #dce6df;
+}
+.ep-steps-link progress::-webkit-progress-value {
+  background: #397358;
+  border-radius: 6px;
+}
 .ep-overview-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 40px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 32px;
   align-items: start;
 }
 .ep-overview-grid > section {
@@ -269,8 +335,8 @@ a.ep-metric:focus-visible span {
   margin-bottom: 16px;
 }
 .ep-section-heading h2 {
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
 }
 .ep-section-heading a,
 .ep-inline-link {
@@ -348,6 +414,13 @@ a.ep-metric:focus-visible span {
 }
 .ep-status {
   display: inline-flex;
+  width: fit-content;
+  justify-self: start;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #f1f3f2;
+  font-weight: 500;
+  line-height: 18px;
   align-items: center;
   gap: 6px;
   font-size: 12px;
@@ -362,13 +435,16 @@ a.ep-metric:focus-visible span {
   background: currentColor;
 }
 .ep-status--pending {
-  color: #8d682c;
+  color: #744606;
+  background: #fff1d4;
 }
 .ep-status--approved {
-  color: #32694b;
+  color: #215638;
+  background: #e3f3e8;
 }
 .ep-status--rejected {
-  color: #a34a3d;
+  color: #8c3327;
+  background: #fce9e6;
 }
 .ep-status--cancelled {
   color: #67696f;
@@ -416,7 +492,7 @@ a.ep-metric:focus-visible span {
   height: 32px;
   padding: 0 8px;
   border: 1px solid #d9dadd;
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--ep-muted);
   width: 240px;
 }
@@ -436,10 +512,10 @@ a.ep-metric:focus-visible span {
 }
 .ep-workspace .choice-trigger,
 .ep-dialog .choice-trigger {
-  height: 34px;
-  min-height: 34px;
+  height: 36px;
+  min-height: 36px;
   border: 1px solid #d9dadd;
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0 10px;
   background: #fff;
   color: var(--ep-secondary);
@@ -460,7 +536,7 @@ a.ep-metric:focus-visible span {
   color: var(--ep-ink);
   background: #fff;
   border: 1px solid #d9dadd;
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 4px;
   font-family: inherit;
   box-shadow: 0 8px 24px #0000000f;
@@ -489,6 +565,14 @@ a.ep-metric:focus-visible span {
   padding: 14px 0;
   border-bottom: 1px solid #eeeef0;
 }
+.ep-task:has(.ep-overdue) {
+  background: #fff9f2;
+  box-shadow: inset 3px 0 #c87d3e;
+  padding-inline: 14px;
+}
+.ep-task:hover {
+  background: #f7f9f8;
+}
 .ep-task label {
   display: flex;
   align-items: center;
@@ -500,9 +584,9 @@ a.ep-metric:focus-visible span {
   cursor: pointer;
 }
 .ep-task input[type="checkbox"] {
-  height: 15px;
-  width: 15px;
-  min-width: 15px;
+  height: 17px;
+  width: 17px;
+  min-width: 17px;
   margin: 0;
   accent-color: #3d6052;
   cursor: pointer;
@@ -550,6 +634,7 @@ a.ep-metric:focus-visible span {
   align-items: center;
   gap: 24px;
   padding: 12px 0;
+  align-items: center;
   border-bottom: 1px solid #eeeef0;
   color: var(--ep-secondary);
 }
@@ -632,7 +717,7 @@ a.ep-metric:focus-visible span {
   align-items: center;
   justify-content: center;
   font-variant-numeric: tabular-nums;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 .ep-day--today > span {
   background: #3d6052;
@@ -693,9 +778,21 @@ a.ep-metric:focus-visible span {
 .ep-personal-documents {
   margin-top: 40px;
 }
+.ep-steps {
+  max-width: 940px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #dce3df;
+}
+.ep-step-done {
+  color: #35634e;
+  font-size: 13px;
+  font-weight: 500;
+}
 .ep-onboarding-progress {
-  max-width: 900px;
-  margin-bottom: 24px;
+  background: #f5f8f6;
+  padding: 18px 22px 15px;
+  border-bottom: 1px solid #dfe7e1;
 }
 .ep-onboarding-progress > div {
   display: flex;
@@ -704,7 +801,8 @@ a.ep-metric:focus-visible span {
   margin-bottom: 16px;
 }
 .ep-onboarding-progress h2 {
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 600;
 }
 .ep-onboarding-progress span {
   color: var(--ep-muted);
@@ -729,9 +827,26 @@ a.ep-metric:focus-visible span {
 .ep-onboarding-step {
   display: flex;
   align-items: center;
-  max-width: 900px;
-  padding: 16px 0;
+  padding: 16px 22px;
   border-bottom: 1px solid var(--ep-line);
+}
+.ep-onboarding-step:last-child {
+  border-bottom: none;
+}
+.ep-onboarding-step .ep-task label {
+  font-size: 14px;
+}
+.ep-onboarding-step .ep-inline-link,
+.ep-onboarding-step .ep-text-button {
+  padding: 6px 12px;
+  border: 1px solid #cdd7d2;
+  border-radius: 6px;
+  color: #315440;
+  font-weight: 500;
+}
+.ep-onboarding-step :is(.ep-text-button, .ep-inline-link):hover {
+  background: #f1f6f3;
+  text-decoration: none;
 }
 .ep-onboarding-step > div {
   display: flex;
@@ -800,7 +915,7 @@ a.ep-metric:focus-visible span {
 .ep-field textarea {
   width: 100%;
   border: 1px solid #d8dadd;
-  border-radius: 4px;
+  border-radius: 6px;
   background: #fff;
   color: var(--ep-ink);
   padding: 8px 10px;
@@ -867,7 +982,7 @@ a.ep-metric:focus-visible span {
   max-height: calc(100dvh - 64px);
   padding: 0;
   border: 1px solid #d9dadd;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #fff;
   overflow: auto;
   box-shadow: 0 16px 64px #00000020;
@@ -897,7 +1012,9 @@ a.ep-metric:focus-visible span {
   }
 }
 .ep-dialog::backdrop {
-  background: #18211c40;
+  background: rgba(23, 32, 29, 0.28);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
 }
 .ep-dialog > header {
   display: flex;
@@ -909,6 +1026,7 @@ a.ep-metric:focus-visible span {
 }
 .ep-dialog h2 {
   font-size: 18px;
+  font-weight: 600;
 }
 .ep-dialog-body {
   padding: 24px;
@@ -924,6 +1042,7 @@ a.ep-metric:focus-visible span {
   grid-template-columns: 140px minmax(0, 1fr);
   gap: 16px;
   padding: 12px 0;
+  align-items: center;
   border-bottom: 1px solid #eeeef0;
 }
 .ep-details dt {
@@ -945,6 +1064,67 @@ a.ep-metric:focus-visible span {
 .ep-document-content p {
   margin: 0 0 16px;
   white-space: pre-wrap;
+}
+.ep-change-form,
+.ep-change-summary {
+  margin: 16px 0;
+  padding: 16px;
+  background: #f5f8f6;
+  border-radius: 8px;
+  border: 1px solid #dbe5df;
+}
+.ep-change-form > strong,
+.ep-change-summary > strong {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ep-change-form .ep-field {
+  margin: 10px 0;
+}
+.ep-change-form .ep-form-footer {
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.ep-change-summary[data-status="pending"] {
+  background: #fff8ed;
+  border-color: #ead9b9;
+}
+.ep-change-summary .ep-details {
+  margin: 0;
+}
+.ep-change-summary .ep-details > div:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.ep-change-history summary {
+  cursor: pointer;
+  color: #36594a;
+  font-weight: 500;
+  padding: 6px 0;
+}
+.ep-change-history {
+  margin-bottom: 14px;
+}
+.ep-dialog .ep-button {
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 6px;
+}
+.ep-dialog .ep-button--danger:not(:disabled):hover {
+  background: #ffefed;
+  border-color: #bb726b;
+}
+.ep-dialog .ep-form-footer {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ep-dialog .ep-details dt {
+  font-size: 13px;
+}
+.ep-dialog .ep-details dd {
+  font-size: 14px;
 }
 .ep-acknowledged {
   display: inline-flex;

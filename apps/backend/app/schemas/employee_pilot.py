@@ -45,8 +45,7 @@ class RequestCancel(Command):
     request_id: str = Field(min_length=1, max_length=80)
 
 
-class RequestReview(Command):
-    action: Literal['request_review']
+class Review(Command):
     request_id: str = Field(min_length=1, max_length=80)
     decision: Literal['approved', 'rejected']
     comment: str = Field(default='', max_length=2000)
@@ -56,6 +55,39 @@ class RequestReview(Command):
         if self.decision == 'rejected' and not self.comment:
             raise ValueError('Укажите причину отказа.')
         return self
+
+
+class RequestReview(Review):
+    action: Literal['request_review']
+
+
+class RequestChange(Command):
+    action: Literal['request_change']
+    request_id: str = Field(min_length=1, max_length=80)
+    kind: Literal['cancel', 'return']
+    return_date: str | None = None
+    comment: str = Field(default='', max_length=2000)
+
+    @model_validator(mode='after')
+    def check_return(self):
+        if self.kind == 'return':
+            if not self.return_date:
+                raise ValueError('Укажите первый день работы.')
+            calendar_date(self.return_date)
+        elif self.return_date is not None:
+            raise ValueError('Для отмены отпуска дата выхода не нужна.')
+        return self
+
+
+class ChangeReview(Review):
+    action: Literal['change_review']
+    change_id: str = Field(min_length=1, max_length=80)
+
+
+class ChangeWithdraw(Command):
+    action: Literal['change_withdraw']
+    request_id: str = Field(min_length=1, max_length=80)
+    change_id: str = Field(min_length=1, max_length=80)
 
 
 class TaskSet(Command):
@@ -73,6 +105,16 @@ class TaskCreate(Command):
     @classmethod
     def validate_due_date(cls, value):
         return None if value is None else calendar_date(value)
+
+
+class AvatarUpdate(Command):
+    action: Literal['avatar_update']
+    avatar_handle: str = Field(pattern=r'^(?:[a-zA-Z0-9_]{3,32})?$')
+
+    @field_validator('avatar_handle')
+    @classmethod
+    def normalize_handle(cls, value):
+        return value.lower()
 
 
 class ProfileUpdate(Command):
@@ -95,5 +137,6 @@ class DocumentAck(Command):
     document_id: str = Field(min_length=1, max_length=80)
 
 
-EmployeeCommand = Annotated[Union[RequestCreate, RequestCancel, RequestReview, TaskSet, TaskCreate,
-                                  ProfileUpdate, DocumentAck], Field(discriminator='action')]
+EmployeeCommand = Annotated[Union[RequestCreate, RequestCancel, RequestReview, RequestChange, ChangeReview,
+                                  ChangeWithdraw, TaskSet, TaskCreate,
+                                  ProfileUpdate, AvatarUpdate, DocumentAck], Field(discriminator='action')]

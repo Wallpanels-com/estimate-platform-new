@@ -1,3 +1,5 @@
+import { usePopupDismiss } from "./Popup";
+import { isEmbedded } from "../lib/portal";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, useLocation } from "react-router-dom";
 import { BriefcaseBusiness, ChevronDown } from "lucide-react";
@@ -23,20 +25,20 @@ export default function HRPreviewNavigation({
   const { language } = useI18n();
   const { pathname } = useLocation();
   const active = pathname.startsWith("/hr-preview");
-  const [open, setOpen] = useState(active);
-  useEffect(() => {
-    const popup = collapsed || window.matchMedia("(max-width: 767px)").matches;
-    setOpen(active && !popup);
-  }, [pathname, collapsed, active]);
+  const popup =
+    isEmbedded || collapsed || window.matchMedia("(max-width: 767px)").matches;
+  const [open, setOpen] = useState(active && !popup);
+  useEffect(() => setOpen(active && !popup), [pathname, active, popup]);
   const group = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open || !collapsed) return;
-    const outside = (e: PointerEvent) => {
-      if (!group.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open, collapsed]);
+  const trigger = useRef<HTMLButtonElement>(null);
+  usePopupDismiss(
+    open && popup,
+    () => [group.current],
+    (reason) => {
+      setOpen(false);
+      if (reason === "escape") trigger.current?.focus();
+    },
+  );
   const pages = HR_PREVIEW_PAGES.filter((page) => canAccess(user, page.key));
   if (!pages.length) return null;
   const title = language === "ru" ? "Для Марьяны" : "For Marianna";
@@ -45,13 +47,15 @@ export default function HRPreviewNavigation({
       ref={group}
       className={`hr2-nav-group${active ? " is-active" : ""}${collapsed ? " is-collapsed" : ""}`}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && open) {
           setOpen(false);
+          trigger.current?.focus();
           event.stopPropagation();
         }
       }}
     >
       <button
+        ref={trigger}
         type="button"
         className="hr2-nav-trigger"
         title={collapsed ? title : undefined}
@@ -90,11 +94,7 @@ export default function HRPreviewNavigation({
               key={page.key}
               to={page.path}
               onClick={() => {
-                if (
-                  collapsed ||
-                  window.matchMedia("(max-width: 767px)").matches
-                )
-                  setOpen(false);
+                if (popup) setOpen(false);
               }}
             >
               <span>{language === "ru" ? page.ru : page.label}</span>

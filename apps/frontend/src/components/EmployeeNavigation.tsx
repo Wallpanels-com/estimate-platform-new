@@ -1,3 +1,4 @@
+import { usePopupDismiss } from "./Popup";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, NavLink, useLocation } from "react-router-dom";
 import { ChevronDown, UserRound } from "lucide-react";
@@ -64,14 +65,14 @@ export default function EmployeeNavigation({
     return () => media.removeEventListener("change", update);
   }, []);
   useEffect(() => setOpen(active && !popup), [pathname, active, popup]);
-  useEffect(() => {
-    if (!open || !popup) return;
-    const outside = (event: PointerEvent) => {
-      if (!group.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open, popup]);
+  usePopupDismiss(
+    open && popup,
+    () => [group.current],
+    (reason) => {
+      setOpen(false);
+      if (reason === "escape") trigger.current?.focus();
+    },
+  );
   if (user?.employee_pilot_enabled !== true) return null;
   const title = language === "ru" ? "Для сотрудника" : "For employee";
   return (

@@ -251,41 +251,28 @@
   }
 }
 
-.hs-progress {
-  margin: 0 0 24px;
-  background: white;
-  border-block: 1px solid var(--hp-line);
-  font-size: 13px;
-}
-.hr3-workspace .hs-progress {
-  border: 1px solid var(--hp-line);
-  border-radius: 12px;
-  padding: 4px 16px;
-}
-.hs-progress > header,
-.hs-progress > div {
-  display: flex;
+.hs-tools .hs-copy {
+  height: 36px;
+  border: 1px solid #36594a;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  min-height: 48px;
+  gap: 8px;
+  background: #36594a;
+  color: white;
+  border-radius: 6px;
+  padding: 0 12px;
+  cursor: pointer;
 }
-.hs-progress > header h2 {
-  font-size: 15px;
-  margin-right: auto;
+.hs-tools .hs-copy:hover {
+  background: #284436;
 }
-.hs-progress > header strong {
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+.hs-copy-links {
+  width: calc(100% - 40px);
+  margin: 0 20px 16px;
+  border: 1px solid var(--hp-line);
+  border-radius: 6px;
+  font: inherit;
 }
-.hs-progress > div {
-  border-top: 1px solid var(--hp-line);
-}
-.hs-progress > div > svg {
-  color: var(--hp-accent);
-  width: 16px;
-}
-.hs-progress > div > span:last-child {
-  margin-left: auto;
-  color: var(--hp-secondary);
+.hs-expanded .hs-tools label {
+  width: clamp(170px, 18vw, 280px);
 }

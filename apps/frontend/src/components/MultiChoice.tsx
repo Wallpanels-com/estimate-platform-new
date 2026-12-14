@@ -1,3 +1,4 @@
+import { usePopupDismiss } from "./Popup";
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useI18n } from "../lib/i18n";
@@ -27,11 +28,19 @@ export default function MultiChoice({
   const visible = choices.filter((v) =>
     (v || empty).toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
-  const close = () => {
+  const dismiss = () => {
     menu.current?.hidePopover();
     setOpen(false);
+  };
+  const close = () => {
+    dismiss();
     trigger.current?.focus();
   };
+  usePopupDismiss(
+    open,
+    () => [menu.current, trigger.current],
+    (reason) => (reason === "escape" ? close() : dismiss()),
+  );
   function position() {
     const el = menu.current,
       rect = trigger.current?.getBoundingClientRect();
@@ -47,7 +56,7 @@ export default function MultiChoice({
   }
   useEffect(() => {
     const el = menu.current!;
-    el.setAttribute("popover", "auto");
+    el.setAttribute("popover", "manual");
     const toggle = () => setOpen(el.matches(":popover-open"));
     el.addEventListener("toggle", toggle);
     return () => el.removeEventListener("toggle", toggle);
@@ -85,9 +94,10 @@ export default function MultiChoice({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => {
-          if (open) close();
+          if (menu.current?.matches(":popover-open")) close();
           else {
             menu.current!.showPopover();
+            setOpen(true);
             position();
             input.current?.focus();
           }
@@ -105,6 +115,7 @@ export default function MultiChoice({
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
+            e.stopPropagation();
             close();
           }
         }}

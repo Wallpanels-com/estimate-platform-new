@@ -1,3 +1,4 @@
+import { PopupDetails } from "../components/Popup";
 import { estimateHeading, estimateSubtitle } from "../lib/estimateHeading";
 import { zoneTotalLabel } from "../components/ZonePrices";
 import { useAuth } from "../lib/auth";
@@ -209,7 +210,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               autoComplete="off"
             />
           </label>
-          <details className="register-filters">
+          <PopupDetails className="register-filters">
             <summary>
               <SlidersHorizontal size={16} />
               {t("Filters")}
@@ -287,7 +288,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                 {t("Clear filters")}
               </Button>
             </div>
-          </details>
+          </PopupDetails>
         </div>
         {data.error && data.data ? (
           <ErrorNotice retry={() => data.refetch()}>

@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "./auth";
 import { ApiError, errorMessage, request } from "./api";
-import type { EmployeeAction, EmployeeState } from "./employeePilot";
+import {
+  needsReview,
+  type EmployeeAction,
+  type EmployeeState,
+} from "./employeePilot";
 
 export type EmployeeAct = (
   action: EmployeeAction,
@@ -49,8 +53,7 @@ export function useEmployeePilot({ watch = false } = {}) {
     return () => bus.close();
   }, [client, enabled, id, watch]);
   const state = enabled ? query.data : undefined;
-  const pendingCount =
-    state?.requests.filter((item) => item.status === "pending").length ?? 0;
+  const pendingCount = state?.requests.filter(needsReview).length ?? 0;
 
   const mutation = useMutation({
     mutationFn: (action: EmployeeAction) => {

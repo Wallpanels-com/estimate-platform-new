@@ -1,7 +1,9 @@
+import { previewDate } from "../lib/hrPreview";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../lib/auth";
-import { leaveTypes } from "../lib/employeePilot";
+import PilotAvatar from "./PilotAvatar";
+import { leaveTypes, needsReview, pendingChange } from "../lib/employeePilot";
 import { useEmployeePilot } from "../lib/useEmployeePilot";
 import {
   Dialog,
@@ -38,7 +40,7 @@ function Inbox({
   const { enabled, query, state, act, busy, error, setError, pendingCount } =
     useEmployeePilot();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [history, setHistory] = useState(false);
+  const [showHistory, setHistory] = useState(false);
   const [limit, setLimit] = useState(3);
   const overview = section === "overview";
   useEffect(() => {
@@ -51,9 +53,11 @@ function Inbox({
   const selected = state?.requests.find((item) => item.id === selectedId);
   const applicant = state?.profile.display_name.trim() || accountName;
   const archivedCount = (state?.requests.length ?? 0) - pendingCount;
+  // A change request can move the only archived vacation back to the inbox.
+  const history = showHistory && archivedCount > 0;
   const items =
     state?.requests.filter((item) =>
-      history ? item.status !== "pending" : item.status === "pending",
+      history ? !needsReview(item) : needsReview(item),
     ) ?? [];
   const showBlock = pendingCount > 0 || (!overview && archivedCount > 0);
   const visible = items.slice(0, limit);
@@ -69,7 +73,12 @@ function Inbox({
         </div>
       )}
       {showBlock && (
-        <section className="hri-inbox" aria-label="Заявки из Estimate">
+        <section
+          className={
+            pendingCount && !history ? "hri-inbox hri-pending" : "hri-inbox"
+          }
+          aria-label="Заявки из Estimate"
+        >
           <header>
             <h2 aria-live="polite">
               {history ? "История заявок" : "На согласовании"}
@@ -104,12 +113,25 @@ function Inbox({
                 setSelectedId(item.id);
               }}
             >
-              <strong>{applicant}</strong>
-              <span>{leaveTypes[item.type]}</span>
-              <span className="hri-period">{requestPeriod(item)}</span>
-              <Status status={item.status} />
+              <strong className="hri-applicant">
+                <PilotAvatar />
+                {applicant}
+              </strong>
+              <span>
+                {pendingChange(item)?.kind === "cancel"
+                  ? "Отмена отпуска"
+                  : pendingChange(item)
+                    ? "Досрочный выход"
+                    : leaveTypes[item.type]}
+              </span>
+              <span className="hri-period">
+                {pendingChange(item)?.return_date
+                  ? "На работу " + previewDate(pendingChange(item)?.return_date)
+                  : requestPeriod(item)}
+              </span>
+              <Status item={item} compact />
               <span className="hri-action">
-                {item.status === "pending" ? "Рассмотреть" : "Открыть"}
+                {needsReview(item) ? "Рассмотреть" : "Открыть"}
               </span>
             </button>
           ))}

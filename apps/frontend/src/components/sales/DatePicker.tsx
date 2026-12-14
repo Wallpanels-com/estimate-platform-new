@@ -1,3 +1,4 @@
+import { usePopupDismiss } from "../Popup";
 import { useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useSalesText } from "./shared";
@@ -29,6 +30,14 @@ export default function DatePicker({
     panel.current?.hidePopover();
     setOpen(false);
   }
+  usePopupDismiss(
+    open,
+    () => [panel.current, trigger.current],
+    (reason) => {
+      close();
+      if (reason === "escape") trigger.current?.focus();
+    },
+  );
   function show() {
     const d = value ? parse(value) : new Date();
     setMonth(d);
@@ -45,28 +54,8 @@ export default function DatePicker({
     const rect = trigger.current!.getBoundingClientRect();
     node.style.left = `${Math.max(12, Math.min(rect.left, innerWidth - 308))}px`;
     node.style.top = `${Math.max(12, Math.min(rect.bottom + 8, innerHeight - 390))}px`;
-    const outside = (e: Event) => {
-      if (
-        e.target instanceof Node &&
-        !node.contains(e.target) &&
-        !trigger.current?.contains(e.target)
-      )
-        close();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-        trigger.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", key, true);
     window.addEventListener("resize", close);
     return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", key, true);
       window.removeEventListener("resize", close);
     };
   }, [open]);

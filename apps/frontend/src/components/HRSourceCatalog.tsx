@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDown,
+  Copy,
   ExternalLink,
   FileSpreadsheet,
   FolderOpen,
@@ -49,7 +50,7 @@ function sourceStatus(source: PreviewSource, mode: unknown) {
   if (needsAttention(source)) {
     return source.error_code && source.error ? source.error : "Не обновлено";
   }
-  if (source.sync_mode === "manual") return "Вручную через Drive";
+  if (source.sync_mode === "manual") return "Загружено вручную";
   if (
     source.sync_mode === "automatic" ||
     /public_export_readonly|service_account_readonly/.test(String(mode))
@@ -189,6 +190,18 @@ export function HRSourceCatalog({
   const { user } = useAuth();
   const [search, setSearch] = useState("");
   const [attention, setAttention] = useState(false);
+  const [manualOnly, setManualOnly] = useState(false);
+  const [copyMessage, setCopyMessage] = useState("");
+  const [fallback, setFallback] = useState("");
+  useEffect(() => {
+    if (!copyMessage) return;
+    const timer = window.setTimeout(() => setCopyMessage(""), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copyMessage]);
+  const manualCount = data.sources.filter(
+    (s) => s.sync_mode === "manual",
+  ).length;
+  const manual = expanded && manualCount > 0 && manualOnly;
   const coverage = useQuery({
     queryKey: ["hr-design", user?.id, "settings"],
     queryFn: ({ signal }) =>
@@ -230,12 +243,27 @@ export function HRSourceCatalog({
   const query = search.trim().toLocaleLowerCase();
   const matches = data.sources.filter(
     (source) =>
+      (!manual || source.sync_mode === "manual") &&
       (!attention || !errors || needsAttention(source)) &&
       [source.title, ...(source.tabs || []).map((tab) => tab.title)].some(
         (name) => name.toLocaleLowerCase().includes(query),
       ),
   );
   const searchable = data.sources.length > 3 || expanded;
+  async function copySources() {
+    const links = matches.flatMap((s) => {
+      const url = safePreviewUrl(s.url);
+      return url ? [s.title.trim() + " — " + url] : [];
+    });
+    if (!links.length) return;
+    try {
+      await navigator.clipboard.writeText(links.join("\n"));
+      setCopyMessage("Скопировано · " + links.length);
+      setFallback("");
+    } catch {
+      setFallback(links.join("\n"));
+    }
+  }
   return (
     <section
       className={
@@ -265,19 +293,67 @@ export function HRSourceCatalog({
               aria-label="Поиск источника"
               placeholder="Таблица или лист"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setFallback("");
+                setCopyMessage("");
+              }}
             />
           </label>
+          {expanded && manualCount > 0 && (
+            <button
+              type="button"
+              className="hs-filter"
+              aria-pressed={manual}
+              onClick={() => {
+                setManualOnly(!manual);
+                setAttention(false);
+                setSearch("");
+                setFallback("");
+                setCopyMessage("");
+              }}
+            >
+              Ручная загрузка · {manualCount}
+            </button>
+          )}
+          {manual && matches.length > 0 && (
+            <button
+              type="button"
+              className="hs-copy"
+              onClick={() => void copySources()}
+            >
+              <Copy size={15} />
+              <span aria-live="polite">
+                {copyMessage || "Скопировать ссылки · " + matches.length}
+              </span>
+            </button>
+          )}
           {!!errors && (
             <button
               className="hs-filter"
               aria-pressed={attention}
-              onClick={() => setAttention((v) => !v)}
+              onClick={() => {
+                setAttention((v) => !v);
+                setManualOnly(false);
+                setFallback("");
+                setCopyMessage("");
+              }}
             >
               Не обновлено · {errors}
             </button>
           )}
         </div>
+      )}
+      {manual && fallback && (
+        <textarea
+          readOnly
+          aria-label="Ссылки для копирования"
+          className="hs-copy-links"
+          rows={4}
+          value={fallback}
+          onFocus={(e) => e.currentTarget.select()}
+          autoFocus
+        />
       )}
       <div className="hs-scroll">
         {!matches.length && (

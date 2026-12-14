@@ -1,3 +1,4 @@
+import { usePopupDismiss } from "./Popup";
 import { useI18n } from "../lib/i18n";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
@@ -11,7 +12,7 @@ interface Action {
   danger?: boolean;
 }
 
-/** Native popovers stay above scrolling rails and support light dismiss / Escape. */
+/** Native top layer with the same trigger and outside-press handling as Select. */
 export default function ActionMenu({
   label,
   actions,
@@ -29,14 +30,25 @@ export default function ActionMenu({
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const menu = popover.current!;
-    menu.setAttribute("popover", "auto");
+    menu.setAttribute("popover", "manual");
     const update = () => setOpen(menu.matches(":popover-open"));
     menu.addEventListener("toggle", update);
     return () => menu.removeEventListener("toggle", update);
   }, []);
+  function dismiss() {
+    popover.current?.hidePopover();
+    setOpen(false);
+  }
+  usePopupDismiss(
+    open,
+    () => [popover.current, trigger.current],
+    (reason) => {
+      dismiss();
+      if (reason === "escape") trigger.current?.focus();
+    },
+  );
   useEffect(() => {
     if (!open) return;
-    const dismiss = () => popover.current?.hidePopover();
     window.addEventListener("resize", dismiss);
     document.addEventListener("scroll", dismiss, {
       capture: true,
@@ -60,12 +72,10 @@ export default function ActionMenu({
         disabled={disabled}
         onClick={() => {
           const menu = popover.current!;
-          if (open) {
-            menu.hidePopover();
-            return;
-          }
+          if (menu.matches(":popover-open")) return dismiss();
           const rect = trigger.current!.getBoundingClientRect();
           menu.showPopover();
+          setOpen(true);
           const size = menu.getBoundingClientRect();
           menu.style.left = `${Math.max(8, Math.min(rect.right - size.width, window.innerWidth - size.width - 8))}px`;
           menu.style.top = `${Math.max(8, rect.bottom + size.height + 6 < window.innerHeight ? rect.bottom + 6 : rect.top - size.height - 6)}px`;
@@ -87,7 +97,7 @@ export default function ActionMenu({
             disabled={action.disabled}
             className={action.danger ? "danger-action" : undefined}
             onClick={() => {
-              popover.current?.hidePopover();
+              dismiss();
               trigger.current?.focus();
               action.onSelect();
             }}

@@ -19,7 +19,13 @@ Object.defineProperty(globalThis, "navigator", {
 const dir = await mkdtemp(resolve(".local-avatars-"));
 try {
   const bundle = await build({
-    entryPoints: ["apps/frontend/src/components/EmployeeAvatar.tsx"],
+    stdin: {
+      contents: `
+        export {default, EmployeeContact, telegramLabel, telegramHandle} from "./EmployeeAvatar";
+        export {default as PilotAvatar, PilotAvatarPicker} from "./PilotAvatar";
+      `,
+      resolveDir: resolve("apps/frontend/src/components"),
+    },
     bundle: true,
     packages: "external",
     format: "esm",
@@ -34,6 +40,10 @@ try {
           builder.onLoad({ filter: /\/lib\/auth.tsx$/ }, () => ({
             contents: "export const useAuth=()=>({user:globalThis.owner});",
           }));
+          builder.onLoad({ filter: /\/lib\/useEmployeePilot.ts$/ }, () => ({
+            contents:
+              "export const useEmployeePilot=()=>({state:globalThis.testPilot});",
+          }));
           builder.onLoad({ filter: /\/lib\/api.ts$/ }, () => ({
             contents:
               "export const request=(path)=>globalThis.loadBatch(path);",
@@ -46,6 +56,8 @@ try {
   await writeFile(path, bundle.outputFiles[0].contents);
   const {
     default: Avatar,
+    PilotAvatar,
+    PilotAvatarPicker,
     EmployeeContact,
     telegramLabel,
     telegramHandle,
@@ -141,10 +153,96 @@ try {
   globalThis.owner = { id: "another", hr_design_enabled: false };
   await render();
   assert.equal(paths.length, 2);
+  // Picking a roster portrait must survive a re-sort without relying on names.
+  globalThis.owner = {
+    id: "qa",
+    employee_pilot_enabled: true,
+    hr_preview_sections: ["employees"],
+    name: "Test Employee",
+  };
+  globalThis.testPilot = { profile: {} };
+  const register = [
+    { ...rows[0] },
+    { ...rows[1] },
+    { ...rows[2], phone: "@Dupe" },
+    { ...rows[3], phone: "@dupe" },
+  ];
+  const loadPhotos = globalThis.loadBatch;
+  globalThis.loadBatch = async (path) =>
+    path === "/hr-preview/employees" ? { rows: register } : loadPhotos(path);
+  const saved = [];
+  const redraw = () =>
+    act(async () =>
+      root.render(
+        h(
+          QueryClientProvider,
+          { client },
+          h(
+            Fragment,
+            null,
+            h(PilotAvatar, { size: 44 }),
+            h(PilotAvatarPicker, {
+              value: globalThis.testPilot.profile.avatar_handle || "",
+              onChange: async (value) => {
+                saved.push(value);
+                globalThis.testPilot.profile.avatar_handle = value;
+                return true;
+              },
+            }),
+          ),
+        ),
+      ),
+    );
+  dom.window.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  dom.window.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  const click = (selector) =>
+    act(async () => document.querySelector(selector).click());
+  await redraw();
+  assert.equal(document.querySelector(".pilot-avatar").textContent, "TE");
+  await click(".pilot-photo-trigger");
+  await settle();
+  assert.equal(document.querySelectorAll(".pilot-photo-choice").length, 2);
+  assert.equal(document.querySelector(".pilot-avatar img"), null);
+  const input = document.querySelector(".pilot-photo-search input");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      dom.window.HTMLInputElement.prototype,
+      "value",
+    ).set.call(input, "@person_3");
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+  assert.equal(document.querySelectorAll(".pilot-photo-choice").length, 1);
+  await click(".pilot-photo-choice");
+  assert.deepEqual(saved, ["person_3"]);
+  await redraw();
+  await settle();
+  assert.equal(document.querySelector(".pilot-avatar img").width, 44);
+  // A changed source row can no longer be displayed as the same employee.
+  await act(async () =>
+    client.setQueryData(["hr-preview", "qa", "employees"], {
+      rows: [{ ...register[1], source_row: 4 }],
+    }),
+  );
+  await settle();
+  assert.equal(document.querySelector(".pilot-avatar img"), null);
+  await click(".pilot-photo-trigger");
+  await click(".pilot-photo-remove");
+  assert.deepEqual(saved, ["person_3", ""]);
+  globalThis.owner.employee_pilot_enabled = false;
+  await redraw();
+  assert.equal(document.querySelector(".pilot-photo-trigger"), null);
   await act(async () => root.unmount());
   client.clear();
   console.log(
-    "HR avatars: private batches, mixed contacts, mismatched rows, broken images and revoked grants — PASS",
+    "HR avatars: private batches, mixed contacts, mismatched rows, profile selection/removal, broken images and revoked grants — PASS",
   );
 } finally {
   await rm(dir, { recursive: true, force: true });

@@ -85,16 +85,18 @@ function lookup(owner: string, row: number) {
 export default function EmployeeAvatar({
   row,
   className = "",
+  size,
 }: {
   row: PreviewRow;
   className?: string;
+  size?: number;
 }) {
   const { user } = useAuth();
   const handle = telegramHandle(row.telegram || row.phone)?.toLowerCase();
   const number = Number(row.source_row);
   const enabled = !!(
     user?.id &&
-    user.hr_design_enabled &&
+    (user.hr_design_enabled || user.employee_pilot_enabled) &&
     handle &&
     Number.isSafeInteger(number) &&
     number > 0 &&
@@ -116,13 +118,21 @@ export default function EmployeeAvatar({
   });
   const [broken, setBroken] = useState<string>();
   return (
-    <span className={"employee-avatar " + className} aria-hidden="true">
+    <span
+      className={"employee-avatar " + className}
+      style={
+        size
+          ? { width: size, height: size, fontSize: Math.round(size * 0.34) }
+          : undefined
+      }
+      aria-hidden="true"
+    >
       {enabled && data && broken !== data ? (
         <img
           src={data}
           alt=""
-          width="32"
-          height="32"
+          width={size || 32}
+          height={size || 32}
           decoding="async"
           onError={() => setBroken(data)}
         />

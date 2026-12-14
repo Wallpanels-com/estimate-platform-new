@@ -1,3 +1,5 @@
+import PilotAvatar from "../components/PilotAvatar";
+import { PopupDetails } from "../components/Popup";
 import { useHRSync } from "../lib/useHRSync";
 import { HRProgress } from "../components/HRProgress";
 import {
@@ -146,6 +148,13 @@ function Cell({
           } as Record<string, string>
         )[text.toLowerCase()] || text}
       </Pill>
+    );
+  if (row.pilot_id && column.key === "employee_name")
+    return (
+      <span className="hrp-person">
+        <PilotAvatar size={28} />
+        {text}
+      </span>
     );
   if (employee && column.key === "phone")
     return <EmployeeContact value={value} />;
@@ -632,7 +641,7 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                       </div>
                     ))}
                     {columns.length > 5 && (
-                      <details className="hrp-columns">
+                      <PopupDetails className="hrp-columns">
                         <summary>
                           <Columns3 size={14} />
                           Поля
@@ -676,7 +685,7 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                             По умолчанию
                           </button>
                         </div>
-                      </details>
+                      </PopupDetails>
                     )}
                     <span className="hrp-result-count">
                       {countLabel(
@@ -972,8 +981,20 @@ function Overview({
                 {absences.map((row, index) => (
                   <tr key={index}>
                     <td>
-                      {previewText(row.name)}
-                      <small>{previewText(row.type)}</small>
+                      {row.pilot_id ? (
+                        <span className="hrp-person">
+                          <PilotAvatar size={32} />
+                          <span>
+                            {previewText(row.name)}
+                            <small>{previewText(row.type)}</small>
+                          </span>
+                        </span>
+                      ) : (
+                        <>
+                          {previewText(row.name)}
+                          <small>{previewText(row.type)}</small>
+                        </>
+                      )}
                     </td>
                     <td>
                       {previewDate(row.start_date)}
@@ -1325,9 +1346,13 @@ function LeaveCalendar({
               onClick={() => open(row)}
             >
               <span className="hrp-person">
-                <span className="hrp-avatar">
-                  {previewInitials(row.employee_name || row.name)}
-                </span>
+                {row.pilot_id ? (
+                  <PilotAvatar size={32} />
+                ) : (
+                  <span className="hrp-avatar">
+                    {previewInitials(row.employee_name || row.name)}
+                  </span>
+                )}
                 <span>
                   {previewText(row.employee_name || row.name) ||
                     "Сотрудник не указан"}

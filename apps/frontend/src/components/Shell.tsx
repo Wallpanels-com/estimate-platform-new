@@ -22,7 +22,6 @@ import { embeddedModule, isEmbedded } from "../lib/portal";
 import { canAccess, firstPage } from "../lib/access";
 import { Button } from "./ui";
 import HRPreviewNavigation from "./HRPreviewNavigation";
-import HRDesignNavigation from "./HRDesignNavigation";
 import EmployeeNavigation from "./EmployeeNavigation";
 export function Brand() {
   const { user } = useAuth();
@@ -94,7 +93,7 @@ export default function Shell() {
   if (isEmbedded)
     return (
       <div
-        className={`embedded-workspace${pathname.startsWith("/hr-design") ? " hr3-shell" : ""}${pathname.startsWith("/employee-pilot") ? " employee-shell" : ""}`}
+        className={`embedded-workspace${pathname.startsWith("/employee-pilot") ? " employee-shell" : ""}`}
       >
         {embeddedModule === "estimating" && (
           <nav
@@ -114,7 +113,6 @@ export default function Shell() {
               </NavLink>
             )}
             <HRPreviewNavigation pendingCount={pendingCount} />
-            <HRDesignNavigation pendingCount={pendingCount} />
             <EmployeeNavigation />
             {(
               [
@@ -139,7 +137,7 @@ export default function Shell() {
     );
   return (
     <div
-      className={`app-shell${collapsed ? " nav-collapsed" : ""}${pathname.startsWith("/hr-preview") ? " hr2-workspace" : ""}${pathname.startsWith("/hr-design") ? " hr3-shell" : ""}${pathname.startsWith("/employee-pilot") ? " hr2-workspace employee-shell" : ""}`}
+      className={`app-shell${collapsed ? " nav-collapsed" : ""}${pathname.startsWith("/hr-preview") ? " hr2-workspace" : ""}${pathname.startsWith("/employee-pilot") ? " hr2-workspace employee-shell" : ""}`}
     >
       <a className="skip-link" href="#main-content">
         {t("Skip to content")}
@@ -251,10 +249,6 @@ export default function Shell() {
             </NavLink>
           ) : null}
           <HRPreviewNavigation
-            pendingCount={pendingCount}
-            collapsed={collapsed}
-          />
-          <HRDesignNavigation
             pendingCount={pendingCount}
             collapsed={collapsed}
           />
