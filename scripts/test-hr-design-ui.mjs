@@ -483,18 +483,51 @@ try {
     reads.some((read) => read.url.endsWith("/hr-design/export/employees")),
   );
   await click("Источники");
+  const panel = document.querySelector(".hs-panel");
+  assert.ok(
+    panel.querySelector('.hs-name a[href="' + source.url + '"]'),
+    "Direct link to workbook",
+  );
+  assert.ok(
+    panel.querySelector('.hs-tab a[href$="#gid=1"]'),
+    "Direct tab link",
+  );
+  assert.ok(!panel.textContent.includes("Срез устарел"));
+  await act(async () => panel.querySelector("h2").click());
+  assert.ok(
+    document.querySelector(".hs-panel"),
+    "Inside press is not dismissal",
+  );
+  await act(async () =>
+    document
+      .querySelector("h1")
+      .dispatchEvent(new Event("pointerdown", { bubbles: true })),
+  );
+  assert.ok(
+    !document.querySelector(".hs-panel"),
+    "Outside press closes sources",
+  );
+  await click("Источники");
+  await act(async () =>
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
+  );
+  assert.ok(!document.querySelector(".hs-panel"));
+  assert.equal(document.activeElement.textContent, "Источники");
+  await click("Источники");
   assert.ok(
     reads.some((read) => read.url.endsWith("/hr-design/settings")),
     "Opening sources fetches coverage through owner API",
   );
   assert.ok(
-    document
-      .querySelector(".hr3-catalog")
-      .textContent.includes("31 записей на странице"),
+    document.querySelector(".hr3-catalog").textContent.includes("31 запись"),
     "Source count is all loaded records, not just the current table page",
   );
   assert.ok(
-    document.querySelector(".hr3-catalog").textContent.includes("Авточтение"),
+    document
+      .querySelector(".hr3-catalog")
+      .textContent.includes("Автоматически"),
   );
   assert.ok(
     document.querySelector(
@@ -526,14 +559,13 @@ try {
   const unmappedEntry = [
     ...document.querySelectorAll(".hr3-catalog-source"),
   ].find((item) => item.textContent.includes("Unmapped book"));
-  assert.ok(unmappedEntry.textContent.includes("0 записей на странице"));
+  assert.ok(unmappedEntry.textContent.includes("0 записей"));
   assert.ok(
-    unmappedEntry.textContent.includes(
-      "Происхождение ссылки отдельно не подтверждено",
-    ),
+    !unmappedEntry.querySelector(".hs-origin"),
+    "Unknown source must not invent provenance",
   );
   assert.ok(
-    unmappedEntry.textContent.includes("Сохранённая копия"),
+    unmappedEntry.textContent.includes("Не обновлено"),
     "Failed reads retain their saved-copy status",
   );
   await click("Закрыть источники");
@@ -612,7 +644,7 @@ try {
   await render("documents");
   assert.equal(document.querySelector('a[href^="javascript:"]'), null);
   await render("onboarding");
-  assert.ok(document.body.textContent.includes("Процесс не подключён"));
+  assert.ok(document.body.textContent.includes("Данные пока не подключены"));
   assert.ok(
     ![...document.querySelectorAll("button")].some((button) =>
       /создать|сохранить|согласовать/i.test(button.textContent),
@@ -627,7 +659,7 @@ try {
   assert.ok(
     document
       .querySelector(".hr3-catalog-heading")
-      .textContent.includes("2 книг · 3 листов"),
+      .textContent.includes("2 таблицы · 3 листа"),
   );
   assert.ok(
     document

@@ -1,0 +1,126 @@
+.hri-inbox {
+  margin: 0 0 24px;
+  color: var(--hp-ink);
+  background: #fff;
+  border-top: 1px solid var(--hp-line);
+  border-bottom: 1px solid var(--hp-line);
+}
+.hr3-workspace .hri-inbox {
+  border: 1px solid var(--hp-line);
+  border-radius: 12px;
+  padding: 4px 16px;
+}
+.hri-inbox > header,
+.hri-inbox > header h2,
+.hri-inbox .hri-toggle,
+.hri-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hri-inbox > header {
+  justify-content: space-between;
+  min-height: 48px;
+}
+.hri-inbox > header h2 {
+  font-size: 15px;
+  font-weight: 500;
+}
+.hri-inbox > header span {
+  color: var(--hp-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.hri-inbox button,
+.hri-error button {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.hri-inbox > header a,
+.hri-inbox .hri-toggle,
+.hri-inbox .hri-action,
+.hri-inbox .hri-more,
+.hri-error button {
+  color: var(--hp-accent);
+  font-size: 13px;
+  text-decoration: none;
+}
+.hri-inbox > header a:hover,
+.hri-inbox .hri-toggle:hover,
+.hri-inbox .hri-more:hover,
+.hri-error button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hri-inbox .hri-entry {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(115px, 1fr) minmax(
+      140px,
+      1.25fr
+    ) minmax(126px, 0.75fr) auto;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  border-top: 1px solid var(--hp-line);
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--hp-secondary);
+  padding: 8px 0;
+}
+.hri-entry:hover,
+.hri-entry:focus-visible {
+  background: var(--hp-soft);
+}
+.hri-entry strong {
+  font-weight: 500;
+  color: var(--hp-ink);
+}
+.hri-entry .hri-period {
+  font-variant-numeric: tabular-nums;
+}
+.hri-entry .hri-action {
+  justify-self: end;
+  padding: 4px 8px;
+  border: 1px solid var(--hp-line);
+  border-radius: 4px;
+}
+.hri-entry:hover .hri-action,
+.hri-entry:focus-visible .hri-action {
+  border-color: var(--hp-accent);
+  background: #fff;
+}
+.hri-inbox .hri-more {
+  margin: 8px 0 12px;
+}
+.hr3-workspace .ep-dialog .ep-button--primary {
+  background: var(--hp-accent);
+  border-color: var(--hp-accent);
+}
+.hr3-workspace .ep-dialog .ep-button--primary:hover {
+  background: #1e4eb9;
+}
+.hri-error {
+  margin: 0 0 16px;
+  color: #933427;
+}
+@media (max-width: 1000px) {
+  .hri-inbox .hri-entry {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    gap: 4px 16px;
+  }
+  .hri-entry .hri-action {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hri-entry,
+  .hri-action {
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out;
+  }
+}

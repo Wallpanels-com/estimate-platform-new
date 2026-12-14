@@ -245,3 +245,28 @@
     transition: none;
   }
 }
+
+:is(.hr2-nav-trigger, .hr3-nav-trigger):has(.hr-queue-count) {
+  gap: 8px;
+  position: relative;
+}
+:is(.hr2-nav-trigger, .hr3-nav-trigger) .hr-queue-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: #ffe7b9;
+  color: #64380a;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.is-collapsed > button .hr-queue-count {
+  position: absolute;
+  top: 0;
+  right: 4px;
+}

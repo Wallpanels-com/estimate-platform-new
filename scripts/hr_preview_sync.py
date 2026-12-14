@@ -15,7 +15,6 @@ import os
 import re
 import ssl
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -27,6 +26,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'apps/backend'))
+from app.services.hr_preview import _timestamp
+from app.services.hr_preview_refresh import (ACCESS_ERRORS, CHECK_TTL, atomic_json, complete_groups,
+                                             pending_groups, protect_rows, publication, publish, publish_automatic)
 from app.services.hr_preview_sources import SOURCE_ALLOWLIST, SOURCE_EXPORT_TITLES, EMPLOYEES_ID, VACATIONS_ID
 
 DEFAULT_DIR = ROOT / '.local/hr-preview'
@@ -37,22 +39,6 @@ ARCHIVE_ID = '17-iHUQprSRAwjfLAb449EOUV4LBJSpunrykdDcgi3Bo'
 
 def now():
     return datetime.now(timezone.utc).isoformat()
-
-
-def atomic_json(path, data):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd, tmp = tempfile.mkstemp(prefix='.hr-', dir=path.parent)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as out:
-            json.dump(data, out, ensure_ascii=False, separators=(',', ':'))
-            out.flush()
-            os.fsync(out.fileno())
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
 
 
 def norm(value):
@@ -395,20 +381,53 @@ def fetch_source(source, token=None):
             tab['values'].append(row)
         while tab['values'] and not tab['values'][-1]:
             tab['values'].pop()
+        protect_rows(next(t for t in source['tabs'] if t['sheet_id'] == tab['sheet_id']), tab)
         tab.update(read=True,read_at=stamp)
     result.update(state='ready',checked_at=stamp,last_success_at=stamp,mode='service_account_readonly' if token else 'public_export_readonly')
     result.pop('error',None)
     return result
 
 
-def refresh(raw, token=None):
+def select_sources(raw, groups, *, full=False, authenticated=False, clock=None):
+    """Prioritize two operational sheets. Rotate the oldest recruiting books in bounded batches."""
+    current = clock or datetime.now(timezone.utc)
+    priority, candidates = [], []
+    for source in raw.get('sources', []):
+        ident = source['id']
+        group = {EMPLOYEES_ID: 'employees', VACATIONS_ID: 'leave'}.get(ident, 'recruitment')
+        if group not in groups or ident not in SOURCE_ALLOWLIST:
+            continue
+        if not authenticated and (source.get('mode') == 'connector_readonly' or source.get('error') in ACCESS_ERRORS):
+            continue
+        checked = _timestamp(source.get('checked_at'))
+        if checked and timedelta(0) <= current - checked < timedelta(seconds=CHECK_TTL):
+            continue
+        if group == 'recruitment':
+            candidates.append((checked or datetime.min.replace(tzinfo=timezone.utc), ident))
+        else:
+            priority.append(ident)
+    candidates.sort()
+    return priority + [ident for _, ident in (candidates if full else candidates[:4])]
+
+
+def refresh(raw, token=None, selected=None):
     sources = raw.get('sources',[])
+    indexed = {item['id']: item for item in sources}
+    targets = [indexed[i] for i in selected] if selected is not None else sources
     def one(source):
+        # The connector is a separate authenticated reader. Do not mark fresh private
+        # data as failed just because an anonymous export cannot access the same file.
+        if not token and source.get('mode') == 'connector_readonly':
+            last = _timestamp(source.get('last_success_at'))
+            if last and datetime.now(timezone.utc) - last <= timedelta(days=1):
+                return source
         try:
             return fetch_source(source,token)
         except (urllib.error.URLError, ValueError, OSError, KeyError) as exc:
             saved = copy.deepcopy(source)
             code = f'http_{exc.code}' if isinstance(exc,urllib.error.HTTPError) else type(exc).__name__
+            if isinstance(exc, ValueError) and str(exc) in {'tab_manifest_changed','empty_export','source_too_large'}:
+                code = str(exc)
             saved.update(checked_at=now(),state='stale' if source.get('last_success_at') else 'unavailable',error=code)
             return saved
         except Exception:
@@ -416,9 +435,38 @@ def refresh(raw, token=None):
             saved.update(checked_at=now(),state='stale',error='source_read_failed')
             return saved
     with ThreadPoolExecutor(max_workers=4) as pool:
-        updated = list(pool.map(one,sources))
+        updated = {s['id']: s for s in pool.map(one,targets)}
     # Per-source successful timestamps remain authoritative, especially partial refresh.
-    return {**raw,'sources':updated,'last_refresh_at':now()}
+    return {**raw,'sources':[updated.get(s['id'], s) for s in sources],'last_refresh_at':now()}
+
+
+def watch(directory, interval):
+    # The existing lifetime flock grants exactly one collector for the entire volume.
+    next_full = 0
+    token, expires = None, 0
+    while True:
+        full = time.monotonic() >= next_full
+        groups = pending_groups(directory, full)
+        if groups:
+            try:
+                raw = json.loads((directory / 'raw.json').read_text())
+                key_path = os.environ.get('HR_PREVIEW_GOOGLE_SERVICE_ACCOUNT_FILE')
+                if key_path and time.monotonic() >= expires:
+                    try:
+                        token = service_account_token(key_path)
+                        expires = time.monotonic() + 3300
+                    except Exception:
+                        token, expires = None, time.monotonic() + 60
+                selected = select_sources(raw, groups, full=full, authenticated=bool(token))
+                if selected:
+                    publish_automatic(directory, raw, refresh(raw, token, selected), build_snapshot)
+                elif not (directory / 'health.json').exists():
+                    publish_automatic(directory, raw, raw, build_snapshot)
+            finally:
+                complete_groups(directory, groups)
+            if full:
+                next_full = time.monotonic() + interval
+        time.sleep(1)
 
 
 def main():
@@ -442,25 +490,22 @@ def main():
         lock.truncate()
         lock.write(str(os.getpid()))
         lock.flush()
-        while True:
+        if args.watch:
+            watch(args.data_dir, args.interval)
+        if args.refresh:
             raw = json.loads((args.data_dir / 'raw.json').read_text())
-            if args.refresh or args.watch:
-                token = None
-                key_path = os.environ.get('HR_PREVIEW_GOOGLE_SERVICE_ACCOUNT_FILE')
-                if key_path:
-                    try:
-                        token = service_account_token(key_path)
-                    except Exception:
-                        print('Service account authentication failed; saved data unchanged.',file=sys.stderr)
-                        return 1
-                raw = refresh(raw,token)
-                atomic_json(args.data_dir / 'raw.json',raw)
-            snapshot = build_snapshot(raw)
-            atomic_json(args.data_dir / 'snapshot.json',snapshot)
-            print(json.dumps({'books':len(raw['sources']),'state_counts':dict(Counter(s.get('state') for s in raw['sources'])),'snapshot_written':True}))
-            if not args.watch:
-                break
-            time.sleep(args.interval)
+            token = None
+            key_path = os.environ.get('HR_PREVIEW_GOOGLE_SERVICE_ACCOUNT_FILE')
+            if key_path:
+                try:
+                    token = service_account_token(key_path)
+                except Exception:
+                    print('Service authentication failed; retrying public reads.',file=sys.stderr)
+            raw = publish_automatic(args.data_dir, raw, refresh(raw,token), build_snapshot)
+        else:
+            with publication(args.data_dir) as raw:
+                publish(args.data_dir, raw, build_snapshot)
+        print(json.dumps({'books':len(raw['sources']), 'state_counts':dict(Counter(s.get('state') for s in raw['sources'])), 'snapshot_written':True}))
     return 0
 
 

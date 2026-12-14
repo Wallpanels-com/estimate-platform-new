@@ -56,8 +56,10 @@ export function HRDesignLanding() {
 
 export default function HRDesignNavigation({
   collapsed = false,
+  pendingCount = 0,
 }: {
   collapsed?: boolean;
+  pendingCount?: number;
 }) {
   const { user } = useAuth();
   const { language } = useI18n();
@@ -105,13 +107,28 @@ export default function HRDesignNavigation({
         type="button"
         className="hr3-nav-trigger"
         title={collapsed ? title : undefined}
-        aria-label={title}
+        aria-label={
+          pendingCount
+            ? title +
+              (language === "ru" ? " · на согласовании " : " · pending ") +
+              pendingCount
+            : title
+        }
         aria-expanded={open}
         aria-controls="hr3-navigation"
         onClick={() => setOpen((value) => !value)}
       >
         <BriefcaseBusiness size={18} strokeWidth={1.5} />
         <span className="nav-label">{title}</span>
+        {pendingCount > 0 && (
+          <span
+            aria-hidden
+            className="hr-queue-count"
+            title={language === "ru" ? "На согласовании" : "Pending"}
+          >
+            {pendingCount > 99 ? "99+" : pendingCount}
+          </span>
+        )}
         <ChevronDown
           size={14}
           className={`hr3-nav-chevron${open ? " is-open" : ""}`}

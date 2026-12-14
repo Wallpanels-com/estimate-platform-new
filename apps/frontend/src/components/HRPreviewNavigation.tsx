@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, useLocation } from "react-router-dom";
 import { BriefcaseBusiness, ChevronDown } from "lucide-react";
 import { useAuth } from "../lib/auth";
@@ -14,8 +14,10 @@ export function HRPreviewLanding() {
 
 export default function HRPreviewNavigation({
   collapsed = false,
+  pendingCount = 0,
 }: {
   collapsed?: boolean;
+  pendingCount?: number;
 }) {
   const { user } = useAuth();
   const { language } = useI18n();
@@ -26,11 +28,21 @@ export default function HRPreviewNavigation({
     const popup = collapsed || window.matchMedia("(max-width: 767px)").matches;
     setOpen(active && !popup);
   }, [pathname, collapsed, active]);
+  const group = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !collapsed) return;
+    const outside = (e: PointerEvent) => {
+      if (!group.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open, collapsed]);
   const pages = HR_PREVIEW_PAGES.filter((page) => canAccess(user, page.key));
   if (!pages.length) return null;
   const title = language === "ru" ? "Для Марьяны" : "For Marianna";
   return (
     <div
+      ref={group}
       className={`hr2-nav-group${active ? " is-active" : ""}${collapsed ? " is-collapsed" : ""}`}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -43,13 +55,28 @@ export default function HRPreviewNavigation({
         type="button"
         className="hr2-nav-trigger"
         title={collapsed ? title : undefined}
-        aria-label={title}
+        aria-label={
+          pendingCount
+            ? title +
+              (language === "ru" ? " · на согласовании " : " · pending ") +
+              pendingCount
+            : title
+        }
         aria-expanded={open}
         aria-controls="hr2-navigation"
         onClick={() => setOpen((value) => !value)}
       >
         <BriefcaseBusiness size={18} />
         <span className="nav-label">{title}</span>
+        {pendingCount > 0 && (
+          <span
+            aria-hidden
+            className="hr-queue-count"
+            title={language === "ru" ? "На согласовании" : "Pending"}
+          >
+            {pendingCount > 99 ? "99+" : pendingCount}
+          </span>
+        )}
         <ChevronDown
           size={14}
           className={`hr2-nav-chevron${open ? " is-open" : ""}`}

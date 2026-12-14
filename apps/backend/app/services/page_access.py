@@ -107,6 +107,12 @@ async def authorize_request(user, db, request):
     """One boundary for every authenticated API, including media and exports."""
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
+    if path == '/hr-avatars' or path.startswith('/hr-avatars/'):
+        if path != '/hr-avatars' or not can_view_hr_design(user):
+            raise HTTPException(403, 'Employee photos are private.')
+        if method != 'GET':
+            raise HTTPException(405, 'Employee photos are read-only.')
+        return
     if path == '/employee-pilot' or path.startswith('/employee-pilot/'):
         if not can_use_employee_pilot(user):
             raise HTTPException(403, 'Личный пилот сотрудника доступен только владельцу.')

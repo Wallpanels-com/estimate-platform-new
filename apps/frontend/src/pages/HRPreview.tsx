@@ -1,3 +1,18 @@
+import { useHRSync } from "../lib/useHRSync";
+import { HRProgress } from "../components/HRProgress";
+import {
+  HRSourcePanel,
+  SourceStatus,
+  HRSourceCatalog,
+} from "../components/HRSourceCatalog";
+import HRRequests from "../components/HRRequests";
+import EmployeeAvatar, {
+  EmployeeContact,
+  telegramLabel,
+} from "../components/EmployeeAvatar";
+import { useEmployeePilot } from "../lib/useEmployeePilot";
+import { employeeToday, countLabel } from "../lib/employeePilot";
+import { projectPilot } from "../lib/hrPilot";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -12,7 +27,6 @@ import {
   FileText,
   Info,
   List,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   X,
@@ -21,6 +35,7 @@ import { request, errorMessage, download } from "../lib/api";
 import {
   filterPreviewRows,
   isHRPreviewSection,
+  leavePeriod,
   leaveIntersects,
   monthDays,
   previewDate,
@@ -96,7 +111,15 @@ function Empty({
     </div>
   );
 }
-function Cell({ row, column }: { row: PreviewRow; column: PreviewColumn }) {
+function Cell({
+  row,
+  column,
+  employee,
+}: {
+  row: PreviewRow;
+  column: PreviewColumn;
+  employee?: boolean;
+}) {
   const value = row[column.key],
     text = previewText(value);
   if (!text) return <span className="hrp-missing">—</span>;
@@ -123,6 +146,15 @@ function Cell({ row, column }: { row: PreviewRow; column: PreviewColumn }) {
           } as Record<string, string>
         )[text.toLowerCase()] || text}
       </Pill>
+    );
+  if (employee && column.key === "phone")
+    return <EmployeeContact value={value} />;
+  if (employee && column.key === "name")
+    return (
+      <span className="hrp-person">
+        <EmployeeAvatar row={row} className="hrp-avatar" />
+        <span>{text}</span>
+      </span>
     );
   if (["name", "employee_name", "candidate_name"].includes(column.key))
     return <span className="hrp-person">{text}</span>;
@@ -159,17 +191,30 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
     queryFn: ({ signal }) =>
       request<HRPreviewData>(`/hr-preview/${section}`, { signal }),
     staleTime: 60_000,
+    refetchInterval: 300_000,
+    refetchOnReconnect: true,
     retry: 1,
     enabled: !!user?.hr_preview_sections?.includes(section),
   });
-  const data = query.data;
-  const asOf = data?.as_of || data?.captured_at;
+  const sync = useHRSync("hr-preview", section, query.data);
+  const { state: pilot } = useEmployeePilot();
+  const [selection, setSelection] = useState<{ id: string } | null>(null);
+  const data = useMemo(
+    () => projectPilot(query.data, pilot, user),
+    [query.data, pilot, user],
+  );
+  const asOf = pilot ? employeeToday() : data?.as_of || data?.captured_at;
+  const pilotName = user?.name?.trim() || user?.email || "Сотрудник";
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [view, setView] = useState<"table" | "board" | "calendar">(
     section === "leave" ? "calendar" : "table",
   );
   const [selected, setSelected] = useState<PreviewRow | null>(null);
+  const openRow = (row: PreviewRow) => {
+    if (row.pilot_id) setSelection({ id: String(row.pilot_id) });
+    else setSelected(row);
+  };
   const [sourceOpen, setSourceOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -194,7 +239,15 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
   );
   const searchRef = useRef<HTMLInputElement>(null);
   const rows = data?.rows || [],
-    columns = data?.columns || [];
+    columns = useMemo(
+      () =>
+        (data?.columns || []).map((c) =>
+          section === "employees" && c.key === "phone"
+            ? { ...c, label: "Контакт" }
+            : c,
+        ),
+      [data?.columns, section],
+    );
   const preferred: Partial<Record<HRPreviewSection, string[]>> = {
     recruitment: [
       "name",
@@ -219,6 +272,7 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
       "type",
       "approval_status",
     ],
+    analytics: ["name", "value"],
     settings: [
       "name",
       "title",
@@ -303,7 +357,9 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
         !(
           event.target instanceof HTMLElement && event.target.isContentEditable
         ) &&
-        !selected
+        !selected &&
+        !sourceOpen &&
+        !document.querySelector("dialog[open]")
       ) {
         event.preventDefault();
         searchRef.current?.focus();
@@ -311,28 +367,30 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
     };
     document.addEventListener("keydown", listener);
     return () => document.removeEventListener("keydown", listener);
-  }, [selected]);
+  }, [selected, sourceOpen]);
 
   return (
     <section className="hrp-workspace" aria-labelledby="hrp-page-title">
       <header className="hrp-header">
         <h1 id="hrp-page-title">{details.title}</h1>
-        <span
-          className="hrp-asof"
-          title="Время последнего чтения источников, Киев"
-        >
-          {asOf ? previewDate(asOf, true) : "Нет данных"}
-          {data?.stale ? " · устаревший срез" : ""}
+        <span className="hrp-asof">
+          {sync.failed ? (
+            <span className="hs-warning">Нет связи с обновлением</span>
+          ) : (
+            <SourceStatus data={data} checkedAt={sync.progress?.checked_at} />
+          )}
         </span>
         <div className="hrp-header-actions">
-          <button
-            className="hrp-text-button"
-            onClick={() => setSourceOpen(!sourceOpen)}
-            aria-expanded={sourceOpen}
-            aria-controls="hrp-source-panel"
-          >
-            Источники
-          </button>
+          {section !== "settings" && !!data?.sources.length && (
+            <button
+              className="hrp-text-button"
+              onClick={() => setSourceOpen((v) => !v)}
+              aria-expanded={sourceOpen}
+              aria-controls="hrp-source-panel"
+            >
+              Источники
+            </button>
+          )}
           {data &&
             data.state !== "unavailable" &&
             data.state !== "error" &&
@@ -341,61 +399,41 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                 className="hrp-button"
                 disabled={exporting}
                 onClick={() => void exportRows()}
-                title="Все записи раздела, без фильтров"
+                title="Скачать все записи Google Sheets без фильтров"
               >
                 <Download size={16} />
-                {exporting ? "Экспорт…" : "Excel · все записи"}
+                {exporting
+                  ? "Экспорт…"
+                  : pilot &&
+                      ["leave", "overview", "analytics"].includes(section)
+                    ? "Excel из таблиц"
+                    : "Скачать Excel"}
               </button>
             )}
         </div>
       </header>
       {sourceOpen && (
-        <aside
-          className="hrp-source-popover"
-          id="hrp-source-panel"
-          aria-label="Источники данных"
-        >
-          <header>
-            <h2>Источники данных</h2>
-            <button
-              className="hrp-icon-button"
-              onClick={() => setSourceOpen(false)}
-              aria-label="Закрыть источники"
-            >
-              <X size={16} />
-            </button>
-          </header>
-          {data && (
-            <>
-              <p className="hrp-source-summary">{data.summary}</p>
-              {data.stale && <p>Срез устарел</p>}
-              {(data.notices?.length > 0 ||
-                data.metrics.some((metric) => metric.detail)) && (
-                <ul className="hrp-source-notices">
-                  {[
-                    ...data.notices,
-                    ...data.metrics
-                      .map((metric) => metric.detail)
-                      .filter((detail): detail is string => !!detail),
-                  ].map((notice, index) => (
-                    <li key={index}>{notice}</li>
-                  ))}
-                </ul>
-              )}
-              <Sources sources={data.sources} capturedAt={asOf} />
-            </>
-          )}
-          <button
-            className="hrp-text-button"
-            disabled={
-              query.isFetching || !user?.hr_preview_sections?.includes(section)
-            }
-            onClick={() => void query.refetch()}
-          >
-            <RefreshCw size={16} />
-            Перезагрузить срез
-          </button>
-        </aside>
+        <HRSourcePanel
+          readings={sync.progress?.readings}
+          variant="hrp"
+          data={query.data}
+          loading={query.isFetching || !!sync.progress?.running}
+          close={() => setSourceOpen(false)}
+          reload={() => {
+            sync.refresh();
+            void query.refetch();
+          }}
+        />
+      )}
+      {(section === "overview" || section === "leave") && (
+        <HRRequests
+          basePath="/hr-preview"
+          section={section}
+          selection={selection}
+        />
+      )}
+      {section === "documents" && pilot && (
+        <HRProgress pilot={pilot} name={pilotName} documents />
       )}
       {exportError && (
         <p className="hrp-error-inline" role="alert">
@@ -418,11 +456,20 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
         <>
           {query.isError && (
             <p className="hrp-error-inline" role="alert">
-              Не удалось обновить срез
+              Не удалось получить данные Estimate
             </p>
           )}
-          {section === "overview" ? (
+          {section === "onboarding" && pilot && !rows.length ? (
+            <HRProgress pilot={pilot} name={pilotName} />
+          ) : section === "overview" ? (
             <Overview data={data} allowed={user?.hr_preview_sections || []} />
+          ) : section === "settings" && data.sources.length > 0 ? (
+            <HRSourceCatalog
+              readings={sync.progress?.readings}
+              data={data}
+              variant="hrp"
+              expanded
+            />
           ) : (
             <>
               {rows.length > 0 ? (
@@ -632,7 +679,12 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                       </details>
                     )}
                     <span className="hrp-result-count">
-                      {filtered.length.toLocaleString("ru-RU")} записей
+                      {countLabel(
+                        filtered.length,
+                        "запись",
+                        "записи",
+                        "записей",
+                      )}
                     </span>
                     {hasFilters && (
                       <button
@@ -651,20 +703,21 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                   ) : activeView === "calendar" && hasCalendar ? (
                     <LeaveCalendar
                       rows={filtered}
-                      open={setSelected}
+                      open={openRow}
                       capturedAt={asOf}
                     />
                   ) : activeView === "board" && hasBoard ? (
-                    <Board rows={filtered} open={setSelected} />
+                    <Board rows={filtered} open={openRow} />
                   ) : (
                     <>
                       <DataTable
+                        employee={section === "employees"}
                         rows={filtered.slice(
                           (currentPage - 1) * 25,
                           currentPage * 25,
                         )}
                         columns={visibleColumns}
-                        open={setSelected}
+                        open={openRow}
                         sort={sort}
                         setSort={setSort}
                       />
@@ -705,15 +758,17 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
                     {data.state === "error"
                       ? "Не удалось прочитать данные раздела"
                       : ["onboarding", "compensation"].includes(section)
-                        ? "Процесс не подключён"
+                        ? "Данные пока не подключены"
                         : "Записей нет"}
                   </p>
-                  <button
-                    className="hrp-text-button"
-                    onClick={() => setSourceOpen(true)}
-                  >
-                    Посмотреть источники
-                  </button>
+                  {!!data.sources.length && (
+                    <button
+                      className="hrp-text-button"
+                      onClick={() => setSourceOpen(true)}
+                    >
+                      Посмотреть источники
+                    </button>
+                  )}
                 </div>
               )}
             </>
@@ -734,12 +789,14 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
 }
 
 function DataTable({
+  employee,
   rows,
   columns,
   open,
   sort,
   setSort,
 }: {
+  employee: boolean;
   rows: PreviewRow[];
   columns: PreviewColumn[];
   open: (row: PreviewRow) => void;
@@ -795,7 +852,10 @@ function DataTable({
             <tr key={previewText(row.id) || index} onClick={() => open(row)}>
               {columns.map((column, index) => (
                 <td key={column.key}>
-                  {index === 0 && column.type !== "url" ? (
+                  {index === 0 &&
+                  column.type !== "url" &&
+                  column.type !== "link" &&
+                  !(employee && column.key === "phone") ? (
                     <button
                       className="hrp-row-button"
                       onClick={(event) => {
@@ -803,7 +863,7 @@ function DataTable({
                         open(row);
                       }}
                     >
-                      <Cell row={row} column={column} />
+                      <Cell row={row} column={column} employee={employee} />
                     </button>
                   ) : (
                     <span
@@ -812,7 +872,7 @@ function DataTable({
                           event.stopPropagation();
                       }}
                     >
-                      <Cell row={row} column={column} />
+                      <Cell row={row} column={column} employee={employee} />
                     </span>
                   )}
                 </td>
@@ -873,10 +933,7 @@ function Overview({
             <header>
               <h2>Состав команды</h2>
               {allowed.includes("employees") && (
-                <Link to="/hr-preview/employees">
-                  Сотрудники
-                  <ArrowUpRight size={16} />
-                </Link>
+                <Link to="/hr-preview/employees">Сотрудники</Link>
               )}
             </header>
             <div className="hrp-department-bars">
@@ -907,10 +964,7 @@ function Overview({
                   : "Последние заявки на отсутствие"}
               </h2>
               {allowed.includes("leave") && (
-                <Link to="/hr-preview/leave">
-                  Календарь
-                  <ArrowUpRight size={16} />
-                </Link>
+                <Link to="/hr-preview/leave">Календарь</Link>
               )}
             </header>
             <table>
@@ -936,10 +990,7 @@ function Overview({
             <header>
               <h2>Отклики по вакансиям</h2>
               {allowed.includes("recruitment") && (
-                <Link to="/hr-preview/recruitment">
-                  Подбор
-                  <ArrowUpRight size={16} />
-                </Link>
+                <Link to="/hr-preview/recruitment">Подбор</Link>
               )}
             </header>
             <table>
@@ -965,55 +1016,6 @@ function Overview({
         <p className="hrp-empty">Данные обзора не подключены</p>
       )}
     </div>
-  );
-}
-
-function Sources({
-  sources,
-  capturedAt,
-}: {
-  sources: PreviewSource[];
-  capturedAt?: string;
-}) {
-  return (
-    <section className="hrp-sources" aria-label="Источники данных">
-      <div className="hrp-section-heading">
-        <h2>Происхождение данных</h2>
-        <span>Чтение среза: {previewDate(capturedAt, true)}</span>
-      </div>
-      {sources.length === 0 ? (
-        <p className="hrp-muted">Источник ещё не подключён.</p>
-      ) : (
-        <div className="hrp-source-grid">
-          {sources.map((source) => (
-            <div className="hrp-source-item" key={source.id}>
-              <FileText size={17} />
-              <div>
-                <SourceLink url={source.url}>{source.title}</SourceLink>
-                <small>
-                  {Array.isArray(source.tabs)
-                    ? source.tabs.map((tab) => tab.title).join(" · ")
-                    : "Исходный документ"}
-                </small>
-                <small>
-                  {source.last_success_at
-                    ? `Последнее успешное чтение: ${previewDate(source.last_success_at, true)}`
-                    : "Последнее успешное чтение отдельно не указано"}
-                </small>
-                {source.error && (
-                  <small className="hrp-source-error">{source.error}</small>
-                )}
-                <small>
-                  {source.updated_at
-                    ? `Изменён в источнике: ${previewDate(source.updated_at, true)}`
-                    : "Дата изменения источника не подтверждена"}
-                </small>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -1113,7 +1115,12 @@ function DetailDrawer({
       }}
     >
       <header>
-        <span>{meta[section].title}</span>
+        <h2 className="hr-person-title" id="hrp-detail-title">
+          {section === "employees" && (
+            <EmployeeAvatar row={row} className="hrp-avatar" />
+          )}
+          {name}
+        </h2>
         <button
           ref={closeRef}
           className="hrp-icon-button"
@@ -1124,16 +1131,31 @@ function DetailDrawer({
         </button>
       </header>
       <div className="hrp-drawer-content">
-        <h2 id="hrp-detail-title">{name}</h2>
         <dl className="hrp-detail-fields">
-          {detailColumns.map((column) => (
-            <div key={column.key}>
-              <dt>{column.label}</dt>
-              <dd>
-                <Cell row={row} column={column} />
-              </dd>
-            </div>
-          ))}
+          {detailColumns
+            .filter(
+              (c) =>
+                !(
+                  ["name", "candidate_name", "employee_name"].includes(c.key) &&
+                  previewText(row[c.key]) === name
+                ) && !!previewText(row[c.key]),
+            )
+            .map((column) => (
+              <div key={column.key}>
+                <dt>
+                  {section === "employees" && column.key === "phone"
+                    ? telegramLabel(row.phone)
+                    : column.label}
+                </dt>
+                <dd>
+                  <Cell
+                    row={row}
+                    column={column}
+                    employee={section === "employees"}
+                  />
+                </dd>
+              </div>
+            ))}
         </dl>
         {sourceFields.length > 0 && (
           <section className="hrp-questionnaire">
@@ -1158,14 +1180,10 @@ function DetailDrawer({
           </SourceLink>
           {!!row.source_tab && (
             <p>
-              Вкладка: {previewText(row.source_tab)}
+              {previewText(row.source_tab)}
               {row.source_row ? ` · строка ${previewText(row.source_row)}` : ""}
             </p>
           )}
-          <small>
-            Карточка отображает сведения среза. Отсутствующее значение не
-            означает отрицательный ответ или завершённый этап.
-          </small>
         </section>
       </div>
     </dialog>
@@ -1204,7 +1222,7 @@ function LeaveCalendar({
     );
     setDay(null);
   };
-  const today = new Date().toLocaleDateString("en-CA");
+  const today = employeeToday();
   return (
     <div className="hrp-calendar-wrap">
       <div className="hrp-calendar-heading">
@@ -1269,7 +1287,15 @@ function LeaveCalendar({
               >
                 <span>{Number(value.slice(-2))}</span>
                 {events.slice(0, 2).map((row, index) => (
-                  <small key={index}>
+                  <small
+                    data-pilot={previewText(row.pilot_status) || undefined}
+                    title={
+                      row.pilot_status
+                        ? previewText(row.approval_status)
+                        : undefined
+                    }
+                    key={index}
+                  >
                     {previewText(row.employee_name || row.name) || "Отсутствие"}
                   </small>
                 ))}
@@ -1308,10 +1334,7 @@ function LeaveCalendar({
                   <small>{previewText(row.type) || "Тип не указан"}</small>
                 </span>
               </span>
-              <span>
-                {previewDate(row.start_date)} —{" "}
-                {previewDate(row.end_date || row.start_date)}
-              </span>
+              <span>{leavePeriod(row)}</span>
               <Pill>
                 {previewText(row.approval_status) || "Согласование не указано"}
               </Pill>
@@ -1319,9 +1342,7 @@ function LeaveCalendar({
             </button>
           ))
         ) : (
-          <p className="hrp-agenda-empty">
-            В выбранном периоде нет записей с подтверждёнными датами.
-          </p>
+          <p className="hrp-agenda-empty">Нет записей за этот период</p>
         )}
         {rows.length > dated.length && (
           <p className="hrp-calendar-note">

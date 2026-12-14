@@ -3,7 +3,7 @@
 .ep-dialog {
   --ep-ink: #202124;
   --ep-secondary: #52545a;
-  --ep-muted: #686e76;
+  --ep-muted: #616770;
   --ep-line: #e5e6e8;
   --ep-soft: #f7f7f8;
   --ep-accent: #3d6052;
@@ -70,12 +70,6 @@
 .ep-header h1 {
   font-size: 22px;
   line-height: 1.25;
-}
-.ep-pilot {
-  font-size: 12px;
-  color: var(--ep-muted);
-  border-left: 1px solid var(--ep-line);
-  padding-left: 16px;
 }
 .ep-header-actions {
   display: flex;
@@ -203,6 +197,15 @@
   border-right: 1px solid var(--ep-line);
   min-width: 180px;
 }
+a.ep-metric {
+  text-decoration: none;
+}
+a.ep-metric:hover span,
+a.ep-metric:focus-visible span {
+  color: var(--ep-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .ep-metric:first-child {
   padding-left: 0;
 }
@@ -249,10 +252,6 @@
   background: #f6f8f6;
   border-color: #aebdb3;
 }
-.ep-shortcuts > button > svg:last-child {
-  margin-left: 12px;
-  color: #6c7c72;
-}
 .ep-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
@@ -278,8 +277,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
-  color: #52695d;
+  font-size: 13px;
+  color: #3d6052;
   text-decoration: none;
 }
 .ep-section-heading a:hover,
@@ -316,6 +315,9 @@
 .ep-table td:first-child {
   font-weight: 500;
   color: var(--ep-ink);
+}
+.ep-table :is(td, th):nth-child(3) {
+  text-align: center;
 }
 .ep-table td:nth-child(2) {
   font-variant-numeric: tabular-nums;
@@ -369,7 +371,7 @@
   color: #a34a3d;
 }
 .ep-status--cancelled {
-  color: #74777c;
+  color: #67696f;
 }
 .ep-toolbar {
   display: flex;
@@ -508,9 +510,14 @@
 .ep-task.is-completed label > span {
   color: var(--ep-muted);
   text-decoration: line-through;
+  text-decoration-color: #999;
+}
+.ep-task label > span,
+.ep-profile-identity strong {
+  overflow-wrap: anywhere;
 }
 .ep-task-category {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ep-muted);
 }
 .ep-task time {
@@ -532,7 +539,6 @@
 }
 .ep-activity {
   margin-top: 40px;
-  max-width: 900px;
 }
 .ep-activity ol {
   list-style: none;
@@ -551,21 +557,6 @@
   margin-left: auto;
   color: var(--ep-muted);
   font-size: 12px;
-  white-space: nowrap;
-}
-.ep-review-banner {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 0 0 24px;
-  background: #f9f6f1;
-  color: #6f5937;
-  padding: 12px 16px;
-  border-left: 2px solid #b3a080;
-  font-size: 12px;
-}
-.ep-review-banner strong {
-  font-weight: 500;
   white-space: nowrap;
 }
 .ep-calendar {
@@ -737,34 +728,25 @@
 }
 .ep-onboarding-step {
   display: flex;
-  gap: 20px;
-  align-items: start;
+  align-items: center;
   max-width: 900px;
-  padding: 24px 0;
+  padding: 16px 0;
   border-bottom: 1px solid var(--ep-line);
 }
-.ep-step-number {
-  width: 28px;
-  height: 28px;
+.ep-onboarding-step > div {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: #f4f5f4;
-  color: #656d67;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-.ep-step-number.is-done {
-  color: #3d6052;
-  background: #edf3ee;
-}
-.ep-onboarding-step > div {
+  justify-content: space-between;
+  gap: 16px;
   flex: 1;
 }
 .ep-onboarding-step .ep-task {
-  padding: 0 0 12px;
+  padding: 0;
   border-bottom: 0;
   min-height: 28px;
+}
+.ep-onboarding-step .ep-task.is-completed label > span {
+  text-decoration: none;
 }
 .ep-onboarding-step .ep-task-category {
   display: none;
@@ -870,8 +852,8 @@
 }
 .ep-form-note {
   margin-right: auto;
-  max-width: 190px;
-  font-size: 11px;
+  max-width: 228px;
+  font-size: 12px;
   color: var(--ep-muted);
 }
 .ep-profile-form .ep-form-footer {
@@ -889,6 +871,30 @@
   background: #fff;
   overflow: auto;
   box-shadow: 0 16px 64px #00000020;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ep-dialog[open] {
+    animation: ep-open 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .ep-shortcuts > button,
+  .ep-button,
+  .ep-table tbody tr,
+  .ep-document-row,
+  .ep-day {
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out;
+  }
+}
+@keyframes ep-open {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .ep-dialog::backdrop {
   background: #18211c40;
@@ -930,10 +936,6 @@
   color: var(--ep-ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.ep-review-controls h3 {
-  font-size: 14px;
-  margin: 0 0 16px;
 }
 .ep-document-content {
   font-size: 14px;

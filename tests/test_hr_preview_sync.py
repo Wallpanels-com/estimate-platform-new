@@ -94,6 +94,47 @@ class SyncTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'tab_manifest_changed'):
                 sync.fetch_source(self.source())
 
+    def test_header_only_export_preserves_existing_rows(self):
+        from openpyxl import Workbook
+        source = self.source(values=[['Name', 'Phone'], ['Test', '11111111']])
+        book = Workbook()
+        book.active.title = 'Data'
+        book.active.append(['Name', 'Phone'])
+        stream = io.BytesIO()
+        book.save(stream)
+        with patch.object(sync, 'request', return_value=stream.getvalue()):
+            saved = sync.refresh({'sources': [source]})['sources'][0]
+        self.assertEqual(saved['error'], 'empty_export')
+        self.assertEqual(saved['tabs'], source['tabs'])
+        self.assertEqual(saved['last_success_at'], source['last_success_at'])
+
+    def test_private_reader_keeps_its_timestamp_until_handled_by_authenticated_worker(self):
+        source = self.source()
+        source.update(mode='connector_readonly', last_success_at=sync.now())
+        with patch.object(sync, 'fetch_source', return_value=source) as fetch:
+            self.assertEqual(sync.refresh({'sources': [source]})['sources'][0], source)
+            fetch.assert_not_called()
+            sync.refresh({'sources': [source]}, 'test-token')
+            fetch.assert_called_once_with(source, 'test-token')
+
+    def test_interactive_reads_prioritize_operational_sources_and_rotate_only_accessible_books(self):
+        sources = [self.source(ident) for ident in sync.SOURCE_ALLOWLIST]
+        sources[0].update(error='http_401', state='stale')
+        sources[1].update(mode='connector_readonly')
+        sources[2].update(checked_at=sync.now())
+        raw = {'sources': sources}
+        self.assertEqual(sync.select_sources(raw, {'leave'}), [sync.VACATIONS_ID])
+        self.assertEqual(sync.select_sources(raw, {'employees'}), [sync.EMPLOYEES_ID])
+        selected = sync.select_sources(raw, {'leave', 'employees', 'recruitment'})
+        self.assertEqual(set(selected[:2]), {sync.EMPLOYEES_ID, sync.VACATIONS_ID})
+        self.assertEqual(len(selected), 6)
+        self.assertTrue(set(selected).isdisjoint(s['id'] for s in sources[:3]))
+        with patch.object(sync, 'fetch_source', side_effect=lambda source, token: {**source, 'checked_at':sync.now()}) as fetch:
+            updated = sync.refresh(raw, selected=selected)
+        self.assertEqual(fetch.call_count, len(selected))
+        self.assertTrue(set(sync.select_sources(updated, {'recruitment'})).isdisjoint(selected))
+        self.assertEqual([s['id'] for s in updated['sources']], [s['id'] for s in sources])
+
     def test_source_answers_keep_questions_but_not_meta_identifiers(self):
         header=['id','created_time','ad_id','ad_name','adset_id','adset_name','campaign_id','campaign_name','form_id','form_name','is_organic','platform','Опыт работы?','full_name','phone_number','Столбец 1']
         row=['id-1','2026-01-01','a','b','c','d','e','f','g','h',False,'fb','5 лет','Candidate','11111111','Обсудить график']

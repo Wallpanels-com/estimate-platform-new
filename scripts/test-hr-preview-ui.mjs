@@ -397,11 +397,44 @@ try {
   await settle();
   assert.equal(document.querySelectorAll("tbody tr").length, 1);
   await click("Сбросить фильтры");
-  await click("Excel · все записи");
+  await click("Скачать Excel");
   assert.ok(exported.download.endsWith(".xlsx"));
   assert.ok(
     reads.some((read) => read.url.endsWith("/hr-preview/export/employees")),
   );
+  await click("Источники");
+  const panel = document.querySelector(".hs-panel");
+  assert.ok(
+    panel.querySelector('.hs-name a[href="' + source.url + '"]'),
+    "Direct link to workbook",
+  );
+  assert.ok(
+    panel.querySelector('.hs-tab a[href$="#gid=1"]'),
+    "Direct tab link",
+  );
+  assert.ok(!panel.textContent.includes("Срез устарел"));
+  await act(async () => panel.querySelector("h2").click());
+  assert.ok(
+    document.querySelector(".hs-panel"),
+    "Inside press is not dismissal",
+  );
+  await act(async () =>
+    document
+      .querySelector("h1")
+      .dispatchEvent(new Event("pointerdown", { bubbles: true })),
+  );
+  assert.ok(
+    !document.querySelector(".hs-panel"),
+    "Outside press closes sources",
+  );
+  await click("Источники");
+  await act(async () =>
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
+  );
+  assert.ok(!document.querySelector(".hs-panel"));
+  assert.equal(document.activeElement.textContent, "Источники");
   await click("Источники");
   assert.ok(
     document.querySelector(".hrp-sources").textContent.includes("Roster"),
@@ -433,15 +466,13 @@ try {
     "Source answers must remain plain text",
   );
   await act(async () =>
-    document
-      .querySelector("dialog")
-      .dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Escape",
-          bubbles: true,
-          cancelable: true,
-        }),
-      ),
+    document.querySelector("dialog").dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
   );
   await settle();
   assert.equal(
@@ -472,7 +503,7 @@ try {
   await render("documents");
   assert.equal(document.querySelector('a[href^="javascript:"]'), null);
   await render("onboarding");
-  assert.ok(document.body.textContent.includes("Процесс не подключён"));
+  assert.ok(document.body.textContent.includes("Данные пока не подключены"));
   assert.ok(
     ![...document.querySelectorAll("button")].some((button) =>
       /создать|сохранить|согласовать/i.test(button.textContent),
@@ -483,12 +514,13 @@ try {
     document.body.textContent.includes("Не удалось прочитать данные раздела"),
   );
   await render("settings");
-  assert.equal(
-    document.querySelectorAll("tbody tr").length,
-    1,
-    "Settings preserves source coverage records",
+  assert.ok(
+    document.querySelector(".hs-expanded .hs-tab a"),
+    "Settings links directly to source tabs",
   );
-  assert.ok(document.querySelector("tbody").textContent.includes("Частично"));
+  assert.ok(
+    document.querySelector(".hs-expanded").textContent.includes("Roster"),
+  );
   globalThis.hrTestUser = {
     id: "owner-b",
     hr_preview_sections: ["overview", "employees"],

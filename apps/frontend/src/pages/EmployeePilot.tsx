@@ -1,14 +1,17 @@
+import { useState, type FormEvent } from "react";
 import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type FormEvent,
-} from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+  useEmployeePilot,
+  type EmployeeAct as Act,
+} from "../lib/useEmployeePilot";
+import {
+  Dialog,
+  Field,
+  RequestDetail,
+  Status,
+  requestPeriod,
+} from "../components/EmployeeRequestDialog";
 import { Link, useParams } from "react-router-dom";
 import {
-  ArrowUpRight,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -21,7 +24,6 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { ApiError, errorMessage, request } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import Select from "../components/Select";
 import { monthDays, previewDate } from "../lib/hrPreview";
@@ -33,7 +35,6 @@ import {
   isEmployeeSection,
   leaveTypes,
   requestStatuses,
-  type EmployeeAction,
   type EmployeeDocument,
   type EmployeeProfile,
   type EmployeeRequest,
@@ -43,9 +44,7 @@ import {
   type LeaveType,
   type RequestStatus,
 } from "../lib/employeePilot";
-import "./employee-pilot.css";
 
-type Act = (action: EmployeeAction, message?: string) => Promise<boolean>;
 type ModalState =
   | { kind: "request"; type: LeaveType }
   | { kind: "task" }
@@ -67,70 +66,26 @@ export default function EmployeePilot({
 }
 function Workspace({ section }: { section: EmployeeSection }) {
   const { user } = useAuth();
-  const client = useQueryClient();
-  const queryKey = ["employee-pilot", user?.id];
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) =>
-      request<EmployeeState>("/employee-pilot", { signal }),
-    enabled: user?.employee_pilot_enabled === true,
-    staleTime: 15_000,
-    retry: 1,
-  });
+  const { enabled, query, state, busy, act, error, setError, notice } =
+    useEmployeePilot();
   const [modal, setModal] = useState<ModalState>(null);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [reviewMode, setReviewMode] = useState(false);
-  const mutation = useMutation({
-    mutationFn: (action: EmployeeAction) => {
-      const current = client.getQueryData<EmployeeState>(queryKey);
-      if (!current) throw new Error("Сначала загрузите личный кабинет");
-      return request<EmployeeState>("/employee-pilot/actions", {
-        method: "POST",
-        body: JSON.stringify({ revision: current.revision, ...action }),
-      });
-    },
-    onSuccess: (state) => client.setQueryData(queryKey, state),
-  });
-  const act: Act = async (action, message = "Сохранено") => {
-    if (mutation.isPending) return false;
-    setError("");
-    setNotice("");
-    try {
-      await mutation.mutateAsync(action);
-      setNotice(message);
-      return true;
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        await query.refetch();
-        setError(errorMessage(e));
-      } else setError(errorMessage(e));
-      return false;
-    }
-  };
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 5000);
-    return () => clearTimeout(timer);
-  }, [notice]);
   const open = (value: ModalState) => {
     setError("");
     setModal(value);
   };
   const close = () => {
-    if (!mutation.isPending) {
+    if (!busy) {
       setModal(null);
       setError("");
     }
   };
-  if (user?.employee_pilot_enabled !== true)
+  if (!enabled || !user)
     return (
       <div className="ep-workspace">
         <p>Личный кабинет недоступен</p>
       </div>
     );
-  const state = query.data;
-  const common = { act, busy: mutation.isPending };
+  const common = { act, busy };
   const selectedRequest =
     modal?.kind === "request_detail"
       ? state?.requests.find((item) => item.id === modal.id)
@@ -143,21 +98,11 @@ function Workspace({ section }: { section: EmployeeSection }) {
     <section className="ep-workspace" aria-labelledby="ep-page-title">
       <header className="ep-header">
         <h1 id="ep-page-title">{employeeTitles[section]}</h1>
-        <span
-          className="ep-pilot"
-          title="Личный тестовый кабинет. Заявки сохраняются в Estimate и не отправляются в рабочий HR."
-        >
-          Пилот
-        </span>
         <div className="ep-header-actions">
           {section === "leave" && (
-            <button
-              className={`ep-text-button${reviewMode ? " is-active" : ""}`}
-              aria-pressed={reviewMode}
-              onClick={() => setReviewMode((value) => !value)}
-            >
-              Тест согласования
-            </button>
+            <Link className="ep-inline-link" to="/hr-preview/leave">
+              Согласование в HR
+            </Link>
           )}
           {section === "tasks" && state && (
             <button
@@ -218,9 +163,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
           {section === "overview" && (
             <Overview state={state} {...common} open={open} />
           )}
-          {section === "leave" && (
-            <Leave state={state} open={open} reviewMode={reviewMode} />
-          )}
+          {section === "leave" && <Leave state={state} open={open} />}
           {section === "tasks" && (
             <Tasks
               tasks={state.tasks}
@@ -248,12 +191,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
         </>
       ) : null}
       {modal?.kind === "request" && (
-        <Dialog
-          title="Новая заявка"
-          close={close}
-          busy={mutation.isPending}
-          error={error}
-        >
+        <Dialog title="Новая заявка" close={close} busy={busy} error={error}>
           <RequestForm
             type={modal.type}
             {...common}
@@ -263,12 +201,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
         </Dialog>
       )}
       {modal?.kind === "task" && (
-        <Dialog
-          title="Новая задача"
-          close={close}
-          busy={mutation.isPending}
-          error={error}
-        >
+        <Dialog title="Новая задача" close={close} busy={busy} error={error}>
           <TaskForm {...common} close={close} />
         </Dialog>
       )}
@@ -276,21 +209,17 @@ function Workspace({ section }: { section: EmployeeSection }) {
         <Dialog
           title={leaveTypes[selectedRequest.type]}
           close={close}
-          busy={mutation.isPending}
+          busy={busy}
           error={error}
         >
-          <RequestDetail
-            item={selectedRequest}
-            {...common}
-            reviewMode={reviewMode}
-          />
+          <RequestDetail item={selectedRequest} {...common} />
         </Dialog>
       )}
       {selectedDocument && (
         <Dialog
           title={selectedDocument.title}
           close={close}
-          busy={mutation.isPending}
+          busy={busy}
           error={error}
         >
           <DocumentDetail item={selectedDocument} {...common} />
@@ -299,22 +228,29 @@ function Workspace({ section }: { section: EmployeeSection }) {
     </section>
   );
 }
-function Status({ status }: { status: RequestStatus }) {
-  return (
-    <span className={`ep-status ep-status--${status}`}>
-      <i />
-      {requestStatuses[status]}
-    </span>
-  );
-}
-function Metric({ label, value }: { label: string; value: number | string }) {
-  return (
-    <div className="ep-metric">
+function Metric({
+  label,
+  value,
+  section,
+}: {
+  label: string;
+  value: number | string;
+  section?: EmployeeSection;
+}) {
+  const content = (
+    <>
       <strong>
         {typeof value === "number" ? value.toLocaleString("ru-RU") : value}
       </strong>
       <span>{label}</span>
-    </div>
+    </>
+  );
+  return section ? (
+    <Link className="ep-metric" to={`/employee-pilot/${section}`}>
+      {content}
+    </Link>
+  ) : (
+    <div className="ep-metric">{content}</div>
   );
 }
 function Overview({
@@ -329,30 +265,37 @@ function Overview({
   busy: boolean;
 }) {
   const pending = state.requests.filter((item) => item.status === "pending");
-  const tasks = state.tasks.filter((task) => !task.completed);
+  const tasks = state.tasks
+    .filter((task) => !task.completed)
+    .sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999"));
   const unread = state.documents.filter((item) => !item.acknowledged_at);
   return (
     <>
       <div className="ep-metrics">
-        <Metric label="Заявок на рассмотрении" value={pending.length} />
-        <Metric label="Открытых задач" value={tasks.length} />
-        <Metric label="Документов к прочтению" value={unread.length} />
+        <Metric
+          label="Заявок на рассмотрении"
+          value={pending.length}
+          section="leave"
+        />
+        <Metric label="Открытых задач" value={tasks.length} section="tasks" />
+        <Metric
+          label="Документов к прочтению"
+          value={unread.length}
+          section="documents"
+        />
       </div>
       <div className="ep-shortcuts">
         <button onClick={() => open({ kind: "request", type: "annual" })}>
           <CalendarDays size={17} />
           Запросить отпуск
-          <ArrowUpRight size={15} />
         </button>
         <button onClick={() => open({ kind: "request", type: "sick" })}>
           <Plus size={17} />
           Сообщить о больничном
-          <ArrowUpRight size={15} />
         </button>
         <button onClick={() => open({ kind: "task" })}>
           <List size={17} />
           Добавить задачу
-          <ArrowUpRight size={15} />
         </button>
       </div>
       <div className="ep-overview-grid">
@@ -392,9 +335,7 @@ function Overview({
             ))}
           </ol>
         ) : (
-          <p className="ep-empty-inline">
-            Здесь появятся ваши заявки и выполненные действия
-          </p>
+          <p className="ep-empty-inline">Действий пока нет</p>
         )}
       </section>
     </>
@@ -412,12 +353,7 @@ function SectionHeading({
   return (
     <div className="ep-section-heading">
       <h2>{title}</h2>
-      {href && (
-        <Link to={`/employee-pilot/${href}`}>
-          {label}
-          <ArrowUpRight size={14} />
-        </Link>
-      )}
+      {href && <Link to={`/employee-pilot/${href}`}>{label}</Link>}
     </div>
   );
 }
@@ -457,11 +393,7 @@ function RequestsTable({
                   {leaveTypes[item.type]}
                 </button>
               </td>
-              <td>
-                {previewDate(item.start_date)}
-                {item.end_date !== item.start_date &&
-                  ` — ${previewDate(item.end_date)}`}
-              </td>
+              <td>{requestPeriod(item)}</td>
               <td className="ep-number" title="Календарные дни">
                 {item.days}
               </td>
@@ -490,11 +422,9 @@ function RequestsTable({
 function Leave({
   state,
   open,
-  reviewMode,
 }: {
   state: EmployeeState;
   open: (value: ModalState) => void;
-  reviewMode: boolean;
 }) {
   const [view, setView] = useState<"list" | "calendar">("list");
   const [status, setStatus] = useState("");
@@ -503,15 +433,6 @@ function Leave({
   );
   return (
     <>
-      {reviewMode && (
-        <div className="ep-review-banner">
-          <strong>Тест HR</strong>
-          <span>
-            Открой заявку для одобрения или отказа. Изменяются только заявки
-            пилота.
-          </span>
-        </div>
-      )}
       <div className="ep-metrics ep-metrics--small">
         <Metric
           label="На рассмотрении"
@@ -537,7 +458,11 @@ function Leave({
           </button>
           <button
             aria-pressed={view === "calendar"}
-            onClick={() => setView("calendar")}
+            onClick={() => {
+              if (status === "cancelled" || status === "rejected")
+                setStatus("");
+              setView("calendar");
+            }}
           >
             Календарь
           </button>
@@ -549,29 +474,26 @@ function Leave({
             onChange={(e) => setStatus(e.target.value)}
           >
             <option value="">Все статусы</option>
-            {Object.entries(requestStatuses).map(([value, label]) => (
-              <option value={value} key={value}>
-                {label}
-              </option>
-            ))}
+            {Object.entries(requestStatuses)
+              .filter(
+                ([value]) =>
+                  view === "list" ||
+                  value === "pending" ||
+                  value === "approved",
+              )
+              .map(([value, label]) => (
+                <option value={value} key={value}>
+                  {label}
+                </option>
+              ))}
           </Select>
         </div>
       </div>
       {view === "list" ? (
-        <>
-          <RequestsTable
-            items={items}
-            open={(id) => open({ kind: "request_detail", id })}
-          />
-          {!state.requests.length && (
-            <button
-              className="ep-text-button"
-              onClick={() => open({ kind: "request", type: "annual" })}
-            >
-              Создать первую заявку <ArrowUpRight size={14} />
-            </button>
-          )}
-        </>
+        <RequestsTable
+          items={items}
+          open={(id) => open({ kind: "request_detail", id })}
+        />
       ) : (
         <LeaveCalendar
           requests={items}
@@ -809,7 +731,7 @@ function TaskRow({
         <span>{task.title}</span>
       </label>
       <span className="ep-task-category">
-        {task.category === "onboarding" ? "Старт кабинета" : "Личная"}
+        {task.category === "onboarding" ? "Адаптация" : "Личная"}
       </span>
       {task.due_date && (
         <time className={overdue ? "ep-overdue" : undefined}>
@@ -828,7 +750,7 @@ function Documents({
 }) {
   return (
     <>
-      <SectionHeading title="Памятки пилота" />
+      <SectionHeading title="Памятки" />
       <div className="ep-documents">
         {documents.map((item) => (
           <button
@@ -855,9 +777,7 @@ function Documents({
       </div>
       <section className="ep-personal-documents">
         <SectionHeading title="Личные документы" />
-        <p className="ep-empty-inline">
-          Личные документы ещё не привязаны к аккаунту
-        </p>
+        <p className="ep-empty-inline">Документов пока нет</p>
       </section>
     </>
   );
@@ -891,32 +811,27 @@ function Onboarding({
         />
       </div>
       <div>
-        {items.map((task, index) => (
+        {items.map((task) => (
           <section className="ep-onboarding-step" key={task.id}>
-            <span
-              className={`ep-step-number${task.completed ? " is-done" : ""}`}
-            >
-              {task.completed ? <Check size={16} /> : index + 1}
-            </span>
             <div>
               <TaskRow task={task} act={act} busy={busy} />
               {task.id === "profile" ? (
                 <Link className="ep-inline-link" to="/employee-pilot/profile">
-                  Открыть профиль <ArrowUpRight size={14} />
+                  Открыть профиль
                 </Link>
               ) : task.id === "handbook" ? (
                 <button
                   className="ep-text-button"
                   onClick={() => open({ kind: "document", id: "welcome" })}
                 >
-                  Открыть памятку <ArrowUpRight size={14} />
+                  Открыть памятку
                 </button>
               ) : task.id === "first-request" ? (
                 <button
                   className="ep-text-button"
                   onClick={() => open({ kind: "request", type: "annual" })}
                 >
-                  Создать заявку <ArrowUpRight size={14} />
+                  Создать заявку
                 </button>
               ) : null}
             </div>
@@ -940,11 +855,15 @@ function Profile({
   busy: boolean;
 }) {
   const initial = { ...profile, display_name: profile.display_name || name };
-  const [values, setValues] = useState(initial);
+  const [draft, setDraft] = useState<Partial<EmployeeProfile>>({});
+  const values = { ...initial, ...draft };
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    await act({ action: "profile_update", ...values }, "Контакты сохранены");
+    if (
+      await act({ action: "profile_update", ...values }, "Контакты сохранены")
+    )
+      setDraft({});
   };
   return (
     <form className="ep-profile-form" onSubmit={(e) => void submit(e)}>
@@ -966,11 +885,12 @@ function Profile({
         <Field label="Имя и фамилия">
           <input
             name="display_name"
+            disabled={busy}
             value={values.display_name}
-            maxLength={160}
+            maxLength={120}
             required
             onChange={(e) =>
-              setValues({ ...values, display_name: e.target.value })
+              setDraft({ ...draft, display_name: e.target.value })
             }
           />
         </Field>
@@ -978,10 +898,11 @@ function Profile({
           <input
             type="email"
             name="contact_email"
+            disabled={busy}
             value={values.contact_email}
             maxLength={254}
             onChange={(e) =>
-              setValues({ ...values, contact_email: e.target.value })
+              setDraft({ ...draft, contact_email: e.target.value })
             }
           />
         </Field>
@@ -989,17 +910,19 @@ function Profile({
           <input
             type="tel"
             name="phone"
+            disabled={busy}
             value={values.phone}
             maxLength={80}
-            onChange={(e) => setValues({ ...values, phone: e.target.value })}
+            onChange={(e) => setDraft({ ...draft, phone: e.target.value })}
           />
         </Field>
         <Field label="Город / страна">
           <input
             name="location"
+            disabled={busy}
             value={values.location}
             maxLength={160}
-            onChange={(e) => setValues({ ...values, location: e.target.value })}
+            onChange={(e) => setDraft({ ...draft, location: e.target.value })}
           />
         </Field>
       </div>
@@ -1016,21 +939,13 @@ function Profile({
             type="button"
             className="ep-text-button"
             disabled={busy}
-            onClick={() => setValues(initial)}
+            onClick={() => setDraft({})}
           >
             Сбросить изменения
           </button>
         )}
       </div>
     </form>
-  );
-}
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="ep-field">
-      <span>{label}</span>
-      {children}
-    </label>
   );
 }
 function RequestForm({
@@ -1071,7 +986,7 @@ function RequestForm({
           end_date: end,
           comment,
         },
-        "Заявка отправлена на тестовое согласование",
+        "Заявка отправлена на согласование в HR",
       )
     )
       close();
@@ -1145,9 +1060,7 @@ function RequestForm({
         </p>
       )}
       <div className="ep-form-footer">
-        <span className="ep-form-note">
-          Тестовая заявка · без уведомлений HR
-        </span>
+        <span className="ep-form-note">Тестовая заявка · только для вас</span>
         <button
           type="button"
           className="ep-button"
@@ -1227,154 +1140,6 @@ function TaskForm({
     </form>
   );
 }
-function RequestDetail({
-  item,
-  act,
-  busy,
-  reviewMode,
-}: {
-  item: EmployeeRequest;
-  act: Act;
-  busy: boolean;
-  reviewMode: boolean;
-}) {
-  const [comment, setComment] = useState("");
-  const [confirmCancel, setConfirmCancel] = useState(false);
-  return (
-    <>
-      <div className="ep-request-status">
-        <Status status={item.status} />
-      </div>
-      <dl className="ep-details">
-        <div>
-          <dt>Период</dt>
-          <dd>
-            {previewDate(item.start_date)} — {previewDate(item.end_date)}
-          </dd>
-        </div>
-        <div>
-          <dt>Длительность</dt>
-          <dd>
-            {countLabel(
-              item.days,
-              "календарный день",
-              "календарных дня",
-              "календарных дней",
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Подана</dt>
-          <dd>{previewDate(item.created_at, true)}</dd>
-        </div>
-        {item.comment && (
-          <div>
-            <dt>Комментарий</dt>
-            <dd>{item.comment}</dd>
-          </div>
-        )}
-        {item.reviewed_at && (
-          <div>
-            <dt>Решение в пилоте</dt>
-            <dd>{previewDate(item.reviewed_at, true)}</dd>
-          </div>
-        )}
-        {item.review_comment && (
-          <div>
-            <dt>Комментарий HR</dt>
-            <dd>{item.review_comment}</dd>
-          </div>
-        )}
-      </dl>
-      {item.status === "pending" &&
-        (reviewMode ? (
-          <section className="ep-review-controls">
-            <h3>Тест согласования HR</h3>
-            <Field label="Комментарий к решению">
-              <textarea
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                maxLength={2000}
-                rows={3}
-                placeholder="Для отказа укажите причину"
-              />
-            </Field>
-            <div className="ep-form-footer">
-              <button
-                className="ep-button ep-button--danger"
-                disabled={busy || !comment.trim()}
-                onClick={() =>
-                  void act(
-                    {
-                      action: "request_review",
-                      request_id: item.id,
-                      decision: "rejected",
-                      comment,
-                    },
-                    "Заявка отклонена в пилоте",
-                  )
-                }
-              >
-                Отклонить
-              </button>
-              <button
-                className="ep-button ep-button--primary"
-                disabled={busy}
-                onClick={() =>
-                  void act(
-                    {
-                      action: "request_review",
-                      request_id: item.id,
-                      decision: "approved",
-                      comment,
-                    },
-                    "Заявка одобрена в пилоте",
-                  )
-                }
-              >
-                Одобрить
-              </button>
-            </div>
-          </section>
-        ) : (
-          <div className="ep-form-footer">
-            {confirmCancel ? (
-              <>
-                <span>Отозвать эту заявку?</span>
-                <button
-                  className="ep-button"
-                  disabled={busy}
-                  onClick={() => setConfirmCancel(false)}
-                >
-                  Оставить
-                </button>
-                <button
-                  className="ep-button ep-button--danger"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(
-                      { action: "request_cancel", request_id: item.id },
-                      "Заявка отозвана",
-                    )
-                  }
-                >
-                  Да, отозвать
-                </button>
-              </>
-            ) : (
-              <button
-                className="ep-button"
-                disabled={busy}
-                onClick={() => setConfirmCancel(true)}
-              >
-                Отозвать заявку
-              </button>
-            )}
-          </div>
-        ))}
-    </>
-  );
-}
 function DocumentDetail({
   item,
   act,
@@ -1413,75 +1178,5 @@ function DocumentDetail({
         )}
       </div>
     </>
-  );
-}
-function Dialog({
-  title,
-  children,
-  close,
-  busy,
-  error,
-}: {
-  title: string;
-  children: ReactNode;
-  close: () => void;
-  busy: boolean;
-  error: string;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const dialog = ref.current;
-    dialog?.showModal();
-    closeRef.current?.focus();
-    return () => {
-      dialog?.close();
-      previous?.focus();
-    };
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="ep-dialog"
-      aria-labelledby="ep-dialog-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) {
-          const box = e.currentTarget.getBoundingClientRect();
-          if (
-            e.clientX < box.left ||
-            e.clientX > box.right ||
-            e.clientY < box.top ||
-            e.clientY > box.bottom
-          )
-            close();
-        }
-      }}
-    >
-      <header>
-        <h2 id="ep-dialog-title">{title}</h2>
-        <button
-          ref={closeRef}
-          className="ep-icon-button"
-          aria-label="Закрыть"
-          disabled={busy}
-          onClick={close}
-        >
-          <X size={18} />
-        </button>
-      </header>
-      <div className="ep-dialog-body">
-        {error && (
-          <p className="ep-feedback ep-feedback--error" role="alert">
-            {error}
-          </p>
-        )}
-        {children}
-      </div>
-    </dialog>
   );
 }

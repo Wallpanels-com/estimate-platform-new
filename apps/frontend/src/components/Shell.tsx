@@ -1,3 +1,4 @@
+import { useEmployeePilot } from "../lib/useEmployeePilot";
 import { useQueryClient } from "@tanstack/react-query";
 import { paymentsQuery } from "../lib/paymentQuery";
 import { useEffect, useRef, useState } from "react";
@@ -44,6 +45,7 @@ export default function Shell() {
   const { user, signOut } = useAuth();
   const { pathname } = useLocation();
   const client = useQueryClient();
+  const { pendingCount } = useEmployeePilot({ watch: true });
   const warmPayments = () => {
     if (!user?.workspace_preview_enabled || !canAccess(user, "payments"))
       return;
@@ -111,8 +113,8 @@ export default function Shell() {
                 Payments
               </NavLink>
             )}
-            <HRPreviewNavigation />
-            <HRDesignNavigation />
+            <HRPreviewNavigation pendingCount={pendingCount} />
+            <HRDesignNavigation pendingCount={pendingCount} />
             <EmployeeNavigation />
             {(
               [
@@ -248,8 +250,14 @@ export default function Shell() {
               <span className="nav-label">{t("HR department")}</span>
             </NavLink>
           ) : null}
-          <HRPreviewNavigation collapsed={collapsed} />
-          <HRDesignNavigation collapsed={collapsed} />
+          <HRPreviewNavigation
+            pendingCount={pendingCount}
+            collapsed={collapsed}
+          />
+          <HRDesignNavigation
+            pendingCount={pendingCount}
+            collapsed={collapsed}
+          />
           <EmployeeNavigation collapsed={collapsed} />
           {canAccess(user, "users") ? (
             <NavLink

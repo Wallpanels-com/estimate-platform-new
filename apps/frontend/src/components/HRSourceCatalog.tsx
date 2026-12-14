@@ -1,246 +1,387 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowUpRight,
   ChevronDown,
+  ExternalLink,
   FileSpreadsheet,
   FolderOpen,
+  RefreshCw,
   Search,
+  X,
 } from "lucide-react";
 import { request } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
   previewDate,
-  previewText,
   safePreviewUrl,
   type HRPreviewData,
-  type PreviewRow,
+  type PreviewSource,
 } from "../lib/hrPreview";
-import {
-  type HRSourceOrigin,
-  hrSourcePageDescriptions,
-} from "../lib/hrSourceOrigins";
+import type { HRSourceOrigin } from "../lib/hrSourceOrigins";
+import { countLabel } from "../lib/employeePilot";
+import "./hr-sources.css";
 
 function SourceAnchor({
   url,
   children,
+  title,
 }: {
   url?: string;
-  children: React.ReactNode;
+  children: ReactNode;
+  title?: string;
 }) {
   const href = safePreviewUrl(url);
   return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer">
+    <a href={href} target="_blank" rel="noopener noreferrer" title={title}>
       {children}
-      <ArrowUpRight size={14} />
     </a>
   ) : (
     <span>{children}</span>
+  );
+}
+function needsAttention(source: PreviewSource) {
+  return (
+    !!source.error ||
+    ["stale", "error", "unavailable"].includes(source.state || "")
+  );
+}
+function sourceStatus(source: PreviewSource, mode: unknown) {
+  if (needsAttention(source)) {
+    return source.error_code && source.error ? source.error : "Не обновлено";
+  }
+  if (source.sync_mode === "manual") return "Вручную через Drive";
+  if (
+    source.sync_mode === "automatic" ||
+    /public_export_readonly|service_account_readonly/.test(String(mode))
+  )
+    return "Автоматически";
+  return source.last_success_at ? "Загружено" : "Нет данных";
+}
+export function SourceStatus({
+  data,
+  checkedAt,
+}: {
+  data?: HRPreviewData;
+  checkedAt?: string | null;
+}) {
+  if (!data?.sources.length) return null;
+  const failures = data.sources.filter(needsAttention).length;
+  if (failures)
+    return (
+      <span className="hs-warning">
+        Не обновлено {failures} из {data.sources.length}
+      </span>
+    );
+  const stamp =
+    checkedAt ||
+    (data.sources.length === 1
+      ? data.sources[0].last_success_at
+      : data.checked_at);
+  return stamp ? (
+    <span title="Последняя проверка по Киеву">
+      Проверено {previewDate(stamp, true)}
+    </span>
+  ) : null;
+}
+export function HRSourcePanel({
+  data,
+  variant,
+  close,
+  loading,
+  reload,
+  readings,
+}: {
+  data?: HRPreviewData;
+  variant: "hr3" | "hrp";
+  close: () => void;
+  loading: boolean;
+  reload: () => void;
+  readings?: Record<string, string>;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const dismiss = useRef(close);
+  dismiss.current = close;
+  const id = variant + "-source-panel";
+  useEffect(() => {
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[aria-controls="' + id + '"]',
+    );
+    const outside = (e: Event) => {
+      if (
+        panel.current?.contains(e.target as Node) ||
+        trigger?.contains(e.target as Node)
+      )
+        return;
+      dismiss.current();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      dismiss.current();
+      trigger?.focus();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("click", outside, true);
+    document.addEventListener("keydown", escape, true);
+    panel.current?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("click", outside, true);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [id]);
+  return (
+    <aside
+      ref={panel}
+      id={id}
+      className="hs-panel"
+      aria-label="Источники данных"
+      tabIndex={-1}
+    >
+      <header>
+        <h2>Источники</h2>
+        <button
+          type="button"
+          className={variant + "-icon-button"}
+          aria-label="Проверить обновления"
+          title={loading ? "Идёт проверка" : "Проверить обновления"}
+          disabled={loading}
+          onClick={reload}
+        >
+          <RefreshCw size={16} />
+        </button>
+        <button
+          type="button"
+          className={variant + "-icon-button"}
+          onClick={() => {
+            close();
+            document
+              .querySelector<HTMLButtonElement>(
+                'button[aria-controls="' + id + '"]',
+              )
+              ?.focus();
+          }}
+          aria-label="Закрыть источники"
+        >
+          <X size={18} />
+        </button>
+      </header>
+      {data ? (
+        <HRSourceCatalog data={data} variant={variant} readings={readings} />
+      ) : (
+        <p role="status">{loading ? "Загрузка…" : "Нет данных"}</p>
+      )}
+    </aside>
   );
 }
 
 export function HRSourceCatalog({
   data,
   expanded = false,
+  readings,
+  variant = "hr3",
 }: {
   data: HRPreviewData;
   expanded?: boolean;
+  readings?: Record<string, string>;
+  variant?: "hrp" | "hr3";
 }) {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
+  const [attention, setAttention] = useState(false);
   const coverage = useQuery({
     queryKey: ["hr-design", user?.id, "settings"],
     queryFn: ({ signal }) =>
       request<HRPreviewData>("/hr-design/settings", { signal }),
-    enabled: user?.hr_design_enabled === true && data.section !== "settings",
+    enabled:
+      variant === "hr3" &&
+      user?.hr_design_enabled === true &&
+      data.section !== "settings" &&
+      data.sources.length > 0,
     staleTime: 60_000,
     retry: 1,
   });
   const coverageRows =
-    data.section === "settings" ? data.rows : coverage.data?.rows || [];
-  const matches = data.sources.filter((source) =>
-    `${source.title} ${source.tabs?.map((tab) => tab.title).join(" ")}`
-      .toLocaleLowerCase()
-      .includes(search.trim().toLocaleLowerCase()),
-  );
-  const counts = useMemo(() => {
-    const result = new Map<string, number>();
-    if (
-      ["employees", "leave", "documents", "recruitment"].includes(data.section)
-    )
-      data.rows.forEach((row) => {
-        const key = `${row.source_id}:${row.source_tab}`;
-        result.set(key, (result.get(key) || 0) + 1);
-      });
-    return result;
-  }, [data]);
-  const countable = ["employees", "leave", "documents", "recruitment"].includes(
-    data.section,
-  );
-  const rowMap = useMemo(
+    data.section === "settings"
+      ? data.rows
+      : variant === "hr3" && user?.hr_design_enabled
+        ? coverage.data?.rows
+        : undefined;
+  const rows = useMemo(
     () =>
       new Map(
-        coverageRows.map((row) => [`${row.source_id}:${row.source_tab}`, row]),
+        coverageRows?.map((row) => [row.source_id + ":" + row.source_tab, row]),
       ),
     [coverageRows],
   );
+  const countable = ["employees", "leave", "documents", "recruitment"].includes(
+    data.section,
+  );
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    if (countable)
+      for (const row of data.rows) {
+        const key = row.source_id + ":" + row.source_tab;
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+    return map;
+  }, [data.rows, countable]);
+  const errors = data.sources.filter(needsAttention).length;
+  const query = search.trim().toLocaleLowerCase();
+  const matches = data.sources.filter(
+    (source) =>
+      (!attention || !errors || needsAttention(source)) &&
+      [source.title, ...(source.tabs || []).map((tab) => tab.title)].some(
+        (name) => name.toLocaleLowerCase().includes(query),
+      ),
+  );
+  const searchable = data.sources.length > 3 || expanded;
   return (
     <section
-      className={`hr3-catalog${expanded ? " hr3-catalog--full" : ""}`}
+      className={
+        "hs-list " +
+        (variant === "hrp" ? "hrp-sources" : "hr3-catalog") +
+        (expanded ? " hs-expanded" : "")
+      }
       aria-label="Карта источников"
     >
-      {expanded && (
-        <div className="hr3-catalog-heading">
-          <div>
-            <h2>Подключённые таблицы</h2>
-            <p>
-              {data.sources.length} книг ·{" "}
-              {data.sources.reduce(
-                (total, source) => total + (source.tabs?.length || 0),
-                0,
-              )}{" "}
-              листов
-            </p>
-          </div>
-          <label className="hr3-search">
+      {searchable && (
+        <div className="hs-tools hr3-catalog-heading">
+          {expanded && (
+            <h2>
+              {countLabel(data.sources.length, "таблица", "таблицы", "таблиц")}{" "}
+              ·{" "}
+              {countLabel(
+                data.sources.reduce((sum, s) => sum + (s.tabs?.length || 0), 0),
+                "лист",
+                "листа",
+                "листов",
+              )}
+            </h2>
+          )}
+          <label>
             <Search size={16} />
             <input
               aria-label="Поиск источника"
-              placeholder="Название таблицы или листа"
+              placeholder="Таблица или лист"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(e) => setSearch(e.target.value)}
             />
           </label>
+          {!!errors && (
+            <button
+              className="hs-filter"
+              aria-pressed={attention}
+              onClick={() => setAttention((v) => !v)}
+            >
+              Не обновлено · {errors}
+            </button>
+          )}
         </div>
       )}
-      {!expanded && (
-        <p className="hr3-catalog-intro">
-          {hrSourcePageDescriptions[data.section]}
-        </p>
-      )}
-      {matches.length === 0 && (
-        <p className="hr3-catalog-empty">
-          {data.sources.length
-            ? "Источники не найдены"
-            : "Источник пока не подключён"}
-        </p>
-      )}
-      {matches.map((source) => {
-        const origin = (source as typeof source & { origin?: HRSourceOrigin })
-          .origin;
-        const tabs = source.tabs || [];
-        const rows = coverageRows.filter((row) => row.source_id === source.id);
-        const mode = previewText(rows[0]?.mode);
-        const stale = source.state === "stale" || !!source.error;
-        const automatic =
-          /public_export_readonly|service_account_readonly/.test(mode);
-        const sourceCount = [...counts]
-          .filter(([key]) => key.startsWith(source.id + ":"))
-          .reduce((sum, [, count]) => sum + count, 0);
-        return (
-          <details
-            className="hr3-catalog-source"
-            key={source.id}
-            open={!expanded && matches.length <= 2 ? true : undefined}
-          >
-            <summary>
-              <span className="hr3-catalog-icon">
-                <FileSpreadsheet size={18} />
-              </span>
-              <span className="hr3-catalog-name">
-                <strong>{source.title.trim()}</strong>
-                <span>
-                  {countable
-                    ? `${sourceCount.toLocaleString("ru-RU")} записей на странице · `
-                    : ""}
-                  {tabs.length} листов
-                </span>
-              </span>
-              <span className={`hr3-catalog-state${stale ? " is-stale" : ""}`}>
-                {stale
-                  ? "Сохранённая копия"
-                  : automatic
-                    ? "Авточтение"
-                    : "Срез данных"}
-              </span>
-              <ChevronDown size={16} />
-            </summary>
-            <div className="hr3-catalog-content">
-              <div className="hr3-catalog-actions">
-                <SourceAnchor url={source.url}>
-                  Открыть Google Sheets
-                </SourceAnchor>
-                {origin?.parentUrl && origin.parentUrl !== source.url && (
-                  <SourceAnchor url={origin.parentUrl}>
-                    <FolderOpen size={14} />
-                    {origin.parentTitle}
+      <div className="hs-scroll">
+        {!matches.length && (
+          <p>
+            {data.sources.length
+              ? "Ничего не найдено"
+              : "Таблицы не подключены"}
+          </p>
+        )}
+        {matches.map((source) => {
+          const origin = (source as PreviewSource & { origin?: HRSourceOrigin })
+            .origin;
+          const tabs = source.tabs || [];
+          const count = tabs.reduce(
+            (sum, tab) => sum + (counts.get(source.id + ":" + tab.title) || 0),
+            0,
+          );
+          const mode = rows.get(source.id + ":" + tabs[0]?.title)?.mode;
+          const time =
+            readings?.[source.id] ||
+            source.last_success_at ||
+            source.captured_at;
+          const direct = source.url?.split("#")[0];
+          const status = sourceStatus(source, mode);
+          return (
+            <details
+              className="hs-book hr3-catalog-source"
+              key={source.id}
+              open={matches.length === 1 || undefined}
+            >
+              <summary>
+                <FileSpreadsheet size={18} aria-hidden />
+                <span className="hs-name">
+                  <SourceAnchor title="Открыть Google Sheets" url={source.url}>
+                    {source.title.trim()} <ExternalLink size={13} />
                   </SourceAnchor>
-                )}
-              </div>
-              <dl className="hr3-catalog-meta">
-                <div>
-                  <dt>Откуда ссылка</dt>
-                  <dd>
-                    {origin?.note ||
-                      "Происхождение ссылки отдельно не подтверждено"}
-                  </dd>
-                </div>
-                <div>
-                  <dt>На этой странице</dt>
-                  <dd>
+                  <small>
                     {countable
-                      ? sourceCount
-                        ? `Отображаются ${sourceCount.toLocaleString("ru-RU")} записей из листов, отмеченных ниже.`
-                        : "Книга сохранена в источниках, но её строки не включены в этот рабочий список."
-                      : data.section === "settings"
-                        ? "Реестр листов и состояния чтения. Непустые строки не равны числу кандидатов."
-                        : "Сводные показатели. Подробные записи — в соответствующих разделах."}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Обновление</dt>
-                  <dd>
-                    {stale
-                      ? "Последняя попытка чтения не удалась. Используется последняя сохранённая копия."
-                      : automatic
-                        ? "Сервер проверяет Google Sheets каждые 5 минут, только чтение."
-                        : "Сохранённый срез. Автоматическое чтение этой книги не подтверждено."}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Успешное чтение</dt>
-                  <dd>{previewDate(source.last_success_at, true)}</dd>
-                </div>
-              </dl>
-              <div className="hr3-catalog-tabs">
+                      ? countLabel(count, "запись", "записи", "записей") + " · "
+                      : ""}
+                    {countLabel(tabs.length, "лист", "листа", "листов")}
+                  </small>
+                </span>
+                <span
+                  className={
+                    "hs-fresh" + (needsAttention(source) ? " hs-warning" : "")
+                  }
+                >
+                  <span>{status}</span>
+                  {time && (
+                    <time
+                      title="Последнее успешное обновление по Киеву"
+                      dateTime={time}
+                    >
+                      {previewDate(time, true)}
+                    </time>
+                  )}
+                </span>
+                <ChevronDown size={16} aria-hidden />
+              </summary>
+              <div className="hs-details">
+                {origin && (
+                  <div className="hs-origin">
+                    {origin.parentUrl && origin.parentUrl !== source.url && (
+                      <SourceAnchor url={origin.parentUrl}>
+                        <FolderOpen size={14} /> {origin.parentTitle}
+                      </SourceAnchor>
+                    )}{" "}
+                    {origin.note && <span>{origin.note}</span>}
+                  </div>
+                )}
                 {tabs.map((tab) => {
-                  const key = `${source.id}:${tab.title}`;
+                  const key = source.id + ":" + tab.title;
                   const count = counts.get(key) || 0;
-                  const record: PreviewRow | undefined = rowMap.get(key);
+                  const record = rows.get(key);
                   const url =
-                    source.url && tab.sheet_id !== null
-                      ? `${source.url.split("#")[0]}#gid=${tab.sheet_id}`
+                    direct && Number.isInteger(tab.sheet_id)
+                      ? direct + "#gid=" + tab.sheet_id
                       : source.url;
                   return (
-                    <div key={key}>
+                    <div key={key} className="hs-tab">
                       <SourceAnchor url={url}>{tab.title}</SourceAnchor>
                       <span>
                         {countable
                           ? count
-                            ? `${count.toLocaleString("ru-RU")} записей здесь`
+                            ? countLabel(count, "запись", "записи", "записей")
                             : "Не включён в список"
                           : record
-                            ? `${Number(record.row_count || 0).toLocaleString("ru-RU")} непустых строк`
-                            : "Лист источника"}
+                            ? countLabel(
+                                Number(record.row_count || 0),
+                                "непустая строка",
+                                "непустые строки",
+                                "непустых строк",
+                              )
+                            : ""}
                       </span>
                     </div>
                   );
                 })}
               </div>
-            </div>
-          </details>
-        );
-      })}
+            </details>
+          );
+        })}
+      </div>
     </section>
   );
 }

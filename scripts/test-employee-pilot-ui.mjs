@@ -17,7 +17,6 @@ for (const key of [
   "HTMLTextAreaElement",
   "HTMLSelectElement",
   "HTMLDialogElement",
-  "Event",
   "MouseEvent",
   "KeyboardEvent",
   "Node",
@@ -36,6 +35,9 @@ window.matchMedia = () => ({
   removeEventListener() {},
 });
 window.scrollTo = () => {};
+// Keep the native Event global for Node's real BroadcastChannel.
+const Event = dom.window.Event;
+window.BroadcastChannel = globalThis.BroadcastChannel;
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
 };
@@ -207,11 +209,12 @@ await mkdir(resolve(".local"), { recursive: true });
 const dir = await mkdtemp(resolve(".local/employee-pilot-ui-"));
 let root;
 let client;
+let secondClient;
 let act;
 try {
   const bundle = await build({
     stdin: {
-      contents: `export {default as EmployeePilot} from './apps/frontend/src/pages/EmployeePilot'; export {employeeToday,calendarDayCount} from './apps/frontend/src/lib/employeePilot'; export {previewDate} from './apps/frontend/src/lib/hrPreview'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter} from 'react-router-dom'; export {QueryClient,QueryClientProvider} from '@tanstack/react-query';`,
+      contents: `export {default as HRRequests} from './apps/frontend/src/components/HRRequests'; export {useEmployeePilot} from './apps/frontend/src/lib/useEmployeePilot'; export {default as EmployeePilot} from './apps/frontend/src/pages/EmployeePilot'; export {employeeToday,calendarDayCount} from './apps/frontend/src/lib/employeePilot'; export {previewDate} from './apps/frontend/src/lib/hrPreview'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter} from 'react-router-dom'; export {QueryClient,QueryClientProvider} from '@tanstack/react-query';`,
       resolveDir: process.cwd(),
       loader: "tsx",
     },
@@ -251,6 +254,8 @@ try {
   const mod = await import(pathToFileURL(file).href);
   const {
     EmployeePilot,
+    HRRequests,
+    useEmployeePilot,
     employeeToday,
     calendarDayCount,
     previewDate,
@@ -273,18 +278,39 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 15));
     });
   };
-  const render = async (section) => {
+  secondClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: 0 },
+    },
+  });
+  function Counter({ tab }) {
+    const { pendingCount, enabled } = useEmployeePilot({ watch: true });
+    return enabled ? h("span", { id: tab }, pendingCount) : null;
+  }
+  // Two separate QueryClient instances behave like two open browser tabs.
+  const render = async (section, hr = null) => {
     await act(async () =>
-      root.render(
+      root.render([
         h(
           QueryClientProvider,
-          { client },
+          { client, key: "employee" },
+          h(Counter, { tab: "employee-count" }),
           h(MemoryRouter, null, h(EmployeePilot, { section })),
         ),
-      ),
+        hr &&
+          h(
+            QueryClientProvider,
+            { client: secondClient, key: "hr" },
+            h(Counter, { tab: "hr-count" }),
+            h(MemoryRouter, null, h(HRRequests, hr)),
+          ),
+      ]),
     );
     await settle();
   };
+  const preview = { section: "overview", basePath: "/hr-preview" };
+  const design = { section: "leave", basePath: "/hr-design" };
   const find = (selector, within = document) => {
     const node = within.querySelector(selector);
     assert.ok(node, `Missing ${selector}`);
@@ -417,9 +443,34 @@ try {
   );
   await close();
 
-  await createRequest(date(1, 5), date(1, 6));
-  await click(button("Тест согласования"));
-  await click(find(".ep-row-button"));
+  assert.equal(
+    find('a[href="/hr-preview/leave"]').textContent,
+    "Согласование в HR",
+  );
+  assert.equal(document.body.textContent.includes("Тест согласования"), false);
+  await render("leave", preview);
+  assert.equal(
+    document.querySelector(".hri-inbox"),
+    null,
+    "No cancelled items on HR overview",
+  );
+  await createRequest(date(1, 5), date(1, 6), hostile);
+  await settle();
+  assert.equal(find("#employee-count").textContent, "1");
+  assert.equal(
+    find("#hr-count").textContent,
+    "1",
+    "HR tab received the employee submission",
+  );
+  assert.ok(
+    find(".hri-entry").textContent.includes(employeeTestUser.name),
+    "Fallback to user name before profile saved",
+  );
+  assert.ok(find(".hri-entry").textContent.includes("На рассмотрении"));
+  assert.ok(find('.hri-inbox a[href="/hr-preview/leave"]'));
+  await click(find(".hri-entry"));
+  assert.ok(dialog().textContent.includes(hostile));
+  assert.equal(dialog().querySelector("img"), null);
   assert.equal(
     button("Отклонить", dialog()).disabled,
     true,
@@ -430,19 +481,48 @@ try {
     "Одобрить",
   );
   await click(button("Одобрить", dialog()));
+  await settle();
   assert.equal(state.requests[0].status, "approved");
   assert.equal(dialog().querySelector(".ep-review-controls"), null);
+  assert.equal(find("#employee-count").textContent, "0");
+  assert.equal(find("#hr-count").textContent, "0");
+  assert.ok(
+    find(".ep-table tbody tr").textContent.includes("Одобрено"),
+    "Decision arrived back in employee tab",
+  );
   await close();
+  await render("leave", design);
+  await click(find(".hri-toggle"));
+  assert.equal(
+    document.querySelectorAll(".hri-entry").length,
+    2,
+    "HR3 shares approval and cancellation history",
+  );
+  await click(find(".hri-entry"));
+  assert.ok(dialog().textContent.includes("Одобрено"));
+  assert.equal(dialog().querySelector(".ep-review-controls"), null);
+  await close();
+  await click(find(".hri-toggle"));
   await createRequest(date(1, 10), date(1, 10));
-  await click(find(".ep-row-button"));
+  await settle();
+  const openFromCalendar = () =>
+    render("leave", { ...design, selection: { id: state.requests[0].id } });
+  await openFromCalendar();
+  assert.ok(dialog().textContent.includes("На рассмотрении"));
+  await close();
+  await openFromCalendar();
   await input(find("textarea", dialog()), "  ");
   assert.equal(button("Отклонить", dialog()).disabled, true);
   await input(find("textarea", dialog()), "Тестовая причина");
   await click(button("Отклонить", dialog()));
+  await settle();
   assert.equal(state.requests[0].status, "rejected");
   assert.equal(state.requests[0].review_comment, "Тестовая причина");
   await close();
-
+  await click(find(".ep-row-button"));
+  assert.ok(dialog().textContent.includes("Тестовая причина"));
+  await close();
+  await render("leave");
   // Server validation must leave entered values available for correction.
   await click(button("Создать заявку"));
   await setDates(date(1, 15), date(1, 16));
@@ -569,7 +649,7 @@ try {
     employee_pilot_enabled: false,
     can_manage_access: true,
   };
-  await render("overview");
+  await render("overview", design);
   assert.equal(document.body.textContent, "Личный кабинет недоступен");
   assert.equal(
     calls.length,
@@ -578,11 +658,12 @@ try {
   );
   assert.equal(document.querySelector("button"), null);
   console.log(
-    "Employee pilot UI: requests, calendar, HR review, cancellation, tasks, documents, profile, onboarding, 422/409 recovery, XSS and owner boundary passed.",
+    "Employee pilot UI: requests, calendar, cross-tab HR2/HR3 review and history, cancellation, tasks, documents, profile, onboarding, 422/409 recovery, XSS and owner boundary passed.",
   );
 } finally {
   if (root && act) await act(async () => root.unmount());
   client?.clear();
+  secondClient?.clear();
   dom.window.close();
   await rm(dir, { recursive: true, force: true });
 }

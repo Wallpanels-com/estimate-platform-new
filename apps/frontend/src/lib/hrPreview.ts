@@ -22,7 +22,9 @@ export type PreviewSource = {
   checked_at?: string;
   last_success_at?: string;
   state?: string;
-  error?: string;
+  error?: string | null;
+  error_code?: string | null;
+  sync_mode?: "automatic" | "manual";
 };
 export type PreviewMetric = {
   label: string;
@@ -31,6 +33,7 @@ export type PreviewMetric = {
 };
 export type HRPreviewData = {
   schema_version: number;
+  version?: string;
   section: HRPreviewSection;
   state: string;
   mode: string;
@@ -97,6 +100,18 @@ export function previewDay(value: unknown): string | null {
     parsed.toISOString().slice(0, 10) === day
     ? day
     : null;
+}
+const periodFormat = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+export function leavePeriod(row: { start_date?: unknown; end_date?: unknown }) {
+  const start = previewDay(row.start_date),
+    end = previewDay(row.end_date);
+  if (!start || !end || end <= start) return previewDate(row.start_date);
+  return periodFormat.formatRange(new Date(start), new Date(end));
 }
 export function leaveIntersects(row: PreviewRow, day: string): boolean {
   const start = previewDay(row.start_date),

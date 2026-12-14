@@ -6,6 +6,7 @@ untrusted: neither arbitrary fields nor arbitrary URLs cross this boundary.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
@@ -144,7 +145,66 @@ def _read(path):
     return data
 
 
-def _sources(data, ids):
+SOURCE_PROBLEMS = {
+    'access': 'Google требует входа',
+    'changed_tabs': 'Изменились вкладки',
+    'empty_export': 'Google вернул пустые данные',
+    'too_large': 'Файл слишком большой',
+    'rate_limit': 'Google ограничил частоту чтения',
+    'network': 'Нет связи с Google',
+    'read_failed': 'Ошибка чтения таблицы',
+    'delayed': 'Нет обновлений за сутки',
+}
+
+
+def _source_health(item, clock, captured):
+    """Never expose provider responses, exception strings or access credentials."""
+    state = item.get('state')
+    if not isinstance(state, str) or state not in STATES | {'stale'}:
+        state = 'ready'
+    error = item.get('error')
+    code = {
+        'http_401': 'access', 'http_403': 'access', 'http_429': 'rate_limit',
+        'tab_manifest_changed': 'changed_tabs', 'empty_export': 'empty_export',
+        'source_too_large': 'too_large', 'URLError': 'network', 'TimeoutError': 'network',
+    }.get(error) if isinstance(error, str) else None
+    if not code and (error or state in {'stale', 'error', 'unavailable'}):
+        code = 'read_failed'
+    if not code and clock - (_timestamp(item.get('last_success_at')) or captured) > timedelta(days=1):
+        code = 'delayed'
+    if code and state in {'ready', 'partial'}:
+        state = 'stale'
+    manual = item.get('mode') == 'connector_readonly' or code == 'access'
+    return {'state': state, 'sync_mode': 'manual' if manual else 'automatic',
+            'error_code': code, 'error': SOURCE_PROBLEMS.get(code)}
+
+
+def section_stamp(snapshot, section, *, clock=None):
+    """Changes to check times alone do not invalidate the large recruitment view."""
+    now = clock or datetime.now(timezone.utc)
+    captured = _timestamp(snapshot['captured_at'])
+    projection = snapshot['sections'][section]
+    sources = [s for s in snapshot['sources'] if s['id'] in projection['source_ids']]
+    metadata = []
+    success = []
+    for source in sources:
+        health = _source_health(source, now, captured)
+        stamp = _timestamp(source.get('last_success_at'))
+        if stamp:
+            success.append(stamp)
+        metadata.append((source['id'], health, source.get('updated_at'),
+                         source.get('last_success_at') if health['sync_mode'] == 'manual' else None,
+                         [(t['sheet_id'], t['title']) for t in source['tabs']]))
+    if section == 'settings':
+        projection = {**projection, 'rows': [{k: v for k, v in row.items() if k not in {'checked_at', 'last_success_at'}}
+                                             for row in projection['rows']]}
+    encoded = json.dumps([metadata, projection], separators=(',', ':'), ensure_ascii=False).encode()
+    return {'version': hashlib.sha256(encoded).hexdigest()[:24],
+            'checked_at': max(success).isoformat() if success else None,
+            'readings': {s['id']: s.get('last_success_at') for s in sources if _timestamp(s.get('last_success_at'))}}
+
+
+def _sources(data, ids, clock, captured):
     result = []
     for item in data['sources']:
         if not isinstance(item, dict):
@@ -163,8 +223,7 @@ def _sources(data, ids):
                        'tabs': tabs, 'updated_at': _text(item.get('updated_at'), 100),
                        'checked_at': _text(item.get('checked_at'), 100),
                        'last_success_at': _text(item.get('last_success_at'), 100),
-                       'state': item.get('state') if isinstance(item.get('state'), str) and item['state'] in STATES | {'stale'} else 'ready',
-                       'error': 'Не удалось обновить источник. Показана сохранённая копия.' if item.get('error') else None})
+                       **_source_health(item, clock, captured)})
     return result
 
 
@@ -187,7 +246,9 @@ def get_section(path, section, *, now=None):
     if not isinstance(ids, list):
         ids = []
     ids = {x for x in ids if isinstance(x, str) and x in SOURCE_ALLOWLIST}
-    sources = _sources(data, ids)
+    captured = _timestamp(data['captured_at'])
+    clock = now or datetime.now(timezone.utc)
+    sources = _sources(data, ids, clock, captured)
     source_map = {s['id']: s for s in sources}
     allowed = BASE_FIELDS | FIELDS[section]
     clean = []
@@ -197,6 +258,8 @@ def get_section(path, section, *, now=None):
             dropped += 1
             continue
         out = {key: _scalar(value) for key, value in row.items() if key in allowed and key != 'source_url'}
+        if section == 'settings':
+            out['status'] = source_map[row['source_id']]['state']
         if section == 'recruitment' and 'source_fields' in row:
             out['source_fields'] = _source_fields(row['source_fields'])
         for key in ('url', 'portfolio_url'):
@@ -229,18 +292,17 @@ def get_section(path, section, *, now=None):
         state = 'partial'
     if dropped:
         notices.append('Некоторые строки не показаны: их происхождение не подтверждено.')
-    captured = _timestamp(data['captured_at'])
     as_of = min((_timestamp(s['last_success_at']) or captured for s in sources), default=captured)
     checked = [_timestamp(s['checked_at']) for s in sources if _timestamp(s['checked_at'])]
-    clock = now or datetime.now(timezone.utc)
-    stale = bool(data.get('stale') or item.get('stale') or clock - as_of > timedelta(hours=24)
+    stale = bool(data.get('stale') or item.get('stale') or (sources and clock - as_of > timedelta(hours=24))
                  or any(s['state'] in {'stale', 'error', 'unavailable'} for s in sources))
     if stale:
-        notices.append('Показана сохранённая копия. Актуальность источников требует проверки.')
+        notices.append('Даты последнего чтения указаны в источниках.')
     if state == 'unavailable':
         clean, columns, metrics = [], [], []
     updated = [s['updated_at'] for s in sources if _timestamp(s['updated_at'])]
     return {'schema_version': 1, 'section': section, 'title': TITLES[section], 'state': state,
+            'version': data.get('versions', {}).get(section) if isinstance(data.get('versions'), dict) else None,
             'mode': 'snapshot', 'captured_at': captured.isoformat(), 'as_of': as_of.isoformat(),
             'checked_at': max(checked).isoformat() if checked else None,
             'source_updated_at': max(updated, key=_timestamp) if updated else None,
