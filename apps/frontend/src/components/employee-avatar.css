@@ -44,19 +44,6 @@ span.employee-avatar.hr3-avatar {
 .employee-contact > a:hover {
   text-decoration-color: currentColor;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .employee-avatar > img {
-    animation: employee-photo-in 140ms ease-out;
-  }
-  @keyframes employee-photo-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-}
 
 .pilot-photo-trigger {
   margin-inline-start: auto;

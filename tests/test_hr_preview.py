@@ -1,10 +1,12 @@
 """Private HR snapshot boundaries and exports; no source or database access."""
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -51,6 +53,54 @@ class PreviewSnapshotTests(unittest.TestCase):
 
     def write(self, data):
         self.path.write_text(json.dumps(data), encoding='utf-8')
+
+    def test_parallel_sections_parse_once_but_never_share_projected_objects(self):
+        data = snapshot()
+        data['versions'] = {'employees': 'v1'}
+        self.write(data)
+        with patch('app.services.hr_preview.json.loads', wraps=json.loads) as decode:
+            with ThreadPoolExecutor(max_workers=6) as workers:
+                results = list(workers.map(lambda _: get_section(self.path, 'employees', now=NOW), range(12)))
+            self.assertEqual(decode.call_count, 1)
+            results[0]['rows'][0]['name'] = 'changed'
+            results[0]['sources'][0]['tabs'].clear()
+            results[0]['columns'].clear()
+            results[0]['metrics'][0]['value'] = -1
+            self.assertEqual(get_section(str(self.path), 'employees', now=NOW), results[1])
+            self.assertEqual(results[1]['version'], 'v1')
+            self.assertEqual(get_section(self.path, 'compensation', now=NOW)['rows'], [])
+            self.assertTrue(get_section(self.path, 'employees', now=NOW + timedelta(days=2))['stale'])
+            self.assertEqual(decode.call_count, 1)
+
+    def test_atomic_replacement_invalidates_same_size_and_mtime_and_rejects_bad_reads(self):
+        data = snapshot()
+        self.write(data)
+        self.assertEqual(get_section(self.path, 'employees', now=NOW)['rows'][0]['name'], 'Example')
+        original = self.path.stat()
+        replacement = self.path.with_suffix('.tmp')
+        data['sections']['employees']['rows'][0]['name'] = 'Updated'
+        replacement.write_text(json.dumps(data), encoding='utf-8')
+        os.utime(replacement, ns=(original.st_atime_ns, original.st_mtime_ns))
+        self.assertEqual(replacement.stat().st_size, original.st_size)
+        os.replace(replacement, self.path)
+        self.assertEqual(get_section(self.path, 'employees', now=NOW)['rows'][0]['name'], 'Updated')
+        self.path.write_text('invalid', encoding='utf-8')
+        self.assertEqual(get_section(self.path, 'employees', now=NOW)['state'], 'error')
+        self.write(snapshot())
+        self.assertEqual(get_section(self.path, 'employees', now=NOW)['rows'][0]['name'], 'Example')
+        self.path.unlink()
+        self.assertEqual(get_section(self.path, 'employees', now=NOW)['state'], 'unavailable')
+
+    def test_only_latest_file_is_retained_and_invalid_version_metadata_never_leaks(self):
+        data = snapshot()
+        data['versions'] = {'employees': {'untrusted': 'secret'}}
+        self.write(data)
+        other = self.path.with_name('other.json')
+        other.write_text(json.dumps(snapshot()), encoding='utf-8')
+        with patch('app.services.hr_preview.json.loads', wraps=json.loads) as decode:
+            for path in (self.path, other, self.path):
+                self.assertIsNone(get_section(path, 'employees', now=NOW)['version'])
+            self.assertEqual(decode.call_count, 3)
 
     def test_section_projection_removes_private_fields_and_untrusted_urls(self):
         self.write(snapshot())
@@ -239,6 +289,24 @@ class PreviewApiTests(unittest.TestCase):
         ):
             context.start()
             self.addCleanup(context.stop)
+
+    def test_only_private_roster_includes_prepared_portraits(self):
+        photos = {'2': {'handle': 'example', 'image': 'data:image/jpeg;base64,AA=='}}
+        with patch.object(self.api.hr_avatars, 'cached_portraits', return_value=photos) as read, \
+                patch.object(self.api.hr_avatars, 'cached_missing', return_value=['3']):
+            result = self.client.get('/api/v1/hr-preview/employees')
+            self.assertEqual(result.json()['portraits'], photos)
+            self.assertEqual(result.json()['missing_portraits'], ['3'])
+            self.assertIn('no-store', result.headers['cache-control'])
+            self.assertNotIn('portraits', self.client.get('/api/v1/hr-preview/overview').json())
+            self.person.id = uuid.uuid4()
+            self.person.page_access = ['hr_preview', 'hr_preview_employees']
+            with patch.object(self.access.settings, 'HR_PREVIEW_TEAM_ENABLED', True):
+                team = self.client.get('/api/v1/hr-preview/employees')
+                self.assertEqual(team.status_code, 200)
+                self.assertNotIn('portraits', team.json())
+                self.assertNotIn('missing_portraits', team.json())
+            read.assert_called_once()
 
     def test_owner_get_export_and_no_mutation_routes(self):
         response = self.client.get('/api/v1/hr-preview/employees')

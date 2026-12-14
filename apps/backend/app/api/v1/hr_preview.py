@@ -3,11 +3,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from starlette.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
+from app.services import hr_avatars
 
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.services.hr_preview import SECTIONS, export_filename, export_section, get_section
-from app.services.page_access import can_view_hr_preview
+from app.services.page_access import can_view_hr_preview, can_view_hr_design
 
 router = APIRouter(prefix='/hr-preview', tags=['HR preview'])
 
@@ -36,8 +38,22 @@ async def export(section: str, user=Depends(get_current_user)):
                              'X-Content-Type-Options': 'nosniff'})
 
 
+def section_response(path, section, include_photos):
+    # get_section already selects and sanitizes JSON primitives. Encode here,
+    # outside the event loop, avoiding a second traversal of large registers.
+    payload = get_section(path, section)
+    if section == 'employees' and include_photos and payload.get('rows'):
+        portraits = hr_avatars.cached_portraits(payload['rows'])
+        missing = hr_avatars.cached_missing(payload['rows'])
+        if portraits:
+            payload['portraits'] = portraits
+        if missing:
+            payload['missing_portraits'] = missing
+    return JSONResponse(payload, headers={'Cache-Control': 'private, no-store'})
+
+
 @router.get('/{section}')
-async def read_section(section: str, response: Response, user=Depends(get_current_user)):
+async def read_section(section: str, user=Depends(get_current_user)):
     authorize(user, section)
-    response.headers['Cache-Control'] = 'private, no-store'
-    return await run_in_threadpool(get_section, snapshot_path(), section)
+    return await run_in_threadpool(section_response, snapshot_path(), section,
+                                   section == 'employees' and can_view_hr_design(user))

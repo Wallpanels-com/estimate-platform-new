@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 from sqlalchemy import text
 import os
+import re
 
 from app.core.config import settings
 from app.core.schema_version import current_revision
@@ -47,9 +48,13 @@ async def lifespan(app: FastAPI):
     from app.services.hr_preview_worker import HRPreviewWorker
     hr_preview_worker = HRPreviewWorker.from_settings(settings)
     await hr_preview_worker.start()
+    from app.services.hr_avatars import warm_portraits
+    portrait_task = asyncio.create_task(warm_portraits(settings))
     try:
         yield
     finally:
+        portrait_task.cancel()
+        await asyncio.gather(portrait_task, return_exceptions=True)
         await hr_preview_worker.stop()
         if sales_task:
             sales_task.cancel()
@@ -68,9 +73,19 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Estimate Platform API", version="1.0.0", lifespan=lifespan)
 
 
+# Only build artifacts with a content hash in the filename may be reused
+# across releases. API responses and the HTML entry keep their own policies.
+_VERSIONED_ASSET = re.compile(r'/assets/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css|woff2?|png|webp|svg|avif)')
+
+
 @app.middleware('http')
 async def frame_policy(request: Request, call_next):
     response = await call_next(request)
+    if request.method in ('GET', 'HEAD') and response.status_code in (200, 304):
+        if _VERSIONED_ASSET.fullmatch(request.url.path):
+            response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        elif request.url.path in ('/favicon.svg', '/brand/wallpanels-verona-transparent.png', '/brand/wallpanels-verona.png'):
+            response.headers['Cache-Control'] = 'public, max-age=86400'
     if request.url.path.startswith('/api/v1/sales'):
         response.headers['Cache-Control'] = 'no-store'
     if settings.PORTAL_AUTH_ENABLED or settings.PORTAL_EMBED_ENABLED:

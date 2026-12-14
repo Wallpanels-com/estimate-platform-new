@@ -1,7 +1,7 @@
 import { useEmployeePilot } from "../lib/useEmployeePilot";
 import { useQueryClient } from "@tanstack/react-query";
 import { paymentsQuery } from "../lib/paymentQuery";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { LanguageSwitch, useI18n } from "../lib/i18n";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
@@ -20,7 +20,9 @@ import {
 import { useAuth } from "../lib/auth";
 import { embeddedModule, isEmbedded } from "../lib/portal";
 import { canAccess, firstPage } from "../lib/access";
-import { Button } from "./ui";
+import { Button, Loading } from "./ui";
+import { warmSection } from "../lib/hrQuery";
+import { HR_PREVIEW_PAGES } from "../lib/access";
 import HRPreviewNavigation from "./HRPreviewNavigation";
 import EmployeeNavigation from "./EmployeeNavigation";
 export function Brand() {
@@ -57,6 +59,23 @@ export default function Shell() {
     const timer = window.setTimeout(warmPayments, 500);
     return () => window.clearTimeout(timer);
   }, [user?.id, user?.workspace_preview_enabled, user?.page_access, client]);
+  useEffect(() => {
+    if (!user?.employee_pilot_enabled) return;
+    const page = HR_PREVIEW_PAGES.find((p) => p.path === pathname);
+    if (page) warmSection(client, user, page.section);
+    // Prioritize the current screen. Warm the directory only inside the
+    // private workspace, never on unrelated pages or for other accounts.
+    if (
+      (page && page.section !== "employees") ||
+      pathname.startsWith("/employee-pilot/")
+    ) {
+      const timer = window.setTimeout(
+        () => warmSection(client, user, "employees"),
+        250,
+      );
+      return () => window.clearTimeout(timer);
+    }
+  }, [client, user, pathname]);
   const navigation = useRef<HTMLElement>(null);
   useEffect(() => {
     if (
@@ -131,7 +150,9 @@ export default function Shell() {
           </nav>
         )}
         <main id="main-content" className="embedded-content">
-          <Outlet />
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     );
@@ -297,7 +318,9 @@ export default function Shell() {
         </div>
       </aside>
       <main id="main-content" className="main-page">
-        <Outlet />
+        <Suspense fallback={<Loading />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

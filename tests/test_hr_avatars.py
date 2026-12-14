@@ -1,4 +1,5 @@
 """Public portraits only for unambiguous employee contacts and only to the owner."""
+import asyncio
 import base64
 from io import BytesIO
 import json
@@ -7,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 from types import SimpleNamespace
+from threading import Event
 from unittest import TestCase, IsolatedAsyncioTestCase
 from unittest.mock import patch
 from uuid import uuid4
@@ -175,3 +177,133 @@ class AvatarBoundaryTests(IsolatedAsyncioTestCase):
                 with self.assertRaises(HTTPException) as exc:
                     await access.authorize_request(user, None, req)
                 self.assertEqual(exc.exception.status_code, status)
+
+
+class PortraitWarmupTests(IsolatedAsyncioTestCase):
+    def setUp(self):
+        avatars._thumbnail.cache_clear()
+        self.addCleanup(avatars._thumbnail.cache_clear)
+        self.rows = [employee(2, '@ready'), employee(3, '@hidden'), employee(4, '@timeout')]
+        self.roster = {2: 'ready', 3: 'hidden', 4: 'timeout'}
+        self.settings = SimpleNamespace(
+            ACCESS_MANAGER_USER_ID=uuid4(), AGENTATION_USER_ID=None,
+            HR_PREVIEW_SYNC_ENABLED=True, HR_PREVIEW_TEAM_ENABLED=False,
+            HR_PREVIEW_SNAPSHOT_PATH='no-file')
+
+    async def test_preload_only_in_private_pilot_with_real_active_owner(self):
+        with patch.object(avatars, '_active_owner', return_value=False) as active, \
+                patch.object(avatars, '_warm') as warm:
+            for override in ({'ACCESS_MANAGER_USER_ID': None}, {'HR_PREVIEW_SYNC_ENABLED': False},
+                             {'HR_PREVIEW_TEAM_ENABLED': True}):
+                await avatars.warm_portraits(SimpleNamespace(**(vars(self.settings) | override)))
+            active.assert_not_awaited()
+            with patch.object(avatars.asyncio, 'sleep', side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await avatars.warm_portraits(self.settings)
+            active.assert_awaited_once_with(self.settings.ACCESS_MANAGER_USER_ID)
+            warm.assert_not_awaited()
+
+    async def test_approved_worker_cleans_up_and_first_page_has_priority(self):
+        batches = []
+        async def collect(handles):
+            batches.append(list(handles))
+        roster = {n: f'person_{n}' for n in range(2, 47)}
+        with patch.object(avatars, '_active_owner', return_value=True), \
+                patch.object(avatars, 'roster', return_value=roster), \
+                patch.object(avatars, '_load', side_effect=collect), \
+                patch.object(avatars.asyncio, 'sleep', side_effect=asyncio.CancelledError), \
+                patch.object(avatars._thumbnail, 'cache_clear') as clear:
+            with self.assertRaises(asyncio.CancelledError):
+                await avatars.warm_portraits(self.settings)
+            self.assertEqual([h for batch in batches[:7] for h in batch], list(roster.values())[:25])
+            self.assertEqual([h for batch in batches for h in batch], list(roster.values()))
+            self.assertLessEqual(max(map(len, batches)), 4)
+            clear.assert_called_once()
+
+    async def test_confirmed_missing_distinct_from_unfetched_timeout_and_expired(self):
+        def fetch(handle):
+            if handle == 'timeout':
+                raise TimeoutError()
+            return 'image' if handle == 'ready' else None
+        with patch.object(avatars, 'monotonic', return_value=100) as clock, \
+                patch.object(avatars, 'roster', return_value=self.roster), \
+                patch.object(avatars, 'public_thumbnail', side_effect=fetch) as fetcher:
+            self.assertEqual(avatars.cached_missing(self.rows), [])
+            await avatars._warm('no-file')
+            self.assertEqual(avatars.cached_missing(self.rows), ['3'])
+            self.assertEqual(avatars.cached_portraits(self.rows), {'2': {'handle': 'ready', 'image': 'image'}})
+            await avatars._warm('no-file')
+            self.assertEqual(fetcher.call_count, 3)
+            clock.return_value = 162
+            await avatars._warm('no-file')
+            self.assertEqual(fetcher.call_count, 4)
+            self.assertEqual(fetcher.call_args.args[0], 'timeout')
+            clock.return_value = 401
+            self.assertEqual(avatars.cached_missing(self.rows), [])
+            self.assertIn('2', avatars.cached_portraits(self.rows))
+
+    async def test_remap_and_eviction_never_expose_removed_contacts(self):
+        with patch.object(avatars, 'public_thumbnail', return_value='portrait'), \
+                patch.object(avatars, 'roster', return_value={2: 'ready'}) as roster:
+            await avatars._warm('no-file')
+            self.assertEqual(avatars.cached_portraits([employee(8, '@READY')]),
+                             {'8': {'handle': 'ready', 'image': 'portrait'}})
+            for changed in ([employee(2, '@different')], [employee(2, '@ready', 'Archive')],
+                            [employee(2, '@ready'), employee(2, '@other')]):
+                self.assertEqual(avatars.cached_portraits(changed), {})
+            roster.return_value = {}
+            await avatars._warm('no-file')
+            self.assertEqual(avatars.cached_portraits(self.rows), {})
+
+    async def test_concurrent_requests_share_one_fetch(self):
+        release = Event()
+        started = Event()
+        def fetch(_):
+            started.set()
+            release.wait(3)
+            return 'shared'
+        with patch.object(avatars, 'public_thumbnail', side_effect=fetch) as fetcher, \
+                patch.object(avatars, 'roster', return_value={2: 'ready', 3: 'ready'}):
+            warm = asyncio.create_task(avatars._warm('no-file'))
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, 2))
+                self.assertEqual(avatars.cached_portraits(self.rows), {})
+                reads = [asyncio.create_task(avatars.photos('no-file', {2, 3})) for _ in range(5)]
+                await asyncio.sleep(.02)
+                fetcher.assert_called_once()
+            finally:
+                release.set()
+            await warm
+            for response in await asyncio.gather(*reads):
+                self.assertEqual(response['2']['image'], 'shared')
+                self.assertEqual(response['3'], response['2'])
+            fetcher.assert_called_once()
+
+    async def test_refresh_keeps_good_photo_until_expiry_but_not_after_revocation(self):
+        with patch.object(avatars, 'monotonic', return_value=0) as clock, \
+                patch.object(avatars, 'public_thumbnail', side_effect=['good', TimeoutError(), 'new',
+                                                                      avatars._AccessDenied(), 'public']) as fetch:
+            await avatars._load(['ready'])
+            clock.return_value = 3350
+            await avatars._load(['ready'])
+            self.assertEqual(avatars.cached_portraits(self.rows)['2']['image'], 'good')
+            clock.return_value = 3601
+            self.assertEqual(avatars.cached_portraits(self.rows), {})
+            await avatars._load(['ready'])
+            self.assertEqual(avatars.cached_portraits(self.rows)['2']['image'], 'new')
+            clock.return_value = 7000
+            await avatars._load(['ready'])
+            self.assertEqual(avatars.cached_portraits(self.rows), {})
+            self.assertEqual(avatars.cached_missing(self.rows), [])
+            await avatars._load(['ready'])
+            self.assertEqual(avatars.cached_portraits(self.rows)['2']['image'], 'public')
+            self.assertEqual(fetch.call_count, 5)
+
+    def test_access_refusal_is_never_read_or_treated_as_a_missing_photo(self):
+        with patch.object(avatars, 'HTTPSConnection') as connection:
+            response = connection.return_value.getresponse.return_value.__enter__.return_value
+            for code in (401, 403):
+                response.status = code
+                with self.assertRaises(avatars._AccessDenied):
+                    avatars.public_thumbnail('employee')
+                response.read.assert_not_called()

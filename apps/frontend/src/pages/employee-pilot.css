@@ -321,11 +321,56 @@ a.ep-metric:focus-visible span {
 .ep-overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 32px;
+  gap: 26px;
   align-items: start;
 }
 .ep-overview-grid > section {
   min-width: 0;
+  border: 1px solid #d9dfdc;
+  border-radius: 10px;
+  background: white;
+  overflow: hidden;
+}
+.ep-overview-grid .ep-section-heading {
+  padding: 15px 16px;
+  margin: 0;
+  border-bottom: 1px solid #e3e9e5;
+}
+.ep-overview-grid .ep-table-scroll {
+  border: 0;
+  border-radius: 0;
+}
+.ep-overview-grid .ep-task {
+  padding: 16px;
+  min-height: 50px;
+}
+.ep-overview-grid .ep-task:last-child {
+  border-bottom: 0;
+}
+.ep-overview-grid .ep-empty-inline {
+  padding: 22px 16px;
+  margin: 0;
+}
+.ep-overview-grid .ep-section-heading a {
+  font-weight: 500;
+  color: #305a47;
+}
+.ep-overview-grid .ep-table td {
+  padding-block: 14px;
+}
+.ep-overview-grid .ep-table td:last-child {
+  padding-block: 6px;
+}
+.ep-overview-grid .ep-status {
+  white-space: normal;
+}
+@media (min-width: 1101px) and (max-width: 1300px) {
+  .ep-overview-grid .ep-table :is(th, td) {
+    padding-inline: 8px;
+  }
+  .ep-overview-grid .ep-table :is(th, td):first-child {
+    padding-left: 14px;
+  }
 }
 .ep-section-heading {
   display: flex;
@@ -354,7 +399,9 @@ a.ep-metric:focus-visible span {
 .ep-table-scroll {
   width: 100%;
   overflow: auto;
-  border-top: 1px solid var(--ep-line);
+  border: 1px solid #d9dfdc;
+  border-radius: 10px;
+  background: #fff;
 }
 .ep-table {
   width: 100%;
@@ -363,11 +410,11 @@ a.ep-metric:focus-visible span {
   font-size: 13px;
 }
 .ep-table th {
-  height: 36px;
-  padding: 8px 12px;
-  background: #fafafa;
-  color: var(--ep-muted);
-  font-weight: 400;
+  height: 40px;
+  padding: 9px 12px;
+  background: #f4f7f5;
+  color: #46544e;
+  font-weight: 500;
   font-size: 12px;
   white-space: nowrap;
   border-bottom: 1px solid var(--ep-line);
@@ -377,6 +424,15 @@ a.ep-metric:focus-visible span {
   border-bottom: 1px solid #eeeef0;
   color: var(--ep-secondary);
   line-height: 20px;
+}
+.ep-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.ep-table :is(td, th):first-child {
+  padding-left: 16px;
+}
+.ep-table :is(td, th):last-child {
+  padding-right: 10px;
 }
 .ep-table td:first-child {
   font-weight: 500;
@@ -394,6 +450,10 @@ a.ep-metric:focus-visible span {
 }
 .ep-table tbody tr {
   cursor: pointer;
+}
+.ep-table tbody tr:focus-within,
+.ep-table tbody tr:hover {
+  box-shadow: inset 3px 0 #537562;
 }
 .ep-table tbody tr:hover,
 .ep-table tbody tr:focus-within {
@@ -618,9 +678,7 @@ a.ep-metric:focus-visible span {
 .ep-overview-grid .ep-task-category {
   display: none;
 }
-.ep-overview-grid .ep-task:first-of-type {
-  border-top: 1px solid var(--ep-line);
-}
+
 .ep-activity {
   margin-top: 40px;
 }

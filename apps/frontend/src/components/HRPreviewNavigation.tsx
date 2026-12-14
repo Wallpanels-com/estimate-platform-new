@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { warmSection } from "../lib/hrQuery";
 import { usePopupDismiss } from "./Popup";
 import { isEmbedded } from "../lib/portal";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +25,7 @@ export default function HRPreviewNavigation({
 }) {
   const { user } = useAuth();
   const { language } = useI18n();
+  const client = useQueryClient();
   const { pathname } = useLocation();
   const active = pathname.startsWith("/hr-preview");
   const popup =
@@ -30,6 +33,9 @@ export default function HRPreviewNavigation({
   const [open, setOpen] = useState(active && !popup);
   useEffect(() => setOpen(active && !popup), [pathname, active, popup]);
   const group = useRef<HTMLDivElement>(null);
+  const hover = useRef<number | undefined>(undefined);
+  const cancelHint = () => window.clearTimeout(hover.current);
+  useEffect(() => cancelHint, [user, open]);
   const trigger = useRef<HTMLButtonElement>(null);
   usePopupDismiss(
     open && popup,
@@ -68,7 +74,13 @@ export default function HRPreviewNavigation({
         }
         aria-expanded={open}
         aria-controls="hr2-navigation"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) {
+            warmSection(client, user, "employees");
+            warmSection(client, user, "overview");
+          }
+          setOpen((value) => !value);
+        }}
       >
         <BriefcaseBusiness size={18} />
         <span className="nav-label">{title}</span>
@@ -93,6 +105,16 @@ export default function HRPreviewNavigation({
             <NavLink
               key={page.key}
               to={page.path}
+              onPointerEnter={() => {
+                cancelHint();
+                hover.current = window.setTimeout(
+                  () => warmSection(client, user, page.section),
+                  page.section === "recruitment" ? 180 : 80,
+                );
+              }}
+              onPointerLeave={cancelHint}
+              onFocus={() => warmSection(client, user, page.section)}
+              onPointerDown={() => warmSection(client, user, page.section)}
               onClick={() => {
                 if (popup) setOpen(false);
               }}

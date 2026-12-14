@@ -27,21 +27,35 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import Auth from "./pages/Auth";
 import StaffFeedback from "./components/StaffFeedback";
 import Estimates from "./pages/Estimates";
+import { shareImport, watchPageIntent } from "./lib/pageIntent";
 import "@fontsource-variable/montserrat";
 import "./styles.css";
 import "./workspace-preview.css";
 import { LanguageProvider } from "./lib/i18n";
-const Onboarding = lazy(() => import("./pages/Onboarding"));
-const Builder = lazy(() => import("./pages/Builder"));
-const PriceBook = lazy(() => import("./pages/PriceBook"));
-const QuickEstimate = lazy(() => import("./pages/QuickEstimate"));
-const Staff = lazy(() => import("./pages/Staff"));
-const HR = lazy(() => import("./pages/HR"));
-const HRPreview = lazy(() => import("./pages/HRPreview"));
-const EmployeePilot = lazy(() => import("./pages/EmployeePilot"));
-const Users = lazy(() => import("./pages/Users"));
-const SalesControl = lazy(() => import("./pages/SalesControl"));
-const Payments = lazy(() => import("./pages/Payments"));
+const code = {
+  Onboarding: shareImport(() => import("./pages/Onboarding")),
+  Builder: shareImport(() => import("./pages/Builder")),
+  PriceBook: shareImport(() => import("./pages/PriceBook")),
+  QuickEstimate: shareImport(() => import("./pages/QuickEstimate")),
+  Staff: shareImport(() => import("./pages/Staff")),
+  HR: shareImport(() => import("./pages/HR")),
+  HRPreview: shareImport(() => import("./pages/HRPreview")),
+  EmployeePilot: shareImport(() => import("./pages/EmployeePilot")),
+  Users: shareImport(() => import("./pages/Users")),
+  SalesControl: shareImport(() => import("./pages/SalesControl")),
+  Payments: shareImport(() => import("./pages/Payments")),
+};
+const Onboarding = lazy(code.Onboarding);
+const Builder = lazy(code.Builder);
+const PriceBook = lazy(code.PriceBook);
+const QuickEstimate = lazy(code.QuickEstimate);
+const Staff = lazy(code.Staff);
+const HR = lazy(code.HR);
+const HRPreview = lazy(code.HRPreview);
+const EmployeePilot = lazy(code.EmployeePilot);
+const Users = lazy(code.Users);
+const SalesControl = lazy(code.SalesControl);
+const Payments = lazy(code.Payments);
 const client = new QueryClient({
   defaultOptions: {
     queries: {
@@ -60,7 +74,13 @@ function ScrollToTop() {
   return null;
 }
 function Protected() {
-  const { token, loading } = useAuth();
+  const { token, loading, user } = useAuth();
+  useEffect(() => {
+    if (!token || loading || !user?.is_active) return;
+    return watchPageIntent(user, (page) => {
+      void code[page]().catch(() => {});
+    });
+  }, [token, loading, user]);
   return !token ? (
     <Navigate to="/login" replace />
   ) : loading ? (

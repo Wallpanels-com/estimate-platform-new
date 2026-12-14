@@ -153,6 +153,51 @@ try {
   globalThis.owner = { id: "another", hr_design_enabled: false };
   await render();
   assert.equal(paths.length, 2);
+  // A warm directory paints in one render without any photo HTTP calls.
+  globalThis.owner = {
+    id: "warm",
+    employee_pilot_enabled: true,
+    hr_preview_sections: ["employees"],
+  };
+  const thumbnail = "data:image/jpeg;base64,BBBB";
+  const portraits = Object.fromEntries(
+    rows
+      .slice(0, 9)
+      .map((r) => [
+        String(r.source_row),
+        { image: thumbnail, handle: "person_" + r.source_row },
+      ]),
+  );
+  client.setQueryData(["hr-preview", "warm", "employees"], {
+    rows,
+    portraits,
+    missing_portraits: ["11"],
+  });
+  await render();
+  assert.equal(document.querySelectorAll("img").length, 9);
+  assert.equal(document.querySelector("img").src, thumbnail);
+  assert.equal(
+    paths.length,
+    2,
+    "No HTTP waterfall for either prepared or missing portraits",
+  );
+  // Never trust a prepared thumbnail for a different contact.
+  globalThis.owner = {
+    id: "other-owner",
+    employee_pilot_enabled: true,
+    hr_preview_sections: ["employees"],
+  };
+  client.setQueryData(["hr-preview", "other-owner", "employees"], {
+    rows,
+    portraits: {
+      ...portraits,
+      4: { image: thumbnail, handle: "someone_else" },
+    },
+    missing_portraits: ["11"],
+  });
+  await render();
+  assert.equal(paths.at(-1), "/hr-avatars?rows=4");
+  assert.equal(document.querySelectorAll("img").length, 8);
   // Picking a roster portrait must survive a re-sort without relying on names.
   globalThis.owner = {
     id: "qa",

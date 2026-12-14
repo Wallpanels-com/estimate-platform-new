@@ -33,6 +33,8 @@ export type PreviewMetric = {
 };
 export type HRPreviewData = {
   schema_version: number;
+  portraits?: Record<string, { handle: string; image: string }>;
+  missing_portraits?: string[];
   version?: string;
   section: HRPreviewSection;
   state: string;
@@ -76,19 +78,7 @@ export function previewDate(value: unknown, withTime = false): string {
   if (!text) return "Не указано";
   const date = new Date(text);
   if (Number.isNaN(date.getTime())) return text;
-  return new Intl.DateTimeFormat(
-    "ru-RU",
-    withTime
-      ? {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: "Europe/Kiev",
-        }
-      : { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" },
-  ).format(date);
+  return (withTime ? kyivFormat : dateFormat).format(date);
 }
 /** Calendar dates are date-only source values, not browser-local instants. */
 export function previewDay(value: unknown): string | null {
@@ -101,7 +91,15 @@ export function previewDay(value: unknown): string | null {
     ? day
     : null;
 }
-const periodFormat = new Intl.DateTimeFormat("ru-RU", {
+const kyivFormat = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Kiev",
+});
+const dateFormat = new Intl.DateTimeFormat("ru-RU", {
   day: "numeric",
   month: "short",
   year: "numeric",
@@ -111,7 +109,7 @@ export function leavePeriod(row: { start_date?: unknown; end_date?: unknown }) {
   const start = previewDay(row.start_date),
     end = previewDay(row.end_date);
   if (!start || !end || end <= start) return previewDate(row.start_date);
-  return periodFormat.formatRange(new Date(start), new Date(end));
+  return dateFormat.formatRange(new Date(start), new Date(end));
 }
 export function leaveIntersects(row: PreviewRow, day: string): boolean {
   const start = previewDay(row.start_date),
@@ -147,9 +145,11 @@ export function filterPreviewRows(
   filters: Record<string, string>,
 ) {
   const needle = query.trim().toLocaleLowerCase();
+  const entries = Object.entries(filters);
+  if (!needle && !entries.length) return rows.slice();
   return rows.filter(
     (row) =>
-      Object.entries(filters).every(
+      entries.every(
         ([key, value]) => !value || previewText(row[key]) === value,
       ) &&
       (!needle ||

@@ -10,9 +10,11 @@ import hashlib
 import io
 import json
 import math
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Lock
 from urllib.parse import quote, urlsplit
 
 from openpyxl import Workbook
@@ -28,6 +30,9 @@ TITLES = dict(zip(SECTIONS, ('Обзор', 'Подбор', 'Сотрудники
 STATES = {'ready', 'partial', 'unavailable', 'error'}
 MAX_BYTES = 32 * 1024 * 1024
 MAX_ROWS = 25000
+_CONTROL_CHARS = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
+_READ_LOCK = Lock()
+_snapshot = None
 BASE_FIELDS = {'id', 'source_id', 'source_tab', 'source_sheet_id', 'source_row', 'source_url'}
 FIELDS = {
     'overview': {'name', 'status', 'detail', 'count', 'updated_at', 'kind', 'start_date',
@@ -59,7 +64,7 @@ def _text(value, limit=20000):
     if isinstance(value, (str, int, float, bool)):
         if isinstance(value, float) and not math.isfinite(value):
             return None
-        return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', str(value))[:limit]
+        return _CONTROL_CHARS.sub('', str(value))[:limit]
     return None
 
 
@@ -130,13 +135,33 @@ def _empty(section, state, notice):
 
 
 def _read(path):
-    with Path(path).open('rb') as stream:
-        raw = stream.read(MAX_BYTES + 1)
+    # One parsed snapshot per process, never a user response. Open under the
+    # lock to prevent concurrent readers caching an older generation last.
+    # Checking the actual descriptor also avoids a stat/open race on replace.
+    global _snapshot
+    path = Path(path)
+    with _READ_LOCK:
+        try:
+            with path.open('rb') as stream:
+                stat = os.fstat(stream.fileno())
+                if stat.st_size > MAX_BYTES:
+                    raise SnapshotInvalid('Snapshot exceeds the supported size.')
+                key = (path, stat.st_dev, stat.st_ino, stat.st_ctime_ns, stat.st_mtime_ns, stat.st_size)
+                if _snapshot is None or _snapshot[0] != key:
+                    _snapshot = None  # Drop the old parse before allocating the next.
+                    _snapshot = (key, _parse(stream.read(MAX_BYTES + 1)))
+                return _snapshot[1]
+        except (OSError, SnapshotInvalid):
+            _snapshot = None
+            raise
+
+
+def _parse(raw):
     if len(raw) > MAX_BYTES:
         raise SnapshotInvalid('Snapshot exceeds the supported size.')
     try:
         data = json.loads(raw)
-    except (ValueError, UnicodeDecodeError) as exc:
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
         raise SnapshotInvalid('Invalid snapshot.') from exc
     if not isinstance(data, dict) or data.get('schema_version') != 1 or not isinstance(data.get('sections'), dict) or not isinstance(data.get('sources'), list):
         raise SnapshotInvalid('Unsupported snapshot schema.')
@@ -301,8 +326,9 @@ def get_section(path, section, *, now=None):
     if state == 'unavailable':
         clean, columns, metrics = [], [], []
     updated = [s['updated_at'] for s in sources if _timestamp(s['updated_at'])]
+    version = data['versions'].get(section) if isinstance(data.get('versions'), dict) else None
     return {'schema_version': 1, 'section': section, 'title': TITLES[section], 'state': state,
-            'version': data.get('versions', {}).get(section) if isinstance(data.get('versions'), dict) else None,
+            'version': version if isinstance(version, str) else None,
             'mode': 'snapshot', 'captured_at': captured.isoformat(), 'as_of': as_of.isoformat(),
             'checked_at': max(checked).isoformat() if checked else None,
             'source_updated_at': max(updated, key=_timestamp) if updated else None,

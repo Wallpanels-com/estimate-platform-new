@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Search } from "lucide-react";
-import { request } from "../lib/api";
+import { hrQuery } from "../lib/hrQuery";
 import { useAuth } from "../lib/auth";
 import { useEmployeePilot } from "../lib/useEmployeePilot";
 import {
@@ -40,12 +40,8 @@ function useEmployees(needed: boolean) {
     user.hr_preview_sections?.includes("employees")
   );
   const query = useQuery({
-    queryKey: ["hr-preview", user?.id, "employees"],
-    queryFn: ({ signal }) =>
-      request<HRPreviewData>("/hr-preview/employees", { signal }),
+    ...hrQuery(user?.id, "employees"),
     enabled: allowed && needed,
-    staleTime: 60_000,
-    retry: 1,
     select: choices,
   });
   return {

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { request } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -6,6 +6,7 @@ import {
   previewInitials,
   previewText,
   type PreviewRow,
+  type HRPreviewData,
 } from "../lib/hrPreview";
 import "./employee-avatar.css";
 
@@ -102,9 +103,35 @@ export default function EmployeeAvatar({
     number > 0 &&
     row.source_tab === "Main"
   );
-  const { data } = useQuery({
+  const client = useQueryClient();
+  const rosterKey = ["hr-preview", user?.id, "employees"] as const;
+  const { data } = useQuery<string | null>({
     queryKey: ["hr-avatars", user?.id, number, handle],
     enabled,
+    // Seed synchronously before first paint. Never pair a thumbnail with a
+    // different contact when a row was sorted or the active account changed.
+    initialData: () => {
+      if (!enabled) return;
+      const roster = client.getQueryData<HRPreviewData>(rosterKey);
+      const ready = roster?.portraits?.[number];
+      if (
+        ready?.handle === handle &&
+        ready?.image.startsWith("data:image/jpeg;base64,")
+      )
+        return ready.image;
+      if (roster?.missing_portraits?.includes(String(number))) {
+        const contact = roster.rows.find(
+          (r) => r.source_row === number && r.source_tab === "Main",
+        );
+        if (
+          contact &&
+          telegramHandle(contact.telegram || contact.phone)?.toLowerCase() ===
+            handle
+        )
+          return null;
+      }
+    },
+    initialDataUpdatedAt: () => client.getQueryState(rosterKey)?.dataUpdatedAt,
     queryFn: async () => {
       const photo = await lookup(user!.id, number);
       // A sort or a refresh may have moved a different employee to this row.

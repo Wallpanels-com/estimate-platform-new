@@ -33,7 +33,8 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { request, errorMessage, download } from "../lib/api";
+import { hrQuery } from "../lib/hrQuery";
+import { errorMessage, download } from "../lib/api";
 import {
   filterPreviewRows,
   isHRPreviewSection,
@@ -196,13 +197,9 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
   const details = meta[section];
   const { user } = useAuth();
   const query = useQuery({
-    queryKey: ["hr-preview", user?.id, section],
-    queryFn: ({ signal }) =>
-      request<HRPreviewData>(`/hr-preview/${section}`, { signal }),
-    staleTime: 60_000,
+    ...hrQuery(user?.id, section),
     refetchInterval: 300_000,
     refetchOnReconnect: true,
-    retry: 1,
     enabled: !!user?.hr_preview_sections?.includes(section),
   });
   const sync = useHRSync("hr-preview", section, query.data);
