@@ -104,7 +104,11 @@ function Workspace({ section }: { section: EmployeeSection }) {
       setError("");
     }
   };
-  if (!enabled || !user)
+  const assignmentsOnly =
+    section === "tasks" &&
+    user?.assignments_enabled &&
+    !user.employee_sections?.includes("tasks");
+  if ((!enabled && !assignmentsOnly) || !user)
     return (
       <div className="ep-workspace">
         <p>Личный кабинет недоступен</p>
@@ -160,7 +164,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
                 Согласование в HR
               </Link>
             )}
-          {section === "tasks" && state && (
+          {section === "tasks" && (assignmentsOnly || state) && (
             <button
               className="ep-button ep-button--primary"
               onClick={() => open({ kind: "task" })}
@@ -191,7 +195,26 @@ function Workspace({ section }: { section: EmployeeSection }) {
           {error}
         </div>
       )}
-      {query.isLoading ? (
+      {assignmentsOnly ? (
+        assignmentError ? (
+          <button className="ep-button" onClick={() => void retryAssignments()}>
+            Повторить загрузку задач
+          </button>
+        ) : assignments ? (
+          <Tasks
+            tasks={assignments.tasks}
+            outgoing={outgoing}
+            setOutgoing={setOutgoing}
+            {...common}
+            key={`${outgoing}-${createdTasks}`}
+            edit={(task) => open({ kind: "task", task })}
+          />
+        ) : (
+          <p className="ep-loading" role="status">
+            Загрузка…
+          </p>
+        )
+      ) : query.isLoading ? (
         <p className="ep-loading" role="status">
           Загрузка…
         </p>
@@ -286,6 +309,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
             {...common}
             task={modal.task}
             people={assignments?.people}
+            requireColleague={!user.employee_sections?.includes("tasks")}
             onCreate={(sent) => {
               setOutgoing(sent);
               setCreatedTasks((n) => n + 1);

@@ -713,9 +713,10 @@ try {
   await click("Для Марьяны 2");
   assert.equal(
     document.querySelectorAll("#hr3-navigation a").length,
-    9,
-    "Owner has all nine HR3 pages regardless of HR2 section grants",
+    8,
+    "Owner sees all eight active HR pages",
   );
+  assert.equal(document.querySelector('#hr3-navigation a[href$="/compensation"]'), null);
   assert.ok(
     [...document.querySelectorAll("#hr3-navigation a")].every((link) =>
       new URL(link.href).pathname.startsWith("/hr-design/"),

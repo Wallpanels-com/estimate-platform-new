@@ -8,6 +8,7 @@ export interface User {
   hr_preview_sections?: readonly string[];
   hr_preview_team_enabled?: boolean;
   hr_design_enabled?: boolean;
+  assignments_enabled?: boolean;
   employee_pilot_enabled?: boolean;
   employee_sections?: readonly string[];
   portal_managed?: boolean;

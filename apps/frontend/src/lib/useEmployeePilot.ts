@@ -61,16 +61,17 @@ export function useEmployeePilot({
 
   const assignmentKey = ["employee-assignments", id, user?.employee_sections];
   const sharedEnabled =
-    enabled &&
+    !!id &&
     includeAssignments &&
-    !!user?.employee_sections?.includes("tasks");
+    (user?.assignments_enabled === true ||
+      (enabled && !!user?.employee_sections?.includes("tasks")));
   const assignments = useQuery({
     queryKey: assignmentKey,
     enabled: sharedEnabled,
     queryFn: ({ signal }) =>
       request<TaskAssignments>("/employee-pilot/assignments", { signal }),
-    staleTime: 5_000,
-    refetchInterval: 15_000,
+    staleTime: 0,
+    refetchInterval: 4000,
     refetchOnWindowFocus: "always",
     retry: (attempt, error) => !denied(error) && attempt < 1,
   });
@@ -112,10 +113,10 @@ export function useEmployeePilot({
   const [notice, setNotice] = useState("");
   const submitting = useRef(false);
   const act: EmployeeAct = async (action, message = "Сохранено") => {
-    if (submitting.current || !enabled) return false;
+    if (submitting.current) return false;
     const shared =
       action.action === "assignment_save" || action.action === "assignment_set";
-    if (shared && !sharedEnabled) return false;
+    if (shared ? !sharedEnabled : !enabled) return false;
     submitting.current = true;
     setError("");
     setNotice("");

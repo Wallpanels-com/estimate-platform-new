@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
 from pydantic import BaseModel, Field, ConfigDict, field_validator
-from sqlalchemy import select, func, or_, delete
+from sqlalchemy import select, func, or_, delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
@@ -19,7 +19,13 @@ from app.services.hr_statuses import validate_status
 router=APIRouter(prefix='/hr', tags=['HR'])
 Status=str
 
+class Worksheet(BaseModel):
+    url: str = Field(max_length=1024)
+    mapping: dict[str,str] = Field(default_factory=dict,max_length=5)
+
+
 class VacancyInput(BaseModel):
+    sheet: Worksheet | None = None
     name: str = Field(min_length=1,max_length=160)
     description: str = Field(default='',max_length=4000)
     archived: bool = False
@@ -73,7 +79,41 @@ async def vacancy(db, ident, lock=False):
     return v
 
 def vacancy_out(v, count=0):
-    return {k:getattr(v,k) for k in ('id','name','description','archived','created_at','updated_at')} | {'count':count}
+    sheet = {'url':v.sheet_url,'mapping':v.sheet_mapping or {}} if getattr(v,'sheet_url',None) else None
+    return {k:getattr(v,k) for k in ('id','name','description','archived','created_at','updated_at')} | {'count':count,'sheet':sheet}
+
+
+async def check_sheet(sheet, validate=False):
+    import asyncio
+    from app.services.recruitment import preview_sheet
+    import httpx
+    import csv
+    try:
+        return await asyncio.wait_for(preview_sheet(sheet.url, sheet.mapping if validate else None), timeout=20)
+    except (ValueError, httpx.HTTPError, csv.Error, TimeoutError):
+        raise HTTPException(422, 'Не удалось прочитать лист. Проверьте ссылку, доступ на чтение и названия столбцов.') from None
+
+
+@router.post('/recruitment/preview')
+async def preview_source(sheet:Worksheet,user=Depends(get_current_user)):
+    return await check_sheet(sheet)
+
+
+async def attach_sheet(db,v,body):
+    if 'sheet' not in body.model_fields_set:
+        return
+    if body.sheet is None:
+        v.sheet_url=v.sheet_mapping=None
+        return
+    preview=await check_sheet(body.sheet,True)
+    url=preview['url']
+    await db.execute(text('SELECT pg_advisory_xact_lock(5200406)'))
+    taken=await db.scalar(select(Vacancy.id).where(Vacancy.sheet_url==url))
+    if taken and taken!=v.id:
+        raise HTTPException(409, 'Этот лист уже подключён к другой вакансии.')
+    v.sheet_url=url
+    v.sheet_mapping=body.sheet.mapping
+
 
 def candidate_out(c):
     return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'contact_flags':contact_flags(c.phone,c.email), **qualification_score(c.answers)}
@@ -87,6 +127,7 @@ async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_us
 async def create_vacancy(body:VacancyInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if not body.name.strip():raise HTTPException(422,'Enter a vacancy name.')
     v=Vacancy(name=body.name.strip(),description=body.description,archived=False)
+    await attach_sheet(db,v,body)
     db.add(v);await db.flush();await db.refresh(v);return vacancy_out(v)
 
 @router.patch('/vacancies/{ident}')
@@ -94,6 +135,7 @@ async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends
     v=await vacancy(db,ident,True)
     if body.expected_updated_at!=v.updated_at:raise HTTPException(409,'This vacancy has changed. Reload before saving.')
     if not body.name.strip():raise HTTPException(422,'Enter a vacancy name.')
+    await attach_sheet(db,v,body)
     v.name=body.name.strip();v.description=body.description;v.archived=body.archived
     await db.flush();await db.refresh(v);return vacancy_out(v)
 

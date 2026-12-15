@@ -90,9 +90,11 @@ type Grants = {
   can_manage_access?: boolean;
   hr_preview_sections?: readonly string[];
   employee_sections?: readonly string[];
+  assignments_enabled?: boolean;
   employee_pilot_enabled?: boolean;
 };
 export function employeeAllowed(user: Grants | undefined, section?: string) {
+  if (user?.assignments_enabled && (!section || section === "tasks")) return true;
   if (!user?.employee_pilot_enabled) return false;
   const sections = user.employee_sections ?? [];
   return section ? sections.includes(section) : sections.length > 0;

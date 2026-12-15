@@ -119,7 +119,7 @@ function AccessForm({
         ) : !pages.length ? (
           <p className="form-hint">
             {t(
-              "No pages selected. This employee will see an access request screen after signing in.",
+              "Only shared tasks will be available.",
             )}
           </p>
         ) : null}

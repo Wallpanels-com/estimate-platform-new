@@ -1,0 +1,305 @@
+/* The recruitment register uses the same header and controls as the staff list. */
+.rc-board.hrp-workspace .hrp-header-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rc-board .hrp-header-actions .hrp-text-button {
+  margin: 0 5px;
+}
+.rc-board .button:not(.ghost),
+.rc-board .choice-trigger {
+  min-height: 32px;
+  height: 32px;
+  gap: 7px;
+  border: 1px solid #d7d8db;
+  border-radius: 5px;
+  padding: 0 12px;
+  background: white;
+  color: #343a36;
+  font: 500 13px/1.4 var(--font-ui);
+  box-shadow: none;
+}
+.rc-board .button.secondary:hover,
+.rc-board .choice-trigger:hover {
+  border-color: #b6b9bf;
+  background: #f6f6f7;
+}
+.rc-board .button.primary:not(.hr-view-tabs button) {
+  background: #2e3932;
+  border-color: #2e3932;
+  color: white;
+}
+.rc-board .button.primary:not(.hr-view-tabs button):hover {
+  background: #1f2822;
+}
+.rc-board .hrp-header-actions .button svg {
+  width: 16px;
+  height: 16px;
+}
+.rc-board .button.ghost {
+  min-height: 28px;
+  padding: 5px;
+  color: #565e59;
+}
+.rc-board .hr-board {
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.rc-board.hrp-workspace .hr-vacancy-bar {
+  grid-template-columns: minmax(210px, 390px) minmax(150px, 190px) auto;
+  justify-content: start;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.rc-board .hr-checkbox {
+  font-size: 13px;
+  color: var(--hp-secondary);
+  gap: 7px;
+  margin-left: 6px;
+}
+.rc-board .hr-checkbox input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--hp-accent);
+}
+.rc-board.hrp-workspace .hr-board-heading {
+  padding: 0 0 5px;
+  gap: 8px;
+  justify-content: flex-start;
+}
+.rc-board.hrp-workspace .hr-board-heading .min-zero:empty {
+  display: none;
+}
+.rc-board .hr-board-heading .rc-feed {
+  font-size: 12px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+.rc-board .hr-board-heading .rc-feed:hover {
+  text-decoration: underline;
+}
+.rc-board.hrp-workspace .hr-view-tabs {
+  border-bottom: 1px solid #dfe4e1;
+  margin: 0 0 16px;
+  gap: 8px;
+}
+.rc-board.hrp-workspace .hr-view-tabs button.button {
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: #58655d;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  min-height: 0;
+  height: auto;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+.rc-board.hrp-workspace .hr-view-tabs button.button[aria-pressed="true"] {
+  border-bottom-color: #315e47;
+  color: #1e3227;
+  font-weight: 600;
+}
+.rc-board .hr-view-tabs button.button:hover {
+  background: #f6f8f7;
+}
+.rc-board.hrp-workspace .hr-toolbar {
+  padding: 0 0 12px;
+  grid-template-columns: minmax(190px, 260px) minmax(240px, 275px) auto auto;
+  justify-content: start;
+  gap: 8px;
+}
+.rc-board .hr-toolbar button.secondary[aria-pressed="true"],
+.rc-board .hr-toolbar button[aria-expanded="true"] {
+  background: #e9efeb;
+  color: #254133;
+  border-color: #c5d2cb;
+}
+.rc-board .hr-filter-panel {
+  margin: 0 0 12px;
+  padding: 14px;
+  background: #f7f8f8;
+  border: 1px solid var(--hp-line);
+}
+.rc-board .hr-table-wrap {
+  overflow: auto;
+  max-height: calc(100dvh - 335px);
+  min-height: 180px;
+  border-top: 1px solid var(--hp-line);
+  scrollbar-width: thin;
+}
+.rc-board .hr-table {
+  min-width: 830px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.rc-board .hr-table th,
+.rc-board .hr-table td {
+  vertical-align: middle;
+  text-align: left;
+  padding: 9px 12px;
+  line-height: 20px;
+  color: var(--hp-secondary);
+  border-bottom: 1px solid #eeeeef;
+}
+.rc-board .hr-table th {
+  height: 36px;
+  padding: 0 12px;
+  background: #fafafa;
+  color: var(--hp-muted);
+  font-weight: 400;
+  font-size: 12px;
+  border-bottom-color: var(--hp-line);
+}
+.rc-board .hr-table th:nth-child(1) {
+  width: 48px;
+}
+.rc-board .hr-table th:nth-child(2) {
+  width: 21%;
+}
+.rc-board .hr-table th:nth-child(3) {
+  width: 23%;
+}
+.rc-board .hr-table th:nth-child(4) {
+  width: auto;
+}
+.rc-board .hr-table th:nth-child(5) {
+  width: 156px;
+}
+.rc-board .hr-table th:nth-child(6) {
+  width: 116px;
+}
+.rc-board .hr-table .hr-name {
+  font-weight: 550;
+  color: #202124;
+}
+.rc-board .hr-table .rc-date {
+  color: #646b70;
+  font-size: 12px;
+  margin: 1px 0 0;
+}
+.rc-board .hr-table .hr-phone-row,
+.rc-board .hr-table button.hr-copy-contact {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.rc-board .hr-table .hr-skills {
+  gap: 0;
+  font-size: 13px;
+}
+.rc-board .hr-table .hr-skills strong {
+  font-weight: 550;
+  color: #304c3b;
+}
+.rc-board .hr-table tr:hover {
+  background: #f7f8f8;
+}
+.rc-board .hr-row-actions .button {
+  min-width: 28px;
+  min-height: 28px;
+  width: 28px;
+  height: 28px;
+}
+.rc-board .hr-row-actions .hr-star-selected {
+  color: #86581b;
+  background: #fff4df;
+}
+.rc-board .hr-pagination {
+  padding: 12px 0;
+}
+.rc-board .modal {
+  font: 400 13px/1.5 var(--font-ui);
+  border: 1px solid #dfe4e1;
+  border-radius: 10px;
+}
+.rc-board .modal-header,
+.rc-board .modal-footer {
+  padding: 16px 22px;
+  background: white;
+}
+.rc-board .modal-header h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.rc-board .modal-body {
+  padding: 20px 22px;
+}
+.rc-board .modal input:not([type="checkbox"], [type="radio"]),
+.rc-board .modal .choice-trigger {
+  height: 36px;
+  font-size: 14px;
+  border-radius: 5px;
+}
+.rc-board .modal textarea {
+  font-size: 14px;
+  border-radius: 5px;
+}
+.rc-board .modal::backdrop {
+  background: #19282055;
+  backdrop-filter: blur(6px);
+}
+.rc-board .modal .hr-card-tabs .button {
+  height: auto;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: #58655d;
+  padding: 9px 2px;
+}
+.rc-board .modal .hr-card-tabs .button[aria-selected="true"] {
+  color: #1e3227;
+  font-weight: 600;
+  border-color: #315e47;
+}
+.rc-source {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.rc-source .roster-office {
+  border-bottom: 1px solid var(--hp-line);
+}
+.rc-source .field,
+.rc-source .choice {
+  min-width: 0;
+  margin: 0;
+}
+.rc-source > span:not([role]) {
+  color: var(--hp-muted);
+}
+.rc-source .rc-connect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.rc-source .rc-connect .button {
+  height: 36px;
+}
+.rc-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 1080px) {
+  .rc-board.hrp-workspace .hr-toolbar,
+  .rc-board.hrp-workspace .hr-vacancy-bar {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .rc-board .hr-status-picker {
+    flex: 1 1 240px;
+  }
+  .rc-board .hrp-header {
+    flex-wrap: wrap;
+  }
+}

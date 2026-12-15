@@ -115,13 +115,18 @@ class EmployeeAssignments(TestCase):
         self.assertEqual(response.headers['cache-control'], 'private, no-store')
         self.assertNotIn('example.invalid', response.text)
         self.assertEqual(response.json()['tasks'], [])
-        self.assertEqual([user['name'] for user in response.json()['people']], ['author', 'recipient'])
+        self.assertEqual([user['name'] for user in response.json()['people']], ['author', 'limited', 'recipient'])
         self.assertEqual(self.mark(1, True).status_code, 404)
         self.assertEqual(self.save(revision=1).status_code, 404)
         self.assertEqual(self.save(author_id=str(self.author.id)).status_code, 422)
-        for who in self.users[2:]:
+        for who in (self.other, self.users[4]):
             self.assertEqual(self.save(assignee_id=str(who.id)).status_code, 422)
-        self.recipient.page_access = []
-        for self.actor in [self.recipient, *self.users[3:]]:
+        self.recipient.page_access = ['estimates']
+        self.actor = self.recipient
+        self.assertEqual(self.mark(1, True).status_code, 200)
+        self.actor = self.users[3]
+        self.assertEqual(self.save(task_id=str(uuid4())).status_code, 200)
+        self.recipient.deleted_at = self.recipient.created_at
+        for self.actor in [self.recipient, self.users[4]]:
             self.assertEqual(self.client.get(self.path).status_code, 403)
             self.assertEqual(self.mark(1, True).status_code, 403)

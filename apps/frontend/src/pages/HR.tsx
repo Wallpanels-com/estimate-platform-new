@@ -1,3 +1,10 @@
+import "./hr-preview.css";
+import "./recruitment.css";
+import VacancySource, {
+  readySource,
+  type SourceChoice,
+  type SheetConfig,
+} from "../components/VacancySource";
 import { HireCandidate } from "../components/StaffEditor";
 import { MailTab, HistoryTab } from "../components/RecruitmentTools";
 import CandidateInterview from "../components/CandidateInterview";
@@ -50,6 +57,7 @@ import ImportDialog, { type ImportResult } from "../components/CandidateImport";
 import { useHRLocalization } from "../lib/hrLocalization";
 
 type Vacancy = {
+  sheet?: SheetConfig | null;
   id: string;
   name: string;
   description: string;
@@ -138,19 +146,33 @@ function Board({
   const client = useQueryClient();
   const notify = useNotice();
   const ru = language === "ru";
+  const feedKey = ["recruitment-feed", user?.id];
   const feed = useQuery({
-    queryKey: ["recruitment-feed"],
-    queryFn: () =>
-      request<{
+    queryKey: feedKey,
+    queryFn: ({ signal }) => {
+      const cursor = client.getQueryData<{ cursor?: string }>(feedKey)?.cursor;
+      const suffix = cursor ? "?after=" + encodeURIComponent(cursor) : "";
+      return request<{
+        cursor: string;
+        feeds: Record<
+          string,
+          { added: number; checked: string | null; error: boolean }
+        >;
         url: string;
         vacancy_id: string;
         checked: string | null;
         enabled: boolean;
         error: boolean;
         added: number;
-      }>("/hr/recruitment/feed"),
+      }>("/hr/recruitment/feed" + suffix, { signal });
+    },
     enabled: workspace,
-    refetchInterval: 5000,
+    staleTime: 0,
+    refetchOnWindowFocus: "always",
+    refetchInterval: (query) =>
+      query.state.data?.enabled && query.state.data.cursor && !query.state.error
+        ? 400
+        : 5000,
   });
   const [sort, setSort] = useState(workspace ? "latest" : "match");
   const vacancies = useQuery({
@@ -205,7 +227,13 @@ function Board({
   }
   const [edit, setEdit] = useState<Vacancy | "new" | null>(null);
   const [candidate, setCandidate] = useState<Candidate | null>(null);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState<Vacancy | null>(null);
+  const [source, setSource] = useState<SourceChoice>({ mode: "manual" });
+  function editJob(job: Vacancy | "new") {
+    setSource({ mode: job !== "new" && job.sheet ? "google" : "manual" });
+    setError("");
+    setEdit(job);
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const visible = (vacancies.data || []).filter(
@@ -219,18 +247,54 @@ function Board({
           v.id === feed.data?.vacancy_id || v.name === "Interior Architect",
       )) ||
     visible[0];
-  const activeFeed =
-    workspace && !!current && current.id === feed.data?.vacancy_id;
-  const lastAdded = useRef<number>();
+  const live = current && feed.data?.feeds?.[current.id];
+  const lastAdded = useRef<Record<string, number>>({});
+  const [incoming, setIncoming] = useState<{
+    id: string;
+    name: string;
+    count: number;
+  }>();
   useEffect(() => {
     if (!workspace || !feed.data) return;
-    if (
-      lastAdded.current !== undefined &&
-      lastAdded.current !== feed.data.added
-    )
-      void refresh();
-    lastAdded.current = feed.data.added;
-  }, [feed.data?.added]);
+    let refreshNeeded = false;
+    for (const [id, tick] of Object.entries(feed.data.feeds || {})) {
+      const previous = lastAdded.current[id];
+      lastAdded.current[id] = tick.added;
+      if (previous === tick.added) continue;
+      if (previous === undefined) {
+        if (tick.added > 0) refreshNeeded = true;
+        continue;
+      }
+      refreshNeeded = true;
+      const delta = tick.added - previous;
+      if (delta <= 0) continue;
+      const name = visible.find((v) => v.id === id)?.name;
+      if (!name) continue;
+      if (
+        id === current?.id &&
+        page === 1 &&
+        sort === "latest" &&
+        !search &&
+        !status &&
+        !priority &&
+        !hiddenView &&
+        !filterCount
+      )
+        notify(
+          (ru ? "Новые отклики · " : "New responses · ") +
+            name +
+            " · +" +
+            delta,
+        );
+      else
+        setIncoming((prev) => ({
+          id,
+          name,
+          count: (prev?.id === id ? prev.count : 0) + delta,
+        }));
+    }
+    if (refreshNeeded) void refresh();
+  }, [feed.data?.cursor]);
   const ident = current?.id;
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -320,11 +384,15 @@ function Board({
   }
   async function saveVacancy(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy || (workspace && (!readySource(source) || source.pending))) return;
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError("");
     try {
       const body = {
+        ...(workspace && source.sheet !== undefined
+          ? { sheet: source.sheet }
+          : {}),
         name: f.get("name"),
         description: f.get("description"),
         archived: f.get("archived") === "on",
@@ -335,6 +403,21 @@ function Board({
           ? await post<Vacancy>("/hr/vacancies", body)
           : await patch<Vacancy>(`/hr/vacancies/${edit?.id}`, body);
       setSelected(v.id);
+      setPage(1);
+      setQ("");
+      setSearch("");
+      setHiddenView(false);
+      setPriority(false);
+      setStatus("");
+      setFilters({
+        contact: "",
+        notes: false,
+        score_min: "",
+        score_max: "",
+        created_from: "",
+        created_to: "",
+      });
+      if (workspace && source.mode === "excel") setImporting(v);
       setEdit(null);
       refresh();
       void client.invalidateQueries({ queryKey: ["hr-ai"] });
@@ -346,8 +429,8 @@ function Board({
     }
   }
   return (
-    <div className={workspace ? "hr-page rc-board" : "hr-page"}>
-      <header className="page-header">
+    <div className={workspace ? "hr-page rc-board hrp-workspace" : "hr-page"}>
+      <header className={workspace ? "hrp-header" : "page-header"}>
         <div className="min-zero">
           <h1>
             {workspace
@@ -357,11 +440,36 @@ function Board({
               : t("HR department")}
           </h1>
         </div>
-        <div className="page-actions">
-          {workspace && (
-            <Button onClick={openSources}>
-              {ru ? "Таблицы" : "Spreadsheets"}
+        <div className={workspace ? "hrp-header-actions" : "page-actions"}>
+          {incoming && (
+            <Button
+              onClick={() => {
+                setSelected(incoming.id);
+                setQ("");
+                setSearch("");
+                setStatus("");
+                setPage(1);
+                setHiddenView(false);
+                setPriority(false);
+                setSort("latest");
+                setFilters({
+                  contact: "",
+                  notes: false,
+                  score_min: "",
+                  score_max: "",
+                  created_from: "",
+                  created_to: "",
+                });
+                setIncoming(undefined);
+              }}
+            >
+              {incoming.name} · +{incoming.count}
             </Button>
+          )}
+          {workspace && (
+            <button className="hrp-text-button" onClick={openSources}>
+              {ru ? "Источники" : "Sources"}
+            </button>
           )}
           {!workspace && canAccess(user, "hr") && (
             <Link className="button" to="/hr/staff">
@@ -371,6 +479,7 @@ function Board({
           )}
           <Button
             disabled={!current || current.archived}
+            variant={workspace ? "primary" : "secondary"}
             onClick={() => setAddingCandidate(true)}
           >
             <Plus size={17} />
@@ -378,7 +487,7 @@ function Board({
           </Button>
           <Button
             onClick={() => {
-              setEdit("new");
+              editJob("new");
               setError("");
             }}
           >
@@ -386,9 +495,9 @@ function Board({
             {t("Add vacancy")}
           </Button>
           <Button
-            variant="primary"
+            variant={workspace ? "secondary" : "primary"}
             disabled={!current || current.archived}
-            onClick={() => setImporting(true)}
+            onClick={() => setImporting(current)}
           >
             <Upload size={17} />
             {t("Import Excel")}
@@ -488,7 +597,7 @@ function Board({
             <EmptyState
               title="No vacancies yet"
               action={
-                <Button onClick={() => setEdit("new")}>
+                <Button onClick={() => editJob("new")}>
                   {t("Add vacancy")}
                 </Button>
               }
@@ -500,26 +609,28 @@ function Board({
               <div className="hr-board-heading">
                 <div className="min-zero">
                   {!workspace && <h2>{vacancyText.display(current.name)}</h2>}
-                  {activeFeed && feed.data && (
+                  {workspace && current.sheet && (
                     <a
                       className="rc-feed"
-                      data-error={!!feed.data.error}
-                      href={feed.data.url}
+                      data-error={!!live?.error}
+                      href={current.sheet.url}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
                       Google Sheets ·{" "}
-                      {current.archived || !feed.data.enabled
+                      {current.archived || feed.data?.enabled === false
                         ? ru
                           ? "Пауза"
                           : "Paused"
-                        : feed.data.error
+                        : live?.error
                           ? ru
                             ? "Не удалось обновить"
                             : "Update failed"
-                          : feed.data.checked
+                          : live?.checked
                             ? (ru ? "Проверено " : "Checked ") +
-                              new Date(feed.data.checked).toLocaleTimeString()
+                              new Date(live.checked).toLocaleTimeString(
+                                ru ? "ru-RU" : "en-US",
+                              )
                             : ru
                               ? "Проверяем…"
                               : "Checking…"}{" "}
@@ -538,7 +649,7 @@ function Board({
                   variant="ghost"
                   aria-label={t("Edit vacancy")}
                   onClick={() => {
-                    setEdit(current);
+                    editJob(current);
                     setError("");
                   }}
                 >
@@ -546,7 +657,9 @@ function Board({
                 </Button>
               </div>
               <div
-                className="hr-view-tabs"
+                className={
+                  workspace ? "hr-view-tabs roster-office" : "hr-view-tabs"
+                }
                 role="group"
                 aria-label={t("Candidate visibility")}
               >
@@ -560,7 +673,7 @@ function Board({
                     setPage(1);
                   }}
                 >
-                  <Eye size={16} />
+                  {!workspace && <Eye size={16} />}
                   {t("Visible candidates")}
                 </Button>
                 <Button
@@ -573,12 +686,12 @@ function Board({
                     setPage(1);
                   }}
                 >
-                  <EyeOff size={16} />
+                  {!workspace && <EyeOff size={16} />}
                   {t("Hidden candidates")}
                 </Button>
               </div>
               <div className="hr-toolbar">
-                <div className="hr-search">
+                <div className={workspace ? "hrp-search" : "hr-search"}>
                   <Search size={17} />
                   <input
                     aria-label={t("Search candidates")}
@@ -708,6 +821,7 @@ function Board({
                         <tr>
                           <th className="hr-number">№</th>
                           <th>{t("Candidate")}</th>
+                          {workspace && <th>{ru ? "Контакты" : "Contacts"}</th>}
                           <th>{t("Experience & skills")}</th>
                           <th>{t("Candidate status")}</th>
                           <th>{t("Actions")}</th>
@@ -741,27 +855,13 @@ function Board({
                                   )}
                                 </time>
                               )}
-                              <CopyContact
-                                value={c.email}
-                                kind="email"
-                                className={
-                                  c.contact_flags.includes("email_ru")
-                                    ? "hr-contact-review"
-                                    : ""
-                                }
-                              />
-                              <div className="hr-phone-row">
-                                <CopyContact
-                                  value={c.phone}
-                                  kind="phone"
-                                  className={
-                                    c.contact_flags.includes("phone_plus7")
-                                      ? "hr-contact-review"
-                                      : ""
-                                  }
-                                />
-                              </div>
+                              {!workspace && <CandidateContacts c={c} />}
                             </td>
+                            {workspace && (
+                              <td>
+                                <CandidateContacts c={c} />
+                              </td>
+                            )}
                             <td>
                               <div className="hr-skills">
                                 <strong
@@ -929,6 +1029,14 @@ function Board({
                     defaultValue={edit === "new" ? "" : edit.description}
                   />
                 </Field>
+                {workspace && (
+                  <VacancySource
+                    initial={edit === "new" ? null : edit.sheet}
+                    value={source}
+                    change={setSource}
+                    busy={busy}
+                  />
+                )}
                 {edit !== "new" && (
                   <label className="hr-checkbox span-all">
                     <input
@@ -949,8 +1057,19 @@ function Board({
                 <Button disabled={busy} onClick={() => setEdit(null)}>
                   {t("Cancel")}
                 </Button>
-                <Button type="submit" variant="primary" busy={busy}>
-                  {t("Save vacancy")}
+                <Button
+                  type="submit"
+                  variant="primary"
+                  busy={busy}
+                  disabled={
+                    workspace && (!readySource(source) || source.pending)
+                  }
+                >
+                  {workspace && source.mode === "excel"
+                    ? ru
+                      ? "Сохранить и выбрать Excel"
+                      : "Save and choose Excel"
+                    : t("Save vacancy")}
                 </Button>
               </footer>
             </form>
@@ -993,15 +1112,18 @@ function Board({
         )}
       </ModalPresence>
       <ModalPresence>
-        {importing && current && (
+        {importing && (
           <ImportDialog
-            vacancy={{ ...current, name: vacancyText.display(current.name) }}
-            onClose={() => setImporting(false)}
+            vacancy={{
+              ...importing,
+              name: vacancyText.display(importing.name),
+            }}
+            onClose={() => setImporting(null)}
             onDone={(r) => {
               setHiddenView(false);
               setPage(1);
               refresh();
-              setImporting(false);
+              setImporting(null);
               notify(
                 t(
                   "Imported: {0}. Duplicates skipped: {1}.",
@@ -1380,5 +1502,29 @@ function CandidateCard({
         </footer>
       </div>
     </Modal>
+  );
+}
+
+function CandidateContacts({ c }: { c: Candidate }) {
+  return (
+    <>
+      {" "}
+      <CopyContact
+        value={c.email}
+        kind="email"
+        className={
+          c.contact_flags.includes("email_ru") ? "hr-contact-review" : ""
+        }
+      />
+      <div className="hr-phone-row">
+        <CopyContact
+          value={c.phone}
+          kind="phone"
+          className={
+            c.contact_flags.includes("phone_plus7") ? "hr-contact-review" : ""
+          }
+        />
+      </div>
+    </>
   );
 }

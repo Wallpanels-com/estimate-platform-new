@@ -89,7 +89,8 @@ def user_profile(user: User) -> UserOut:
     profile.hr_preview_team_enabled = settings.HR_PREVIEW_TEAM_ENABLED
     from app.services.page_access import can_view_hr_design
     profile.hr_design_enabled = can_view_hr_design(user)
-    from app.services.page_access import employee_sections
+    from app.services.page_access import employee_sections, can_assign_tasks
+    profile.assignments_enabled = can_assign_tasks(user)
     profile.employee_sections = employee_sections(user)
     profile.employee_pilot_enabled = bool(profile.employee_sections)
     from app.services.zone_ranges import available

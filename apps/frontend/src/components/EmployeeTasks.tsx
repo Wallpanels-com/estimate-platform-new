@@ -297,17 +297,20 @@ export function TaskForm({
   close,
   task,
   people,
+  requireColleague,
   onCreate,
 }: Common & {
   close: () => void;
   task?: EmployeeTask;
+  requireColleague?: boolean;
   people?: TaskAssignments["people"];
   onCreate: (sent: boolean) => void;
 }) {
   const [assignee, setAssignee] = useState(task?.assignee_id ?? "");
   const [newId] = useState(() => crypto.randomUUID());
-  const invalidAssignee =
-    !!assignee && !people?.some((person) => person.id === assignee);
+  const invalidAssignee = assignee
+    ? !people?.some((person) => person.id === assignee)
+    : !!requireColleague;
   const [title, setTitle] = useState(task?.title ?? "");
   const [due, setDue] = useState(task?.due_date ?? "");
   const [priority, setPriority] = useState<TaskPriority>(
@@ -375,8 +378,12 @@ export function TaskForm({
             value={assignee}
             onChange={(event) => setAssignee(event.target.value)}
           >
-            {!task && <option value="">Я</option>}
-            {invalidAssignee && (
+            {!task && (
+              <option value="" disabled={requireColleague}>
+                {requireColleague ? "Выберите сотрудника" : "Я"}
+              </option>
+            )}
+            {assignee && invalidAssignee && (
               <option value={assignee} disabled>
                 Выберите сотрудника
               </option>
@@ -388,9 +395,7 @@ export function TaskForm({
             ))}
             {!people?.length && (
               <option value="none" disabled>
-                {people
-                  ? "Нет коллег с доступом к задачам"
-                  : "Список недоступен"}
+                {people ? "Нет активных коллег" : "Список недоступен"}
               </option>
             )}
           </Select>

@@ -9,11 +9,11 @@ from sqlalchemy.orm import load_only
 
 from app.models.employee_pilot import EmployeeAssignment as Task
 from app.models.user import User
-from app.services.page_access import employee_sections
+from app.services.page_access import can_assign_tasks
 
 
 def require_tasks(actor):
-    if 'tasks' not in employee_sections(actor):
+    if not can_assign_tasks(actor):
         raise HTTPException(403, 'Раздел задач недоступен.')
 
 
@@ -30,7 +30,7 @@ async def assignments(db, actor):
     )).where(User.id != actor.id, User.is_active.is_(True), User.deleted_at.is_(None))
         .order_by(User.name, User.id))
     names = {u.id: (u.name or '').strip() or 'Сотрудник'
-             for u in accounts if 'tasks' in employee_sections(u)}
+             for u in accounts if can_assign_tasks(u)}
     counts = Counter(names.values())
     names = {key: f'{name} · {str(key)[:6]}' if counts[name] > 1 or name == 'Сотрудник' else name
              for key, name in names.items()}
@@ -53,8 +53,8 @@ async def save_assignment(db, actor, command):
     require_tasks(actor)
     if command.action == 'assignment_save':
         recipient = await db.get(User, command.assignee_id)
-        if not recipient or recipient.id == actor.id or 'tasks' not in employee_sections(recipient):
-            raise HTTPException(422, 'Выберите сотрудника с доступом к задачам.')
+        if not recipient or recipient.id == actor.id or not can_assign_tasks(recipient):
+            raise HTTPException(422, 'Выберите активного сотрудника.')
         fields = dict(assignee_id=recipient.id, title=command.title, priority=command.priority,
                       due_date=date.fromisoformat(command.due_date) if command.due_date else None)
         if command.revision == 0:

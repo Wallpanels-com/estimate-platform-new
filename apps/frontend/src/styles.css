@@ -5681,3 +5681,4 @@ dialog.modal::backdrop { background: rgb(24 32 28 / 32%); backdrop-filter: blur(
 .rc-board .hr-board-heading>.min-zero{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;}
 .rc-board .hr-view-tabs{margin-bottom:14px;}
 .rc-board .hr-feed,.rc-board .hr-description{margin-block:0;}
+.rc-mail button.rc-feed{border:none;background:none;cursor:pointer;margin:0;padding:0;text-decoration:underline;}

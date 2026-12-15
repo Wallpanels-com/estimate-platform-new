@@ -868,7 +868,7 @@
   "Page access is assigned individually by the platform owner.": "Доступ к страницам назначает владелец платформы.",
   "Choose which pages this employee can open. Changes apply to their current session.": "Выберите доступные сотруднику страницы. Изменения применяются и к текущему сеансу.",
   "Your account always has access to all pages.": "Ваш аккаунт всегда имеет доступ ко всем страницам.",
-  "No pages selected. This employee will see an access request screen after signing in.": "Страницы не выбраны. После входа сотрудник увидит сообщение о необходимости получить доступ.",
+  "Only shared tasks will be available.": "Сотруднику будут доступны только поручения.",
   "No pages assigned yet": "Доступы пока не назначены",
   "Contact Dmitry to request access. Your account is active.": "Обратитесь к Дмитрию для получения доступа. Ваш аккаунт активен.",
   "You do not have access to this page. Contact Dmitry.": "У вас нет доступа к этой странице. Обратитесь к Дмитрию.",

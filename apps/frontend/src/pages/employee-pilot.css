@@ -1327,3 +1327,19 @@ a.ep-metric:focus-visible span {
 .ep-overview-grid:empty {
   display: none;
 }
+
+/* Match the staff register across the employee workspace. */
+.ep-workspace .ep-header { margin-bottom:16px; }
+.ep-workspace .ep-button,.ep-dialog .ep-button {
+  min-height:32px;height:32px;border-radius:5px;padding:0 12px;
+  gap:7px;font:500 13px/1.4 var(--font-ui);
+}
+.ep-workspace .ep-button--primary,.ep-dialog .ep-button--primary {
+  background:#2e3932;border-color:#2e3932;color:white;
+}
+.ep-workspace .ep-button--primary:hover:not(:disabled),.ep-dialog .ep-button--primary:hover:not(:disabled) {
+  background:#1f2822;border-color:#1f2822;
+}
+.ep-workspace .ep-header-actions{gap:10px}
+.ep-workspace .ept-boxes button { padding:9px 12px; }
+.ep-workspace .ept-boxes button[aria-pressed=true] {color:#1e3227;border-bottom-color:#315e47}

@@ -90,7 +90,15 @@ export default function PageAccessOptions({
                     checked={pages.includes(page.key)}
                     onChange={(e) => update([page.key], e.target.checked)}
                   />
-                  <span>{ru ? page.ru : page.label}</span>
+                  <span>
+                    {page.key === "employee_pilot_tasks"
+                      ? ru
+                        ? "Личные задачи"
+                        : "Personal tasks"
+                      : ru
+                        ? page.ru
+                        : page.label}
+                  </span>
                 </label>
               ))}
             </div>

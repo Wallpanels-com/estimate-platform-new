@@ -57,6 +57,18 @@ def employee_sections(user):
     return [s for s in EMPLOYEE_SECTIONS if f'employee_pilot_{s}' in grants]
 
 
+def can_assign_tasks(user):
+    """Team delegation is independent of private HR and personal workspace grants."""
+    if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
+        return False
+    identity = getattr(user, '_portal_profile', None)
+    if identity is not None:
+        return identity.get('module') in (None, 'estimating') and bool(allowed_pages(user))
+    # Public signups still need approval. Standalone Estimate accounts are
+    # created by the owner when self-registration is disabled.
+    return not settings.ALLOW_SELF_REGISTRATION or bool(allowed_pages(user))
+
+
 def can_use_employee_pilot(user):
     return bool(employee_sections(user))
 
@@ -148,7 +160,7 @@ async def authorize_request(user, db, request):
         if re.fullmatch(r'/employee-pilot/team/[0-9a-f-]{36}', path) and method == 'POST' and can_view_hr_preview(user, 'leave'):
             return
         if path == '/employee-pilot/assignments' and method in ('GET','POST'):
-            if 'tasks' not in employee_sections(user):
+            if not can_assign_tasks(user):
                 raise HTTPException(403, 'Раздел задач недоступен.')
             return
         if not can_use_employee_pilot(user):

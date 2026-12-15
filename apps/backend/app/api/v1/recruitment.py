@@ -3,6 +3,7 @@ import base64
 import hashlib
 import smtplib
 import ssl
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import make_msgid
 from uuid import UUID
@@ -19,8 +20,8 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
 from app.models.recruitment import Mailbox, MailTemplate, Outgoing
-from app.services.page_access import require_manager
-from app.services.recruitment import LINK, VACANCY, health
+from app.services.page_access import require_manager, is_access_manager
+from app.services.recruitment import LINK, VACANCY, health, wait_for_feed, feeds
 
 router = APIRouter(prefix='/hr/recruitment', tags=['Recruitment'])
 SENDER = 'hr@wallpanels.com'
@@ -69,9 +70,13 @@ class Send(Letter):
 
 
 @router.get('/feed')
-async def feed(response:Response,user=Depends(get_current_user)):
+async def feed(response:Response, after:str='', user=Depends(get_current_user), db=Depends(get_db)):
     response.headers['Cache-Control']='no-store'
-    return {**health,'url':LINK,'vacancy_id':VACANCY,'enabled':settings.HR_PREVIEW_SYNC_ENABLED}
+    if after and settings.HR_PREVIEW_SYNC_ENABLED:
+        # Don't hold an authenticated database connection while waiting for Google.
+        await db.commit()
+        await wait_for_feed(after)
+    return {**health,'feeds':{key:dict(value) for key,value in feeds.items()},'url':LINK,'vacancy_id':VACANCY,'enabled':settings.HR_PREVIEW_SYNC_ENABLED}
 
 
 @router.post('/account')
@@ -105,6 +110,7 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
     template=await db.get(MailTemplate,c.vacancy_id)
     items=await db.scalars(select(Outgoing).where(Outgoing.candidate_id==ident).order_by(Outgoing.created_at.desc()))
     return {'sender':SENDER,'connected':bool(await password(db)),'host':settings.HR_SMTP_HOST,
+            'can_reconnect':is_access_manager(user) and not settings.HR_SMTP_PASSWORD,
             'template':{'subject':template.subject,'body':template.body,'revision':template.revision} if template else None,
             'items':[{k:getattr(row,k) for k in ('id','actor','subject','body','created_at','state','recipient')} for row in items]}
 
@@ -152,6 +158,7 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
         item=Outgoing(digest=digest,candidate_id=ident,recipient=data.recipient)
         db.add(item)
     item.actor=user.name or user.email
+    item.created_at=datetime.now(timezone.utc)
     item.state='sending'
     item.subject=data.subject
     item.body=data.body

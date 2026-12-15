@@ -19,6 +19,7 @@ type Message = Letter & {
 type Inbox = {
   sender: string;
   connected: boolean;
+  can_reconnect: boolean;
   host: string;
   template: (Letter & { revision: number }) | null;
   items: Message[];
@@ -152,6 +153,7 @@ export function MailTab({
     [draft, setDraft] = useState<Letter | null>(null),
     [template, setTemplate] = useState<Letter | null>(null);
   const [busy, setBusy] = useState(false),
+    [reconnect, setReconnect] = useState(false),
     [problem, setProblem] = useState(""),
     [secret, setSecret] = useState(""),
     [compose, setCompose] = useState(false);
@@ -164,7 +166,10 @@ export function MailTab({
     }
   }, [composeId]);
   useEffect(() => {
-    if (!active) setSecret("");
+    if (!active) {
+      setSecret("");
+      setReconnect(false);
+    }
   }, [active]);
   const empty = {
     subject: "",
@@ -259,6 +264,26 @@ export function MailTab({
         <span>
           <Mail size={16} />
           {data.sender} → {c.email || (ru ? "Нет адреса" : "Missing email")}
+          {data.connected && data.can_reconnect && (
+            <button
+              type="button"
+              className="rc-feed"
+              aria-expanded={reconnect}
+              disabled={busy}
+              onClick={() => {
+                setSecret("");
+                setReconnect(!reconnect);
+              }}
+            >
+              {reconnect
+                ? ru
+                  ? "Отмена"
+                  : "Cancel"
+                : ru
+                  ? "Переподключить Gmail"
+                  : "Reconnect Gmail"}
+            </button>
+          )}
         </span>
         <Button
           disabled={busy}
@@ -277,9 +302,26 @@ export function MailTab({
               : "Job template"}
         </Button>
       </div>
-      {!data.connected && (
-        <details className="rc-gmail">
-          <summary>{ru ? "Подключить Gmail" : "Connect Gmail"}</summary>
+      {(!data.connected || reconnect) && (
+        <details
+          className="rc-gmail"
+          open={reconnect}
+          onToggle={(event) => {
+            if (!event.currentTarget.open) {
+              setSecret("");
+              setReconnect(false);
+            }
+          }}
+        >
+          <summary>
+            {reconnect
+              ? ru
+                ? "Новый пароль приложения"
+                : "New app password"
+              : ru
+                ? "Подключить Gmail"
+                : "Connect Gmail"}
+          </summary>
           <div className="rc-setup">
             {user?.can_manage_access ? (
               <>
@@ -312,6 +354,7 @@ export function MailTab({
                     void run(async () => {
                       setSecret("");
                       await post(path + "/account", { secret });
+                      setReconnect(false);
                       notify(ru ? "Почта подключена" : "Mailbox connected");
                     })
                   }

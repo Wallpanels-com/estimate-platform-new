@@ -260,7 +260,11 @@ export function ChoiceMenu({
             data-active={index === c.active}
             onMouseDown={(event) => event.preventDefault()}
             onMouseMove={() => !item.disabled && c.setActive(index)}
-            onClick={() => !item.disabled && c.select(item.value)}
+            onClick={(event) => {
+              // A wrapping label otherwise activates the trigger again after selection.
+              event.preventDefault();
+              if (!item.disabled) c.select(item.value);
+            }}
           >
             <span>
               {item.create ? <Plus size={15} aria-hidden="true" /> : null}

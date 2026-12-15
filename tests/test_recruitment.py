@@ -50,7 +50,8 @@ class FeedTest(unittest.IsolatedAsyncioTestCase):
             await authorize_request(user,None,SimpleNamespace(url=SimpleNamespace(path='/api/v1'+path),method='GET'))
         await check('/hr/vacancies')
         await check('/hr/recruitment/feed')
-        for url in ('/hr/staff','/staff-office/miami','/hr-preview/compensation','/employee-pilot/assignments'):
+        await check('/employee-pilot/assignments')
+        for url in ('/hr/staff','/staff-office/miami','/hr-preview/compensation','/employee-pilot'):
             with self.assertRaises(HTTPException):
                 await check(url)
         user.page_access=['hr_preview_recruitment']
@@ -95,6 +96,33 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             await save_assignment(db,b,command)
             self.assertTrue((await assignments(db,a))['tasks'][0]['completed'])
 
+    async def test_mailbox_connection_and_rotation(self):
+        owner = SimpleNamespace(id=uuid4(), is_active=True)
+        recruiter = SimpleNamespace(id=uuid4(), is_active=True)
+        first = api.Account(secret='abcd efgh ijkl mnop')
+        second = api.Account(secret='qrst uvwx yzab cdef')
+        with patch.object(settings, 'ACCESS_MANAGER_USER_ID', owner.id), \
+             patch.object(settings, 'HR_SMTP_PASSWORD', ''), \
+             patch.object(settings, 'HR_SMTP_HOST', 'smtp.gmail.com'), \
+             patch.object(api, 'transport') as smtp:
+            async with self.db.begin() as db:
+                with self.assertRaises(HTTPException) as forbidden:
+                    await api.connect(first, recruiter, db)
+                self.assertEqual(forbidden.exception.status_code, 403)
+                smtp.assert_not_called()
+                await api.connect(first, owner, db)
+                smtp.assert_called_once_with('abcdefghijklmnop')
+            async with self.db.begin() as db:
+                self.assertNotIn('abcdefgh', (await db.get(Mailbox,api.SENDER)).credential)
+                smtp.side_effect = api.smtplib.SMTPAuthenticationError(535,b'Bad credentials')
+                with self.assertRaises(HTTPException):
+                    await api.connect(second, owner, db)
+                self.assertEqual(await api.password(db), 'abcdefghijklmnop')
+                smtp.side_effect = None
+                await api.connect(second, owner, db)
+            async with self.db.begin() as db:
+                self.assertEqual(await api.password(db), 'qrstuvwxyzabcdef')
+
     async def test_duplicate_and_send(self):
         rows,_=feed.parse_leads(DATA)
         async with self.db.begin() as db:
@@ -118,3 +146,39 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await db.scalar(select(Outgoing.state)),'sent')
             self.assertEqual(smtp.call_count,1)
             self.assertEqual(smtp.call_args.args[1]['To'],'qa@example.org')
+
+class VacancySheetTest(unittest.IsolatedAsyncioTestCase):
+    async def test_tab_preview_and_mapping(self):
+        import httpx
+        html = b'items.push({name: "First", pageUrl: "a", gid: "0",initialSheet: 0});items.push({name: "Second", pageUrl: "b", gid: "123",initialSheet: 0});'
+        with patch.object(feed, 'download_google', side_effect=[html,DATA]) as fetch:
+            preview = await feed.preview_sheet(feed.BASE+'/edit?usp=sharing#gid=123')
+        self.assertEqual(len(preview['tabs']),2)
+        self.assertEqual(preview['url'],feed.BASE+'/edit#gid=123')
+        self.assertEqual(fetch.call_args.args[1],feed.BASE+'/export?format=csv&gid=123')
+        self.assertEqual(preview['mapping']['name'],'полное_имя')
+        rows,skipped = feed.parse_custom(DATA,preview['url'],preview['mapping'])
+        self.assertEqual(skipped,2)
+        self.assertEqual(rows[0]['source'],preview['url']+'&range=A2')
+        self.assertEqual(rows[0]['answers'],{'уровень английского?':'b2+'})
+        with self.assertRaises(ValueError):
+            feed.parse_custom(DATA,preview['url'],dict(preview['mapping'],phone='id'))
+        with self.assertRaises(ValueError):
+            feed.parse_custom(DATA,preview['url'],dict(preview['mapping'],email='missing'))
+        for url in ['http://docs.google.com/spreadsheets/d/123',feed.LINK+'abc',
+                    feed.LINK.replace('google.com','google.com.example.org'),feed.BASE+'/edit#gid=4x']:
+            with self.assertRaises(ValueError):
+                feed.sheet_parts(url)
+        async with httpx.AsyncClient() as client:
+            with self.assertRaises(ValueError):
+                await feed.download_google(client,'https://other.example.org/download')
+
+    async def test_board_wakes_after_commit(self):
+        import asyncio
+        cursor = feed.health['cursor']
+        watch=asyncio.create_task(feed.wait_for_feed(cursor))
+        await asyncio.sleep(0)
+        feed.notify_boards()
+        await asyncio.wait_for(watch,1)
+        self.assertNotEqual(feed.health['cursor'],cursor)
+        await asyncio.wait_for(feed.wait_for_feed(cursor),1)
