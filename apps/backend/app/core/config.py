@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = Field(default="", repr=False)
     MANUAL_IMPORT_GROQ_API_KEY: str = Field(default="", repr=False)
     MANUAL_IMPORT_AI_MODEL: str = "openai/gpt-oss-120b"
+    HR_SMTP_HOST: str = "smtp.gmail.com"
+    HR_SMTP_PASSWORD: str = Field(default="", repr=False)
     HR_AI_MODEL: str = "openai/gpt-oss-120b"
     # Trusted account UUID to confirmed handle. Never sourced from editable profile fields.
     EMPLOYEE_DIRECTORY_HANDLES: str = Field(default="", repr=False)

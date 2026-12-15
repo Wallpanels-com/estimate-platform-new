@@ -107,6 +107,24 @@ const envelope = (section, rows, columns) => ({
 });
 const payloads = {
   employees: envelope("employees", people, personColumns),
+  miami: {
+    ...envelope(
+      "employees",
+      [
+        {
+          id: "usa1",
+          name: "Miami example",
+          department: "Installers",
+          status: "Active",
+          staff_key: "usa1",
+          staff_version: 0,
+          staff_stamp: "example",
+        },
+      ],
+      personColumns,
+    ),
+    sources: [],
+  },
   overview: envelope(
     "overview",
     [
@@ -214,6 +232,21 @@ globalThis.fetch = async (url, options = {}) => {
   if (options.method && options.method !== "GET") writes.push(options.method);
   reads.push({ url, user: globalThis.hrTestUser.id });
   const key = String(url).split("/").at(-1);
+  if (url === "/api/v1/staff-office/miami/usa1" && options.method === "PATCH") {
+    const action = JSON.parse(options.body);
+    assert.equal(action.stamp, "example");
+    Object.assign(
+      payloads.miami.rows[0],
+      action.data || { archived: action.archived },
+    );
+    payloads.miami.rows[0].staff_version += 1;
+    return new Response(JSON.stringify({ key: "usa1" }));
+  }
+  if (url === "/api/v1/staff-office/miami" && options.method === "POST") {
+    const action = JSON.parse(options.body);
+    payloads.miami.rows.push({ id: "usa2", ...action.data });
+    return new Response(JSON.stringify({ key: "usa2" }));
+  }
   assert.ok(payloads[key], `Unexpected read: ${url}`);
   if (String(url).includes("/export/"))
     return new Response(new Blob(["synthetic xlsx"]));
@@ -640,11 +673,47 @@ try {
     ),
     "Query data is scoped by account",
   );
-  assert.deepEqual(writes, [], "Every operation must remain GET-only");
+  assert.deepEqual(
+    writes,
+    [],
+    "Reading, paging and exports must remain GET-only",
+  );
+  await click("Сотрудники Майами");
+  assert.ok(
+    document.querySelector("tbody").textContent.includes("Miami example"),
+  );
+  assert.ok(!document.querySelector("tbody").textContent.includes("Person 00"));
+  await act(async () => document.querySelector(".hrp-row-button").click());
+  await click("Изменить");
+  assert.equal(
+    document.querySelector("dialog input[name=name]").value,
+    "Miami example",
+  );
+  await act(async () => {
+    document.querySelector("dialog input[name=name]").value = "Miami edit";
+  });
+  await click("Сохранить");
+  assert.ok(document.querySelector("tbody").textContent.includes("Miami edit"));
+  await act(async () => document.querySelector(".hrp-row-button").click());
+  await click("Изменить");
+  await click("В архив");
+  await click("В архив");
+  assert.equal(document.querySelector("tbody"), null);
+  await click("Архив");
+  assert.ok(document.querySelector("tbody").textContent.includes("Miami edit"));
+  await click("Добавить сотрудника");
+  await act(async () => {
+    document.querySelector("dialog input[name=name]").value = "New hire";
+  });
+  await click("Добавить");
+  assert.ok(document.querySelector("tbody").textContent.includes("New hire"));
+  assert.deepEqual(writes, ["PATCH", "PATCH", "POST"]);
+  await click("Общий реестр");
+  assert.ok(!document.querySelector("tbody").textContent.includes("New hire"));
   await act(async () => root.unmount());
   client.clear();
   console.log(
-    "HR preview UI: date boundaries, safe links, Kyiv time, user-scoped reads, grants, table pagination/search, drawer/provenance, source tabs, export, technical-status guard, leave calendar/year navigation, coverage table, empty/error states, no mutations — PASS",
+    "HR preview UI: date boundaries, safe links, Kyiv time, user-scoped reads, grants, table pagination/search, drawer/provenance, source tabs, export, technical-status guard, leave calendar/year navigation, coverage table, empty/error states, local edits, archive and separate Miami roster — PASS",
   );
 } finally {
   await rm(dir, { recursive: true, force: true });

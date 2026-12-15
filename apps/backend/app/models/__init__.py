@@ -8,3 +8,7 @@ from app.models.staff import StaffMember, StaffChart
 from app.models.sales import SalesRecord, SalesSync, SalesJob, SalesAnalysis, SalesEstimateDraft
 from app.models.client_report import ClientReportSnapshot
 from app.models.employee_pilot import EmployeePilotState
+from app.models.staff_ops import RosterEdit
+
+from app.models.interview import Interview
+from app.models.recruitment import Mailbox, MailTemplate, Outgoing

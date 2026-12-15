@@ -1,0 +1,123 @@
+.iv-editor,
+.iv-editor-questions,
+.iv-access,
+.iv-portal article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.iv-editor-questions {
+  gap: 10px;
+  justify-items: start;
+}
+.iv-line,
+.iv-actions,
+.iv-portal header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.iv-line {
+  width: 100%;
+}
+.iv-line > strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.iv-editor-questions .iv-line {
+  align-items: flex-start;
+}
+.iv-number {
+  flex: none;
+  width: 24px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.iv-editor-questions .iv-number {
+  padding-top: 9px;
+}
+.iv-muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+.iv-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.iv-access {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.iv-answer {
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+.iv-answer:last-child {
+  padding-bottom: 0;
+}
+.iv-video {
+  background: #1b1f1c;
+  width: 100%;
+  max-height: 52vh;
+  border-radius: var(--radius);
+  aspect-ratio: 16/9;
+  object-fit: contain;
+}
+.iv-answer .iv-video {
+  margin-top: 12px;
+}
+.iv-portal {
+  max-width: 790px;
+  margin: 0 auto;
+  padding: 0 16px 32px;
+}
+.iv-portal header {
+  justify-content: space-between;
+  padding: 24px 0;
+}
+.iv-portal header strong {
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.iv-portal article {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  padding: clamp(16px, 4vw, 32px);
+  border-radius: 12px;
+  gap: 20px;
+}
+.iv-portal h1 {
+  font-size: clamp(21px, 4vw, 27px);
+  white-space: pre-wrap;
+  text-wrap: pretty;
+}
+.iv-counter {
+  font-variant-numeric: tabular-nums;
+  color: var(--danger);
+  margin-left: 10px;
+}
+.iv-complete {
+  text-align: center;
+  padding: 32px 0;
+}
+.iv-complete svg {
+  color: var(--success);
+}
+.iv-complete h1 {
+  margin: 12px 0;
+}
+@media (max-width: 500px) {
+  .iv-answer .iv-line {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .iv-answer .iv-line strong {
+    flex-basis: calc(100% - 36px);
+  }
+  .iv-answer .iv-line > :last-child {
+    margin-left: 32px;
+  }
+}

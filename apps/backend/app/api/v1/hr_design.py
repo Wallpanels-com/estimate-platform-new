@@ -1,10 +1,11 @@
 """Owner-only HR design trial, using the existing read-only HR snapshot."""
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user
-from app.api.v1.hr_preview import snapshot_path
-from app.services.hr_preview import SECTIONS, export_filename, export_section, get_section
+from app.api.v1.hr_preview import snapshot_path, roster_changes
+from app.services.hr_preview import SECTIONS, export_filename, export_section
+from app.services.staff_ops import project_section, active_rows
 from app.services.page_access import can_view_hr_design
 from app.services.hr_design_origins import SOURCE_ORIGINS
 
@@ -19,9 +20,11 @@ def authorize(user, section):
 
 
 @router.get('/export/{section}')
-async def export(section: str, user=Depends(get_current_user)):
+async def export(request: Request, section: str, user=Depends(get_current_user)):
     authorize(user, section)
-    payload = await run_in_threadpool(get_section, snapshot_path(), section)
+    payload = await run_in_threadpool(project_section, snapshot_path(), section, await roster_changes(request, section))
+    if section == 'employees':
+        payload['rows'] = active_rows(payload['rows'])
     try:
         content = await run_in_threadpool(export_section, payload)
     except ValueError as exc:
@@ -32,10 +35,10 @@ async def export(section: str, user=Depends(get_current_user)):
 
 
 @router.get('/{section}')
-async def read_section(section: str, response: Response, user=Depends(get_current_user)):
+async def read_section(request: Request, section: str, response: Response, user=Depends(get_current_user)):
     authorize(user, section)
     response.headers['Cache-Control'] = 'private, no-store'
-    payload = await run_in_threadpool(get_section, snapshot_path(), section)
+    payload = await run_in_threadpool(project_section, snapshot_path(), section, await roster_changes(request, section))
     for source in payload['sources']:
         origin = SOURCE_ORIGINS.get(source['id'])
         if origin:

@@ -49,6 +49,7 @@ const Builder = lazy(code.Builder);
 const PriceBook = lazy(code.PriceBook);
 const QuickEstimate = lazy(code.QuickEstimate);
 const Staff = lazy(code.Staff);
+const InterviewPortal = lazy(() => import("./pages/InterviewPortal"));
 const HR = lazy(code.HR);
 const HRPreview = lazy(code.HRPreview);
 const EmployeePilot = lazy(code.EmployeePilot);
@@ -92,6 +93,7 @@ function App() {
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
+        <Route path="/interview" element={<InterviewPortal />} />
         <Route path="/login" element={<Auth />} />
         <Route path="/register" element={<Auth register />} />
         <Route element={<Protected />}>
@@ -105,7 +107,11 @@ function App() {
                 path={page.path}
                 element={
                   <PageGate page={page.key}>
-                    <HRPreview section={page.section} />
+                    {page.section === "recruitment" ? (
+                      <HR workspace />
+                    ) : (
+                      <HRPreview section={page.section} />
+                    )}
                   </PageGate>
                 }
               />

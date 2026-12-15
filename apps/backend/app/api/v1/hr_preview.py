@@ -1,14 +1,15 @@
 """Read-only HR pilot. Every section has its own access boundary."""
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from app.services import hr_avatars
 
 from app.api.deps import get_current_user
 from app.core.config import settings
-from app.services.hr_preview import SECTIONS, export_filename, export_section, get_section
+from app.services.hr_preview import SECTIONS, export_filename, export_section
+from app.services.staff_ops import active_rows, project_section, saved_edits
 from app.services.page_access import can_view_hr_preview
 
 router = APIRouter(prefix='/hr-preview', tags=['HR preview'])
@@ -25,10 +26,19 @@ def authorize(user, section):
         raise HTTPException(403, 'You do not have access to this HR section.')
 
 
+async def roster_changes(request, section):
+    db = getattr(request.state, 'estimate_session', None)
+    if db is not None and section in ('employees', 'overview', 'analytics'):
+        return await saved_edits(db, 'main')
+    return ()
+
+
 @router.get('/export/{section}')
-async def export(section: str, user=Depends(get_current_user)):
+async def export(request: Request, section: str, user=Depends(get_current_user)):
     authorize(user, section)
-    payload = await run_in_threadpool(get_section, snapshot_path(), section)
+    payload = await run_in_threadpool(project_section, snapshot_path(), section, await roster_changes(request, section))
+    if section == 'employees':
+        payload['rows'] = active_rows(payload['rows'])
     payload = restrict_overview(payload, grants(user))
     try:
         content = await run_in_threadpool(export_section, payload)
@@ -66,10 +76,10 @@ def restrict_overview(payload, access):
                         and ('подбор' not in m['label'].lower() or 'recruitment' in access)]}
 
 
-def section_response(path, section, include_photos, access=None):
+def section_response(path, section, include_photos, access=None, edits=()):
     # get_section already selects and sanitizes JSON primitives. Encode here,
     # outside the event loop, avoiding a second traversal of large registers.
-    payload = get_section(path, section)
+    payload = project_section(path, section, edits)
     if section == 'employees' and include_photos and payload.get('rows'):
         portraits = hr_avatars.cached_portraits(payload['rows'])
         missing = hr_avatars.cached_missing(payload['rows'])
@@ -81,7 +91,7 @@ def section_response(path, section, include_photos, access=None):
 
 
 @router.get('/{section}')
-async def read_section(section: str, user=Depends(get_current_user)):
+async def read_section(request: Request, section: str, user=Depends(get_current_user)):
     authorize(user, section)
     return await run_in_threadpool(section_response, snapshot_path(), section,
-                                   section == 'employees', grants(user))
+                                   section == 'employees', grants(user), await roster_changes(request, section))

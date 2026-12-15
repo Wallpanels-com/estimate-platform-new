@@ -15,9 +15,11 @@ import { useHRLocalization } from "../lib/hrLocalization";
 export default function CandidateAI({
   id,
   active = true,
+  onCompose,
 }: {
   id: string;
   active?: boolean;
+  onCompose?: (message: string) => void;
 }) {
   const { t, language } = useI18n();
   const notify = useNotice();
@@ -224,6 +226,14 @@ export default function CandidateAI({
               )}
               <div className="hr-ai-message-actions">
                 <div className="button-row">
+                  {onCompose && (
+                    <Button
+                      disabled={!message.trim() || translating}
+                      onClick={() => onCompose(message)}
+                    >
+                      {language === "ru" ? "Открыть в почте" : "Compose email"}
+                    </Button>
+                  )}
                   {!editingMessage && (
                     <Button
                       onClick={() => setEditingMessage(true)}

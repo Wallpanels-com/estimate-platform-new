@@ -7,7 +7,7 @@ from app.core.config import settings
 
 LEGACY_PAGES = ('estimates', 'quick_estimate', 'price_book', 'users', 'trash')
 HR_PREVIEW_SECTIONS = ('overview', 'recruitment', 'employees', 'leave', 'documents',
-                       'onboarding', 'compensation', 'analytics', 'settings')
+                       'onboarding', 'analytics', 'settings')
 HR_PREVIEW_PAGES = ('hr_workspace', *(f'hr_preview_{section}' for section in HR_PREVIEW_SECTIONS))
 EMPLOYEE_SECTIONS = ('overview', 'leave', 'tasks', 'documents', 'onboarding', 'profile')
 EMPLOYEE_PAGES = ('employee_pilot', *(f'employee_pilot_{s}' for s in EMPLOYEE_SECTIONS))
@@ -132,6 +132,10 @@ async def authorize_request(user, db, request):
     """One boundary for every authenticated API, including media and exports."""
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
+    if path == '/staff-office' or path.startswith('/staff-office/'):
+        if not can_view_hr_preview(user, 'employees'):
+            raise HTTPException(403, 'Нет доступа к сотрудникам.')
+        return
     if path == '/hr-avatars' or path.startswith('/hr-avatars/'):
         if path != '/hr-avatars' or not can_view_hr_preview(user, 'employees'):
             raise HTTPException(403, 'Employee photos are private.')
@@ -142,6 +146,10 @@ async def authorize_request(user, db, request):
         if path == '/employee-pilot/team' and method == 'GET' and can_read_team(user):
             return
         if re.fullmatch(r'/employee-pilot/team/[0-9a-f-]{36}', path) and method == 'POST' and can_view_hr_preview(user, 'leave'):
+            return
+        if path == '/employee-pilot/assignments' and method in ('GET','POST'):
+            if 'tasks' not in employee_sections(user):
+                raise HTTPException(403, 'Раздел задач недоступен.')
             return
         if not can_use_employee_pilot(user):
             raise HTTPException(403, 'Нет доступа к кабинету сотрудника.')
@@ -190,6 +198,11 @@ async def authorize_request(user, db, request):
     if path.startswith('/auth/'):
         return  # Login/profile/password-self remain available even with no grants.
     if path == '/hr' or path.startswith('/hr/'):
+        # The two workspaces share only recruiting. Legacy staff files retain the separate grant.
+        if path.removeprefix('/hr/').partition('/')[0] in {
+            'vacancies', 'candidates', 'candidate-files', 'statuses', 'imports', 'localize', 'recruitment'
+        } and can_view_hr_preview(user, 'recruitment'):
+            return
         require_any(user, 'hr')
         return
     if path.startswith('/users'):

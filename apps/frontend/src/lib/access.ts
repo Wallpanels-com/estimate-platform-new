@@ -10,7 +10,7 @@ export const HR_PREVIEW_PAGES = [
     key: "hr_preview_recruitment",
     section: "recruitment",
     label: "Recruitment",
-    ru: "Подбор",
+    ru: "Рекрутинг",
     path: "/hr-preview/recruitment",
   },
   {
@@ -40,13 +40,6 @@ export const HR_PREVIEW_PAGES = [
     label: "Onboarding",
     ru: "Адаптация",
     path: "/hr-preview/onboarding",
-  },
-  {
-    key: "hr_preview_compensation",
-    section: "compensation",
-    label: "Compensation",
-    ru: "Начисления",
-    path: "/hr-preview/compensation",
   },
   {
     key: "hr_preview_analytics",

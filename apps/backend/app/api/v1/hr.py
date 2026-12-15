@@ -30,6 +30,9 @@ class CandidateInput(BaseModel):
     version: int = Field(ge=1)
     status: str = Field(min_length=1,max_length=30)
     priority: bool
+    name: str | None = Field(None, max_length=240)
+    email: str | None = Field(None,max_length=320)
+    phone: str | None = Field(None,max_length=100)
     location: str = Field(default='',max_length=240)
     location_verified: bool = False
     notes: str = Field(default='',max_length=20000)
@@ -95,7 +98,7 @@ async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends
     await db.flush();await db.refresh(v);return vacancy_out(v)
 
 @router.get('/vacancies/{ident}/candidates')
-async def candidates(ident:uuid.UUID,q:str=Query('',max_length=200),status:str|None=Query(None,max_length=30),priority:bool=False,hidden:bool=False,contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+async def candidates(ident:uuid.UUID,q:str=Query('',max_length=200),status:str|None=Query(None,max_length=30),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if page_size not in (20,50,100):raise HTTPException(422,'Choose 20, 50 or 100 candidates per page.')
     await vacancy(db,ident)
     where=[Candidate.vacancy_id==ident, Candidate.hidden.is_(hidden)]
@@ -114,7 +117,9 @@ async def candidates(ident:uuid.UUID,q:str=Query('',max_length=200),status:str|N
         where.append(or_(*(c.ilike(term) for c in (Candidate.name,Candidate.email,Candidate.phone))))
     total=(await db.execute(select(func.count()).select_from(Candidate).where(*where))).scalar_one()
     page=min(page,max(1,(total+page_size-1)//page_size))
-    rows=(await db.execute(select(Candidate).where(*where).order_by(Candidate.priority.desc(),Candidate.score.desc().nulls_last(),Candidate.created_at.desc(),Candidate.id).offset((page-1)*page_size).limit(page_size))).scalars().all()
+    order = {'match':(Candidate.priority.desc(),Candidate.score.desc().nulls_last(),Candidate.created_at.desc()),
+             'latest':(Candidate.created_at.desc(),),'oldest':(Candidate.created_at.asc(),),'name':(func.lower(Candidate.name),)}
+    rows=(await db.execute(select(Candidate).where(*where).order_by(*order[sort],Candidate.id).offset((page-1)*page_size).limit(page_size))).scalars().all()
     counts=(await db.execute(select(Candidate.status,func.count()).where(Candidate.vacancy_id==ident).group_by(Candidate.status))).all()
     return {'items':[candidate_out(c) for c in rows],'total':total,'counts':dict(counts),'page':page,'page_size':page_size}
 
@@ -125,7 +130,25 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
     if not c:raise HTTPException(404,'Candidate not found.')
     if body.version!=c.version:raise HTTPException(409,'This candidate has changed. Close and reopen the card before saving. Your changes have not been saved.')
     if body.location_verified and not body.location.strip():raise HTTPException(422,'Enter the confirmed location first.')
-    for key,value in body.model_dump(exclude={'version','telegram_username'}).items():setattr(c,key,value)
+    if any(x is not None for x in (body.name,body.email,body.phone)):
+        name = body.name.strip() if body.name is not None else c.name
+        email = body.email.strip() if body.email is not None else c.email
+        phone = body.phone.strip() if body.phone is not None else c.phone
+        if not name:
+            raise HTTPException(422,'Введите имя кандидата.')
+        if email and email != c.email:
+            from email_validator import validate_email, EmailNotValidError
+            try:
+                email = validate_email(email,check_deliverability=False).normalized
+            except EmailNotValidError:
+                raise HTTPException(422,'Проверьте email.') from None
+        if email!=c.email or phone!=c.phone:
+            peers = await db.execute(select(Candidate.email,Candidate.phone).where(
+                Candidate.vacancy_id==c.vacancy_id,Candidate.id!=c.id))
+            if any(row_keys({'email':email,'phone':phone}) & row_keys(dict(peer)) for peer in peers.mappings()):
+                raise HTTPException(409,'В этой вакансии уже есть кандидат с таким контактом.')
+        c.name, c.email, c.phone = name, email, phone
+    for key,value in body.model_dump(exclude={'version','telegram_username','name','email','phone'}).items():setattr(c,key,value)
     if 'telegram_username' in body.model_fields_set:c.telegram_username=body.telegram_username
     c.version+=1;c.updated_by=user.name or user.email
     await db.flush();await db.refresh(c);return candidate_out(c)
@@ -146,7 +169,8 @@ async def quick_candidate(ident:uuid.UUID,body:CandidateQuickInput,db:AsyncSessi
 async def history(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if not await db.get(Candidate,ident):raise HTTPException(404,'Candidate not found.')
     rows=(await db.execute(select(AuditEvent).where(AuditEvent.entity=='hr_candidates',AuditEvent.entity_id==str(ident)).order_by(AuditEvent.created_at.desc()).limit(50))).scalars().all()
-    return [{'id':r.id,'actor_name':r.actor_name,'created_at':r.created_at,'action':r.action,'fields':list(r.changes)} for r in rows]
+    return [{'id':r.id,'actor_name':r.actor_name,'created_at':r.created_at,'action':r.action,'fields':list(r.changes),
+             'status':r.changes.get('status') if r.action=='update' else None} for r in rows]
 
 @router.post('/vacancies/{ident}/imports',status_code=201)
 async def stage_import(ident:uuid.UUID,file:UploadFile=File(...),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):

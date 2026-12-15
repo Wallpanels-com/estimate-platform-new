@@ -13,7 +13,7 @@ from app.api.v1 import auth, estimates, voice, files, pdf, pricing, zones, price
 from app.api.v1 import sales, agreements
 from app.api.v1 import sales_preestimates
 from app.api.v1 import client_reports
-from app.api.v1 import payments
+from app.api.v1 import payments, interviews, staff_ops, recruitment
 from app.api.v1 import hr_preview
 from app.api.v1 import hr_design
 from app.api.v1 import hr_avatars
@@ -49,10 +49,19 @@ async def lifespan(app: FastAPI):
     hr_preview_worker = HRPreviewWorker.from_settings(settings)
     await hr_preview_worker.start()
     from app.services.hr_avatars import warm_portraits
+    from app.services.recruitment import sync_leads
+    leads_task = asyncio.create_task(sync_leads()) if settings.HR_PREVIEW_SYNC_ENABLED else None
+    mail_probe = asyncio.create_task(recruitment.check_mail_transport()) if settings.HR_PREVIEW_SYNC_ENABLED else None
     portrait_task = asyncio.create_task(warm_portraits(settings))
     try:
         yield
     finally:
+        if mail_probe:
+            mail_probe.cancel()
+            await asyncio.gather(mail_probe, return_exceptions=True)
+        if leads_task:
+            leads_task.cancel()
+            await asyncio.gather(leads_task, return_exceptions=True)
         portrait_task.cancel()
         await asyncio.gather(portrait_task, return_exceptions=True)
         await hr_preview_worker.stop()
@@ -118,6 +127,9 @@ app.include_router(users.router, prefix="/api/v1")
 app.include_router(governance.router, prefix="/api/v1")
 app.include_router(backups.router, prefix="/api/v1")
 app.include_router(hr.router, prefix="/api/v1")
+app.include_router(interviews.router, prefix="/api/v1")
+app.include_router(staff_ops.router, prefix="/api/v1")
+app.include_router(recruitment.router, prefix="/api/v1")
 app.include_router(sales.router, prefix="/api/v1")
 app.include_router(sales_preestimates.router, prefix="/api/v1")
 app.include_router(client_reports.router, prefix="/api/v1")

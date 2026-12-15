@@ -99,7 +99,7 @@ export function HRSourcePanel({
   reload: () => void;
   readings?: Record<string, string>;
 }) {
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
   const dismiss = useRef(close);
   dismiss.current = close;
   const id = variant + "-source-panel";
@@ -107,7 +107,20 @@ export function HRSourcePanel({
     const trigger = document.querySelector<HTMLButtonElement>(
       'button[aria-controls="' + id + '"]',
     );
+    const dialog = panel.current;
+    dialog?.showModal();
     const outside = (e: Event) => {
+      if (dialog && e.target === dialog && e instanceof MouseEvent) {
+        const r = dialog.getBoundingClientRect();
+        if (
+          e.clientX < r.left ||
+          e.clientX > r.right ||
+          e.clientY < r.top ||
+          e.clientY > r.bottom
+        )
+          dismiss.current();
+        return;
+      }
       if (
         panel.current?.contains(e.target as Node) ||
         trigger?.contains(e.target as Node)
@@ -126,13 +139,14 @@ export function HRSourcePanel({
     document.addEventListener("keydown", escape, true);
     panel.current?.focus({ preventScroll: true });
     return () => {
+      dialog?.close();
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("click", outside, true);
       document.removeEventListener("keydown", escape, true);
     };
   }, [id]);
   return (
-    <aside
+    <dialog
       ref={panel}
       id={id}
       className="hs-panel"
@@ -172,7 +186,7 @@ export function HRSourcePanel({
       ) : (
         <p role="status">{loading ? "Загрузка…" : "Нет данных"}</p>
       )}
-    </aside>
+    </dialog>
   );
 }
 

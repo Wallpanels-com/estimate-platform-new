@@ -6,6 +6,7 @@ import {
   needsReview,
   type EmployeeAction,
   type EmployeeState,
+  type TaskAssignments,
 } from "./employeePilot";
 
 export type EmployeeAct = (
@@ -19,7 +20,10 @@ function denied(error: unknown) {
 
 // Self-service state is scoped to the account and granted sections. Only revision
 // numbers travel between tabs; each tab authenticates its own read.
-export function useEmployeePilot({ watch = false } = {}) {
+export function useEmployeePilot({
+  watch = false,
+  includeAssignments = false,
+} = {}) {
   const { user } = useAuth();
   const id = user?.id;
   const client = useQueryClient();
@@ -55,6 +59,32 @@ export function useEmployeePilot({ watch = false } = {}) {
   const state = enabled ? query.data : undefined;
   const pendingCount = state?.requests.filter(needsReview).length ?? 0;
 
+  const assignmentKey = ["employee-assignments", id, user?.employee_sections];
+  const sharedEnabled =
+    enabled &&
+    includeAssignments &&
+    !!user?.employee_sections?.includes("tasks");
+  const assignments = useQuery({
+    queryKey: assignmentKey,
+    enabled: sharedEnabled,
+    queryFn: ({ signal }) =>
+      request<TaskAssignments>("/employee-pilot/assignments", { signal }),
+    staleTime: 5_000,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: "always",
+    retry: (attempt, error) => !denied(error) && attempt < 1,
+  });
+  const saveAssignment = useMutation({
+    mutationFn: (action: EmployeeAction) =>
+      request<TaskAssignments>("/employee-pilot/assignments", {
+        method: "POST",
+        body: JSON.stringify(action),
+      }),
+    onSuccess: async (next) => {
+      await client.cancelQueries({ queryKey: assignmentKey, exact: true });
+      client.setQueryData(assignmentKey, next);
+    },
+  });
   const mutation = useMutation({
     mutationFn: (action: EmployeeAction) => {
       const current = client.getQueryData<EmployeeState>(queryKey);
@@ -83,15 +113,22 @@ export function useEmployeePilot({ watch = false } = {}) {
   const submitting = useRef(false);
   const act: EmployeeAct = async (action, message = "Сохранено") => {
     if (submitting.current || !enabled) return false;
+    const shared =
+      action.action === "assignment_save" || action.action === "assignment_set";
+    if (shared && !sharedEnabled) return false;
     submitting.current = true;
     setError("");
     setNotice("");
     try {
-      await mutation.mutateAsync(action);
+      if (shared) await saveAssignment.mutateAsync(action);
+      else await mutation.mutateAsync(action);
       setNotice(message);
       return true;
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) await query.refetch();
+      if (e instanceof ApiError && e.status === 409) {
+        if (shared) await assignments.refetch();
+        else await query.refetch();
+      }
       setError(errorMessage(e));
       return false;
     } finally {
@@ -109,7 +146,13 @@ export function useEmployeePilot({ watch = false } = {}) {
     state,
     pendingCount,
     act,
-    busy: mutation.isPending,
+    assignments:
+      sharedEnabled && !denied(assignments.error)
+        ? assignments.data
+        : undefined,
+    assignmentError: sharedEnabled && assignments.isError,
+    retryAssignments: assignments.refetch,
+    busy: mutation.isPending || saveAssignment.isPending,
     error,
     setError,
     notice,

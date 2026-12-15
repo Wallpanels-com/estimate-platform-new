@@ -1,0 +1,208 @@
+button.roster-action,
+.hrp-workspace button.roster-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 12px;
+  cursor: pointer;
+  color: #343a36;
+  background: #fff;
+  font: 500 13px/1.4 var(--font-ui);
+  border: 1px solid #d4d9d5;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+button.roster-action:hover {
+  background: #f3f5f4;
+}
+button.roster-action.roster-primary,
+.hrp-workspace button.roster-primary {
+  color: white;
+  border-color: #2e3932;
+  background: #2e3932;
+}
+button.roster-action.roster-primary:hover {
+  background: #1f2822;
+}
+button.roster-action:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.roster-hired {
+  font: 500 13px var(--font-ui);
+  color: #315744;
+  white-space: nowrap;
+}
+dialog.roster-editor {
+  border: 1px solid #dfe4e1;
+  border-radius: 10px;
+  inset: 0;
+  width: min(620px, 95vw);
+  margin: auto;
+  position: fixed;
+  max-height: 92dvh;
+  padding: 0;
+  font: 400 14px/1.4 var(--font-ui);
+  color: #242a26;
+  box-shadow: 0 20px 64px #14241b20;
+  background: white;
+  overflow: auto;
+}
+.roster-editor::backdrop {
+  background: #19282055;
+  backdrop-filter: blur(6px);
+}
+.roster-editor header,
+.roster-editor footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 22px;
+  background: white;
+  position: sticky;
+  z-index: 1;
+}
+.roster-editor header {
+  top: 0;
+  border-bottom: 1px solid #e3e6e4;
+  justify-content: space-between;
+}
+.roster-editor h2 {
+  font: 600 18px/1.4 var(--font-ui);
+  margin: 0;
+}
+.roster-editor header button {
+  color: #424d47;
+  background: none;
+  border: 0;
+  padding: 5px;
+  display: flex;
+  cursor: pointer;
+}
+.roster-editor fieldset:not([hidden]) {
+  margin: 0;
+  padding: 20px 22px;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px 18px;
+}
+.roster-editor fieldset[hidden] {
+  display: none;
+}
+.roster-field,
+.roster-editor label {
+  font: 500 13px/1.4 var(--font-ui);
+  display: grid;
+  gap: 6px;
+  color: #444c46;
+  min-width: 0;
+}
+.roster-editor label:last-child {
+  grid-column: 1/-1;
+}
+.roster-editor input,
+.roster-editor .choice-trigger {
+  width: 100%;
+  height: 36px;
+  padding: 6px 10px;
+  color: #202624;
+  border: 1px solid #cfd5d1;
+  border-radius: 5px;
+  font: 400 14px/1.4 var(--font-ui);
+  background: white;
+  min-width: 0;
+}
+.roster-editor :focus-visible {
+  outline: 2px solid #54846e;
+  outline-offset: 2px;
+}
+.roster-editor footer {
+  justify-content: flex-end;
+  border-top: 1px solid #e3e6e4;
+  bottom: 0;
+}
+.roster-editor .roster-archive {
+  margin-right: auto;
+  border-color: transparent;
+  padding-left: 0;
+}
+.roster-editor p {
+  padding: 14px 22px;
+  margin: 0;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.roster-editor [role="alert"] {
+  color: #963a27;
+}
+.hrp-workspace .roster-office {
+  display: flex;
+  gap: 8px;
+}
+.roster-office button {
+  cursor: pointer;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 9px 12px;
+  background: none;
+  color: #58655d;
+}
+.hrp-workspace .roster-office button[aria-pressed="true"] {
+  color: #1e3227;
+  font-weight: 600;
+  border-color: #315e47;
+}
+.roster-office button:hover {
+  background: #f6f8f7;
+}
+@media (max-width: 540px) {
+  .roster-editor fieldset:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .roster-editor footer {
+    flex-wrap: wrap;
+  }
+}
+
+.hrp-workspace .roster-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid #dfe4e1;
+  margin: 0 0 16px;
+}
+.roster-nav .hrp-employee-views {
+  gap: 2px;
+  border: 0;
+  margin-bottom: 5px;
+}
+.roster-nav .hrp-employee-views button {
+  min-height: 30px;
+  border: 0;
+  border-radius: 5px;
+  padding: 6px 10px;
+}
+.roster-nav .hrp-employee-views button[aria-pressed="true"] {
+  background: #e9eeea;
+  color: #1d3829;
+}
+.hrp-workspace .roster-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 6px 1px 0;
+  background: #a6a9a8;
+  border-radius: 50%;
+}
+.hrp-workspace .roster-dot[data-status="active"] {
+  background: #39745a;
+}
+.hrp-workspace .roster-dot[data-status="paused"] {
+  background: #a86e21;
+}

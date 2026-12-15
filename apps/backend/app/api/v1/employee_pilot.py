@@ -10,7 +10,8 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.models.employee_pilot import EmployeePilotState
-from app.schemas.employee_pilot import EmployeeCommand, RequestReview, ChangeReview
+from app.schemas.employee_pilot import EmployeeCommand, RequestReview, ChangeReview, AssignmentCommand
+from app.services.employee_assignments import assignments, save_assignment
 from app.services.employee_directory import directory_entry, with_directory
 from app.services.employee_pilot import read_state, apply_command, envelope
 from app.services.page_access import (
@@ -143,3 +144,16 @@ async def review(account_id: UUID, command: Annotated[RequestReview | ChangeRevi
         raise HTTPException(404, 'Сотрудник не найден.')
     await apply_command(db, account_id, command)
     return Response(status_code=204, headers={'Cache-Control': 'private, no-store'})
+
+
+@router.get('/assignments')
+async def get_assignments(response: Response, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    response.headers['Cache-Control'] = 'private, no-store'
+    return await assignments(db, user)
+
+
+@router.post('/assignments')
+async def put_assignment(command: AssignmentCommand, response: Response,
+                         user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await save_assignment(db, user, command)
+    return await get_assignments(response, user, db)

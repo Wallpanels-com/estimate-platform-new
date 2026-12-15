@@ -29,6 +29,7 @@ export function warmSection(
   section: HRPreviewSection,
 ) {
   if (
+    section === "recruitment" ||
     !user?.is_active ||
     !user.hr_preview_sections?.includes(section) ||
     !mayWarm()

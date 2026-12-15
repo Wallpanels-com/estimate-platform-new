@@ -1,8 +1,14 @@
+import { HireCandidate } from "../components/StaffEditor";
+import { MailTab, HistoryTab } from "../components/RecruitmentTools";
+import CandidateInterview from "../components/CandidateInterview";
+import { lazy, Suspense } from "react";
+import { useSearchParams } from "react-router-dom";
 import { canAccess } from "../lib/access";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
+  Mail,
   Upload,
   Pencil,
   Star,
@@ -57,6 +63,8 @@ export type Candidate = {
   email: string;
   phone: string;
   telegram_username?: string | null;
+  created_at: string;
+  vacancy_id: string;
   answers: Record<string, string>;
   source: string;
   status: string;
@@ -98,12 +106,55 @@ const professional = (answers: Record<string, string>) =>
       !k.match(/^(ad|adset|campaign|form)_/i) &&
       !k.match(/имя|адрес|номер|email|name|phone/i),
   );
-export default function HR() {
+export default function HR({ workspace = false }: { workspace?: boolean }) {
+  return workspace ? <Workspace /> : <Board workspace={false} />;
+}
+const SourceRegister = lazy(() => import("./HRPreview"));
+function Workspace() {
+  const [params, setParams] = useSearchParams();
+  const { language } = useI18n();
+  if (params.get("view") === "sources")
+    return (
+      <>
+        <Button onClick={() => setParams({})}>
+          {language === "ru" ? "← К вакансиям" : "← Vacancies"}
+        </Button>
+        <Suspense fallback={<Loading />}>
+          <SourceRegister section="recruitment" />
+        </Suspense>
+      </>
+    );
+  return <Board workspace openSources={() => setParams({ view: "sources" })} />;
+}
+function Board({
+  workspace,
+  openSources,
+}: {
+  workspace: boolean;
+  openSources?: () => void;
+}) {
   const { user } = useAuth();
   const { t, language } = useI18n();
   const client = useQueryClient();
   const notify = useNotice();
+  const ru = language === "ru";
+  const feed = useQuery({
+    queryKey: ["recruitment-feed"],
+    queryFn: () =>
+      request<{
+        url: string;
+        vacancy_id: string;
+        checked: string | null;
+        enabled: boolean;
+        error: boolean;
+        added: number;
+      }>("/hr/recruitment/feed"),
+    enabled: workspace,
+    refetchInterval: 5000,
+  });
+  const [sort, setSort] = useState(workspace ? "latest" : "match");
   const vacancies = useQuery({
+    refetchInterval: workspace ? 30000 : false,
     queryKey: ["hr-vacancies"],
     queryFn: () => request<Vacancy[]>("/hr/vacancies"),
   });
@@ -160,7 +211,26 @@ export default function HR() {
   const visible = (vacancies.data || []).filter(
     (v) => showArchive || !v.archived,
   );
-  const current = visible.find((v) => v.id === selected) || visible[0];
+  const current =
+    visible.find((v) => v.id === selected) ||
+    (workspace &&
+      visible.find(
+        (v) =>
+          v.id === feed.data?.vacancy_id || v.name === "Interior Architect",
+      )) ||
+    visible[0];
+  const activeFeed =
+    workspace && !!current && current.id === feed.data?.vacancy_id;
+  const lastAdded = useRef<number>();
+  useEffect(() => {
+    if (!workspace || !feed.data) return;
+    if (
+      lastAdded.current !== undefined &&
+      lastAdded.current !== feed.data.added
+    )
+      void refresh();
+    lastAdded.current = feed.data.added;
+  }, [feed.data?.added]);
   const ident = current?.id;
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -179,6 +249,7 @@ export default function HR() {
       page,
       pageSize,
       hiddenView,
+      sort,
       filters,
     ],
     enabled: !!ident,
@@ -193,6 +264,7 @@ export default function HR() {
                 k.startsWith("created_") ? String(v) + "T00:00:00Z" : String(v),
               ]),
           ),
+          ...(workspace ? { sort } : {}),
           q: search,
           status: status || "",
           priority: String(priority),
@@ -274,13 +346,24 @@ export default function HR() {
     }
   }
   return (
-    <div className="hr-page">
+    <div className={workspace ? "hr-page rc-board" : "hr-page"}>
       <header className="page-header">
         <div className="min-zero">
-          <h1>{t("HR department")}</h1>
+          <h1>
+            {workspace
+              ? ru
+                ? "Рекрутинг"
+                : "Recruitment"
+              : t("HR department")}
+          </h1>
         </div>
         <div className="page-actions">
-          {canAccess(user, "hr") && (
+          {workspace && (
+            <Button onClick={openSources}>
+              {ru ? "Таблицы" : "Spreadsheets"}
+            </Button>
+          )}
+          {!workspace && canAccess(user, "hr") && (
             <Link className="button" to="/hr/staff">
               <UsersRound size={17} />
               {language === "ru" ? "Сотрудники" : "Staff"}
@@ -321,29 +404,77 @@ export default function HR() {
       ) : (
         <>
           <div className="hr-vacancy-bar">
-            <div className="hr-tabs" role="tablist" aria-label={t("Vacancies")}>
-              {visible.map((v) => (
-                <button
-                  key={v.id}
-                  role="tab"
-                  aria-selected={ident === v.id}
-                  className={ident === v.id ? "active" : ""}
-                  onClick={() => {
-                    setSelected(v.id);
+            {workspace ? (
+              <>
+                <Select
+                  aria-label={ru ? "Вакансия" : "Vacancy"}
+                  value={ident || ""}
+                  onChange={(e) => {
+                    setSelected(e.target.value);
                     setPage(1);
-                    setStatus("");
                     setQ("");
+                    setSearch("");
+                    setStatus("");
+                    setPriority(false);
+                    setHiddenView(false);
                   }}
                 >
-                  <BriefcaseBusiness size={16} />
-                  <span>
-                    {vacancyText.display(v.name)}
-                    {v.archived ? ` · ${t("Archived")}` : ""}
-                  </span>
-                  <small>{v.count}</small>
-                </button>
-              ))}
-            </div>
+                  {visible.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {vacancyText.display(v.name)} · {v.count}
+                      {v.archived ? " · " + t("Archived") : ""}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  aria-label={ru ? "Порядок" : "Sort"}
+                  value={sort}
+                  onChange={(e) => {
+                    setSort(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="latest">
+                    {ru ? "Сначала новые" : "Newest first"}
+                  </option>
+                  <option value="match">
+                    {ru ? "По соответствию" : "Professional match"}
+                  </option>
+                  <option value="oldest">
+                    {ru ? "Сначала старые" : "Oldest first"}
+                  </option>
+                  <option value="name">{ru ? "По имени" : "Name"}</option>
+                </Select>
+              </>
+            ) : (
+              <div
+                className="hr-tabs"
+                role="tablist"
+                aria-label={t("Vacancies")}
+              >
+                {visible.map((v) => (
+                  <button
+                    key={v.id}
+                    role="tab"
+                    aria-selected={ident === v.id}
+                    className={ident === v.id ? "active" : ""}
+                    onClick={() => {
+                      setSelected(v.id);
+                      setPage(1);
+                      setStatus("");
+                      setQ("");
+                    }}
+                  >
+                    <BriefcaseBusiness size={16} />
+                    <span>
+                      {vacancyText.display(v.name)}
+                      {v.archived ? ` · ${t("Archived")}` : ""}
+                    </span>
+                    <small>{v.count}</small>
+                  </button>
+                ))}
+              </div>
+            )}
             <label className="hr-checkbox">
               <input
                 type="checkbox"
@@ -368,7 +499,33 @@ export default function HR() {
             <section className="hr-board" ref={board}>
               <div className="hr-board-heading">
                 <div className="min-zero">
-                  <h2>{vacancyText.display(current.name)}</h2>
+                  {!workspace && <h2>{vacancyText.display(current.name)}</h2>}
+                  {activeFeed && feed.data && (
+                    <a
+                      className="rc-feed"
+                      data-error={!!feed.data.error}
+                      href={feed.data.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Google Sheets ·{" "}
+                      {current.archived || !feed.data.enabled
+                        ? ru
+                          ? "Пауза"
+                          : "Paused"
+                        : feed.data.error
+                          ? ru
+                            ? "Не удалось обновить"
+                            : "Update failed"
+                          : feed.data.checked
+                            ? (ru ? "Проверено " : "Checked ") +
+                              new Date(feed.data.checked).toLocaleTimeString()
+                            : ru
+                              ? "Проверяем…"
+                              : "Checking…"}{" "}
+                      ↗
+                    </a>
+                  )}
                   {current.description && (
                     <p className="hr-description">
                       {vacancyText.translating
@@ -576,6 +733,14 @@ export default function HR() {
                               >
                                 {c.name}
                               </button>
+                              {workspace && c.created_at && (
+                                <time className="rc-date">
+                                  {new Date(c.created_at).toLocaleString(
+                                    ru ? "ru-RU" : "en-US",
+                                    { dateStyle: "medium", timeStyle: "short" },
+                                  )}
+                                </time>
+                              )}
                               <CopyContact
                                 value={c.email}
                                 kind="email"
@@ -796,6 +961,7 @@ export default function HR() {
         {candidate && (
           <CandidateCard
             initial={candidate}
+            vacancy={current?.name || ""}
             focusNotes={notesFocus}
             onManageStatuses={() => setManageStatuses(true)}
             onClose={() => setCandidate(null)}
@@ -852,6 +1018,7 @@ export default function HR() {
 }
 function CandidateCard({
   initial: c,
+  vacancy,
   focusNotes = false,
   onClose,
   onSaved,
@@ -859,6 +1026,7 @@ function CandidateCard({
 }: {
   onManageStatuses: () => void;
   initial: Candidate;
+  vacancy: string;
   focusNotes?: boolean;
   onClose: () => void;
   onSaved: (c: Candidate) => void;
@@ -866,9 +1034,15 @@ function CandidateCard({
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [cardTab, setCardTab] = useState<"ai" | "application">(
-    focusNotes ? "application" : "ai",
-  );
+  const [invite, setInvite] = useState("");
+  const [composeId, compose] = useState(0);
+  const [offer, setOffer] = useState("");
+  const [cardTab, setCardTab] = useState<
+    "ai" | "application" | "mail" | "interview" | "history"
+  >(focusNotes ? "application" : "ai");
+  useEffect(() => {
+    document.querySelector("dialog.hr-review-modal[open]")?.scrollTo?.(0, 0);
+  }, [cardTab]);
   const notesInput = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (focusNotes) notesInput.current?.focus();
@@ -886,11 +1060,17 @@ function CandidateCard({
     cardTab === "application",
   );
   const [draft, setDraft] = useState({
+    name: c.name,
+    email: c.email,
+    phone: c.phone,
     status: c.status,
     notes: c.notes,
     telegram_username: c.telegram_username || "",
   });
   const dirty =
+    draft.name !== c.name ||
+    draft.phone !== c.phone ||
+    draft.email !== c.email ||
     draft.status !== c.status ||
     draft.notes !== c.notes ||
     draft.telegram_username !== (c.telegram_username || "");
@@ -923,6 +1103,9 @@ function CandidateCard({
       onSaved(
         await patch<Candidate>(`/hr/candidates/${c.id}`, {
           version: c.version,
+          name: draft.name,
+          email: draft.email,
+          phone: draft.phone,
           status: draft.status,
           priority: c.priority,
           location: c.location,
@@ -940,7 +1123,7 @@ function CandidateCard({
   }
   return (
     <Modal title={c.name} wide className="hr-review-modal" onClose={dismiss}>
-      <form onSubmit={save}>
+      <div>
         <div className="modal-body hr-candidate-body">
           <div className="hr-candidate-contact">
             <Button
@@ -959,6 +1142,19 @@ function CandidateCard({
             </Button>
             <CopyContact value={c.email} kind="email" />
             <CopyContact value={c.phone} kind="phone" />
+            {cardTab !== "mail" && (
+              <Button
+                className="rc-write"
+                onClick={() => {
+                  compose((v) => v + 1);
+                  setCardTab("mail");
+                }}
+              >
+                <Mail size={16} />
+                {language === "ru" ? "Написать письмо" : "Write email"}
+              </Button>
+            )}
+            <HireCandidate candidate={c} vacancy={vacancy} />
           </div>
           {c.contact_flags.length > 0 && (
             <div className="hr-contact-flags">
@@ -1004,16 +1200,85 @@ function CandidateCard({
             >
               {t("Application & notes")}
             </Button>
+            {(["mail", "interview", "history"] as const).map((tab, i) => (
+              <Button
+                key={tab}
+                role="tab"
+                aria-selected={cardTab === tab}
+                variant={cardTab === tab ? "primary" : "ghost"}
+                onClick={() => setCardTab(tab)}
+              >
+                {
+                  (language === "ru"
+                    ? ["Почта", "Видеоинтервью", "История"]
+                    : ["Email", "Video interview", "History"])[i]
+                }
+              </Button>
+            ))}
           </div>
+          <div role="tabpanel" hidden={cardTab !== "mail"}>
+            <MailTab
+              composeId={composeId}
+              active={cardTab === "mail"}
+              candidate={c}
+              vacancy={vacancy}
+              invite={invite}
+              offer={offer}
+            />
+          </div>
+          {cardTab === "interview" && (
+            <CandidateInterview
+              candidateId={c.id}
+              onInvite={(link) => {
+                setInvite(link);
+                setCardTab("mail");
+              }}
+            />
+          )}
+          {cardTab === "history" && <HistoryTab candidate={c} />}
           <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
-            <CandidateAI key={c.id} id={c.id} active={cardTab === "ai"} />
+            <CandidateAI
+              onCompose={(text) => {
+                setOffer(text);
+                setCardTab("mail");
+              }}
+              key={c.id}
+              id={c.id}
+              active={cardTab === "ai"}
+            />
           </div>
           <div
             id="hr-application-panel"
             role="tabpanel"
             hidden={cardTab !== "application"}
           >
-            <div className="form-grid">
+            <form id="hr-card-edit" onSubmit={save} className="form-grid">
+              <Field label={language === "ru" ? "Имя" : "Name"}>
+                <input
+                  required
+                  value={draft.name}
+                  maxLength={240}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </Field>
+              <Field label="Email">
+                <input
+                  value={draft.email}
+                  maxLength={320}
+                  onChange={(e) =>
+                    setDraft({ ...draft, email: e.target.value })
+                  }
+                />
+              </Field>
+              <Field label={language === "ru" ? "Телефон" : "Phone"}>
+                <input
+                  value={draft.phone}
+                  maxLength={100}
+                  onChange={(e) =>
+                    setDraft({ ...draft, phone: e.target.value })
+                  }
+                />
+              </Field>
               <Field label="Candidate status">
                 <HRStatusSelect
                   value={draft.status}
@@ -1045,7 +1310,7 @@ function CandidateCard({
                   }
                 />
               </Field>
-            </div>
+            </form>
             {answersText.translating && (
               <p role="status">{t("Translating HR content…")}</p>
             )}
@@ -1093,20 +1358,27 @@ function CandidateCard({
                 </>
               )}
           </div>
-          <CandidateFiles id={c.id} />
+          <div hidden={cardTab !== "application" && cardTab !== "ai"}>
+            <CandidateFiles id={c.id} />
+          </div>
           {error && <ErrorNotice>{t(error)}</ErrorNotice>}
         </div>
         <footer className="modal-footer">
           <Button disabled={busy} onClick={dismiss}>
-            {t(cardTab === "ai" ? "Close" : "Cancel")}
+            {t(cardTab !== "application" ? "Close" : "Cancel")}
           </Button>
           {cardTab === "application" && (
-            <Button type="submit" busy={busy} variant="primary">
+            <Button
+              type="submit"
+              form="hr-card-edit"
+              busy={busy}
+              variant="primary"
+            >
               {t("Save changes")}
             </Button>
           )}
         </footer>
-      </form>
+      </div>
     </Modal>
   );
 }

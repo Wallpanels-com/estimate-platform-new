@@ -43,6 +43,7 @@ try {
       loader: "tsx",
     },
     bundle: true,
+    loader: { ".css": "empty" },
     packages: "external",
     platform: "node",
     format: "esm",

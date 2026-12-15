@@ -1,6 +1,9 @@
-.hs-panel {
-  position: absolute;
-  inset: 56px 0 auto auto;
+.hs-panel::backdrop { background: #14201d45; backdrop-filter: blur(5px); }
+.hs-panel[open] {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  margin: auto;
   z-index: 95;
   width: min(568px, 100%);
   max-height: min(680px, calc(100dvh - 112px));

@@ -12,6 +12,7 @@ def qualification_score(answers):
         q=normalized(question);a=normalized(answer);key=None;points=0
         if ('сколько лет' in q and ('опыта' in q or 'маркетинг' in q)) or 'years of experience' in q:
             key='experience'
+            a = re.sub(r'от (\d+) (?:года?|лет) до (\d+)', r'\1-\2', a)
             points=25 if any(x in a for x in ['более 8','более 5','5-8','8+','5+']) else 20 if '3-5' in a else 12 if any(x in a for x in ['1-3','1-2']) else 0
         elif 'английского' in q or 'english level' in q:
             key='english'

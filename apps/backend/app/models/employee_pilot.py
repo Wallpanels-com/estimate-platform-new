@@ -1,7 +1,7 @@
 """Private employee pilot state, separate from employee HR records and source sheets."""
 import uuid
-from datetime import datetime
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, func
+from datetime import date, datetime
+from sqlalchemy import Date, String, DateTime, ForeignKey, Integer, JSON, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -14,3 +14,18 @@ class EmployeePilotState(Base):
     data: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class EmployeeAssignment(Base):
+    """Each assignment has one authoritative row shared by its two participants."""
+    __tablename__ = 'employee_assignments'
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('users.id'), index=True)
+    assignee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('users.id'), index=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default='1')
+    title: Mapped[str] = mapped_column(String(200))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    priority: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

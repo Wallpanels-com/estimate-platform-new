@@ -1,10 +1,19 @@
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, Flag, Pencil, Search } from "lucide-react";
+import {
+  CheckCircle2,
+  Flag,
+  Pencil,
+  Search,
+  Send,
+  RotateCcw,
+} from "lucide-react";
+import Select from "./Select";
 import { Field } from "./EmployeeRequestDialog";
 import {
   employeeToday,
   type EmployeeTask,
   type TaskPriority,
+  type TaskAssignments,
 } from "../lib/employeePilot";
 import {
   groupedTasks,
@@ -21,11 +30,21 @@ type Common = { act: Act; busy: boolean };
 type Edit = (task: EmployeeTask) => void;
 
 export function Tasks({
-  tasks,
+  tasks: allTasks,
+  outgoing,
+  setOutgoing,
   act,
   busy,
   edit,
-}: Common & { tasks: EmployeeTask[]; edit: Edit }) {
+}: Common & {
+  tasks: EmployeeTask[];
+  edit: Edit;
+  outgoing: boolean;
+  setOutgoing: (value: boolean) => void;
+}) {
+  const own = allTasks.filter((t) => !t.outgoing);
+  const sent = allTasks.filter((t) => t.outgoing);
+  const tasks = outgoing ? sent : own;
   const [view, setView] = useState("open");
   const [search, setSearch] = useState("");
   const [groupBy, setGroupBy] = useState<GroupBy>("date");
@@ -33,7 +52,9 @@ export function Tasks({
   const filtered = tasks.filter(
     (task) =>
       (view === "all" || (view === "done") === task.completed) &&
-      task.title.toLocaleLowerCase().includes(needle),
+      [task.title, task.peer].some((field) =>
+        field?.toLocaleLowerCase().includes(needle),
+      ),
   );
   const today = employeeToday();
   const completed = tasks.filter((task) => task.completed).length;
@@ -45,6 +66,15 @@ export function Tasks({
   ];
   return (
     <>
+      <div className="ept-boxes" role="group" aria-label="Исполнители">
+        <button aria-pressed={!outgoing} onClick={() => setOutgoing(false)}>
+          У меня <span>{own.filter((t) => !t.completed).length}</span>
+        </button>
+        <button aria-pressed={outgoing} onClick={() => setOutgoing(true)}>
+          Поручено коллегам{" "}
+          <span>{sent.filter((t) => !t.completed).length}</span>
+        </button>
+      </div>
       <div className="ep-toolbar ep-task-toolbar">
         <div className="ep-tabs" role="group" aria-label="Фильтр задач">
           {tabs.map(({ value, label, count }) => (
@@ -82,7 +112,7 @@ export function Tasks({
           <Search size={15} />
           <input
             aria-label="Поиск задачи"
-            placeholder="Поиск задачи"
+            placeholder="Задача или сотрудник"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -122,7 +152,9 @@ export function Tasks({
                 ? "Пока нет выполненных задач"
                 : completed
                   ? "Все задачи выполнены"
-                  : "Задач пока нет"}
+                  : outgoing
+                    ? "Поручений пока нет"
+                    : "Задач пока нет"}
             {needle && (
               <button className="ep-text-button" onClick={() => setSearch("")}>
                 Сбросить поиск
@@ -144,22 +176,43 @@ export function TaskRow({
 }: Common & { task: EmployeeTask; edit?: Edit; today?: string }) {
   const overdue = !!task.due_date && task.due_date < today && !task.completed;
   const priority = task.priority ?? "normal";
-  const checkbox = (
+  const shared = task.category === "assignment";
+  const peer = shared && (
+    <small className="ept-peer">
+      {task.outgoing ? "Кому" : "От"} · {task.peer}
+    </small>
+  );
+  const mark = (completed: boolean) =>
+    void act(
+      shared
+        ? {
+            action: "assignment_set",
+            task_id: task.id,
+            revision: task.revision!,
+            completed,
+          }
+        : { action: "task_set", task_id: task.id, completed },
+      completed ? "Задача выполнена" : "Задача возвращена в работу",
+    );
+  const checkbox = task.outgoing ? (
+    task.completed ? (
+      <button
+        className="ep-text-button ept-reopen"
+        disabled={busy}
+        onClick={() => mark(false)}
+      >
+        <RotateCcw size={13} /> Вернуть в работу
+      </button>
+    ) : (
+      <Send className="ept-sent" size={17} aria-hidden="true" />
+    )
+  ) : (
     <input
       type="checkbox"
       checked={task.completed}
       disabled={busy}
       aria-label={`Выполнено: ${task.title}`}
-      onChange={(e) =>
-        void act(
-          {
-            action: "task_set",
-            task_id: task.id,
-            completed: e.target.checked,
-          },
-          e.target.checked ? "Задача выполнена" : "Задача возвращена в работу",
-        )
-      }
+      onChange={(e) => mark(e.target.checked)}
     />
   );
   const date = task.due_date && (
@@ -180,7 +233,7 @@ export function TaskRow({
   );
   return (
     <div className={`ep-task${task.completed ? " is-completed" : ""}`}>
-      {edit && !task.completed ? (
+      {edit && !task.completed && (!shared || task.outgoing) ? (
         <>
           {checkbox}
           <button
@@ -189,9 +242,16 @@ export function TaskRow({
             onClick={() => edit(task)}
             aria-label={`Изменить задачу ${task.title}`}
           >
-            <span>{task.title}</span>
+            <span>
+              {task.title}
+              {peer}
+            </span>
             <span className="ep-task-category">
-              {task.category === "onboarding" ? "Адаптация" : "Личная"}
+              {shared
+                ? "Поручено"
+                : task.category === "onboarding"
+                  ? "Адаптация"
+                  : "Личная"}
             </span>
             {flag}
             {date || <span className="ept-no-date">Без срока</span>}
@@ -200,10 +260,23 @@ export function TaskRow({
         </>
       ) : (
         <>
-          <label>
-            {checkbox}
-            <span>{task.title}</span>
-          </label>
+          {task.outgoing ? (
+            <>
+              <div className="ept-finished">
+                {task.title}
+                {peer}
+              </div>
+              {checkbox}
+            </>
+          ) : (
+            <label>
+              {checkbox}
+              <span>
+                {task.title}
+                {peer}
+              </span>
+            </label>
+          )}
           {flag}
           {task.completed && task.completed_at ? (
             <time dateTime={task.completed_at}>
@@ -223,7 +296,18 @@ export function TaskForm({
   busy,
   close,
   task,
-}: Common & { close: () => void; task?: EmployeeTask }) {
+  people,
+  onCreate,
+}: Common & {
+  close: () => void;
+  task?: EmployeeTask;
+  people?: TaskAssignments["people"];
+  onCreate: (sent: boolean) => void;
+}) {
+  const [assignee, setAssignee] = useState(task?.assignee_id ?? "");
+  const [newId] = useState(() => crypto.randomUUID());
+  const invalidAssignee =
+    !!assignee && !people?.some((person) => person.id === assignee);
   const [title, setTitle] = useState(task?.title ?? "");
   const [due, setDue] = useState(task?.due_date ?? "");
   const [priority, setPriority] = useState<TaskPriority>(
@@ -238,26 +322,36 @@ export function TaskForm({
   ];
   const unchanged =
     task &&
+    assignee === (task.assignee_id || "") &&
     title.trim() === task.title &&
     due === (task.due_date || "") &&
     priority === (task.priority || "normal");
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || busy || unchanged) return;
-    if (
-      await act(
-        {
-          ...(task
-            ? { action: "task_update" as const, task_id: task.id }
-            : { action: "task_create" as const }),
-          title: title.trim(),
-          due_date: due || null,
-          priority,
-        },
-        task ? "Задача обновлена" : "Задача добавлена",
-      )
-    )
+    if (!title.trim() || busy || unchanged || invalidAssignee) return;
+    const values = { title: title.trim(), due_date: due || null, priority };
+    const saved = await act(
+      assignee
+        ? {
+            action: "assignment_save",
+            task_id: task?.id ?? newId,
+            assignee_id: assignee,
+            revision: task?.revision ?? 0,
+            ...values,
+          }
+        : task
+          ? { action: "task_update", task_id: task.id, ...values }
+          : { action: "task_create", ...values },
+      task
+        ? "Задача обновлена"
+        : assignee
+          ? "Задача поручена · " + people?.find((p) => p.id === assignee)?.name
+          : "Задача добавлена",
+    );
+    if (saved) {
+      if (!task) onCreate(!!assignee);
       close();
+    }
   };
   return (
     <form onSubmit={(e) => void submit(e)}>
@@ -272,6 +366,34 @@ export function TaskForm({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
+        </Field>
+      )}
+      {(!task || task.outgoing) && (
+        <Field label="Ответственный">
+          <Select
+            aria-label="Ответственный"
+            value={assignee}
+            onChange={(event) => setAssignee(event.target.value)}
+          >
+            {!task && <option value="">Я</option>}
+            {invalidAssignee && (
+              <option value={assignee} disabled>
+                Выберите сотрудника
+              </option>
+            )}
+            {people?.map((person) => (
+              <option value={person.id} key={person.id}>
+                {person.name}
+              </option>
+            ))}
+            {!people?.length && (
+              <option value="none" disabled>
+                {people
+                  ? "Нет коллег с доступом к задачам"
+                  : "Список недоступен"}
+              </option>
+            )}
+          </Select>
         </Field>
       )}
       <fieldset className="ept-priorities">
@@ -324,9 +446,15 @@ export function TaskForm({
         <button
           type="submit"
           className="ep-button ep-button--primary"
-          disabled={busy || !title.trim() || unchanged}
+          disabled={busy || !title.trim() || unchanged || invalidAssignee}
         >
-          {busy ? "Сохранение…" : task ? "Сохранить" : "Добавить"}
+          {busy
+            ? "Сохранение…"
+            : task
+              ? "Сохранить"
+              : assignee
+                ? "Поручить"
+                : "Добавить"}
         </button>
       </div>
     </form>

@@ -1,0 +1,159 @@
+"""Synthetic isolated staff registry with SQLite, no live data or secrets."""
+import importlib.util
+from io import BytesIO
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
+from sqlalchemy.orm import Session
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'apps/backend'))
+from app.api.deps import get_current_user
+from app.api.v1 import staff_ops
+from app.core.database import get_db
+from app.models.hr import Candidate, Vacancy
+from app.models.staff_ops import RosterEdit
+from app.services.miami_roster import parse, TABS
+from app.services.staff_ops import project_staff
+
+
+class AsyncAdapter:
+    def __init__(self, session):
+        self.session = session
+
+    async def get(self, *args, **kwargs):
+        return self.session.get(*args, **kwargs)
+
+    async def scalar(self, query):
+        return self.session.scalar(query)
+
+    async def scalars(self, query):
+        return self.session.scalars(query)
+
+    def add(self, instance):
+        self.session.add(instance)
+
+    async def flush(self):
+        self.session.flush()
+
+    async def execute(self, statement):
+        assert 'pg_advisory_xact_lock' in str(statement)
+
+
+class StaffOps(unittest.TestCase):
+    def setUp(self):
+        engine = create_engine('sqlite://', poolclass=StaticPool, connect_args={'check_same_thread': False})
+        self.addCleanup(engine.dispose)
+        spec = importlib.util.spec_from_file_location('staff_ops_migration',
+                                                      ROOT / 'apps/backend/alembic/versions/0025_staff_ops.py')
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        with engine.begin() as connection:
+            Vacancy.__table__.create(connection)
+            Candidate.__table__.create(connection)
+            with Operations.context(MigrationContext.configure(connection)):
+                migration.upgrade()
+        self.db = Session(engine, expire_on_commit=False)
+        self.addCleanup(self.db.close)
+        self.actor = SimpleNamespace(id=uuid4(), is_active=True,
+                                     page_access=['hr_workspace', 'hr_preview_employees'])
+        self.fixture = {'main': {'rows': [{'name': 'Other'}]}, 'miami': {
+            'rows': [{'name': 'Example', 'department': 'Монтаж', 'location': 'FL', 'status': 'Active'}],
+            'schema_version': 1, 'section': 'employees', 'sources': [], 'notices': [],
+            'mode': 'snapshot', 'as_of': '2026-12-15', 'stale': False,
+        }}
+        mock = patch.object(staff_ops, 'read_office', side_effect=lambda office: self.fixture[office])
+        self.reader = mock.start()
+        self.addCleanup(mock.stop)
+        app = FastAPI()
+        app.include_router(staff_ops.router)
+        app.dependency_overrides[get_db] = lambda: AsyncAdapter(self.db)
+        app.dependency_overrides[get_current_user] = lambda: self.actor
+        self.client = TestClient(app)
+        self.addCleanup(self.client.close)
+
+    def miami(self):
+        res = self.client.get('/staff-office/miami')
+        self.assertEqual(200, res.status_code)
+        return res.json()['rows']
+
+    def change(self, row, **updates):
+        return self.client.patch('/staff-office/miami/' + row['staff_key'],
+                                 json={'version': row['staff_version'], 'stamp': row['staff_stamp'], **updates})
+
+    def test_permission(self):
+        for pages in (['hr'], ['hr_workspace', 'hr_preview_recruitment'], ['hr_preview_employees']):
+            self.actor.page_access = pages
+            self.assertEqual(403, self.client.get('/staff-office/miami').status_code)
+            self.assertEqual(403, self.client.post('/staff-office/main', json={'data': {'name': 'Test'}}).status_code)
+        self.reader.assert_not_called()
+
+    def test_isolation_edit_archive_restore_and_sheet_refresh(self):
+        self.assertEqual(201, self.client.post('/staff-office/main', json={'data': {'name': 'A'}}).status_code)
+        old, = self.miami()
+        self.assertEqual(200, self.change(old, data={'name': 'Demo', 'location': 'FL', 'department': 'Монтаж'}).status_code)
+        self.assertEqual(409, self.change(old, archived=True).status_code)
+        self.assertEqual('Example', self.fixture['miami']['rows'][0]['name'])
+        changed, = self.miami()
+        self.assertEqual('Demo', changed['name'])
+        self.fixture['miami']['rows'][0]['location'] = 'CA'
+        self.assertEqual(409, self.change(changed, archived=True).status_code)
+        updated, = self.miami()
+        self.assertEqual('Demo', updated['name'])
+        self.assertEqual('CA', updated['location'])
+        self.assertEqual(200, self.change(updated, archived=True).status_code)
+        archived, = self.miami()
+        self.assertTrue(archived['archived'])
+        self.assertEqual(200, self.change(archived, archived=False).status_code)
+        self.assertFalse(self.miami()[0]['archived'])
+        self.assertEqual(200, self.client.get('/staff-office/miami/export').status_code)
+        main = project_staff(self.fixture['main'], self.db.query(RosterEdit).all())
+        self.assertEqual(['A', 'Other'], [p['name'] for p in main['rows']])
+
+    def test_hired_candidate_requires_both_grants_cannot_import_twice(self):
+        vacancy = Vacancy(id=uuid4(), name='Example')
+        candidate = Candidate(id=uuid4(), name='Test', vacancy_id=vacancy.id, status='new', fingerprint='test')
+        self.db.add_all([vacancy, candidate])
+        self.db.commit()
+        draft = {'candidate_id': str(candidate.id), 'data': {'name': 'Test', 'email': 'test@example.invalid'}}
+        self.assertEqual(403, self.client.post('/staff-office/main', json=draft).status_code)
+        self.actor.page_access.append('hr_preview_recruitment')
+        self.assertEqual(409, self.client.post('/staff-office/main', json=draft).status_code)
+        candidate.status = 'hired'
+        self.db.commit()
+        self.assertEqual(201, self.client.post('/staff-office/main', json=draft).status_code)
+        self.assertEqual(409, self.client.post('/staff-office/miami', json=draft).status_code)
+        self.assertEqual({'office': 'main'}, self.client.get(f'/staff-office/hires/{candidate.id}').json())
+        self.assertEqual(409, self.client.post('/staff-office/main', json={'data':draft['data']}).status_code)
+        self.assertEqual(1, self.db.query(RosterEdit).count())
+
+    def test_excludes_tax_and_documents_rejects_schema_drift(self):
+        book = Workbook()
+        book.active.append(['private invoice'])
+        for tab in TABS:
+            sheet = book.create_sheet(tab)
+            sheet.append(['NAME', 'CONTACT', 'STATE', 'W9', 'DL', 'WORK AUTHORIZATION',
+                          'SSN', 'POLICY', 'AGREEMENTS', 'TYPE', 'STATUS', 'NOTES'])
+            sheet.append(['Example', '1 555 555 12 12', 'FL', 'private', 'private', 'private', 'private',
+                          'private', 'private', 'LLC', 'ACTIVE', 'private note'])
+        content = BytesIO()
+        book.save(content)
+        records = parse(content.getvalue())
+        self.assertEqual(2, len(records))
+        self.assertNotIn('private', str(records))
+        sheet['B1'] = 'SSN'
+        content = BytesIO()
+        book.save(content)
+        with self.assertRaises(ValueError):
+            parse(content.getvalue())

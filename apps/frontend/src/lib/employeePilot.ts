@@ -43,10 +43,18 @@ export type EmployeeTask = {
   priority?: TaskPriority;
   id: string;
   title: string;
-  category: "onboarding" | "personal";
+  category: "onboarding" | "personal" | "assignment";
+  revision?: number;
+  outgoing?: boolean;
+  peer?: string;
+  assignee_id?: string;
   completed: boolean;
   due_date: string | null;
   completed_at?: string | null;
+};
+export type TaskAssignments = {
+  tasks: EmployeeTask[];
+  people: { id: string; name: string }[];
 };
 export type EmployeeDocument = {
   id: string;
@@ -106,6 +114,21 @@ export type EmployeeAction =
       comment: string;
     }
   | { action: "change_withdraw"; request_id: string; change_id: string }
+  | {
+      action: "assignment_save";
+      task_id: string;
+      assignee_id: string;
+      revision: number;
+      title: string;
+      due_date: string | null;
+      priority: TaskPriority;
+    }
+  | {
+      action: "assignment_set";
+      task_id: string;
+      revision: number;
+      completed: boolean;
+    }
   | { action: "task_set"; task_id: string; completed: boolean }
   | ((
       { action: "task_create" } | { action: "task_update"; task_id: string }

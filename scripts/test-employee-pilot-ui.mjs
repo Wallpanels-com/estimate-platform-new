@@ -111,8 +111,33 @@ const json = (payload, status = 200) =>
     status,
     headers: { "Content-Type": "application/json" },
   });
+const delegated = {
+  people: [{ id: "colleague-id", name: "Коллега" }],
+  tasks: [],
+};
 globalThis.fetch = async (url, options = {}) => {
   const body = options.body ? JSON.parse(options.body) : null;
+  if (url === "/api/v1/employee-pilot/assignments") {
+    if (body) {
+      assert.equal(options.method, "POST");
+      const task = delegated.tasks.find(item=>item.id===body.task_id);
+      assert.equal(body.revision, task?.revision ?? 0);
+      if (body.action === "assignment_save") {
+        assert.equal(body.assignee_id, "colleague-id");
+        const saved = {
+          ...body, id: body.task_id, revision: body.revision + 1,
+          completed: false, peer:"Коллега", outgoing:true, category:"assignment",
+        };
+        if (task) Object.assign(task,saved);
+        else delegated.tasks.push(saved);
+      } else {
+        assert.equal(body.action, "assignment_set");
+        task.completed=body.completed;
+        task.revision++;
+      }
+    }
+    return json(delegated);
+  }
   if(url==="/api/v1/employee-pilot/team")return json({people:[],active_count:0,requests:state.requests.map(r=>({...r,revision:state.revision,can_review:true,person:{id:"synthetic-owner",name:"Тестовый сотрудник"}}))});
   if(url==="/api/v1/employee-pilot/team/synthetic-owner")assert.ok(["request_review","change_review"].includes(body.action));
   calls.push({ url, method: options.method || "GET", body });
@@ -789,6 +814,43 @@ try {
     "Completed task can return to work",
   );
 
+  const privateCount = state.tasks.length;
+  await click(button("Новая задача"));
+  await input(find('input:not([type="date"])', dialog()), "Обновить отчёт");
+  const assignee = find('select',dialog());
+  await act(async () => {
+    assignee.value="colleague-id";
+    assignee.dispatchEvent(new Event("change", {bubbles:true}));
+  });
+  await click(button("Срочный", dialog()));
+  await click(button("Завтра", dialog()));
+  await click(button("Поручить", dialog()));
+  assert.ok(find('.ept-edit').textContent.includes("Кому · Коллега"));
+  assert.equal(delegated.tasks[0].priority,"urgent");
+  assert.equal(delegated.tasks[0].due_date, mod.planningDays(today).tomorrow);
+  assert.equal(document.querySelector('.ep-task input[type="checkbox"]'),null);
+  await click(find('.ept-edit'));
+  await click(button("Сегодня",dialog()));
+  await submit();
+  assert.equal(delegated.tasks[0].due_date,today);
+  delegated.tasks[0].completed=true;
+  delegated.tasks[0].revision++;
+  delegated.tasks.push({
+    id:"inbox",title:"Сверить макет",priority:"normal",due_date:null,
+    completed:false, outgoing:false,category:"assignment",peer:"Коллега", revision:1,
+  });
+  await act(async()=>client.invalidateQueries({queryKey:["employee-assignments"]}));
+  await settle();
+  await click([...document.querySelectorAll(".ep-tabs button")].find(node=>node.textContent.startsWith("Выполненные")));
+  await click(button("Вернуть в работу"));
+  assert.equal(delegated.tasks[0].completed,false);
+  await click(find(".ept-boxes button:first-child"));
+  const incoming = [...document.querySelectorAll(".ep-task")].find(node=>node.textContent.includes("Сверить макет"));
+  assert.ok(incoming.textContent.includes("От · Коллега"));
+  assert.equal(incoming.querySelector(".ept-edit"), null);
+  await click(find('input[type="checkbox"]',incoming));
+  assert.equal(delegated.tasks[1].completed,true);
+  assert.equal(state.tasks.length, privateCount);
   await render("documents");
   await click(find(".ep-document-row"));
   assert.ok(dialog().textContent.includes(hostile));

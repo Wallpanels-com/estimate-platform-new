@@ -76,8 +76,23 @@ export default function EmployeePilot({
 }
 function Workspace({ section }: { section: EmployeeSection }) {
   const { user } = useAuth();
-  const { enabled, query, state, busy, act, error, setError, notice } =
-    useEmployeePilot();
+  const {
+    enabled,
+    query,
+    state,
+    busy,
+    act,
+    error,
+    setError,
+    notice,
+    assignments,
+    assignmentError,
+    retryAssignments,
+  } = useEmployeePilot({
+    includeAssignments: section === "tasks" || section === "overview",
+  });
+  const [outgoing, setOutgoing] = useState(false);
+  const [createdTasks, setCreatedTasks] = useState(0);
   const [modal, setModal] = useState<ModalState>(null);
   const open = (value: ModalState) => {
     setError("");
@@ -96,6 +111,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
       </div>
     );
   const common = { act, busy };
+  const allTasks = [...(assignments?.tasks ?? []), ...(state?.tasks ?? [])];
   const has = (s: string) => employeeAllowed(user, s);
   const selectedRequest =
     modal?.kind === "request_detail"
@@ -200,15 +216,32 @@ function Workspace({ section }: { section: EmployeeSection }) {
               </button>
             </p>
           )}
+          {assignmentError && (
+            <p className="ep-feedback ep-feedback--error" role="alert">
+              Не удалось загрузить поручения{" "}
+              <button
+                className="ep-text-button"
+                onClick={() => void retryAssignments()}
+              >
+                Повторить
+              </button>
+            </p>
+          )}
           {section === "overview" && (
-            <Overview state={state} {...common} open={open} />
+            <Overview
+              state={{ ...state, tasks: allTasks.filter((t) => !t.outgoing) }}
+              {...common}
+              open={open}
+            />
           )}
           {section === "leave" && <Leave state={state} open={open} />}
           {section === "tasks" && (
             <Tasks
-              tasks={state.tasks}
+              tasks={allTasks}
+              outgoing={outgoing}
+              setOutgoing={setOutgoing}
               {...common}
-              key={state.tasks.length}
+              key={`${outgoing}-${createdTasks}`}
               edit={(task) => open({ kind: "task", task })}
             />
           )}
@@ -249,7 +282,16 @@ function Workspace({ section }: { section: EmployeeSection }) {
           busy={busy}
           error={error}
         >
-          <TaskForm {...common} task={modal.task} close={close} />
+          <TaskForm
+            {...common}
+            task={modal.task}
+            people={assignments?.people}
+            onCreate={(sent) => {
+              setOutgoing(sent);
+              setCreatedTasks((n) => n + 1);
+            }}
+            close={close}
+          />
         </Dialog>
       )}
       {selectedRequest && (
@@ -314,9 +356,7 @@ function Overview({
   const { user } = useAuth();
   const has = (s: string) => employeeAllowed(user, s);
   const pending = state.requests.filter(needsReview);
-  const tasks = state.tasks
-    .filter((task) => !task.completed)
-    .sort(byDeadline);
+  const tasks = state.tasks.filter((task) => !task.completed).sort(byDeadline);
   const steps = state.tasks.filter((t) => t.category === "onboarding");
   const completed = steps.filter((t) => t.completed).length;
   const unread = state.documents.filter((item) => !item.acknowledged_at);

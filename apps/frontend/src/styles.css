@@ -5627,3 +5627,57 @@ html:has(.embedded-workspace) #root {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Recruiting uses the same ink, status colours and controls as the employee directory. */
+dialog.modal { inset: 0; margin: auto; }
+dialog.modal::backdrop { background: rgb(24 32 28 / 32%); backdrop-filter: blur(5px); }
+.rc-board { max-width: 1600px; margin: auto; }
+.rc-board .page-header { margin-bottom: 20px; }
+.rc-board h1 { font-size: 24px; letter-spacing: -.025em; }
+.rc-board .hr-vacancy-bar {
+  display: grid; grid-template-columns: minmax(250px,1fr) 236px auto;
+  margin: 0 0 16px; align-items:center; gap: 12px;
+}
+.rc-board .hr-vacancy-bar .choice {min-width:0;}
+.rc-board .hr-vacancy-bar .choice:first-child {font-weight:550;}
+.rc-board .hr-board-heading {align-items:flex-start;padding-bottom:12px;}
+.rc-board .hr-board-heading h2 { font-size:19px; }
+.rc-board .hr-description {margin-top:4px;color:#595f58;font-size:13px}
+.rc-feed {display:inline-flex;color:#325c49;text-underline-offset:3px;font-size:13px;margin-top:6px}
+.rc-feed[data-error=true] {color:#953d26;}
+.rc-date { display:block; font-size:12px; color:#5d625b; margin:3px 0; }
+.hr-page .hr-toolbar {grid-template-columns: minmax(170px,1fr) minmax(264px, 29%) auto auto;gap:12px}
+.hr-page .hr-table .hr-copy-contact {color:#575d54;}
+.hr-page .hr-table .hr-contact-review {color:#8c4a23;}
+.hr-review-modal .hr-card-tabs {overflow:auto;gap:24px;}
+.hr-review-modal .hr-card-tabs .button {white-space:nowrap;color:#555d51;flex:none;}
+.hr-review-modal .hr-card-tabs .button[aria-selected=true] {border-color:#365a47;color:#182e22;}
+.hr-review-modal .hr-candidate-contact {flex-wrap:wrap;}
+.hr-review-modal .roster-action {margin-left:auto;}
+.rc-events > div, .rc-row, .rc-row > span, .rc-setup {display:flex;gap:12px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere;}
+.rc-events > div,.rc-row {justify-content:space-between}
+.rc-events > div,.rc-mail details {padding:14px 0;border-top:1px solid var(--border);}
+.rc-events > div:first-child {border-top:none;}
+.rc-mail {display:grid;gap:16px;}
+.rc-mail textarea {line-height:1.5;resize:vertical;}
+.rc-mail details p {white-space:pre-wrap;overflow-wrap:anywhere;}
+.rc-mail summary {cursor:pointer;margin-bottom:8px;}
+.rc-setup {background:#f5f6f2;border-radius:8px;padding:14px;align-items:flex-end;}
+.rc-setup > :first-child {flex:1}
+.rc-events span, .rc-hint {color:#565d54;font-size:13px;}
+@media (max-width:1120px) {
+  .hr-page .hr-toolbar {grid-template-columns:minmax(180px,1fr) minmax(265px,1fr);}
+}
+@media (max-width:780px) {
+  .hr-page .hr-toolbar, .rc-board .hr-vacancy-bar {grid-template-columns:minmax(0,1fr);}
+}
+
+.hr-review-modal .rc-write{margin-left:auto;}
+.hr-review-modal .rc-write+.roster-action{margin-left:0}
+.rc-mail .rc-gmail{border:1px solid #d8dfd6;border-radius:8px;padding:10px 16px;background:#f6f7f4;}
+.rc-mail .rc-gmail summary{margin:0;color:#304e3d;font-weight:550;}
+.rc-setup{padding:12px 0 0;align-items:center;}
+.rc-board .hr-board-heading{align-items:center;padding:12px 24px 10px;}
+.rc-board .hr-board-heading>.min-zero{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;}
+.rc-board .hr-view-tabs{margin-bottom:14px;}
+.rc-board .hr-feed,.rc-board .hr-description{margin-block:0;}

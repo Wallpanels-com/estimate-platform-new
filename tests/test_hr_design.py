@@ -153,7 +153,7 @@ class HRDesignApiTests(TestCase):
             self.assertEqual(getattr(self.client, method)('/api/v1/hr-design/employees').status_code, 405)
 
     def test_forbidden_users_never_open_snapshot_including_exports(self):
-        with patch.object(hr_design, 'get_section') as reader, patch.object(access.settings, 'HR_PREVIEW_TEAM_ENABLED', True):
+        with patch.object(hr_design, 'project_section') as reader, patch.object(access.settings, 'HR_PREVIEW_TEAM_ENABLED', True):
             for candidate in (person(role='admin', page_access=list(access.PAGES)),
                               person(id=self.owner.id, is_active=False),
                               person(id=self.owner.id, deleted_at=datetime.now(timezone.utc)),

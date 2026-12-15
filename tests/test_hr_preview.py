@@ -333,14 +333,14 @@ class PreviewApiTests(unittest.TestCase):
         exported = self.client.get('/api/v1/hr-preview/export/employees')
         self.assertEqual(exported.status_code, 200)
         self.assertIn('spreadsheetml', exported.headers['content-type'])
-        self.assertEqual(self.client.get('/api/v1/hr-preview/export/compensation').status_code, 409)
+        self.assertEqual(self.client.get('/api/v1/hr-preview/export/compensation').status_code, 403)
         for method in ('post', 'patch', 'put', 'delete'):
             self.assertEqual(getattr(self.client, method)('/api/v1/hr-preview/employees').status_code, 405)
 
     def test_denied_section_never_opens_snapshot_and_future_grants_are_separate(self):
         self.person.id = uuid.uuid4()
         self.person.page_access = ['hr', 'hr_preview', 'hr_preview_employees']
-        with patch.object(self.api, 'get_section') as reader:
+        with patch.object(self.api, 'project_section') as reader:
             self.assertEqual(self.client.get('/api/v1/hr-preview/employees').status_code, 403)
             reader.assert_not_called()
         self.person.page_access = ['hr_workspace', 'hr_preview_employees']

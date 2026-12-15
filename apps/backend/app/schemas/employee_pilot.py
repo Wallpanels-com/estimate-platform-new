@@ -1,5 +1,6 @@
-"""Strict commands for the private employee pilot; no caller-selected employee ID."""
+"""Private employee commands and separate, participant-scoped delegated tasks."""
 from datetime import date
+from uuid import UUID
 import re
 from typing import Annotated, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
@@ -154,3 +155,18 @@ class DocumentAck(Command):
 EmployeeCommand = Annotated[Union[RequestCreate, RequestCancel, RequestReview, RequestChange, ChangeReview,
                                   ChangeWithdraw, TaskSet, TaskCreate, TaskUpdate,
                                   ProfileUpdate, AvatarUpdate, DocumentAck], Field(discriminator='action')]
+
+
+class AssignmentSave(TaskFields):
+    action: Literal['assignment_save']
+    task_id: UUID
+    assignee_id: UUID
+
+
+class AssignmentSet(Command):
+    action: Literal['assignment_set']
+    task_id: UUID
+    completed: StrictBool
+
+
+AssignmentCommand = Annotated[Union[AssignmentSave, AssignmentSet], Field(discriminator='action')]
