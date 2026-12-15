@@ -88,14 +88,10 @@ def overview(b, person):
         for k, name in b.stage_names.items()
         if summary["totals"].get("stage_" + k)
     ]
-    people = {
-        k: b.people.get(k) or "—"
-        for k in set(b.people) | {h.owner for events in b.rows.values() for h in events}
-    }
     return {
         **summary,
         "meta": b.meta,
-        "people": people,
+        "people": b.people,
         "sources": sorted(b.sources),
         "stages": stages,
         "alerts": [
@@ -112,8 +108,12 @@ async def summary(person: str = "", b=Depends(report)):
     return await run_in_threadpool(overview, b, person)
 
 
-def page_of(b, metric, person, page, q):
+def page_of(b, metric, person, page, q, bucket=""):
     rows = b.hits(metric, person)
+    if bucket:
+        # Use the same New York calendar boundaries as Ledger.summary.
+        period = {7: "%Y-%m", 10: "%Y-%m-%d", 13: "%Y-%m-%dT%H"}[len(bucket)]
+        rows = [h for h in rows if h.at.astimezone(ZONE).strftime(period) == bucket]
     if q:
         term = q.strip().casefold()
         rows = [
@@ -134,9 +134,10 @@ async def items(
     person: str = "",
     page: int = Query(1, ge=1),
     q: str = Query("", max_length=120),
+    bucket: str = Query("", pattern=r"^(?:[0-9]{4}-[0-9]{2}(?:-[0-9]{2}(?:T[0-9]{2})?)?)?$"),
     b=Depends(report),
 ):
-    return await run_in_threadpool(page_of, b, metric, person, page, q)
+    return await run_in_threadpool(page_of, b, metric, person, page, q, bucket)
 
 
 def excel(b, person, first, last):

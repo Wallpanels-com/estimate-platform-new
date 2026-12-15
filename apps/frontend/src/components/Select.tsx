@@ -245,12 +245,14 @@ export function ChoiceMenu({
   selected,
   label,
   labelId,
+  empty,
 }: {
   controller: ReturnType<typeof useChoices>;
   items: Choice[];
   selected: string;
   label?: string;
   labelId?: string;
+  empty?: string;
 }) {
   const { t } = useI18n();
   return (
@@ -296,7 +298,9 @@ export function ChoiceMenu({
           </div>
         ))
       ) : (
-        <p>{t("No matching options. You can enter your own value.")}</p>
+        <p>
+          {empty ?? t("No matching options. You can enter your own value.")}
+        </p>
       )}
     </div>
   );

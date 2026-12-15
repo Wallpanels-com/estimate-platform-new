@@ -142,6 +142,7 @@ class Ledger:
         return oid, who or (conv and conv[1]) or UNKNOWN
 
     def add(self, metric, hit):
+        self.people.setdefault(hit.owner, "—")
         self.rows[metric].append(hit)
         if hit.oid:
             self.touched[hit.oid] = max(hit.at, self.touched.get(hit.oid, hit.at))
@@ -543,6 +544,11 @@ class Ledger:
         self.handoffs.clear()
 
     def hits(self, metric, person=""):
+        if metric == "unconfirmed_qualification":
+            # Match the ring's scope. Two managers can reach the same contact,
+            # but only the last caller before qualification receives credit.
+            credited = {h.cid for h in self.hits("converted", person)}
+            return [h for h in self.hits("reached", person) if h.cid not in credited]
         hits = self.rows.get(metric, [])
         if person:
             return [h for h in hits if h.owner == person]
@@ -572,7 +578,7 @@ class Ledger:
                     "leads",
                 ):
                     local = h.at.astimezone(ZONE)
-                    bucket = local.strftime("%Y-%m-%d")
+                    bucket = local.date().isoformat()
                     trend[bucket][key] += 1
                     hours[local.hour][key] += 1
             totals[key] = sum(r[key] for r in groups.values())

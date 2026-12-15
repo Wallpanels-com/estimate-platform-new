@@ -1,0 +1,86 @@
+.sales-date-field {
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 170px;
+}
+.sales-date-trigger {
+  display: flex;
+  gap: 8px;
+  color: var(--ink);
+  justify-content: flex-start;
+}
+.sales-calendar {
+  margin: 0;
+  padding: 16px;
+  width: min(296px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px #24271e26;
+  font: inherit;
+}
+.sales-calendar-heading,
+.sales-calendar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sales-calendar-heading {
+  margin-bottom: 12px;
+  font-size: 13px;
+  text-transform: capitalize;
+}
+.sales-calendar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.sales-calendar button:hover {
+  background: #eee8dc;
+}
+.sales-calendar-week,
+.sales-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+}
+.sales-calendar-week {
+  color: var(--muted);
+  font-size: 10px;
+  margin-bottom: 8px;
+}
+.sales-calendar-days .outside {
+  color: #77796f;
+}
+.sales-calendar-days [aria-current="date"] {
+  box-shadow: inset 0 0 0 1px #b49a68;
+}
+.sales-calendar-days [aria-pressed="true"] {
+  background: #71552a;
+  color: white;
+}
+.sales-calendar-actions {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.sales-calendar button:focus-visible {
+  outline: 2px solid #8a6a38;
+  outline-offset: 2px;
+}

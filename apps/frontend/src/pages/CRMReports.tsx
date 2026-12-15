@@ -1,19 +1,10 @@
+import Select from "../components/Select";
+import DatePicker from "../components/sales/DatePicker";
+import { Filter } from "../components/crm/Filter";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import {
-  CalendarRange,
-  ChartNoAxesCombined,
-  UsersRound,
-  ChartBarDecreasing,
-  ClipboardCheck,
-  MessageCircle,
-  RefreshCw,
-  FileText,
-  Info,
-  CircleAlert,
-  ChevronRight,
-} from "lucide-react";
+import { CalendarRange, X, RefreshCw, FileText, Info } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { request } from "../lib/api";
 import { useSalesText } from "../components/sales/shared";
@@ -53,6 +44,7 @@ function Workspace({ userId }: { userId: string }) {
   const [person, choose] = useState(""),
     [source, setSource] = useState(""),
     [pipeline, setPipe] = useState("");
+  const [time, toggle] = useState(false);
   const [view, show] = useState<View | null>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(today()), 30000);
@@ -92,7 +84,26 @@ function Workspace({ userId }: { userId: string }) {
     if (r) remember(r);
   }, [r]);
   const lookups = r || options;
-  const open: Open = (metric, id = person) => show({ metric, person: id });
+  const open: Open = (metric, id = person, bucket) =>
+    show({ metric, person: id, bucket });
+  const filtered = !!(source || pipeline || person);
+  const managerOptions = [
+    { value: "", label: s("Все менеджеры", "All managers") },
+    ...(lookups
+      ? [...new Set([...Object.keys(lookups.people), "unknown", person])]
+          .filter(Boolean)
+          .map((value) => ({ value, label: personName(lookups, value, s) }))
+          .sort((a, b) => a.label.localeCompare(b.label))
+      : []),
+  ];
+  const sourceOptions = [
+    { value: "", label: s("Все источники", "All sources") },
+    ...(lookups?.sources || []).map((value) => ({
+      value,
+      label: value === "—" ? s("Без источника", "Unknown source") : value,
+    })),
+  ];
+
   const sections = [
     s("Обзор", "Overview"),
     s("Менеджеры", "Managers"),
@@ -100,6 +111,7 @@ function Workspace({ userId }: { userId: string }) {
     s("Проверка карточек", "Card checks"),
     s("Общение", "Conversations"),
   ];
+  const presets = [1, -2, 7, 30, 31, 0, -1];
   const dates = [
     s("Сегодня", "Today"),
     s("Вчера", "Yesterday"),
@@ -118,6 +130,7 @@ function Workspace({ userId }: { userId: string }) {
         : "";
   const props = r && { r, s, open };
   const focus = (id: string) => {
+    toggle(true);
     choose(id);
     select(1);
     window.scrollTo({ top: 0 });
@@ -132,6 +145,16 @@ function Workspace({ userId }: { userId: string }) {
           onClick={() => open("method")}
         >
           <i className={r && partial(r) ? "cr-pending" : ""} />
+          {r && partial(r) && (
+            <span>
+              {r.meta.errors.length
+                ? s("Задержка обновления", "Sync delayed")
+                : !r.meta.complete
+                  ? s("Загрузка архива", "Loading archive")
+                  : s("Неполные данные", "Partial data")}{" "}
+              ·{" "}
+            </span>
+          )}
           {r?.meta.last
             ? new Date(r.meta.last).toLocaleTimeString("en-GB", {
                 timeZone: "America/New_York",
@@ -143,7 +166,8 @@ function Workspace({ userId }: { userId: string }) {
         </button>
         <div className="cr-actions">
           <button
-            className="cr-btn"
+            className="cr-btn cr-refresh"
+            aria-busy={res.isFetching}
             disabled={!valid || res.isFetching}
             aria-label={s("Обновить", "Refresh")}
             onClick={() => res.refetch()}
@@ -161,30 +185,44 @@ function Workspace({ userId }: { userId: string }) {
         </div>
       </header>
       <nav className="cr-tabs" aria-label={s("Отчёты CRM", "CRM reports")}>
-        {sections.map((x, i) => {
-          const Icon = [
-            ChartNoAxesCombined,
-            UsersRound,
-            ChartBarDecreasing,
-            ClipboardCheck,
-            MessageCircle,
-          ][i];
-          return (
-            <button
-              key={i}
-              aria-current={tab === i ? "page" : undefined}
-              onClick={() => select(i)}
-            >
-              <Icon size={16} />
-              {x}
-            </button>
-          );
-        })}
+        {sections.map((x, i) => (
+          <button
+            key={x}
+            aria-current={tab === i ? "page" : undefined}
+            onClick={() => select(i)}
+          >
+            {x}
+          </button>
+        ))}
       </nav>
       <div className="cr-filters">
+        <div className="cr-mobile-nav">
+          <Select
+            aria-label={s("Раздел", "Section")}
+            value={tab}
+            onChange={(e) => select(Number(e.target.value))}
+          >
+            {sections.map((title, i) => (
+              <option key={title} value={i}>
+                {title}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label={s("Период", "Date range")}
+            value={days}
+            onChange={(e) => range(Number(e.target.value))}
+          >
+            {dates.map((title, i) => (
+              <option key={title} value={presets[i]}>
+                {title}
+              </option>
+            ))}
+          </Select>
+        </div>
         <div className="cr-range">
           {dates.map((x, i) => {
-            const n = [1, -2, 7, 30, 31, 0, -1][i];
+            const n = presets[i];
             return (
               <button
                 key={n}
@@ -197,47 +235,18 @@ function Workspace({ userId }: { userId: string }) {
             );
           })}
         </div>
-        {days === -1 && (
-          <div className="cr-dates">
-            <input
-              type="date"
-              aria-label={s("От", "From")}
-              value={from}
-              max={now}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-            –
-            <input
-              type="date"
-              aria-label={s("До", "Through")}
-              value={to}
-              max={now}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </div>
-        )}
         <div className="cr-selects">
-          <select
-            aria-label={s("Менеджер", "Manager")}
+          <Filter
+            label={s("Менеджер", "Manager")}
             value={person}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="">{s("Все менеджеры", "All managers")}</option>
-            {lookups &&
-              [...new Set([...Object.keys(lookups.people), "unknown", person])]
-                .filter(Boolean)
-                .sort((a, b) =>
-                  personName(lookups, a, s).localeCompare(
-                    personName(lookups, b, s),
-                  ),
-                )
-                .map((id) => (
-                  <option key={id} value={id}>
-                    {personName(lookups, id, s)}
-                  </option>
-                ))}
-          </select>
-          <select
+            change={(id) => {
+              choose(id);
+              toggle(!!id);
+            }}
+            options={managerOptions}
+          />
+          <Select
+            className={pipeline ? "cr-active" : ""}
             aria-label={s("Воронка", "Pipeline")}
             value={pipeline}
             onChange={(e) => setPipe(e.target.value)}
@@ -245,24 +254,51 @@ function Workspace({ userId }: { userId: string }) {
             <option value="">{s("Обе воронки", "Both pipelines")}</option>
             <option value="PIPELINE">{s("Основная", "Main pipeline")}</option>
             <option value="Cheap Leads PIPELINE">Cheap Leads</option>
-          </select>
-          <select
-            aria-label={s("Источник", "Source")}
+          </Select>
+          <Filter
+            label={s("Источник", "Source")}
             value={source}
-            onChange={(e) => setSource(e.target.value)}
-          >
-            <option value="">{s("Все источники", "All sources")}</option>
-            {lookups?.sources.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
+            change={setSource}
+            options={sourceOptions}
+          />
+          {filtered && (
+            <button
+              className="cr-reset"
+              aria-label={s("Сбросить фильтры", "Clear filters")}
+              title={s("Сбросить фильтры", "Clear filters")}
+              onClick={() => {
+                choose("");
+                toggle(false);
+                setPipe("");
+                setSource("");
+              }}
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
+        {days === -1 && (
+          <div className="cr-dates">
+            <DatePicker
+              label={s("С", "From")}
+              value={from}
+              limit={now}
+              onChange={setFrom}
+            />
+            <DatePicker
+              label={s("По", "To")}
+              value={to}
+              limit={now}
+              onChange={setTo}
+            />
+          </div>
+        )}
       </div>
       {!valid ? (
         <p role="alert">
           {s("Проверьте даты периода", "Check the date range")}
         </p>
-      ) : res.isError ? (
+      ) : res.isError && !r ? (
         <div role="alert">
           {s("Не удалось получить отчёт.", "Unable to load report.")}{" "}
           <button className="cr-btn" onClick={() => res.refetch()}>
@@ -275,25 +311,13 @@ function Workspace({ userId }: { userId: string }) {
         </div>
       ) : (
         <>
-          {partial(r) && (
-            <button className="cr-progress" onClick={() => open("method")}>
-              <CircleAlert size={15} />
-              {r.meta.errors.length
-                ? s("Есть задержки синхронизации", "Synchronization delayed")
-                : !r.meta.complete
-                  ? s("Загружается архив", "Archive loading")
-                  : s("Данные уточняются", "Partial data")}{" "}
-              · {s("Проверить полноту", "Check coverage")}
-              <ChevronRight size={15} />
-            </button>
-          )}
-          {person && (
-            <div className="cr-person">
-              <strong>{personName(r, person, s)}</strong>
-              <button onClick={() => choose("")}>
-                {s("Показать всех", "Show all")}
-              </button>
-            </div>
+          {res.isError && (
+            <p role="alert">
+              {s(
+                "Обновление не удалось. Показаны последние загруженные данные.",
+                "Refresh failed. Showing the last available data.",
+              )}
+            </p>
           )}
           {(tab === 0 || tab === 1) && (
             <>
@@ -310,7 +334,13 @@ function Workspace({ userId }: { userId: string }) {
               />
               {tab === 0 && (
                 <div className="cr-pair">
-                  <Activity {...props} first={first} last={last} />
+                  <Activity
+                    {...props}
+                    first={first}
+                    last={last}
+                    time={time}
+                    toggle={toggle}
+                  />
                   <Conversion {...props} />
                 </div>
               )}
@@ -318,7 +348,13 @@ function Workspace({ userId }: { userId: string }) {
               {tab === 1 && (
                 <>
                   <div className="cr-pair">
-                    <Activity {...props} first={first} last={last} />
+                    <Activity
+                      {...props}
+                      first={first}
+                      last={last}
+                      time={time}
+                      toggle={toggle}
+                    />
                     <Conversion {...props} />
                   </div>
                   <Communications {...props} />
@@ -385,34 +421,54 @@ function Conversion({ r, s, open }: PanelProps) {
   return (
     <section className="cr-panel cr-conversion">
       <h2>{s("Квалификация после дозвона", "Qualification after contact")}</h2>
-      <button className="cr-ratio" onClick={() => open("converted")}>
-        <strong>{pct(t.converted, t.reached)}</strong>
-        <span>
-          {num(t.converted)} {s("из", "of")} {num(t.reached)}{" "}
-          {s("контактов", "contacts")}
-        </span>
-      </button>
-      <div className="cr-meter">
-        <i
-          style={{
-            transform: "scaleX(" + (t.converted || 0) / (t.reached || 1) + ")",
-          }}
-        />
+      <div className="cr-outcome">
+        <button
+          className="cr-ratio"
+          onClick={() => open("converted")}
+          aria-label={
+            s("Квалифицированы", "Qualified") +
+            " · " +
+            pct(t.converted, t.reached)
+          }
+        >
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="42" />
+            <circle
+              cx="50"
+              cy="50"
+              r="42"
+              pathLength="100"
+              strokeDasharray="100"
+              strokeDashoffset={
+                100 - (t.reached ? (100 * (t.converted || 0)) / t.reached : 0)
+              }
+            />
+          </svg>
+          <strong>{pct(t.converted, t.reached)}</strong>
+        </button>
+        <div className="cr-breakdown">
+          <button onClick={() => open("converted")}>
+            <span>{s("Квалифицированы", "Qualified")}</span>
+            <b>{num(t.converted)}</b>
+          </button>
+          <button onClick={() => open("unconfirmed_qualification")}>
+            <span>{s("Не подтверждено", "Not confirmed")}</span>
+            <b>{num(t.reached - (t.converted || 0))}</b>
+          </button>
+        </div>
       </div>
-      {["reached", "converted"].map((k) => (
+      {["calls", "connections", "reached"].map((k) => (
         <button className="cr-kv" key={k} onClick={() => open(k)}>
-          {k === "converted"
-            ? s("Из них квалифицировано", "Qualified after contact")
-            : label(k, s, r)}
+          {
+            {
+              calls: s("Попытки звонка", "Attempts"),
+              connections: s("Соединения", "Connections"),
+              reached: s("Уникальные контакты", "Unique contacts"),
+            }[k]
+          }
           <b>{num(t[k])}</b>
         </button>
       ))}
-      <p>
-        {s(
-          "Уникальные контакты за период. Повторные звонки считаются один раз.",
-          "Distinct contacts in the period. Repeat calls count once.",
-        )}
-      </p>
     </section>
   );
 }
@@ -420,7 +476,7 @@ function Alerts({ r, s, open }: PanelProps) {
   return (
     <section className="cr-panel">
       <div className="cr-heading">
-        <h2>{s("Где стоит проверить этап", "Stage review")}</h2>
+        <h2>{s("Проверить этап сделки", "Stage review")}</h2>
         <button className="cr-btn" onClick={() => open("signals")}>
           {s("Все сигналы", "All signals")} · {num(r.totals.signals)}
         </button>
@@ -453,7 +509,7 @@ function Pipeline(p: PanelProps) {
       <div className="cr-pair">
         <Bars
           {...p}
-          title={s("Судьба новых сделок", "New deal outcomes")}
+          title={s("Результаты новых сделок", "New deal outcomes")}
           note={s(
             "Доля созданных в периоде сделок, достигших этапа к концу периода. Пропущенные этапы не добавляем.",
             "Share of new deals reaching each stage by period end. Skipped stages are not inferred.",

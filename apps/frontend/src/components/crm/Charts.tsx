@@ -1,26 +1,6 @@
-import { useState } from "react";
-import {
-  BarChart,
-  Bar,
-  ResponsiveContainer,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from "recharts";
-import {
-  ArrowDown,
-  ArrowUp,
-  CalendarCheck2,
-  PhoneOutgoing,
-  UsersRound,
-  UserRoundCheck,
-  MessagesSquare,
-  ClipboardCheck,
-  ChartColumn,
-  CircleCheck,
-  PhoneCall,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import Select from "../Select";
+import { ArrowDown, ArrowUp, ChartColumn, Clock3 } from "lucide-react";
 import {
   fields,
   label,
@@ -32,176 +12,324 @@ import {
   type Metrics,
 } from "./model";
 
-const colors = ["#396a57", "#84b5a4", "#5277ad", "#be8745", "#947bb3"];
-const icons: Record<string, typeof PhoneOutgoing> = {
-  leads: UsersRound,
-  calls: PhoneOutgoing,
-  reached: PhoneCall,
-  qualified: UserRoundCheck,
-  booked: CalendarCheck2,
-  messages: MessagesSquare,
-  issues: ClipboardCheck,
-  converted: CircleCheck,
-};
 export function Strip({ r, open, s, keys }: { keys: string[] } & PanelProps) {
   const t = r.totals;
   return (
     <div className="cr-strip">
       {keys.map((k) => {
-        const Icon = icons[k] || ChartColumn;
-        const sub: Record<string, string> = {
-          calls: s("Соединения", "Connections") + " · " + num(t.connections),
-          reached: pct(t.converted, t.reached) + s(" квалиф.", " qualified"),
-          booked: s("Встречи", "Meetings") + " · " + num(t.meeting),
-          messages: s("Переписки", "Conversations") + " · " + num(t.dialogs),
-        };
         return (
           <button key={k} onClick={() => open(k)}>
-            <span>
-              <Icon size={16} />
-              {label(k, s, r)}
-            </span>
+            <span>{label(k, s, r)}</span>
             <strong>{num(t[k])}</strong>
-            {sub[k] && <small>{sub[k]}</small>}
           </button>
         );
       })}
     </div>
   );
 }
-export function Activity({
-  r,
-  s,
-  first,
-  last,
-}: { first: string; last: string } & PanelProps) {
-  const [selection, set] = useState(0);
-  const keys = [
-    ["calls", "connections"],
-    ["messages", "qualified"],
-    ["leads", "booked"],
-  ][selection];
-  const one = first === last;
-  const points: { name: string; [key: string]: number | string }[] = [];
-  if (one) {
-    for (let hour = 0; hour < 24; hour++)
-      points.push({
-        name: ("0" + hour).slice(-2) + ":00",
-        ...(r.hours[hour] || {}),
-      });
-  } else {
-    const monthly = Date.parse(last) - Date.parse(first) > 86400000 * 65;
-    const byMonth: Record<string, Metrics> = {};
-    const begin =
-      first === "1970-01-01" ? Object.keys(r.trend).sort()[0] || last : first;
-    for (let day = begin; day <= last; day = offset(day, 1)) {
-      const key = monthly ? day.slice(0, 7) : day;
-      const data = (byMonth[key] ??= {});
-      for (const k of keys) data[k] = (data[k] || 0) + (r.trend[day]?.[k] || 0);
-    }
-    for (const [d, metrics] of Object.entries(byMonth))
-      points.push({
-        name: monthly
-          ? d.slice(5) + "/" + d.slice(2, 4)
-          : d.slice(8) + "." + d.slice(5, 7),
-        ...metrics,
-      });
+function timeline(r: PanelProps["r"], first: string, last: string) {
+  if (first === last)
+    return Array.from({ length: 24 }, (_, hour) => {
+      const title = String(hour).padStart(2, "0") + ":00";
+      return {
+        bucket: first + "T" + title.slice(0, 2),
+        title,
+        values: r.hours[hour] ?? {},
+      };
+    });
+  const monthly = Date.parse(last) - Date.parse(first) > 65 * 86400000;
+  const groups: Record<string, Metrics> = {};
+  const start =
+    first === "1970-01-01" ? Object.keys(r.trend).sort()[0] || last : first;
+  for (let day = start; day <= last; day = offset(day, 1)) {
+    const group: Metrics = (groups[monthly ? day.slice(0, 7) : day] ??= {});
+    for (const [key, value] of Object.entries(r.trend[day] || {}))
+      group[key] = (group[key] || 0) + value;
   }
+  return Object.entries(groups).map(([bucket, values]) => ({
+    bucket,
+    values,
+    title: monthly
+      ? bucket.slice(5) + "/" + bucket.slice(2, 4)
+      : bucket.slice(8) + "." + bucket.slice(5, 7),
+  }));
+}
+const series = [
+  ["calls", "connections"],
+  ["messages", "qualified"],
+  ["leads", "booked"],
+];
+const measures = [
+  "calls",
+  "reached",
+  "qualified",
+  "booked",
+  "messages",
+  "leads",
+];
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("");
+}
+
+function Ranking({ r, s, open, metric }: PanelProps & { metric: string }) {
+  const rows = r.team
+    .filter((row) => row.metrics[metric] > 0)
+    .sort(
+      (a, b) =>
+        b.metrics[metric] - a.metrics[metric] || a.id.localeCompare(b.id),
+    );
+  if (!rows.length)
+    return (
+      <div className="cr-empty">
+        {s("Нет событий за этот период", "No activity in this period")}
+      </div>
+    );
+  const peak = rows[0].metrics[metric];
+  const names = rows.map(({ id }) => personName(r, id, s));
+  const short = names.map((name) => name.split(" ")[0]);
+  return (
+    <div className="cr-ranking" role="group" aria-label={label(metric, s, r)}>
+      {rows.map(({ id, metrics }, i) => {
+        const value = metrics[metric],
+          name = names[i];
+        const nickname =
+          short.indexOf(short[i]) === short.lastIndexOf(short[i]) &&
+          id !== "unknown" &&
+          r.people[id] &&
+          r.people[id] !== "—"
+            ? short[i]
+            : name;
+        return (
+          <button
+            key={id}
+            data-peak={value === peak}
+            title={name}
+            aria-label={name + " · " + label(metric, s, r) + " · " + num(value)}
+            onClick={() => open(metric, id)}
+          >
+            <span className="cr-height">
+              <span
+                className="cr-volume"
+                style={{ height: (100 * value) / peak + "%" }}
+              >
+                <b>{num(value)}</b>
+              </span>
+            </span>
+            <i className="cr-avatar">
+              {id === "unknown" ? "?" : initials(name)}
+            </i>
+            <span className="cr-name">{nickname}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+type ChartProps = PanelProps & { first: string; last: string };
+export function Activity({
+  time,
+  toggle,
+  ...p
+}: ChartProps & { time: boolean; toggle: (time: boolean) => void }) {
+  const { s, r, open } = p;
+  const [metric, setMetric] = useState("calls");
+  const [selection, set] = useState(0);
+  const choices = time
+    ? [s("Звонки", "Calls"), s("Общение", "Messages"), s("Сделки", "Deals")]
+    : measures.map((k) => label(k, s, r));
   return (
     <section className="cr-panel cr-plot">
       <div className="cr-heading">
-        <h2>{s("Активность", "Activity")}</h2>
-        <select
-          aria-label={s("Показатели графика", "Chart measures")}
-          value={selection}
-          onChange={(e) => set(+e.target.value)}
+        <Select
+          aria-label={s("Показатель графика", "Chart measure")}
+          value={time ? String(selection) : metric}
+          onChange={(e) =>
+            time ? set(Number(e.target.value)) : setMetric(e.target.value)
+          }
         >
-          {[
-            s("Звонки", "Calls"),
-            s("Общение", "Engagement"),
-            s("Лиды и записи", "Leads and bookings"),
-          ].map((x, i) => (
-            <option value={i} key={i}>
-              {x}
+          {choices.map((v, i) => (
+            <option key={v} value={time ? String(i) : measures[i]}>
+              {v}
             </option>
           ))}
-        </select>
-      </div>
-      <div className="cr-legend">
-        {keys.map((k, i) => (
-          <span key={k}>
-            <i style={{ background: colors[i] }} />
-            {label(k, s, r)}
-          </span>
-        ))}
-      </div>
-      {points.some((p) => keys.some((k) => Number(p[k]) > 0)) ? (
-        <div className="cr-chart">
-          <ResponsiveContainer
-            width="100%"
-            height="100%"
-            minWidth={1}
-            minHeight={1}
-          >
-            <BarChart
-              data={points}
-              margin={{ left: -26, right: 8, top: 8, bottom: 0 }}
-              barGap={2}
-              barCategoryGap="17%"
-            >
-              <CartesianGrid
-                vertical={false}
-                stroke="#e9eceb"
-                strokeDasharray="3 4"
-              />
-              <XAxis
-                dataKey="name"
-                tickLine={false}
-                axisLine={false}
-                tickMargin={9}
-                minTickGap={16}
-                tick={{ fill: "#626b68", fontSize: 11 }}
-              />
-              <YAxis
-                allowDecimals={false}
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "#626b68", fontSize: 11 }}
-              />
-              <Tooltip
-                cursor={{ fill: "#f0f5f3" }}
-                contentStyle={{
-                  borderRadius: 8,
-                  border: "1px solid #dce3e1",
-                  fontSize: 12,
-                }}
-              />
-              {keys.map((k, i) => (
-                <Bar
-                  key={k}
-                  name={label(k, s, r)}
-                  dataKey={k}
-                  fill={colors[i]}
-                  maxBarSize={26}
-                  radius={[3, 3, 0, 0]}
-                  isAnimationActive={false}
-                />
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
+        </Select>
+        <div
+          className="cr-switch"
+          role="group"
+          aria-label={s("Вид графика", "Chart view")}
+        >
+          <button aria-pressed={!time} onClick={() => toggle(false)}>
+            <ChartColumn size={15} />
+            {s("Менеджеры", "Managers")}
+          </button>
+          <button aria-pressed={time} onClick={() => toggle(true)}>
+            <Clock3 size={15} />
+            {s("Динамика", "Activity")}
+          </button>
         </div>
+      </div>
+      {time ? (
+        <Timeline {...p} key={selection} selection={selection} />
       ) : (
-        <div className="cr-empty">
-          {s(
-            "В этом периоде нет событий выбранного типа",
-            "No matching activity in this period",
-          )}
-        </div>
+        <>
+          <button className="cr-total" onClick={() => open(metric)}>
+            {s("Всего", "Total")} · {num(r.totals[metric])}
+          </button>
+          <Ranking {...p} key={metric} metric={metric} />
+        </>
       )}
     </section>
   );
 }
-
+function Timeline({
+  r,
+  s,
+  open,
+  first,
+  last,
+  selection,
+}: ChartProps & { selection: number }) {
+  const data = useMemo(() => timeline(r, first, last), [r, first, last]);
+  const keys = series[selection];
+  // Keep empty hours between events. Trim only the empty edges, with
+  // an hour of context on either side of the team's working day.
+  const nonzero = data
+    .map((point, i) => (keys.some((key) => point.values[key]) ? i : -1))
+    .filter((i) => i >= 0);
+  const points =
+    first === last && nonzero.length
+      ? data.slice(
+          Math.max(0, Math.min(7, nonzero[0] - 1)),
+          Math.max(20, nonzero[nonzero.length - 1] + 2),
+        )
+      : data;
+  const captions = keys.map((k) => label(k, s, r));
+  const max = Math.max(
+    0,
+    ...points.map((p) => Math.max(...keys.map((k) => p.values[k] || 0))),
+  );
+  const unit = 10 ** Math.floor(Math.log10(Math.max(1, max / 4)));
+  const step =
+    unit *
+    ([1, 2, 2.5, 5, 10].find(
+      (n) => n * unit >= max / 4 && Number.isInteger(n * unit),
+    ) || 10);
+  const ticks = Math.ceil(max / step) || 1;
+  const skip = Math.max(1, Math.ceil(points.length / 8));
+  const firstActive = points.findIndex((p) => keys.some((k) => p.values[k]));
+  const [focus, move] = useState(-1);
+  const active =
+    focus >= 0 &&
+    focus < points.length &&
+    keys.some((k) => points[focus].values[k])
+      ? focus
+      : firstActive;
+  return (
+    <>
+      <div className="cr-legend">
+        {keys.map((k, i) => (
+          <button key={k} onClick={() => open(k)}>
+            <i />
+            {captions[i]} <b>{num(r.totals[k])}</b>
+          </button>
+        ))}
+      </div>
+      {!max ? (
+        <div className="cr-empty">
+          {s("Нет событий за этот период", "No activity in this period")}
+        </div>
+      ) : (
+        <div
+          className="cr-chart"
+          role="group"
+          aria-label={s("Активность за период", "Activity over time")}
+        >
+          {Array.from({ length: ticks + 1 }, (_, i) => (
+            <div
+              key={i}
+              className="cr-tick"
+              style={{ bottom: (100 * i) / ticks + "%" }}
+            >
+              <span>{num(i * step)}</span>
+            </div>
+          ))}
+          {points.map(({ title, bucket, values }, idx) => (
+            <div className="cr-column" key={bucket}>
+              {keys.map((k, j) => (
+                <button
+                  key={j}
+                  className="cr-bar"
+                  aria-label={
+                    title + " · " + captions[j] + " · " + num(values[k])
+                  }
+                  tabIndex={
+                    idx === active && (j === 0 || !values[keys[0]]) && values[k]
+                      ? 0
+                      : -1
+                  }
+                  disabled={!values[k]}
+                  onFocus={() => move(idx)}
+                  onKeyDown={(e) => {
+                    if (
+                      ![
+                        "ArrowRight",
+                        "ArrowLeft",
+                        "ArrowUp",
+                        "ArrowDown",
+                      ].includes(e.key)
+                    )
+                      return;
+                    e.preventDefault();
+                    const bars = Array.from(
+                      e.currentTarget
+                        .closest(".cr-chart")!
+                        .querySelectorAll<HTMLButtonElement>(".cr-bar:enabled"),
+                    );
+                    const next =
+                      bars.indexOf(e.currentTarget) +
+                      (["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : -1);
+                    bars[next]?.focus();
+                  }}
+                  onClick={() => open(k, undefined, bucket)}
+                >
+                  <span
+                    style={{
+                      transform:
+                        "scaleY(" + (values[k] || 0) / (ticks * step) + ")",
+                    }}
+                  />
+                </button>
+              ))}
+              {idx % skip === 0 && (
+                <small className={idx % (skip * 2) ? "cr-minor" : ""}>
+                  {title}
+                </small>
+              )}
+              <div
+                aria-hidden="true"
+                className="cr-tooltip"
+                data-side={idx < points.length / 2 ? "right" : "left"}
+              >
+                <b>{title}</b>
+                {captions.map((v, j) => (
+                  <div key={v}>
+                    {v}
+                    <strong>{num(values[keys[j]])}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 export function Bars({
   r,
   open,
@@ -223,7 +351,7 @@ export function Bars({
       <h2>{title}</h2>
       {note && <p>{note}</p>}
       <div className="cr-bars">
-        {keys.map((k, i) => (
+        {keys.map((k) => (
           <button key={k} onClick={() => open(k)}>
             <span>{label(k, s, r)}</span>
             <b>{num(t[k])}</b>
@@ -231,7 +359,6 @@ export function Bars({
             <span className="cr-track">
               <i
                 style={{
-                  background: base ? colors[0] : colors[i % 5],
                   transform:
                     "scaleX(" + Math.min(1, (t[k] || 0) / (max || 1)) + ")",
                 }}
@@ -269,27 +396,28 @@ export function Team({
         "signals",
       ]
     : fields;
-  const columns = [...keys.slice(0, 4), "rate", ...keys.slice(4)];
+  const rateIndex = keys.indexOf("converted") + 1;
+  const columns = [
+    ...keys.slice(0, rateIndex),
+    "rate",
+    ...keys.slice(rateIndex),
+  ];
   const val = (m: Metrics, k: string) =>
     k === "rate" ? (m.converted || 0) / (m.reached || 1) : m[k] || 0;
   const rows = r.team
-    .filter((x) =>
-      Object.entries(x.metrics).some(
-        ([k, v]) =>
-          v && !["automated", "robot_calls", "unverified"].includes(k),
-      ),
-    )
+    .filter((x) => keys.some((k) => x.metrics[k]))
     .sort(
       (a, b) => (val(b.metrics, sort) - val(a.metrics, sort)) * (desc ? 1 : -1),
     );
   const title = (k: string) =>
     (
       ({
+        calls: s("Звонки", "Calls"),
         rate: s("Конверсия", "Conversion"),
         issues: s("Проверить", "Review"),
         messages: s("Сообщения", "Messages"),
         booked: s("Записи", "Bookings"),
-        qualified: s("Квалиф.", "Qualified"),
+        qualified: s("Квалификации", "Qualified"),
       }) as Record<string, string>
     )[k] || label(k, s, r);
   return (
@@ -298,7 +426,7 @@ export function Team({
         <h2>{s("Команда", "Team")}</h2>
         <span>
           {s(
-            "Нажмите на число для детализации",
+            "Нажмите на число, чтобы увидеть контакты",
             "Select a count to see records",
           )}
         </span>
@@ -338,12 +466,8 @@ export function Team({
                     <th scope="row">
                       {id ? (
                         <button className="cr-user" onClick={() => choose(id)}>
-                          <i>
-                            {name
-                              .split(" ")
-                              .slice(0, 2)
-                              .map((p) => p[0])
-                              .join("")}
+                          <i className="cr-avatar">
+                            {id === "unknown" ? "?" : initials(name)}
                           </i>
                           {name}
                         </button>
@@ -354,7 +478,13 @@ export function Team({
                     {columns.map((k) => (
                       <td key={k}>
                         {k === "rate" ? (
-                          pct(m.converted, m.reached)
+                          <button
+                            disabled={!m.reached}
+                            className="cr-rate"
+                            onClick={() => open("converted", id || undefined)}
+                          >
+                            {pct(m.converted, m.reached)}
+                          </button>
                         ) : m[k] ? (
                           <button
                             className={
@@ -387,7 +517,7 @@ export function Team({
       </div>
       <p>
         {s(
-          "Конверсия — доля уникальных контактов с квалификацией после дозвона. Показатель «Квалиф.» включает все подтверждённые переходы, в том числе без звонка.",
+          "Конверсия показывает, какую долю клиентов квалифицировали после дозвона.",
           "Conversion uses unique contacts qualified after a connection. Qualified includes all recorded entries, including those without a call.",
         )}
       </p>

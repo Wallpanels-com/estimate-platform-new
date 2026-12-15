@@ -1,3 +1,4 @@
+import "./date-picker.css";
 import { usePopupDismiss } from "../Popup";
 import { useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -14,10 +15,12 @@ export default function DatePicker({
   value,
   onChange,
   label,
+  limit,
 }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
+  limit?: string;
 }) {
   const s = useSalesText();
   const id = useId();
@@ -67,10 +70,13 @@ export default function DatePicker({
   }, [open, focusDate, month]);
   function moveMonth(delta: number) {
     const next = new Date(month.getFullYear(), month.getMonth() + delta, 1);
+    if (limit && (dateKey(next) > limit || dateKey(next) < "1970-01-01"))
+      return;
     setMonth(next);
     setFocusDate(dateKey(next));
   }
   function choose(day: string) {
+    if (limit && (day > limit || day < "1970-01-01")) return;
     onChange(day);
     close();
     trigger.current?.focus();
@@ -111,6 +117,7 @@ export default function DatePicker({
         <div className="sales-calendar-heading">
           <button
             type="button"
+            disabled={!!limit && dateKey(month).slice(0, 7) === "1970-01"}
             aria-label={s("Предыдущий месяц", "Previous month")}
             onClick={() => moveMonth(-1)}
           >
@@ -124,6 +131,11 @@ export default function DatePicker({
           </strong>
           <button
             type="button"
+            disabled={
+              !!limit &&
+              dateKey(new Date(month.getFullYear(), month.getMonth() + 1, 1)) >
+                limit
+            }
             aria-label={s("Следующий месяц", "Next month")}
             onClick={() => moveMonth(1)}
           >
@@ -145,12 +157,15 @@ export default function DatePicker({
                 type="button"
                 key={key}
                 data-date={key}
+                disabled={!!limit && (key > limit || key < "1970-01-01")}
                 tabIndex={key === focusDate ? 0 : -1}
                 aria-label={d.toLocaleDateString(s("ru-RU", "en-US"), {
                   dateStyle: "full",
                 })}
                 aria-pressed={value === key}
-                aria-current={key === dateKey(new Date()) ? "date" : undefined}
+                aria-current={
+                  key === (limit || dateKey(new Date())) ? "date" : undefined
+                }
                 className={d.getMonth() !== month.getMonth() ? "outside" : ""}
                 onClick={() => choose(key)}
                 onKeyDown={(e) => {
@@ -164,17 +179,16 @@ export default function DatePicker({
                     e.preventDefault();
                     const next = new Date(d);
                     next.setDate(next.getDate() + delta[e.key]);
+                    if (
+                      limit &&
+                      (dateKey(next) > limit || dateKey(next) < "1970-01-01")
+                    )
+                      return;
                     setFocusDate(dateKey(next));
                     setMonth(next);
                   } else if (e.key === "PageUp" || e.key === "PageDown") {
                     e.preventDefault();
-                    const next = new Date(
-                      d.getFullYear(),
-                      d.getMonth() + (e.key === "PageUp" ? -1 : 1),
-                      1,
-                    );
-                    setMonth(next);
-                    setFocusDate(dateKey(next));
+                    moveMonth(e.key === "PageUp" ? -1 : 1);
                   }
                 }}
               >
@@ -184,13 +198,18 @@ export default function DatePicker({
           })}
         </div>
         <div className="sales-calendar-actions">
-          <button type="button" onClick={() => choose(dateKey(new Date()))}>
+          <button
+            type="button"
+            onClick={() => choose(limit || dateKey(new Date()))}
+          >
             {s("Сегодня", "Today")}
           </button>
-          <button type="button" onClick={() => choose("")}>
-            <X size={14} />
-            {s("Сбросить", "Clear")}
-          </button>
+          {!limit && (
+            <button type="button" onClick={() => choose("")}>
+              <X size={14} />
+              {s("Сбросить", "Clear")}
+            </button>
+          )}
         </div>
       </div>
     </div>

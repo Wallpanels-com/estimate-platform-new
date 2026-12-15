@@ -134,6 +134,38 @@ class Reports(TestCase):
             },
         )
 
+    def test_chart_segments_match_new_york_dates_and_keep_the_manager(self):
+        self.msg(1)
+        self.msg(60, author="other")
+        self.msg(1439)
+        self.b.finish()
+        stamp = START.date().isoformat()
+        cases = [
+            (stamp + "T00", "agent", 1),
+            (stamp + "T01", "agent", 0),
+            (stamp + "T23", "agent", 1),
+            (stamp, "", 3),
+            (stamp[:7], "agent", 2),
+        ]
+        for bucket, person, expected in cases:
+            with self.subTest(bucket=bucket, person=person):
+                page = page_of(self.b, "calls", person, 1, "contact", bucket)
+                self.assertEqual(expected, page["total"])
+                self.assertEqual(expected, len(page["items"]))
+
+    def test_qualification_remainder_matches_team_and_each_caller(self):
+        self.msg(1)
+        self.msg(2)
+        self.msg(3, author="other")
+        self.qualify()
+        self.b.finish()
+        for person, expected in (("", 0), ("agent", 1), ("other", 0)):
+            with self.subTest(person=person):
+                t = self.b.summary(person)["totals"]
+                result = page_of(self.b, "unconfirmed_qualification", person, 1, "")
+                self.assertEqual(result["total"], expected)
+                self.assertEqual(t["reached"] - t["converted"], expected)
+
     def test_calls_and_cohort(self):
         self.msg(-1)
         self.msg(0)

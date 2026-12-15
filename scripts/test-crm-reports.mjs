@@ -1,0 +1,428 @@
+// Browser regression against a local frontend with synthetic responses.
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+const { chromium } = await import(
+  process.env.PLAYWRIGHT_MODULE || "playwright"
+);
+const origin = process.env.QA_ORIGIN || "http://127.0.0.1:5197";
+assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
+const dir = ".local/reports-ui";
+await mkdir(dir, { recursive: true });
+const b = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROMIUM_PATH,
+});
+try {
+  const p = await b.newPage({
+    viewport: { width: 1440, height: 990 },
+    deviceScaleFactor: 0.78,
+  });
+  p.setDefaultTimeout(6000);
+  let empty = false,
+    fail = false;
+  let errors = [],
+    queries = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  const team = [
+    "Anna Miller",
+    "Jessica Taylor",
+    "Kate Wong",
+    "Mark Phillips",
+    "Denis Brown",
+    "Liam Davis",
+  ].map((name, i) => ({
+    id: "user" + i,
+    name,
+    metrics: {
+      calls: [33, 28, 21, 15, 12, 7][i],
+      reached: [18, 14, 12, 8, 5, 4][i],
+      connections: [20, 17, 13, 10, 6, 5][i],
+      converted: [8, 4, 3, 3, 1, 1][i],
+      qualified: 9 - i,
+      messages: 35 - i * 5,
+      booked: 7 - i,
+      meeting: 5 - i,
+      waiting: i % 3,
+      issues: i % 2,
+      leads: 16 - i,
+      dialogs: 23 - i,
+      signals: 2,
+      callback: 1,
+      cards: 20,
+      checked: 11,
+      missing: 2,
+      skipped: 1,
+      incoming: 12,
+    },
+  }));
+  const people = Object.fromEntries(team.map((t) => [t.id, t.name]));
+  for (let i = 0; i < 32; i++) people["extra" + i] = "Employee " + i;
+  let totals = {};
+  for (const t of team)
+    for (const k in t.metrics) totals[k] = (totals[k] || 0) + t.metrics[k];
+  const sample = {
+    name: "Sample Contact",
+    cid: "c1",
+    thread: "th",
+    at: new Date().toISOString(),
+    kind: "contact_hint",
+    basis: "author",
+    actor: "user0",
+    text: "We are looking for an estimate for our living room.",
+    deals: [
+      {
+        id: "o",
+        name: "Living room",
+        owner: "user0",
+        stage: "NEW LEAD",
+        status: "open",
+      },
+    ],
+  };
+  const hours = {},
+    trend = {};
+  const d = new Date();
+  for (let i = 0; i < 180; i++) {
+    const k = new Date(+d - i * 86400000).toISOString().slice(0, 10);
+    trend[k] = {
+      calls: 10 + ((i * 23) % 38),
+      connections: 4 + ((i * 12) % 19),
+      messages: 14 + (i % 49),
+      qualified: 2 + (i % 5),
+      booked: 4 + (i % 4),
+      leads: 8 + (i % 7),
+    };
+  }
+  for (let i = 8; i < 19; i++) {
+    let calls = [4, 11, 16, 14, 10, 7, 12, 18, 13, 8, 3][i - 8];
+    hours[i] = {
+      calls,
+      connections: Math.round(calls * 0.6),
+      messages: calls + 3,
+      qualified: calls % 5,
+      booked: calls % 3,
+      leads: calls % 9,
+    };
+  }
+  await p.route("**/api/v1/**", async (r) => {
+    const u = new URL(r.request().url()),
+      path = u.pathname,
+      t = u.searchParams.get("person");
+    let json = {};
+    if (path.endsWith("/auth/me"))
+      json = {
+        id: "a",
+        email: "test@example.org",
+        name: "QA",
+        is_active: true,
+        workspace_preview_enabled: true,
+        crm_reports_enabled: true,
+        sales_control_enabled: true,
+        hr_preview_sections: [],
+        employee_pilot_sections: [],
+        page_access: ["sales_control", "estimates"],
+      };
+    if (path.endsWith("/crm-reports")) {
+      queries.push(u.search);
+      await new Promise((f) => setTimeout(f, 160));
+      json = {
+        meta: {
+          last: new Date().toISOString(),
+          location: "l",
+          asof: new Date().toISOString(),
+          complete: false,
+          calendars: true,
+          forms: true,
+          scanned: 25000,
+          pending: 700,
+          messages: 1,
+          gaps: 0,
+          errors: [],
+        },
+        people,
+        sources: [
+          "Instagram",
+          "Website · Lookbook",
+          "Google Ads",
+          "Referral",
+          "Facebook Leads",
+          "Newsletter",
+          "A very long campaign source name that needs to wrap neatly",
+        ],
+        team: t ? team.filter((x) => x.id === t) : team,
+        totals: t ? team.find((x) => x.id === t)?.metrics || {} : totals,
+        trend,
+        hours,
+        stages: [],
+        alerts: [sample],
+      };
+    }
+    if (path.endsWith("/items")) {
+      queries.push(u.search);
+      json = { items: [sample], total: 1 };
+    }
+    if (path.endsWith("/crm-reports")) {
+      if (fail) return r.fulfill({ status: 503, json: { detail: "Offline" } });
+      if (empty)
+        Object.assign(json, {
+          team: [],
+          totals: {},
+          trend: {},
+          hours: {},
+          alerts: [],
+        });
+    }
+    return r.fulfill({ json });
+  });
+  await p.addInitScript(() => {
+    localStorage.setItem("wallpanels.token", "fake");
+    localStorage.setItem("wallpanels.ui-language", "ru");
+  });
+  await p.goto(origin + "/crm-reports");
+  await p.waitForSelector(".cr-team");
+  const shot = async (name, w = 1440, h = 990) => {
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(270);
+    console.log(
+      name,
+      await p.evaluate(() => [
+        document.documentElement.scrollWidth,
+        ...[...document.querySelectorAll(".cr-table")].map((i) => [
+          i.clientWidth,
+          i.scrollWidth,
+        ]),
+      ]),
+    );
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+      w,
+    );
+    await p.screenshot({ path: dir + "/" + name + ".png" });
+  };
+  await shot("overview");
+  const wait = () => p.waitForSelector(".cr-team");
+  const pause = (ms) => p.waitForTimeout(ms);
+  const close = async () => {
+    await p.keyboard.press("Escape");
+    await p.waitForSelector(".cr-drawer", { state: "hidden" });
+  };
+  const checkSearch = async () => {
+    const box = p.locator(".cr-search input");
+    await box.focus();
+    const geom = await box.evaluate((e) => [
+      e.getBoundingClientRect().left -
+        e.parentElement.querySelector("svg").getBoundingClientRect().right,
+      e.getBoundingClientRect().width,
+    ]);
+    console.log("Icon gap and input width", geom);
+    assert.ok(geom[0] >= 8);
+    await box.fill("Sample");
+    await p.waitForFunction(
+      () => document.querySelector(".cr-drawer .cr-record") !== null,
+    );
+    assert.ok(queries.at(-1).includes("q=Sample"));
+  };
+  assert.equal(await p.locator(".cr-page select:visible").count(), 0);
+  assert.equal(await p.locator(".cr-page input[type=date]:visible").count(), 0);
+  const primary = p.locator(".cr-actions .cr-primary");
+  assert.notEqual(
+    ...(await primary.evaluate((t) => [
+      getComputedStyle(t).color,
+      getComputedStyle(t).backgroundColor,
+    ])),
+  );
+  assert.equal(
+    await p
+      .locator(".cr-page")
+      .evaluate((t) => getComputedStyle(t).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  const manager = p.locator(".cr-filter input").first(),
+    src = p.locator(".cr-filter input").last(),
+    pipe = p.locator(".cr-selects .choice-trigger");
+  await manager.click();
+  await manager.fill("Jess");
+  await p.keyboard.press("Enter");
+  await wait();
+  assert.equal(await manager.inputValue(), "Jessica Taylor");
+  await src.click();
+  await src.fill("nonezz");
+  assert.equal(
+    await p.locator(".cr-filter [role=listbox]:visible p").count(),
+    1,
+  );
+  await src.fill("insta");
+  await p.keyboard.press("Enter");
+  await wait();
+  await pipe.focus();
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("ArrowDown");
+  await p.keyboard.press("Enter");
+  await wait();
+  assert.ok(queries.at(-1).includes("pipeline=PIPELINE"));
+  await pipe.click();
+  await p.evaluate(() =>
+    document.getAnimations().forEach((anim) => (anim.playbackRate = 0.1)),
+  );
+  await p.keyboard.press("Escape");
+  await pipe.click();
+  await p.keyboard.press("Escape");
+  await p.evaluate(() =>
+    document.getAnimations().forEach((anim) => (anim.playbackRate = 1)),
+  );
+  assert.equal(await pipe.getAttribute("aria-expanded"), "false");
+  await p.locator(".cr-reset").click();
+  await wait();
+  await p.locator(".cr-table .cr-user").first().click();
+  await wait();
+  await p
+    .locator(".cr-table tbody td button[aria-label*=Звонки]")
+    .first()
+    .click();
+  await p.waitForSelector(".cr-drawer .cr-record");
+  await shot("fixed");
+  await checkSearch();
+  await close();
+  await p.locator(".cr-reset").click();
+  await p.locator(".cr-tabs button").first().click();
+  await wait();
+  const ranked = p.locator(".cr-ranking button").first();
+  await ranked.hover();
+  await p.mouse.down();
+  assert.deepEqual(
+    await ranked.evaluate((el) => {
+      const st = getComputedStyle(el);
+      return [st.outlineStyle, st.boxShadow, st.borderWidth];
+    }),
+    ["none", "none", "0px"],
+  );
+  await p.mouse.up();
+  await p.waitForSelector(".cr-drawer .cr-record");
+  assert.equal(new URLSearchParams(queries.at(-1)).get("person"), "user0");
+  assert.equal(new URLSearchParams(queries.at(-1)).get("metric"), "calls");
+  await close();
+  await p.locator(".cr-ratio").click();
+  await p.waitForSelector(".cr-drawer .cr-record");
+  assert.equal(new URLSearchParams(queries.at(-1)).get("metric"), "converted");
+  await close();
+  const missing = p.locator(".cr-breakdown button").last();
+  assert.equal(await missing.locator("b").innerText(), "41");
+  await missing.click();
+  await p.waitForSelector(".cr-drawer .cr-record");
+  assert.equal(
+    new URLSearchParams(queries.at(-1)).get("metric"),
+    "unconfirmed_qualification",
+  );
+  await close();
+  await p.locator(".cr-plot .choice-trigger").click();
+  await p.locator(".cr-plot [role=option]:visible").nth(2).click();
+  await p.locator(".cr-ranking button").first().click();
+  await p.waitForSelector(".cr-drawer .cr-record");
+  assert.equal(new URLSearchParams(queries.at(-1)).get("metric"), "qualified");
+  await close();
+  await p.locator(".cr-switch button").last().click();
+  const bar = p.locator(".cr-bar:enabled").first();
+  await bar.hover();
+  await shot("hover");
+  const frame = async () =>
+    assert.deepEqual(
+      await bar.evaluate((el) => {
+        let s = getComputedStyle(el);
+        return [s.boxShadow, s.outlineStyle, s.borderWidth];
+      }),
+      ["none", "none", "0px"],
+    );
+  await frame();
+  await p.mouse.down();
+  await frame();
+  await p.mouse.up();
+  await p.waitForSelector(".cr-drawer .cr-record");
+  assert.match(queries.at(-1), /bucket=\d{4}-\d{2}-\d{2}T\d{2}/);
+  await close();
+  for (let i of [2, 5]) {
+    await p.locator(".cr-range button").nth(i).click();
+    await wait();
+    await bar.focus();
+    await p.keyboard.press("ArrowRight");
+    await p.keyboard.press("Enter");
+    await p.waitForSelector(".cr-drawer .cr-record");
+    assert.equal(
+      new URLSearchParams(queries.at(-1)).get("bucket").length,
+      i === 2 ? 10 : 7,
+    );
+    await close();
+  }
+  await p.locator(".cr-range button").first().click();
+  for (let i of [1, 2, 3, 4, 0]) {
+    await p.locator(".cr-tabs button").nth(i).click();
+    await p.waitForSelector(".cr-panel");
+    await shot("tab" + i);
+  }
+  await p.locator(".cr-range button").last().click();
+  await p.locator(".sales-date-trigger").first().click();
+  await p.waitForSelector(".sales-calendar:visible");
+  const month = p.locator(
+    ".sales-calendar:visible .sales-calendar-heading strong",
+  );
+  const current = await month.innerText();
+  await p.locator(".sales-calendar:visible [aria-current=date]").focus();
+  await p.keyboard.press("PageDown");
+  assert.equal(await month.innerText(), current);
+  await p.keyboard.press("PageUp");
+  assert.notEqual(await month.innerText(), current);
+  await p.keyboard.press("PageDown");
+  assert.equal(await month.innerText(), current);
+  await p.keyboard.press("Escape");
+  await p.locator(".cr-range button").first().click();
+  await p.locator(".cr-switch button").last().click();
+  await p.locator(".cr-switch button").first().click();
+  await shot("mobilechecked", 390);
+  await p.locator(".cr-mobile-nav .choice-trigger").last().click();
+  await p.locator(".cr-mobile-nav [role=option]:visible").nth(3).click();
+  await wait();
+  await shot("month", 390);
+  await shot("tiny", 320);
+  await p.locator(".cr-outcome").scrollIntoViewIfNeeded();
+  await shot("ring", 320);
+  await p.locator(".cr-strip button").first().click();
+  await p.waitForSelector(".cr-drawer .cr-record");
+  await shot("tinysearch", 320);
+  await checkSearch();
+  await close();
+  await shot("middle", 768);
+  await shot("normal", 1280);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await pipe.click();
+  await pause(160);
+  assert.equal(
+    await p
+      .locator(".cr-selects .choice-menu:visible")
+      .evaluate((n) => n.getAnimations().length),
+    0,
+  );
+  await p.keyboard.press("Escape");
+  empty = true;
+  await p.reload();
+  await p.waitForSelector(".cr-empty");
+  assert.equal(await p.locator(".cr-ratio strong").innerText(), "—");
+  assert.doesNotMatch(
+    await p.locator(".cr-page").innerText(),
+    /NaN|Infinity|undefined/,
+  );
+  await shot("empty", 1024);
+  empty = false;
+  fail = true;
+  await p.reload();
+  await p.waitForSelector(".cr-page [role=alert] .cr-btn", { timeout: 16000 });
+  fail = false;
+  await p.locator(".cr-page [role=alert] .cr-btn").click();
+  await wait();
+  await p.getByRole("button", { name: "English", exact: true }).first().click();
+  await p.getByRole("heading", { name: "CRM reports" }).waitFor();
+  await shot("english", 1366);
+  console.log("CRM reports checks passed", queries.length);
+
+  assert.deepEqual(errors, []);
+} finally {
+  await b.close();
+}

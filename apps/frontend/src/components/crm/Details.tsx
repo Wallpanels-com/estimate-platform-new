@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useDeferredValue, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BriefcaseBusiness,
@@ -136,7 +136,15 @@ export function Items({
 }) {
   const [page, setPage] = useState(1),
     [term, setTerm] = useState("");
-  const q = useDeferredValue(term);
+  const [q, search] = useState("");
+  useEffect(() => {
+    if (term === q) return;
+    const t = setTimeout(() => {
+      search(term);
+      setPage(1);
+    }, 180);
+    return () => clearTimeout(t);
+  }, [term, q]);
   const params = new URLSearchParams(query);
   params.set("metric", metric);
   params.set("person", person);
@@ -150,34 +158,37 @@ export function Items({
         { signal },
         90000,
       ),
-    staleTime: 0,
+    staleTime: 10000,
   });
   const data = result.data;
   return (
     <>
       <div className="cr-list-tools">
-        <label>
-          <Search size={16} />
+        <label className="cr-search">
+          <Search size={16} aria-hidden="true" />
           <input
             type="search"
-            placeholder={s("Найти клиента или фразу", "Find client or text")}
+            placeholder={s("Клиент или фраза", "Client or text")}
             aria-label={s("Поиск", "Search")}
             maxLength={120}
             value={term}
             onChange={(e) => {
               setTerm(e.target.value);
-              setPage(1);
             }}
           />
         </label>
         {data && <span>{num(data.total)}</span>}
       </div>
-      <div className="cr-scroll" key={page + q}>
+      <div
+        className="cr-scroll"
+        aria-busy={term !== q || result.isFetching}
+        key={page + ":" + q}
+      >
         {result.isError ? (
           <button className="cr-btn" onClick={() => result.refetch()}>
             {s("Повторить загрузку", "Retry")}
           </button>
-        ) : !data ? (
+        ) : !data || term !== q ? (
           <div className="cr-load" role="status">
             {s("Загружаем события…", "Loading events…")}
           </div>
@@ -189,7 +200,7 @@ export function Items({
           data.items.map((h, i) => <RecordItem key={i} {...{ h, r, s }} />)
         )}
       </div>
-      {data && data.total > 40 && (
+      {data && term === q && data.total > 40 && (
         <div className="cr-pager">
           <button
             className="cr-btn"
@@ -389,7 +400,7 @@ export function Share({
   );
 }
 
-export type View = { metric: string; person: string };
+export type View = { metric: string; person: string; bucket?: string };
 export function Drawer({
   view,
   close,
@@ -407,6 +418,18 @@ export function Drawer({
   period: string;
   userId: string;
 }) {
+  const bucket = view?.bucket;
+  const range =
+    bucket?.length === 13
+      ? period + " · " + bucket.slice(-2) + ":00–" + bucket.slice(-2) + ":59"
+      : bucket?.length === 10
+        ? date(bucket, s, false)
+        : bucket?.length === 7
+          ? new Date(bucket + "-01T12:00:00Z").toLocaleDateString(
+              s("ru-RU", "en-US"),
+              { month: "long", year: "numeric", timeZone: "America/New_York" },
+            )
+          : period;
   const metric = view?.metric || "",
     person = view?.person || "";
   return (
@@ -435,7 +458,7 @@ export function Drawer({
             </Dialog.Close>
           </div>
           <div className="cr-sub">
-            {period} · NY {person && " · " + personName(r, person, s)}
+            {range} · NY {person && " · " + personName(r, person, s)}
           </div>
           {metric === "method" ? (
             <Method {...{ r, s }} />
@@ -444,7 +467,10 @@ export function Drawer({
           ) : metric ? (
             <Items
               key={metric + person}
-              {...{ r, s, metric, person, query, userId }}
+              {...{ r, s, metric, person, userId }}
+              query={
+                bucket ? query + "&bucket=" + encodeURIComponent(bucket) : query
+              }
             />
           ) : null}
         </Dialog.Popup>

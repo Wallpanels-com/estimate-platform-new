@@ -49,7 +49,7 @@ export type Report = {
   stages: { name: string; key: string }[];
   alerts: Item[];
 };
-export type Open = (key: string, person?: string) => void;
+export type Open = (key: string, person?: string, bucket?: string) => void;
 export type PanelProps = { r: Report; open: Open; s: Text };
 export const zone = "America/New_York";
 export const today = () =>
@@ -74,7 +74,8 @@ export const date = (d: string, s: Text, clock = true) =>
       ...(clock ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}),
     },
   );
-export const num = (v: number) => new Intl.NumberFormat("ru").format(v || 0);
+const numbers = new Intl.NumberFormat("ru");
+export const num = (v: number) => numbers.format(v || 0);
 export const pct = (a: number, b: number) =>
   b ? ((100 * (a || 0)) / b).toFixed(1).replace(/\.0$/, "") + "%" : "—";
 export const duration = (n: number) =>
@@ -103,11 +104,15 @@ export const labels = (s: Text): Record<string, string> => ({
   internal: s("Служебные уведомления", "Internal alerts"),
   reopened: s("Открыты повторно", "Reopened"),
   leads: s("Новые сделки", "New deals"),
-  calls: s("Исходящие", "Outbound calls"),
+  calls: s("Исходящие звонки", "Outbound calls"),
   connections: s("Соединения", "Connections"),
   reached: s("Дозвонились", "Contacts reached"),
   qualified: s("Квалификации", "Qualified"),
   converted: s("После дозвона", "After connection"),
+  unconfirmed_qualification: s(
+    "Квалификация не подтверждена",
+    "Qualification not confirmed",
+  ),
   booked: s("Создано записей", "Bookings made"),
   scheduled: s("На дату встречи", "By scheduled date"),
   meeting: s("Встречи", "Meetings"),
@@ -132,7 +137,7 @@ export const labels = (s: Text): Record<string, string> => ({
   missed: s("Пропущенные", "Missed"),
   callback: s("Без перезвона", "No callback"),
   robot_calls: s("Автозвонки", "Automated calls"),
-  messages: s("Написали вручную", "Manual messages"),
+  messages: s("Ручные сообщения", "Manual messages"),
   incoming: s("От клиентов", "From customers"),
   dialogs: s("Переписки", "Conversations"),
   waiting: s("Ждут ответа", "Awaiting reply"),
