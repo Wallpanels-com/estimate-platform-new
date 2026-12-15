@@ -148,10 +148,12 @@ function Cell({
 }) {
   const value = row[column.key],
     text = previewText(value);
-  if (column.key === "url" && row.staff_key && !text)
-    return (
-      <span>{row.office === "miami" ? "Estimate · Майами" : "Estimate"}</span>
-    );
+  if (column.key === "url" && !text) {
+    if (Array.isArray(row.drive_files) && row.drive_files.length)
+      return <span>Google Диск</span>;
+    if (Array.isArray(row.local_files) && row.local_files.length)
+      return <span>Estimate</span>;
+  }
   if (!text) return <span className="hrp-missing">—</span>;
   if (
     column.type === "link" ||
@@ -224,7 +226,8 @@ export default function HRPreview({
     suppliedSection ||
     (isHRPreviewSection(params.section) ? params.section : "overview");
   const miami =
-    section === "employees" && searchParams.get("office") === "miami";
+    (section === "employees" || section === "documents") &&
+    searchParams.get("office") === "miami";
   return (
     <PreviewWorkspace
       miami={miami}
@@ -245,14 +248,14 @@ function PreviewWorkspace({
   const { user } = useAuth();
   const [editor, setEditor] = useState<PreviewRow | null>(null);
   const query = useQuery<HRPreviewData>({
-    ...(miami
+    ...(miami && section === "employees"
       ? {
           queryKey: ["hr-preview", user?.id, "miami"] as const,
           queryFn: ({ signal }: { signal: AbortSignal }) =>
             request<HRPreviewData>("/staff-office/miami", { signal }),
           retry: 1,
         }
-      : hrQuery(user?.id, section, user?.hr_preview_sections)),
+      : hrQuery(user?.id, section, user?.hr_preview_sections, miami)),
     refetchInterval: section === "employees" ? 30000 : 300_000,
     refetchOnReconnect: true,
     enabled: !!user?.hr_preview_sections?.includes(section),
@@ -272,6 +275,8 @@ function PreviewWorkspace({
     section === "leave" ? "calendar" : "table",
   );
   const [params, setParams] = useSearchParams();
+  const miamiFiles = section === "documents" && miami;
+  const [unassigned, setUnassigned] = useState(false);
   const isMap = section === "employees" && params.get("view") === "map";
   const isArchive = section === "employees" && params.get("view") === "archive";
   const switchOffice = (showMiami: boolean) =>
@@ -320,21 +325,35 @@ function PreviewWorkspace({
         section === "employees"
           ? (data?.rows || []).filter((r) => !!r.archived === isArchive)
           : section === "documents"
-            ? (data?.rows || []).map((r): PreviewRow => ({
-                ...r,
-                file_count:
-                  (Array.isArray(r.drive_files) ? r.drive_files.length : 0) +
-                    (Array.isArray(r.local_files) ? r.local_files.length : 0) ||
-                  (r.staff_key && !r.url ? 0 : undefined),
-              }))
+            ? ((unassigned ? data?.unassigned : data?.rows) || []).map(
+                (r): PreviewRow => ({
+                  ...r,
+                  file_count:
+                    (Array.isArray(r.drive_files) ? r.drive_files.length : 0) +
+                      (Array.isArray(r.local_files)
+                        ? r.local_files.length
+                        : 0) ||
+                    (miamiFiles || (r.staff_key && !r.url) ? 0 : undefined),
+                }),
+              )
             : data?.rows || [],
-      [data?.rows, section, isArchive],
+      [
+        data?.rows,
+        data?.unassigned,
+        section,
+        isArchive,
+        unassigned,
+        miamiFiles,
+      ],
     ),
     columns = useMemo(
       () =>
         section === "documents"
           ? [
-              { key: "employee_name", label: "Сотрудник" },
+              {
+                key: "employee_name",
+                label: unassigned ? "Папка или группа файлов" : "Сотрудник",
+              },
               ...(data?.rows.some(
                 (r) =>
                   Array.isArray(r.drive_files) || Array.isArray(r.local_files),
@@ -348,7 +367,7 @@ function PreviewWorkspace({
                 ? { ...c, label: "Контакт" }
                 : c,
             ),
-      [data?.columns, data?.rows, section],
+      [data?.columns, data?.rows, section, unassigned],
     );
   const preferred: Partial<Record<HRPreviewSection, string[]>> = {
     recruitment: [
@@ -486,7 +505,7 @@ function PreviewWorkspace({
         {section !== "overview" && (
           <>
             <span className="hrp-asof">
-              {miami && data?.as_of ? (
+              {miamiFiles ? null : miami && data?.as_of ? (
                 <span className={data.stale ? "hs-warning" : undefined}>
                   {data.stale ? "Последние данные" : "Проверено"}{" "}
                   {previewDate(data.as_of, true)}
@@ -510,17 +529,19 @@ function PreviewWorkspace({
                   Добавить сотрудника
                 </button>
               )}
-              {section !== "settings" && !!data?.sources.length && (
-                <button
-                  className="hrp-text-button"
-                  onClick={() => setSourceOpen((v) => !v)}
-                  aria-expanded={sourceOpen}
-                  aria-controls="hrp-source-panel"
-                >
-                  Источники
-                </button>
-              )}
+              {section !== "settings" &&
+                (!!data?.sources.length || !!data?.employee_folder_url) && (
+                  <button
+                    className="hrp-text-button"
+                    onClick={() => setSourceOpen((v) => !v)}
+                    aria-expanded={sourceOpen}
+                    aria-controls="hrp-source-panel"
+                  >
+                    Источники
+                  </button>
+                )}
               {data &&
+                !miamiFiles &&
                 data.state !== "unavailable" &&
                 data.state !== "error" &&
                 (data.rows.length > 0 || data.metrics.length > 0) && (
@@ -546,7 +567,8 @@ function PreviewWorkspace({
           </>
         )}
       </header>
-      {section === "employees" && (
+      {(section === "employees" ||
+        (section === "documents" && (miami || data?.can_view_staff_files))) && (
         <div className="roster-nav">
           <div
             className="roster-office"
@@ -559,32 +581,59 @@ function PreviewWorkspace({
             <button aria-pressed={miami} onClick={() => switchOffice(true)}>
               Сотрудники Майами
             </button>
-          </div>{" "}
-          <div
-            className="hrp-view-switch hrp-employee-views"
-            role="group"
-            aria-label="Представление сотрудников"
-          >
-            <button
-              aria-pressed={!isMap && !isArchive}
-              onClick={() => showMap(false)}
-            >
-              <List size={16} />
-              Список
-            </button>
-            <button
-              aria-pressed={isMap}
-              onPointerEnter={() => void loadMap().catch(() => {})}
-              onClick={() => showMap(true)}
-            >
-              <Network size={16} />
-              Карта отделов
-            </button>
-            <button aria-pressed={isArchive} onClick={() => showMap("archive")}>
-              <Archive size={16} />
-              Архив
-            </button>
           </div>
+          {miamiFiles && !!data?.unassigned?.length && (
+            <div
+              className="hrp-view-switch hrp-employee-views"
+              role="group"
+              aria-label="Документы Майами"
+            >
+              {[false, true].map((other) => (
+                <button
+                  key={String(other)}
+                  aria-pressed={unassigned === other}
+                  onClick={() => {
+                    if (other === unassigned) return;
+                    clear();
+                    setSort(null);
+                    setUnassigned(other);
+                  }}
+                >
+                  {other ? "Без привязки" : "По сотрудникам"}
+                </button>
+              ))}
+            </div>
+          )}
+          {section === "employees" && (
+            <div
+              className="hrp-view-switch hrp-employee-views"
+              role="group"
+              aria-label="Представление сотрудников"
+            >
+              <button
+                aria-pressed={!isMap && !isArchive}
+                onClick={() => showMap(false)}
+              >
+                <List size={16} />
+                Список
+              </button>
+              <button
+                aria-pressed={isMap}
+                onPointerEnter={() => void loadMap().catch(() => {})}
+                onClick={() => showMap(true)}
+              >
+                <Network size={16} />
+                Карта отделов
+              </button>
+              <button
+                aria-pressed={isArchive}
+                onClick={() => showMap("archive")}
+              >
+                <Archive size={16} />
+                Архив
+              </button>
+            </div>
+          )}
         </div>
       )}
       {sourceOpen && (
@@ -1478,8 +1527,10 @@ function DetailDrawer({
                 </dl>
               </section>
             )}
-            {section === "employees" && <StaffDocuments employee={row} />}
-            {!!(row.source_url || source?.url) && (
+            {section === "employees" && (
+              <StaffDocuments employee={row} miami={miami} />
+            )}
+            {section !== "employees" && !!(row.source_url || source?.url) && (
               <section className="hrp-detail-source">
                 <h3>
                   <FileText size={15} />

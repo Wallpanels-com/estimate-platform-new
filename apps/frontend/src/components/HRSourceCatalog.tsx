@@ -211,7 +211,8 @@ export function HRSourcePanel({
             <SourceAnchor url={data.employee_folder_url}>
               <FolderOpen size={20} />
               <span>
-                Employees · Google Диск
+                {data.office === "miami" ? "Сотрудники Майами" : "Employees"} ·
+                Google Диск
                 <small>Общая папка с документами сотрудников</small>
               </span>
               <ExternalLink size={16} />
@@ -222,9 +223,9 @@ export function HRSourcePanel({
               Файлы, добавленные в Estimate, хранятся в карточках сотрудников.
             </p>
           )}
-          {variant === "hrp" && user?.can_manage_access && (
-            <DocumentImport reload={reload} />
-          )}
+          {variant === "hrp" &&
+            data.office !== "miami" &&
+            user?.can_manage_access && <DocumentImport reload={reload} />}
         </div>
       ) : data ? (
         <HRSourceCatalog data={data} variant={variant} readings={readings} />

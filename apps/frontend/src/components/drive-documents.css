@@ -145,3 +145,21 @@ dialog.hrp-drawer:has(.drive-view) {
 .docs-sources p {
   margin-top: 18px;
 }
+.hrp-drawer:has(.drive-staff) {
+  scroll-padding-top: 80px;
+}
+.drive-staff .drive-tools h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.drive-staff > p {
+  font-size: 14px;
+  color: var(--hp-muted);
+}
+.drive-staff .drive-file {
+  gap: 14px;
+  padding: 14px 16px;
+}
+.drive-staff .drive-tools strong {
+  min-width: 0;
+}

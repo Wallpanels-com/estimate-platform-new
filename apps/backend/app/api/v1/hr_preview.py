@@ -3,13 +3,14 @@ import json
 from pathlib import Path
 from urllib.parse import quote
 from uuid import UUID
+from typing import Literal
 
 from cryptography.exceptions import InvalidTag
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
-from app.services import hr_avatars, staff_files
+from app.services import hr_avatars, miami_documents, staff_files
 from app.models.staff_ops import StaffFile
 from sqlalchemy.orm import undefer
 
@@ -117,7 +118,7 @@ def section_response(path, section, include_photos, access=None, edits=(), viewe
     if section == 'documents' and viewer_id:
         payload = attach_documents(payload, viewer_id, owner)
         if documents is not None:
-            payload = staff_files.project_documents(payload, path, documents)
+            payload = staff_files.project_documents(payload, path, *documents)
     if section == 'employees' and include_photos and payload.get('rows'):
         portraits = hr_avatars.cached_portraits(payload['rows'])
         missing = hr_avatars.cached_missing(payload['rows'])
@@ -129,12 +130,18 @@ def section_response(path, section, include_photos, access=None, edits=(), viewe
 
 
 @router.get('/{section}')
-async def read_section(request: Request, section: str, user=Depends(get_current_user)):
+async def read_section(request: Request, section: str, user=Depends(get_current_user),
+                       office: Literal['main', 'miami'] = 'main'):
     authorize(user, section)
     documents = None
     db = getattr(request.state, 'estimate_session', None)
     if section == 'documents' and db is not None and await staff_files.reader(user):
-        documents = await staff_files.directory(db)
+        documents = await staff_files.directory(db, office)
+    if office == 'miami':
+        if section != 'documents' or documents is None:
+            raise HTTPException(403, 'Нет доступа к документам Майами.')
+        payload = await run_in_threadpool(miami_documents.project, Path(snapshot_path()).parent, *documents)
+        return JSONResponse(payload, headers={'Cache-Control': 'private, no-store'})
     return await run_in_threadpool(section_response, snapshot_path(), section,
                                    section == 'employees', grants(user), await roster_changes(request, section),
                                    user.id, is_access_manager(user), documents)

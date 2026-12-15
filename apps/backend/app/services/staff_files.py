@@ -64,41 +64,39 @@ def decrypt(file):
     return cipher().decrypt(value[:12], value[12:], aad(file))
 
 
-async def directory(db):
+async def directory(db, office):
     groups = defaultdict(list)
     rows = await db.scalars(select(StaffFile).order_by(StaffFile.created_at, StaffFile.name))
     for f in rows:
         groups[f.roster_key].append({'id': str(f.id), 'name': f.name, 'size': f.size})
-    return await saved_edits(db, 'main'), await saved_edits(db, 'miami'), groups
+    return await saved_edits(db, office), groups
 
 
-def project_documents(payload, path, records):
-    main, miami, groups = records
-    result = {**payload, 'can_upload_files': configured()}
+def project_documents(payload, path, edits, groups):
+    result = {**payload, 'can_upload_files': configured(), 'office': 'main', 'can_view_staff_files': True}
     if re.fullmatch(ID, settings.HR_EMPLOYEE_FOLDER_ID):
         result['employee_folder_url'] = 'https://drive.google.com/drive/folders/' + settings.HR_EMPLOYEE_FOLDER_ID
+
     def locator(r):
         return r.get('source_id'), r.get('source_tab'), r.get('source_row')
+
     rows = [dict(r) for r in payload['rows']]
     drive = {locator(r): r for r in rows if r.get('source_row')}
     extra = []
-    for office, edits in [('main', main), ('miami', miami)]:
-        if not edits:
-            continue
-        original = get_section(path, 'employees')['rows'] if office == 'main' else []
-        # Only join a Drive folder if both projections still describe the same source row.
-        source_names = {locator(r): r.get('name') for r in original}
-        for row in roster_rows(original, edits, office):
-            key = row['staff_key']
-            target = drive.get(locator(row)) if office == 'main' else None
-            if target and source_names.get(locator(row)) != target.get('employee_name'):
-                target = None
-            if target is None:
-                if key not in groups and len(key) != 32:
-                    continue
-                target = {'id': key, 'office': office}
-                extra.append(target)
-            target.update(employee_name=row['name'], staff_key=key, local_files=groups.get(key, []))
+    original = get_section(path, 'employees')['rows']
+    # Compare the original projections before applying local renames or edits.
+    source_names = {locator(r): r.get('name') for r in original}
+    for row in roster_rows(original, edits, 'main'):
+        key = row['staff_key']
+        target = drive.get(locator(row))
+        if target and source_names.get(locator(row)) != target.get('employee_name'):
+            target = None
+        if target is None:
+            if key not in groups and len(key) != 32:
+                continue
+            target = {'id': key, 'office': 'main'}
+            extra.append(target)
+        target.update(employee_name=row['name'], staff_key=key, local_files=groups.get(key, []))
     result['rows'] = extra + rows
     if extra:
         result['state'] = 'ready'

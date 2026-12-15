@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     EMPLOYEE_DIRECTORY_HANDLES: str = Field(default="", repr=False)
     HR_DOCUMENT_KEY: str = Field(default="", repr=False)
     HR_EMPLOYEE_FOLDER_ID: str = ""
+    HR_MIAMI_DOCUMENTS_INDEX: str = Field(default="", repr=False)
+    HR_MIAMI_DOCUMENTS_UNASSIGNED: str = Field(default="", repr=False)
     HR_PREVIEW_SNAPSHOT_PATH: str = ""
     # Legacy environment switch for the isolated import/thumbnail worker, not account grants.
     HR_PREVIEW_TEAM_ENABLED: bool = False

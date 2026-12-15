@@ -1,5 +1,6 @@
 """Synthetic isolated staff registry with SQLite, no live data or secrets."""
 import importlib.util
+import json
 from io import BytesIO
 from pathlib import Path
 import sys
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'apps/backend'))
 from app.api.deps import get_current_user
 from app.api.v1 import staff_ops, hr_preview
-from app.services import staff_files
+from app.services import miami_documents, staff_files
 from app.models.staff_ops import StaffFile
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
@@ -84,6 +85,11 @@ class StaffOps(unittest.TestCase):
         self.reader = mock.start()
         self.addCleanup(mock.stop)
         app = FastAPI()
+        @app.middleware("http")
+        async def bind_session(request, call_next):
+            request.state.estimate_session = AsyncAdapter(self.db)
+            return await call_next(request)
+
         app.include_router(staff_ops.router)
         app.include_router(hr_preview.router)
         app.dependency_overrides[get_db] = lambda: AsyncAdapter(self.db)
@@ -143,11 +149,61 @@ class StaffOps(unittest.TestCase):
         other = dict(doc, source_row=5, url='other')
         files = [{'id': 'file', 'name': 'cv.pdf'}]
         with patch.object(staff_files, 'get_section', return_value={'rows': [source]}):
-            payload = staff_files.project_documents({'rows': [doc, other]}, '', ([edit], [], {key: files}))
+            payload = staff_files.project_documents({'rows': [doc, other]}, '', [edit], {key: files})
         self.assertEqual(payload['rows'][0]['employee_name'], 'New name')
         self.assertEqual(payload['rows'][0]['local_files'], files)
         self.assertNotIn('local_files', payload['rows'][1])
         self.assertNotIn('local_files', doc)
+
+    def test_main_drive_resolves_even_before_first_local_edit(self):
+        from app.services.staff_ops import source_identity
+        row = dict(name='Person', source_row=4, source_id='main', source_tab='Main')
+        source = dict(row, employee_name='Person', drive_files=[{'id': 'abc'}])
+        with patch.object(staff_files, 'get_section', return_value={'rows': [row]}):
+            data = staff_files.project_documents({'rows': [source]}, '', [], {})
+        self.assertEqual(data['rows'][0]['staff_key'], source_identity(row, 'main'))
+        self.assertNotIn('staff_key', source)
+
+    def test_private_miami_index_separates_unassigned_and_follows_edits(self):
+        path = '/hr-preview/documents?office=miami'
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.actor.page_access.append('hr_preview_documents')
+        person, = self.miami()
+        key = person['staff_key']
+        file = {'id': 'sample-drive-document', 'name': 'Contract.pdf'}
+        index = {'root': 'sample-root-folder', 'groups': [
+            {'folder': 'sample-staff-folder', 'key': key, 'files': [file]},
+            {'label': 'Other', 'files': [dict(file, id='another-drive-document')]},
+        ]}
+        other = {'root': index['root'], 'groups': [index['groups'].pop()]}
+        with patch.object(staff_files.settings, 'HR_MIAMI_DOCUMENTS_UNASSIGNED', json.dumps(other)), patch.object(
+                staff_files, 'is_document_reader', return_value=False) as permit, patch.object(
+                miami_documents, 'read_miami', return_value=self.fixture['miami']) as load, patch.object(
+                staff_files.settings, 'HR_MIAMI_DOCUMENTS_INDEX', json.dumps(index)):
+            self.assertEqual(self.client.get(path).status_code, 403)
+            load.assert_not_called()
+            permit.return_value = True
+            self.assertEqual(self.change(person, data={'name': 'Renamed'}).status_code, 200)
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('no-store', response.headers['cache-control'])
+            data = response.json()
+            row, = data['rows']
+            self.assertEqual(row['employee_name'], 'Renamed')
+            self.assertEqual(row['drive_files'], [file])
+            self.assertTrue(row['url'].endswith('/sample-staff-folder'))
+            self.assertEqual(data['unassigned'][0]['employee_name'], 'Other')
+            self.assertNotIn('drive_files', self.miami()[0])
+            changed = dict(self.fixture['miami']['rows'][0], phone='+15550101000')
+            load.return_value = {'rows': [changed]}
+            orphaned = miami_documents.project('', [], {key: [file]})
+            self.assertFalse(orphaned['rows'][0]['drive_files'])
+            self.assertFalse(orphaned['rows'][0]['local_files'])
+            self.assertEqual(len(orphaned['unassigned']), 2)
+            other['groups'][0]['files'] = [file]
+            staff_files.settings.HR_MIAMI_DOCUMENTS_UNASSIGNED = json.dumps(other)
+            self.assertEqual(self.client.get(path).status_code, 503)
+            self.assertNotIn('sample-drive-document', self.client.get(path).text)
 
     def test_preview_never_serves_active_markup(self):
         self.assertEqual(staff_files.preview_content(b'<svg/>', 'test.jpg'), (b'', 'application/octet-stream'))

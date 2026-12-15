@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Download,
   ArrowLeft,
@@ -13,7 +13,13 @@ import { useQuery } from "@tanstack/react-query";
 import { hrQuery } from "../lib/hrQuery";
 import { safePreviewUrl, type PreviewRow } from "../lib/hrPreview";
 import { useAuth } from "../lib/auth";
-import { request, authorizedBlob, download, errorMessage } from "../lib/api";
+import {
+  ApiError,
+  request,
+  authorizedBlob,
+  download,
+  errorMessage,
+} from "../lib/api";
 import { Dialog } from "./EmployeeRequestDialog";
 import "./drive-documents.css";
 
@@ -121,13 +127,17 @@ function FileIcon({ name }: { name: string }) {
       data-type={image ? "image" : sheet ? "sheet" : ext}
     >
       <Icon size={27} strokeWidth={1.6} />
-      {ext || "Файл"}
+      {ext === "GDOC" ? "Google Docs" : ext || "Файл"}
     </span>
   );
 }
 
 export function DriveDocuments({ row }: { row: PreviewRow }) {
   const [active, select] = useState<DriveFile | null>(null);
+  const preview = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (active) preview.current?.scrollIntoView?.({ block: "start" });
+  }, [active]);
   const files: DriveFile[] = [
     ...(Array.isArray(row.local_files)
       ? row.local_files.map((f) => ({ ...f, local: true }))
@@ -138,7 +148,7 @@ export function DriveDocuments({ row }: { row: PreviewRow }) {
     /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]+)/,
   )?.[1];
   if (!files.length)
-    return folder ? (
+    return folder && row.office !== "miami" ? (
       <iframe
         className="drive-view"
         title="Файлы в Google Drive"
@@ -149,20 +159,28 @@ export function DriveDocuments({ row }: { row: PreviewRow }) {
       />
     ) : (
       <p>
-        {row.url
+        {row.url && !folder
           ? "Откройте документ по ссылке вверху."
           : "Документов пока нет"}
       </p>
     );
   if (active?.local)
     return (
-      <PrivatePreview key={active.id} file={active} back={() => select(null)} />
+      <div ref={preview}>
+        <PrivatePreview
+          key={active.id}
+          file={active}
+          back={() => select(null)}
+        />
+      </div>
     );
   if (active) {
     const base =
-      "https://drive.google.com/file/d/" + encodeURIComponent(active.id);
+      (active.name.endsWith(".gdoc")
+        ? "https://docs.google.com/document/d/"
+        : "https://drive.google.com/file/d/") + encodeURIComponent(active.id);
     return (
-      <div className="drive-preview">
+      <div ref={preview} className="drive-preview">
         <div className="drive-tools">
           <button className="hrp-text-button" onClick={() => select(null)}>
             <ArrowLeft size={16} />
@@ -205,20 +223,41 @@ export function DriveDocuments({ row }: { row: PreviewRow }) {
   );
 }
 
-export function StaffDocuments({ employee }: { employee: PreviewRow }) {
+export function StaffDocuments({
+  employee,
+  miami,
+}: {
+  employee: PreviewRow;
+  miami: boolean;
+}) {
   const { user } = useAuth();
+  const allowed = !!user?.hr_preview_sections?.includes("documents");
   const query = useQuery({
-    ...hrQuery(user?.id, "documents", user?.hr_preview_sections),
-    enabled:
-      (!!employee.staff_key ||
-        (!!employee.source_id && !!employee.source_row)) &&
-      !!user?.hr_preview_sections?.includes("documents"),
+    ...hrQuery(user?.id, "documents", user?.hr_preview_sections, miami),
+    enabled: allowed && !!employee.staff_key,
   });
-  if (!user?.hr_preview_sections?.includes("documents")) return null;
+  if (!allowed || !employee.staff_key) return null;
+  if (query.isLoading) return <p role="status">Загрузка документов…</p>;
+  if (query.error instanceof ApiError && query.error.status === 403)
+    return null;
+  if (query.isError)
+    return (
+      <div className="drive-staff" role="alert">
+        Не удалось открыть документы.{" "}
+        <button
+          className="hrp-text-button"
+          onClick={() => void query.refetch()}
+        >
+          Повторить
+        </button>
+      </div>
+    );
   const match = query.data?.rows.find(
     (r) =>
-      (employee.staff_key && r.staff_key === employee.staff_key) ||
-      (!r.staff_key &&
+      r.staff_key === employee.staff_key ||
+      (!miami &&
+        !query.data?.can_view_staff_files &&
+        !r.staff_key &&
         employee.source_row &&
         r.source_id === employee.source_id &&
         r.source_tab === employee.source_tab &&
@@ -226,15 +265,20 @@ export function StaffDocuments({ employee }: { employee: PreviewRow }) {
         r.employee_name === employee.name &&
         r.url),
   );
-  return match ? (
+  if (!query.data?.can_view_staff_files && !match) return null;
+  return (
     <section className="drive-staff">
       <div className="drive-tools">
         <h3>Документы</h3>
-        <FolderLink row={match} />
+        {match && <FolderLink row={match} />}
       </div>
-      <DriveDocuments key={String(match.url)} row={match} />
+      {match ? (
+        <DriveDocuments key={String(employee.staff_key)} row={match} />
+      ) : (
+        <p>Документов пока нет</p>
+      )}
     </section>
-  ) : null;
+  );
 }
 
 export function DocumentImport({ reload }: { reload: () => void }) {

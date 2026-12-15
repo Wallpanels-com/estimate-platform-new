@@ -73,6 +73,7 @@ const source = {
 };
 const people = Array.from({ length: 31 }, (_, i) => ({
   id: `person-${i}`,
+  staff_key: `main-${i}`,
   name: `Person ${String(i).padStart(2, "0")}`,
   title: "Designer",
   department: i < 15 ? "Design" : "Sales",
@@ -187,6 +188,9 @@ const payloads = {
     [
       {
         id: "doc",
+        employee_name: "Person 00",
+        staff_key: "main-0",
+        drive_files: [{ id: "main-private", name: "Main.pdf" }],
         name: "Document",
         url: "javascript:alert(1)",
         source_id: source.id,
@@ -225,6 +229,33 @@ const payloads = {
       label: key,
     })),
   ),
+};
+payloads.documents.can_view_staff_files = true;
+payloads["documents?office=miami"] = {
+  ...envelope(
+    "documents",
+    [
+      {
+        id: "usa1",
+        employee_name: "Miami example",
+        staff_key: "usa1",
+        office: "miami",
+        drive_files: [{ id: "miami-private", name: "Miami.pdf" }],
+      },
+    ],
+    [],
+  ),
+  office: "miami",
+  sources: [],
+  can_view_staff_files: true,
+  employee_folder_url: "https://drive.google.com/drive/folders/miami-synthetic",
+  unassigned: [
+    {
+      id: "extra",
+      employee_name: "Unassigned folder",
+      drive_files: [{ id: "other-private", name: "Other.pdf" }],
+    },
+  ],
 };
 const reads = [],
   writes = [];
@@ -475,7 +506,14 @@ try {
       .querySelector("dialog")
       .textContent.includes("person0@example.invalid"),
   );
-  assert.ok(document.querySelector("dialog a").href.includes("range=A2"));
+  assert.equal(document.querySelector(".hrp-detail-source"), null);
+  await click("Main.pdf");
+  assert.ok(
+    document
+      .querySelector("dialog iframe")
+      .src.endsWith("/main-private/preview"),
+  );
+  await click("Все документы");
   assert.equal(
     document.querySelector("dialog input"),
     null,
@@ -578,8 +616,8 @@ try {
   );
   await render("overview");
   const overview = document.querySelector(".hrp-overview");
-  assert.equal(document.querySelector(".hrp-header-actions"),null);
-  assert.equal(document.querySelector(".hrp-asof"),null);
+  assert.equal(document.querySelector(".hrp-header-actions"), null);
+  assert.equal(document.querySelector(".hrp-asof"), null);
   assert.ok(overview.querySelector('a[href="/hr-preview/employees?view=map"]'));
   assert.doesNotMatch(overview.textContent, /Hidden recruitment|Past absence/);
   const upcoming = overview.querySelector(".hrp-upcoming");
@@ -610,6 +648,42 @@ try {
   assert.equal(document.querySelectorAll("tbody tr").length, 1);
   await render("documents");
   assert.equal(document.querySelector('a[href^="javascript:"]'), null);
+  await click("Сотрудники Майами");
+  assert.equal(
+    document.querySelector("tbody").textContent.includes("Person 00"),
+    false,
+  );
+  assert.equal(
+    document.querySelector("tbody").textContent.includes("Miami example"),
+    true,
+  );
+  await act(async () => document.querySelector(".hrp-row-button").click());
+  await click("Miami.pdf");
+  assert.ok(
+    document
+      .querySelector("dialog iframe")
+      .src.endsWith("/miami-private/preview"),
+  );
+  await click("Закрыть карточку");
+  await click("Без привязки");
+  assert.ok(
+    document.querySelector("tbody").textContent.includes("Unassigned folder"),
+  );
+  await click("Общий реестр");
+  assert.ok(document.querySelector("tbody").textContent.includes("Person 00"));
+  await render("employees");
+  await click("Сотрудники Майами");
+  await act(async () => document.querySelector(".hrp-row-button").click());
+  await settle();
+  assert.equal(document.querySelector(".hrp-detail-source"), null);
+  await click("Miami.pdf");
+  assert.ok(
+    document
+      .querySelector("dialog iframe")
+      .src.endsWith("/miami-private/preview"),
+  );
+  await click("Закрыть карточку");
+  await click("Общий реестр");
   await render("onboarding");
   assert.ok(document.body.textContent.includes("Данные пока не подключены"));
   assert.ok(
@@ -686,6 +760,7 @@ try {
   );
   assert.ok(!document.querySelector("tbody").textContent.includes("Person 00"));
   await act(async () => document.querySelector(".hrp-row-button").click());
+  assert.equal(document.querySelector(".drive-staff"), null);
   await click("Изменить");
   assert.equal(
     document.querySelector("dialog input[name=name]").value,

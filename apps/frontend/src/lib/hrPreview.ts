@@ -34,6 +34,9 @@ export type PreviewMetric = {
 export type HRPreviewData = {
   can_upload_files?: boolean;
   employee_folder_url?: string;
+  office?: "main" | "miami";
+  can_view_staff_files?: boolean;
+  unassigned?: PreviewRow[];
   schema_version: number;
   portraits?: Record<string, { handle: string; image: string }>;
   missing_portraits?: string[];
