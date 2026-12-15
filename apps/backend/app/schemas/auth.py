@@ -45,6 +45,7 @@ class UserOut(BaseModel):
     service_agreement_trial_enabled: bool = False
     zone_ranges_enabled: bool = False
     sales_control_enabled: bool = False
+    crm_reports_enabled: bool = False
     hr_preview_sections: list[str] = Field(default_factory=list)
     hr_preview_team_enabled: bool = False
     hr_design_enabled: bool = False

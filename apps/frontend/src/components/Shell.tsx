@@ -13,6 +13,7 @@ import {
   LogOut,
   Users,
   Activity,
+  ChartNoAxesCombined,
   Receipt,
   BriefcaseBusiness,
   PanelLeftClose,
@@ -42,7 +43,8 @@ export function Brand() {
   );
 }
 export default function Shell() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const crmTitle = language === "ru" ? "Отчёты CRM" : "CRM reports";
 
   const { user, signOut } = useAuth();
   const { pathname } = useLocation();
@@ -123,6 +125,9 @@ export default function Shell() {
           >
             {user?.sales_control_enabled && (
               <NavLink to="/sales-control">Sales Control</NavLink>
+            )}
+            {user?.crm_reports_enabled && (
+              <NavLink to="/crm-reports">{crmTitle}</NavLink>
             )}
             {canAccess(user, "payments") && (
               <NavLink
@@ -216,6 +221,16 @@ export default function Shell() {
             >
               <Activity size={18} />
               <span className="nav-label">Sales Control</span>
+            </NavLink>
+          )}
+          {user?.crm_reports_enabled && (
+            <NavLink
+              to="/crm-reports"
+              aria-label={crmTitle}
+              title={collapsed ? crmTitle : undefined}
+            >
+              <ChartNoAxesCombined size={18} />
+              <span className="nav-label">{crmTitle}</span>
             </NavLink>
           )}
           {canAccess(user, "payments") && (

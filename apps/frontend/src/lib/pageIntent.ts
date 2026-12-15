@@ -17,6 +17,8 @@ const destinations = {
 
 export function pageForPath(path: string, user: User) {
   if (!user.is_active) return;
+  if (path === "/crm-reports")
+    return user.crm_reports_enabled ? "CRMReports" : undefined;
   if (path === "/sales-control")
     return user.sales_control_enabled ? "SalesControl" : undefined;
   if (path === "/onboarding") return "Onboarding";

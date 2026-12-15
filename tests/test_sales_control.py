@@ -155,19 +155,18 @@ class TranscriptionFallback(IsolatedAsyncioTestCase):
         rows=speech_segments({'segments':[{'text':' hello ','start':1.25},{'text':'No timestamp'}, {'text':'noise','no_speech_prob':.99,'avg_logprob':-2}]})
         self.assertEqual(rows,[{'text':'hello','startTime':1250},{'text':'No timestamp'}])
 
-    async def test_missing_ghl_text_only_transcribes_new_or_opened_calls(self):
+    async def test_missing_ghl_text_never_invokes_automatic_asr(self):
         from unittest.mock import AsyncMock
         from app.services.sales.transcription import read_ghl_transcript
         from app.services.sales.client import GhlError
         db=O(scalar=AsyncMock(return_value=None));client=O(get=AsyncMock(side_effect=GhlError(400)))
-        for priority,expected in [(0,False),(5,True),(50,True)]:
+        for priority in (0,5,50):
             job=O(payload={'id':'call','contactId':'contact'},priority=priority)
             with patch('app.services.sales.transcription.get_record',AsyncMock(return_value=None)),patch('app.services.sales.transcription.save',AsyncMock()),patch('app.services.sales.transcription.enqueue',AsyncMock()) as enqueue:
                 self.assertTrue(await read_ghl_transcript(db,client,job))
-                self.assertEqual(bool(enqueue.await_count),expected)
-                if expected:self.assertEqual(enqueue.call_args.args[1],'asr')
+                enqueue.assert_not_awaited()
 
-    async def test_voice_ai_transcript_reuses_call_review_instead_of_duplicate(self):
+    async def test_voice_ai_transcript_never_schedules_groq(self):
         from unittest.mock import AsyncMock
         from app.services.sales.transcription import read_ghl_transcript
         voice=O(external_id='voice1',payload={'transcript':'Existing Voice AI transcript'})
@@ -175,8 +174,7 @@ class TranscriptionFallback(IsolatedAsyncioTestCase):
         with patch('app.services.sales.transcription.get_record',AsyncMock(return_value=None)),patch('app.services.sales.transcription.save',AsyncMock()),patch('app.services.sales.transcription.enqueue',AsyncMock()) as enqueue:
             self.assertTrue(await read_ghl_transcript(db,client,O(payload={'id':'message1'},priority=50)))
             client.get.assert_not_awaited()
-            self.assertEqual(enqueue.call_args.args[2],'call:voice1')
-            self.assertEqual(enqueue.call_args.args[3]['source_kind'],'calls')
+            enqueue.assert_not_awaited()
 
     async def test_missing_recording_never_calls_groq(self):
         from unittest.mock import AsyncMock,MagicMock

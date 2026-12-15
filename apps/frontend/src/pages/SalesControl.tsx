@@ -267,10 +267,10 @@ function SalesWorkspace() {
                 .join(" · ") || "0"}
             </p>
             <p>
-              {s("Автоматический анализ", "Automatic reviews")}:{" "}
-              {state?.ai_daily_limit
-                ? `${state.ai_daily_limit} / ${s("день", "day")}`
-                : s("без суточного ограничения", "no daily cap")}
+              {s(
+                "Авторазборы и распознавание Groq отключены",
+                "Automatic Groq reviews and transcription are off",
+              )}
             </p>
             {state?.job_errors.map((e, i) => (
               <p key={i}>
@@ -485,15 +485,9 @@ function SalesWorkspace() {
               )}
             </span>
             <span>
-              {state?.ai_daily_limit
-                ? `${s("Дневной лимит", "Daily limit")}: ${state.ai_daily_limit}. `
-                : s(
-                    "Суточного ограничения в портале нет. ",
-                    "No daily cap in the portal. ",
-                  )}
               {s(
-                "Новые разговоры разбираются автоматически, архивные — при открытии клиента. Готовые разборы используются повторно. Ограничения Groq могут временно задержать очередь.",
-                "New conversations are reviewed automatically; archived conversations on opening the client. Saved reviews are reused. Groq limits can temporarily delay the queue.",
+                "Архив разборов. Новые разговоры в Groq не отправляются.",
+                "Saved reviews. New conversations are not sent to Groq.",
               )}
             </span>
           </>
@@ -606,8 +600,8 @@ function SalesWorkspace() {
                 ) : (
                   <Blank>
                     {s(
-                      "Разборы появятся после загрузки разговоров и обработки Groq",
-                      "Reviews appear after conversations are loaded and processed by Groq",
+                      "Сохранённых разборов нет",
+                      "No saved reviews",
                     )}
                   </Blank>
                 )}

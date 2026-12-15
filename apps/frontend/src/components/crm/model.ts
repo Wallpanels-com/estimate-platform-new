@@ -1,0 +1,213 @@
+export type Text = (ru: string, en: string) => string;
+export type Metrics = Record<string, number>;
+export type Member = { id: string; metrics: Metrics };
+export type Item = {
+  context?: { topic: string; customer: boolean; at: string };
+  at: string;
+  cid: string;
+  name: string;
+  actor: string;
+  thread?: string;
+  kind: string;
+  text: string;
+  seconds: number;
+  basis: string;
+  appointment?: string;
+  host?: string;
+  ref: string;
+  delivery?: string;
+  deals: {
+    id: string;
+    name: string;
+    stage: string;
+    pipeline: string;
+    status: string;
+    owner: string;
+    source: string;
+  }[];
+};
+export type Report = {
+  meta: {
+    last: string | null;
+    location: string;
+    asof: string;
+    complete: boolean;
+    calendars: boolean;
+    forms: boolean;
+    scanned: number;
+    pending: number;
+    gaps: number;
+    messages: number;
+    errors: string[];
+  };
+  totals: Metrics;
+  team: Member[];
+  trend: Record<string, Metrics>;
+  hours: Record<string, Metrics>;
+  people: Record<string, string>;
+  sources: string[];
+  stages: { name: string; key: string }[];
+  alerts: Item[];
+};
+export type Open = (key: string, person?: string) => void;
+export type PanelProps = { r: Report; open: Open; s: Text };
+export const zone = "America/New_York";
+export const today = () =>
+  new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+export const offset = (d: string, n: number) =>
+  new Date(Date.parse(d + "T12:00:00Z") + n * 86400000)
+    .toISOString()
+    .slice(0, 10);
+export const date = (d: string, s: Text, clock = true) =>
+  new Date(d.length === 10 ? d + "T12:00:00Z" : d).toLocaleString(
+    s("ru-RU", "en-US"),
+    {
+      timeZone: zone,
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      ...(clock ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}),
+    },
+  );
+export const num = (v: number) => new Intl.NumberFormat("ru").format(v || 0);
+export const pct = (a: number, b: number) =>
+  b ? ((100 * (a || 0)) / b).toFixed(1).replace(/\.0$/, "") + "%" : "—";
+export const duration = (n: number) =>
+  n == null
+    ? "—"
+    : (n >= 3600 ? Math.floor(n / 3600) + ":" : "") +
+      String(Math.floor(n / 60) % 60).padStart(2, "0") +
+      ":" +
+      String(n % 60).padStart(2, "0");
+export const personName = (r: Report, id: string, s: Text) =>
+  id === "unknown" || !id
+    ? s("Без автора", "Unattributed")
+    : r.people[id] && r.people[id] !== "—"
+      ? r.people[id]
+      : s("Сотрудник", "User") + " · " + id.slice(-5);
+export const partial = (r: Report) =>
+  !!r.meta.gaps ||
+  !r.meta.complete ||
+  !r.meta.calendars ||
+  !r.meta.forms ||
+  !!r.meta.errors.length ||
+  !!r.meta.messages ||
+  !r.meta.last ||
+  Date.now() - Date.parse(r.meta.last) > 180000;
+export const labels = (s: Text): Record<string, string> => ({
+  internal: s("Служебные уведомления", "Internal alerts"),
+  reopened: s("Открыты повторно", "Reopened"),
+  leads: s("Новые сделки", "New deals"),
+  calls: s("Исходящие", "Outbound calls"),
+  connections: s("Соединения", "Connections"),
+  reached: s("Дозвонились", "Contacts reached"),
+  qualified: s("Квалификации", "Qualified"),
+  converted: s("После дозвона", "After connection"),
+  booked: s("Создано записей", "Bookings made"),
+  scheduled: s("На дату встречи", "By scheduled date"),
+  meeting: s("Встречи", "Meetings"),
+  phone_booking: s("Записи на звонок", "Phone bookings"),
+  other_booking: s("Другие записи", "Other bookings"),
+  attended: s("Состоялись", "Attended"),
+  noshow: s("Неявки", "No-shows"),
+  cancelled: s("Отменены", "Cancelled"),
+  signals: s("Сигналы из диалогов", "Conversation signals"),
+  cards: s("Активные за период", "Deals with activity"),
+  checked: s("Проверено анкет", "Forms reviewed"),
+  missing: s("Не хватает полей", "Missing fields"),
+  issues: s("Карточки на проверку", "Deals to review"),
+  flag_missing: s("Нет отметки QUALIFIED", "Missing QUALIFIED flag"),
+  date_missing: s("Отметка без даты перехода", "Flag without stage date"),
+  skipped: s("Нет истории квалификации", "No qualification history"),
+  unassigned: s("Нет ответственного", "Unassigned"),
+  no_reason: s("Нет причины потери", "Missing loss reason"),
+  inbound_calls: s("Входящие звонки", "Inbound calls"),
+  answered: s("Соединения в обе стороны", "All connected calls"),
+  unconfirmed: s("Без соединения или данных", "Unconfirmed calls"),
+  missed: s("Пропущенные", "Missed"),
+  callback: s("Без перезвона", "No callback"),
+  robot_calls: s("Автозвонки", "Automated calls"),
+  messages: s("Написали вручную", "Manual messages"),
+  incoming: s("От клиентов", "From customers"),
+  dialogs: s("Переписки", "Conversations"),
+  waiting: s("Ждут ответа", "Awaiting reply"),
+  replies: s("Ответы менеджеров", "Human replies"),
+  automated: s("Авторассылки", "Automated sends"),
+  unverified: s(
+    "Автор или доставка не подтверждены",
+    "Unverified author or delivery",
+  ),
+  comments: s("Внутренние заметки", "Internal comments"),
+  design_appt: s("Презентация дизайна", "Design appointment"),
+  scheduled_call: s("Этап Calendar Call", "Calendar Call stage"),
+  design: s("Продан дизайн", "Design sold"),
+  project_appt: s("Встреча по проекту", "Project appointment"),
+  project: s("Продан проект", "Project sold"),
+  deposit: s("Получен депозит", "Deposit received"),
+  lost: s("Потеряно", "Lost"),
+  abandoned: s("Оставлены", "Abandoned"),
+  won: s("Выиграно", "Won"),
+  pause: s(
+    "Клиент отложил проект или отказался",
+    "Customer paused or declined",
+  ),
+  optout: s("Просьба прекратить контакт", "Opt-out request"),
+  call_hint: s("Обсуждают обратный звонок", "Callback discussed"),
+  meeting_hint: s("Есть признаки записи на встречу", "Possible meeting booked"),
+  payment_hint: s("Упоминается платёж", "Payment mentioned"),
+  contact_hint: s("Клиент уже обсуждает проект", "Client discussing project"),
+  author: s("Автор события", "Event author"),
+  owner: s("Ответственный", "Responsible rep"),
+  current: s("Текущий ответственный", "Current owner"),
+  creator: s("Автор записи по календарю", "Calendar creator"),
+  host: s("Ведущий встречи", "Meeting host"),
+  unknown: s("Автор не определён", "Unknown author"),
+  system: s("Автоматизация или самозапись", "System or self-booking"),
+  snapshot: s("По дате этапа · ответственный", "Stage date · owner"),
+  observed: s(
+    "Переход замечен порталом · ответственный",
+    "Observed change · owner",
+  ),
+  history: s("История GHL · ответственный", "GHL history · owner"),
+  status: s("По дате статуса · ответственный", "Status date · owner"),
+  caller: s(
+    "Последний дозвон перед квалификацией",
+    "Last connection before qualification",
+  ),
+  completed: s("Завершён", "Completed"),
+  connected: s("Соединение", "Connected"),
+  "no-answer": s("Нет ответа", "No answer"),
+  voicemail: s("Голосовая почта", "Voicemail"),
+  busy: s("Занято", "Busy"),
+  failed: s("Ошибка", "Failed"),
+  canceled: s("Отмена", "Canceled"),
+  new: s("Создана сделка", "New deal"),
+});
+export function label(key: string, s: Text, r: Report): string {
+  const l = labels(s);
+  return key
+    .split("|")
+    .map(
+      (k) =>
+        l[k] ||
+        r.stages.find((x) => x.key === k)?.name ||
+        l[k.replace("cohort_", "")] ||
+        k.replace("channel_", ""),
+    )
+    .join(" · ");
+}
+export const fields = [
+  "calls",
+  "reached",
+  "qualified",
+  "converted",
+  "meeting",
+  "messages",
+  "waiting",
+  "issues",
+];

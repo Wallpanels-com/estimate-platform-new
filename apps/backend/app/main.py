@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.schema_version import current_revision
 from app.core.database import engine, Base, AsyncSessionLocal
 from app.api.v1 import auth, estimates, voice, files, pdf, pricing, zones, pricebook, users, governance, backups, hr
-from app.api.v1 import sales, agreements
+from app.api.v1 import sales, agreements, crm_reports
 from app.api.v1 import sales_preestimates
 from app.api.v1 import client_reports
 from app.api.v1 import payments, interviews, staff_ops, recruitment
@@ -145,6 +145,7 @@ app.include_router(hr.router, prefix="/api/v1")
 app.include_router(interviews.router, prefix="/api/v1")
 app.include_router(staff_ops.router, prefix="/api/v1")
 app.include_router(recruitment.router, prefix="/api/v1")
+app.include_router(crm_reports.router, prefix="/api/v1")
 app.include_router(sales.router, prefix="/api/v1")
 app.include_router(sales_preestimates.router, prefix="/api/v1")
 app.include_router(client_reports.router, prefix="/api/v1")

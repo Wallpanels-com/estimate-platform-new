@@ -38,8 +38,8 @@ export default function Transcript({
     ),
     processing: s("Распознаём аудиозапись…", "Transcribing recording…"),
     not_available: s(
-      "Готового транскрипта в GHL нет. Проверяем аудиозапись для расшифровки.",
-      "No GHL transcript. Checking the recording for transcription.",
+      "В GHL нет готовой расшифровки.",
+      "No GHL transcript available.",
     ),
     not_recorded: s(
       "GHL не предоставляет аудиозапись этого звонка. Без записи расшифровать его невозможно.",

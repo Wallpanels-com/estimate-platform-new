@@ -1,0 +1,319 @@
+"""Private reporting for the configured owner. All routes read the local mirror."""
+
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
+
+from app.api.deps import get_current_user
+from app.core.database import get_db
+from app.services.page_access import can_use_owner_preview
+from app.services.sales.report_data import snapshot
+from app.services.sales.report_engine import ZONE
+from app.services.sales.report_rules import topic
+from app.services.sales.store import loc, now
+
+
+async def owner(user=Depends(get_current_user)):
+    if not can_use_owner_preview(user) or getattr(user, "deleted_at", None):
+        raise HTTPException(403, "Private CRM reports.")
+
+
+router = APIRouter(
+    prefix="/crm-reports", tags=["CRM reports"], dependencies=[Depends(owner)]
+)
+
+
+async def report(
+    first: date,
+    last: date,
+    pipeline: str = Query("", max_length=120),
+    source: str = Query("", max_length=500),
+    db=Depends(get_db),
+):
+    if first > last or first.year < 1970 or last > now().astimezone(ZONE).date():
+        raise HTTPException(422, "Invalid reporting period.")
+    return await snapshot(db, first, last, pipeline, source)
+
+
+def detail(b, h):
+    conv = b.threads.get(h.cid)
+    thread = h.thread or (conv and conv[0])
+    latest = b.last.get(thread)
+    context = None
+    if latest:
+        context = dict(
+            topic=topic(latest.text), customer=latest.basis == "owner", at=latest.at
+        )
+    booking = b.bookings.get(h.ref, {})
+    deals = [b.deals[k] for k in ([h.oid] if h.oid else b.by_contact.get(h.cid, []))]
+    return dict(
+        at=h.at,
+        cid="" if h.cid.startswith("deal:") else h.cid,
+        name=b.contacts.get(h.cid, "—"),
+        thread=thread if thread and not thread.startswith("missing:") else None,
+        context=context,
+        actor=h.owner,
+        basis=h.basis,
+        kind=h.kind,
+        text=h.text,
+        seconds=h.seconds,
+        delivery=h.delivery,
+        appointment=booking.get("startTime"),
+        host=booking.get("assignedUserId"),
+        ref=h.ref,
+        deals=[
+            {
+                k: d[k]
+                for k in (
+                    "id",
+                    "stage",
+                    "name",
+                    "status",
+                    "owner",
+                    "source",
+                    "pipeline",
+                )
+            }
+            for d in deals
+        ],
+    )
+
+
+def overview(b, person):
+    summary = b.summary(person)
+    stages = [
+        {"key": "stage_" + k, "name": name}
+        for k, name in b.stage_names.items()
+        if summary["totals"].get("stage_" + k)
+    ]
+    people = {
+        k: b.people.get(k) or "—"
+        for k in set(b.people) | {h.owner for events in b.rows.values() for h in events}
+    }
+    return {
+        **summary,
+        "meta": b.meta,
+        "people": people,
+        "sources": sorted(b.sources),
+        "stages": stages,
+        "alerts": [
+            detail(b, h)
+            for h in sorted(
+                b.hits("signals", person), key=lambda h: h.at, reverse=True
+            )[:4]
+        ],
+    }
+
+
+@router.get("")
+async def summary(person: str = "", b=Depends(report)):
+    return await run_in_threadpool(overview, b, person)
+
+
+def page_of(b, metric, person, page, q):
+    rows = b.hits(metric, person)
+    if q:
+        term = q.strip().casefold()
+        rows = [
+            h
+            for h in rows
+            if term
+            in (b.contacts.get(h.cid, "") + " " + h.text + " " + h.kind).casefold()
+        ]
+    rows = sorted(rows, key=lambda h: h.at, reverse=True)
+    return dict(
+        total=len(rows), items=[detail(b, h) for h in rows[(page - 1) * 40 : page * 40]]
+    )
+
+
+@router.get("/items")
+async def items(
+    metric: str,
+    person: str = "",
+    page: int = Query(1, ge=1),
+    q: str = Query("", max_length=120),
+    b=Depends(report),
+):
+    return await run_in_threadpool(page_of, b, metric, person, page, q)
+
+
+def excel(b, person, first, last):
+    result = b.summary(person)
+    keys = [
+        "leads",
+        "calls",
+        "connections",
+        "reached",
+        "converted",
+        "qualified",
+        "booked",
+        "meeting",
+        "phone_booking",
+        "attended",
+        "messages",
+        "incoming",
+        "waiting",
+        "callback",
+        "issues",
+        "signals",
+        "lost",
+        "design",
+        "project",
+    ]
+    rows = [
+        [
+            "CRM • WallPanels",
+            str(first),
+            str(last),
+            "America/New_York",
+            "Частичные данные"
+            if not b.meta["complete"]
+            or not b.meta["calendars"]
+            or b.meta["errors"]
+            or b.meta["gaps"]
+            or not b.meta["forms"]
+            or b.meta["messages"]
+            or not b.meta["last"]
+            or (now() - b.meta["last"]).total_seconds() > 180
+            else "По загруженным событиям",
+        ],
+        [
+            "Менеджер",
+            "Создано сделок",
+            "Исходящие",
+            "Соединения",
+            "Дозвоны (клиенты)",
+            "Квалиф. после звонка",
+            "Квалификации",
+            "Записи",
+            "Встречи",
+            "Телефонные записи",
+            "Посетили",
+            "Вручную",
+            "Входящие",
+            "Ждут ответа",
+            "Перезвонить",
+            "Карточки на проверку",
+            "Сигналы",
+            "Lost",
+            "Design sold",
+            "Project sold",
+        ],
+    ]
+    for row in result["team"] + [dict(id="total", metrics=result["totals"])]:
+        name = (
+            "Отдел" if row["id"] == "total" else b.people.get(row["id"]) or "Без автора"
+        )
+        rows.append([name] + [row["metrics"].get(k, 0) for k in keys])
+    rows.append([])
+    rows.append(
+        [
+            "Дата",
+            "Исходящие",
+            "Соединения",
+            "Сообщения",
+            "Квалификации",
+            "Записи",
+            "Лиды",
+        ]
+    )
+    for day, t in sorted(result["trend"].items()):
+        rows.append(
+            [day]
+            + [
+                t[k]
+                for k in [
+                    "calls",
+                    "connections",
+                    "messages",
+                    "qualified",
+                    "booked",
+                    "leads",
+                ]
+            ]
+        )
+    rows.append([])
+    from io import BytesIO
+
+    from openpyxl import Workbook
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+    from openpyxl.utils import get_column_letter
+
+    book = Workbook(write_only=True)
+    sheet = book.create_sheet("WallPanels")
+    sheet.freeze_panes = "B3"
+    for idx in range(1, len(keys) + 2):
+        sheet.column_dimensions[get_column_letter(idx)].width = 30 if idx == 1 else 20
+
+    def safe(v):
+        if not isinstance(v, str):
+            return v
+        v = ILLEGAL_CHARACTERS_RE.sub("", v)
+        return "'" + v if v.lstrip().startswith(("=", "+", "-", "@")) else v
+
+    for row in rows:
+        sheet.append(list(map(safe, row)))
+    sheet = book.create_sheet("События")
+    sheet.freeze_panes = "B2"
+    for idx in range(1, 12):
+        sheet.column_dimensions[get_column_letter(idx)].width = 38 if idx > 7 else 24
+    sheet.append(
+        [
+            "Клиент",
+            "Время NY",
+            "Событие",
+            "Сотрудник",
+            "Основание",
+            "Источник",
+            "Этап сейчас",
+            "Контакт",
+            "Диалог",
+            "Сделка",
+            "Детали",
+        ]
+    )
+    base = f"https://app.gohighlevel.com/v2/location/{loc()}/"
+    for metric in ["qualified", "booked", "issues", "signals", "waiting", "callback"]:
+        for h in b.hits(metric, person):
+            v = detail(b, h)
+            d = b.deals.get(h.oid, {})
+            sheet.append(
+                list(
+                    map(
+                        safe,
+                        [
+                            v["name"],
+                            h.at.astimezone(ZONE).strftime("%Y-%m-%d %H:%M"),
+                            metric,
+                            b.people.get(h.owner, "—"),
+                            h.basis,
+                            d.get("source"),
+                            d.get("stage"),
+                            base + "contacts/detail/" + v["cid"] if v["cid"] else "",
+                            base + "conversations/conversations/" + v["thread"]
+                            if v["thread"]
+                            else "",
+                            base
+                            + "opportunities/list/"
+                            + h.oid
+                            + "?tab=OpportunityDetails"
+                            if h.oid
+                            else "",
+                            h.kind + " " + h.text,
+                        ],
+                    )
+                )
+            )
+    out = BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+@router.get("/export")
+async def export(first: date, last: date, person: str = "", b=Depends(report)):
+    return Response(
+        await run_in_threadpool(excel, b, person, first, last),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )

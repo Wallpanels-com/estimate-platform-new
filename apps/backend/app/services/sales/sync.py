@@ -33,7 +33,8 @@ async def save_opportunity(db,item):
         event={'id':item['id']+'-'+digest({k:item.get(k) for k in ('updatedAt','pipelineStageId','status','assignedTo')})[:16],
             'contactId':item.get('contactId'),'opportunityId':item['id'],'name':item.get('name'),
             'before':{k:old.payload.get(k) for k in ('pipelineStageId','status','assignedTo')},
-            'after':{k:item.get(k) for k in ('pipelineStageId','status','assignedTo')},'dateAdded':now().isoformat()}
+            'after':{k:item.get(k) for k in ('pipelineStageId','status','assignedTo')},'dateAdded':now().isoformat(),
+            'stageAt':item.get('lastStageChangeAt'),'statusAt':item.get('lastStatusChangeAt')}
         await save(db,'stage_events',event)
     for note in item.get('notes') or []:
         if isinstance(note,dict):await save(db,'notes',{**note,'contactId':item.get('contactId')})
@@ -108,9 +109,6 @@ async def sync_resource(db,c,resource):
             same=bool(old and old.payload.get('transcript')==item.get('transcript'))
             if same:unchanged+=1
             await save(db,'calls',item)
-            if not same and item.get('transcript') and not item.get('trialCall') and (stamp(item.get('createdAt')) or now())>=cutoff:
-                priority=30 if (stamp(item.get('createdAt')) or cutoff)>=now()-timedelta(days=1) else 1
-                await enqueue(db,'analysis','call:'+item['id'],{'source_kind':'calls','id':item['id']},priority=priority)
         if d['callLogs'] and params['page']*50<d['total'] and not (params['page']==1 and state.get('complete') and unchanged==len(d['callLogs'])):
             state={'page':params['page']+1,'total':d['total']};delay=0
         else:state={'page':1,'total':d['total'],'complete':True};delay=15
@@ -147,6 +145,9 @@ async def sync_messages(db,c,job):
     if p.get('cursor'):params['lastMessageId']=p['cursor']
     d=(await c.get('/conversations/'+p['id']+'/messages',params))['messages'];items=d['messages']
     cutoff=now()-timedelta(days=settings.SALES_HISTORY_DAYS)
+    if settings.SALES_SYNC_ENABLED and any(m.get('activity') or m.get('messageType')=='TYPE_INTERNAL_COMMENT' for m in items):
+        from .report_sync import capture_activity
+        await asyncio.to_thread(capture_activity,items,p['id'],p.get('contactId'))
     for item in items:
         await save(db,'messages',{**item,'contactId':item.get('contactId') or p.get('contactId')},parent=p['id'])
         if item.get('messageType')=='TYPE_CALL' and item.get('status') in ('completed','connected') and (stamp(item.get('dateAdded')) or now())>=cutoff:
@@ -159,11 +160,6 @@ async def sync_messages(db,c,job):
         p['cursor']=cursor;job.payload=p;job.next_run=now();return False
     await db.execute(update(SalesRecord).where(SalesRecord.location_id==loc(),SalesRecord.kind=='messages',SalesRecord.parent_id==p['id'],SalesRecord.occurred_at>=cutoff,SalesRecord.seen_at<stamp(p['scan_started'])).values(active=False))
     await enqueue(db,'contact',p['contactId'],priority=job.priority)
-    # Recent activity and explicitly opened clients outrank the archive backlog.
-    conversation=await get_record(db,'conversations',p['id'])
-    recent=conversation and (stamp(conversation.payload.get('lastMessageDate')) or cutoff)>=now()-timedelta(days=1)
-    review_priority=max(20,job.priority) if job.priority>=40 or (job.priority>=5 and recent) else 0
-    await enqueue(db,'analysis','conversation:'+p['id'],{'source_kind':'messages','id':p['id'],'contactId':p['contactId']},priority=review_priority)
     sync=await state_for(db,'messages:'+p['id']);sync.last_success=now();sync.state={'complete':True,'history_days':settings.SALES_HISTORY_DAYS};sync.next_run=now()+timedelta(seconds=60);sync.error=None
     return True
 
@@ -199,12 +195,6 @@ async def process_job(db,c,job):
     if job.kind=='messages':return await sync_messages(db,c,job)
     if job.kind=='contact':return await sync_contact(db,c,job)
     if job.kind=='transcript':return await sync_transcript(db,c,job)
-    if job.kind=='asr':
-        from .transcription import transcribe_recording
-        return await transcribe_recording(db,c,job)
-    if job.kind=='analysis':
-        from .analysis import analyze
-        return await analyze(db,job)
     raise ValueError('Unknown job')
 
 async def poll_resources(c):
@@ -264,18 +254,6 @@ async def run_worker():
                 await lock.commit()
                 if not acquired:
                     await asyncio.sleep(10);continue
-                if settings.SALES_AI_DAILY_LIMIT<=0:
-                    # Release jobs deferred by the former local daily cap.
-                    async with AsyncSessionLocal() as db:
-                        tomorrow=now().replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)
-                        await db.execute(update(SalesJob).where(SalesJob.location_id==loc(),SalesJob.kind=='analysis',SalesJob.next_run==tomorrow).values(next_run=now()))
-                        await db.commit()
-                # Previous builds treated absent transcripts as retryable GHL errors.
-                # Recheck them with the audio fallback immediately after upgrading.
-                async with AsyncSessionLocal() as db:
-                    await db.execute(update(SalesJob).where(SalesJob.location_id==loc(),SalesJob.kind=='transcript',SalesJob.error.like('%HTTP 400%')).values(next_run=now(),error=None))
-                    await db.execute(update(SalesJob).where(SalesJob.location_id==loc(),SalesJob.kind=='analysis',SalesJob.error.like('%HTTP 413%')).values(next_run=now(),error=None))
-                    await db.commit()
                 c=GhlClient()
                 try:
                     async def poll_loop(fn):
@@ -284,9 +262,10 @@ async def run_worker():
                             await asyncio.sleep(2)
                     async with asyncio.TaskGroup() as group:
                         group.create_task(poll_loop(poll_resources))
+                        # Archive requests must not hold up live polling.
+                        from .report_sync import poll_reports
+                        group.create_task(poll_loop(poll_reports))
                         group.create_task(poll_loop(poll_jobs))
-                        group.create_task(poll_loop(poll_analysis))
-                        group.create_task(poll_loop(poll_transcriptions))
                         group.create_task(poll_loop(poll_urgent))
                         group.create_task(poll_loop(poll_preestimates))
                 finally:

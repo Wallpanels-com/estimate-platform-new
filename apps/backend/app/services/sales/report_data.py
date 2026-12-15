@@ -1,0 +1,268 @@
+"""Bounded projections from the local mirror. No external calls on navigation."""
+
+import asyncio
+import heapq
+import json
+import time
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select, text
+from starlette.concurrency import run_in_threadpool
+
+from app.models.sales import SalesJob, SalesSync
+from app.models.sales import SalesRecord as R
+
+from .report_archive import archive, events, space_available
+from .report_engine import ZONE, Ledger
+from .report_rules import FORMS, STEPS
+from .store import loc, now, stamp
+
+DEALS = """select external_id as id, contact_id as cid,occurred_at as created,
+ coalesce(nullif(payload#>>'{contact,name}',''),payload->>'name') as name,
+ payload->>'assignedTo' as owner,payload->>'pipelineId' as pipeline_id,
+ payload->>'pipelineStageId' as stage_id,payload->>'source' as source,
+ payload->>'lastStageChangeAt' as stage_at,payload->>'lastStatusChangeAt' as status_at,
+ payload->>'status' as status,payload->>'lostReasonId' as reason,payload->'customFields' as fields
+ from sales_records where location_id=:loc and active and kind='opportunities'"""
+
+# The live mirror fills the gap between export polls. Its date index bounds this
+# query even when the owner opens an all-time report.
+LIVE = """select external_id,contact_id,parent_id,occurred_at,payload->>'messageType',
+ payload->>'direction',payload->>'userId',payload->>'source',
+ coalesce(payload#>>'{meta,call,status}',payload->>'status'),
+ coalesce(payload#>>'{meta,call,duration}',payload->>'duration'),
+ left(payload->>'body',420),payload->'activity'
+ from sales_records where location_id=:loc and active and kind='messages'
+ and occurred_at>=:start and occurred_at<:end order by occurred_at,external_id"""
+
+
+async def load(db, start, end, pipeline, source):
+    book = Ledger(start, end, pipeline, source)
+    await db.execute(text("SET LOCAL statement_timeout = '8s'"))
+    args = {"loc": loc(), "start": max(start, now() - timedelta(days=2)), "end": end}
+    lookups = (
+        await db.execute(
+            select(R.kind, R.external_id, R.payload).where(
+                R.location_id == loc(),
+                R.active.is_(True),
+                R.kind.in_(["users", "pipelines"]),
+            )
+        )
+    ).all()
+    book.voice = set(
+        (
+            await db.scalars(
+                select(R.payload["messageId"].astext).where(
+                    R.location_id == loc(), R.kind == "calls"
+                )
+            )
+        ).all()
+    )
+    deals = (await db.execute(text(DEALS), args)).mappings().all()
+    changes = (
+        await db.execute(
+            select(R.occurred_at, R.payload)
+            .where(R.location_id == loc(), R.active.is_(True), R.kind == "stage_events")
+            .order_by(R.occurred_at.desc())
+        )
+    ).all()
+    live = (await db.execute(text(LIVE), args)).all() if end > args["start"] else []
+    resources = {
+        r.resource: r
+        for r in (
+            await db.scalars(
+                select(SalesSync).where(
+                    SalesSync.location_id == loc(),
+                    SalesSync.resource.in_(
+                        [
+                            "recent",
+                            "history",
+                            "opportunities",
+                            "opportunity_changes",
+                            "pipelines",
+                            "users",
+                        ]
+                    ),
+                )
+            )
+        ).all()
+    }
+    recent = resources.get("recent")
+    jobs = await db.scalar(
+        select(func.count())
+        .select_from(SalesJob)
+        .where(SalesJob.location_id == loc(), SalesJob.kind == "messages")
+    )
+    book.meta = dict(
+        location=loc(),
+        asof=end.isoformat(),
+        last=recent.last_success if recent else None,
+        messages=jobs,
+        errors=[k for k, r in resources.items() if r.error],
+        complete=bool(
+            resources.get("opportunities")
+            and resources["opportunities"].state.get("completed_at")
+        ),
+    )
+    # Release the pooled connection before reading the file or aggregating events.
+    await db.commit()
+    return await run_in_threadpool(assemble, book, lookups, deals, changes, live)
+
+
+def assemble(book, lookups, deals, changes, live):
+    with archive() as db:
+        state = {}
+        mail = set()
+        if db:
+            for key, data, error in db.execute(
+                "select resource,state,error from progress"
+            ):
+                state[key] = json.loads(data)
+                if error:
+                    book.meta["errors"].append(key)
+            for key, cid, name, owner in db.execute(
+                "select id,cid,name,owner from threads"
+            ):
+                book.threads[cid] = (key, owner)
+                if name:
+                    book.contacts[cid] = name
+            lookups.extend(
+                (kind, key, json.loads(body))
+                for kind, key, body in db.execute("select * from info")
+            )
+            mail = {
+                k[0]
+                for k in db.execute(
+                    "select mail_thread from events where mail_thread is not null"
+                )
+            }
+
+        def done(k):
+            return state.get(k, {}).get("complete")
+
+        if not space_available():
+            book.meta["errors"].append("storage")
+        pending = (
+            db.execute("select count(*) from threads where due is not null").fetchone()[
+                0
+            ]
+            if db
+            else 0
+        )
+        scanned = db.execute("select count(*) from threads").fetchone()[0] if db else 0
+        calendar = state.get("calendar", {})
+        book.meta.update(
+            scanned=scanned,
+            pending=pending,
+            complete=bool(
+                book.meta["complete"]
+                and done("archive")
+                and not pending
+                and done("archive_email")
+                and done("archive_channels")
+            ),
+            gaps=sum(
+                state.get(k, {}).get(flag, 0)
+                for k in ("archive_email", "archive_channels")
+                for flag in ("shortfall", "recent_gap")
+            ),
+            calendars=bool(
+                done("calendar_history")
+                and (calendar.get("completed_at") or calendar.get("previous"))
+            ),
+        )
+        for kind, key, row in lookups:
+            if kind == "users":
+                book.people[key] = row.get("name") or "—"
+            if kind == "pipelines":
+                book.pipes[key] = row.get("name")
+                book.stage_names.update(
+                    {s["id"]: s["name"] for s in row.get("stages", [])}
+                )
+            if kind == "deal_fields":
+                field = (row.get("fieldKey") or "").removeprefix("opportunity.")
+                book.fields[key] = field
+                book.labels[field] = (row.get("name") or field).replace(
+                    " (Required)", ""
+                )
+            if kind == "report_calendars":
+                book.calendars[key] = row.get("name")
+            if kind == "appointments":
+                book.bookings[key] = row
+        book.meta["forms"] = all(
+            k in book.fields.values() for group in FORMS for k in group
+        )
+        for r in deals:
+            book.deal(dict(r))
+        deals.clear()
+        for when, r in changes:
+            oid = r.get("opportunityId")
+            if oid not in book.deals:
+                continue
+            before, after = r["before"], r["after"]
+            if before.get("assignedTo") != after.get("assignedTo"):
+                book.handoffs[oid].append((when, before.get("assignedTo")))
+            if before.get("pipelineStageId") != after.get("pipelineStageId"):
+                key = STEPS.get(
+                    book.stage_names.get(after.get("pipelineStageId"), "").upper()
+                )
+                book.transition(
+                    oid, key, stamp(r.get("stageAt")) or when, None, "observed"
+                )
+            if before.get("status") != after.get("status") and after.get("status") in (
+                "won",
+                "lost",
+                "abandoned",
+            ):
+                book.transition(
+                    oid,
+                    after["status"],
+                    stamp(r.get("statusAt")) or when,
+                    None,
+                    "observed",
+                )
+        current = {r[0]: r for r in live if r[4] != "TYPE_EMAIL" or r[0] not in mail}
+        history = events(db, book.start, book.end) if db else []
+        for row in heapq.merge(
+            current.values(),
+            (r for r in history if r[0] not in current),
+            key=lambda r: r[3],
+        ):
+            book.message(row)
+    book.finish()
+    return book
+
+
+# One immutable snapshot shared by the totals, detail drawer and export. One
+# entry per process to bound RAM. The lock also coalesces concurrent refreshes.
+_lock = asyncio.Lock()
+_snapshot = None
+_expiry = None
+
+
+def expire():
+    global _snapshot
+    _snapshot = None
+
+
+async def snapshot(db, first, last, pipeline, source):
+    global _snapshot, _expiry
+    key = (loc(), first, last, pipeline, source)
+    async with _lock:
+        if _snapshot and _snapshot[0] == key and time.monotonic() < _snapshot[1]:
+            return _snapshot[2]
+        if _expiry:
+            _expiry.cancel()
+        _snapshot = None
+        start = datetime.combine(first, datetime.min.time(), ZONE)
+        end = min(
+            datetime.combine(last + timedelta(days=1), datetime.min.time(), ZONE), now()
+        )
+        book = await load(db, start, end, pipeline, source)
+        _snapshot = (
+            key,
+            time.monotonic() + (90 if (last - first).days > 90 else 14),
+            book,
+        )
+        _expiry = asyncio.get_running_loop().call_later(120, expire)
+        return book

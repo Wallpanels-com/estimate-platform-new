@@ -9,7 +9,7 @@ import time
 import httpx
 from app.core.config import settings
 
-READ_PATHS = re.compile(r'/(?:users/|opportunities/(?:search|pipelines)|conversations/search|conversations/[A-Za-z0-9_-]+/messages|contacts/[A-Za-z0-9_-]+(?:/notes|/tasks)?|locations/[A-Za-z0-9_-]+/customFields|phone-system/numbers/location/[A-Za-z0-9_-]+|voice-ai/(?:agents|dashboard/call-logs(?:/[A-Za-z0-9_-]+)?)|conversations/locations/[A-Za-z0-9_-]+/messages/[A-Za-z0-9_-]+/transcription|conversations/messages/[A-Za-z0-9_-]+/locations/[A-Za-z0-9_-]+/recording)')
+READ_PATHS = re.compile(r'/(?:calendars/|calendars/events|users/|opportunities/(?:search|pipelines)|conversations/messages/export|conversations/search|conversations/[A-Za-z0-9_-]+/messages|contacts/[A-Za-z0-9_-]+(?:/notes|/tasks)?|locations/[A-Za-z0-9_-]+/customFields|phone-system/numbers/location/[A-Za-z0-9_-]+|voice-ai/(?:agents|dashboard/call-logs(?:/[A-Za-z0-9_-]+)?)|conversations/locations/[A-Za-z0-9_-]+/messages/[A-Za-z0-9_-]+/transcription|conversations/messages/[A-Za-z0-9_-]+/locations/[A-Za-z0-9_-]+/recording)')
 
 
 class GhlError(Exception):
@@ -56,7 +56,7 @@ class GhlClient:
             raise GhlError(401)
         await self.pace()
         try:
-            response = await self.client.get(path,params=params)
+            response = await self.client.get(path,params=params,timeout=65 if path=='/conversations/messages/export' else self.client.timeout)
         except httpx.HTTPError:
             raise GhlError() from None
         if not response.is_success:

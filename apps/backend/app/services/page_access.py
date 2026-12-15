@@ -202,6 +202,12 @@ async def authorize_request(user, db, request):
         if method not in ('GET', 'HEAD'):
             raise HTTPException(405, 'Payments is read-only.')
         return
+    if path == '/crm-reports' or path.startswith('/crm-reports/'):
+        if not can_use_owner_preview(user) or getattr(user, 'deleted_at', None):
+            raise HTTPException(403, 'Private CRM reports.')
+        if method not in ('GET', 'HEAD'):
+            raise HTTPException(405, 'Read only.')
+        return
     if path == '/sales' or path.startswith('/sales/'):
         if not can_view_sales(user):
             raise HTTPException(403, 'You do not have access to Sales Control. Contact Dmitry.')

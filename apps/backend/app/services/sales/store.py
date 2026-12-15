@@ -27,6 +27,7 @@ def clean_payload(value):
     blocked={'authenticationValue','headers','apiKey','password','token','secret','accessToken','refreshToken','scopes','scopesAssignedToOnly','permissions'}
     if isinstance(value,dict): return {k:clean_payload(v) for k,v in value.items() if k not in blocked}
     if isinstance(value,list): return [clean_payload(v) for v in value]
+    if isinstance(value,str): return value.replace("\x00","")  # JSONB cannot store U+0000.
     return value
 
 async def save(db,kind,payload,ident=None,parent=None,occurred=None):

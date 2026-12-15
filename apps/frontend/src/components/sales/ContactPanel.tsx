@@ -128,10 +128,7 @@ export default function ContactPanel({
                     d.analyses.map((r) => <ReviewCard key={r.id} review={r} />)
                   ) : (
                     <Blank>
-                      {s(
-                        "Разбор появится после загрузки текста и обработки очереди Groq",
-                        "Review appears after text is loaded and the Groq queue is processed",
-                      )}
+                      {s("Нет сохранённого разбора", "No saved review")}
                     </Blank>
                   )}
                 </div>

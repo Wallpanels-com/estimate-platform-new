@@ -121,8 +121,8 @@ export function CallsList({
     <div className="sales-calls-list">
       <p className="sales-muted">
         {s(
-          "Записи и текст собраны у каждого звонка. Если GHL не создал транскрипт, при открытии текста проверяем аудио и расшифровываем через Groq.",
-          "Recordings and text are grouped by call. If GHL has no transcript, opening the text checks the audio and requests a Groq transcription.",
+          "Записи и текст собраны у каждого звонка. Отображаем доступные расшифровки GHL и ранее сохранённые тексты.",
+          "Recordings and text are grouped by call. Available GHL transcripts and previously saved text are shown.",
         )}
       </p>
       {calls.length ? (

@@ -41,6 +41,7 @@ const code = {
   HRPreview: shareImport(() => import("./pages/HRPreview")),
   EmployeePilot: shareImport(() => import("./pages/EmployeePilot")),
   Users: shareImport(() => import("./pages/Users")),
+  CRMReports: shareImport(() => import("./pages/CRMReports")),
   SalesControl: shareImport(() => import("./pages/SalesControl")),
   Payments: shareImport(() => import("./pages/Payments")),
 };
@@ -54,6 +55,7 @@ const HR = lazy(code.HR);
 const HRPreview = lazy(code.HRPreview);
 const EmployeePilot = lazy(code.EmployeePilot);
 const Users = lazy(code.Users);
+const CRMReports = lazy(code.CRMReports);
 const SalesControl = lazy(code.SalesControl);
 const Payments = lazy(code.Payments);
 const client = new QueryClient({
@@ -98,6 +100,7 @@ function App() {
         <Route path="/register" element={<Auth register />} />
         <Route element={<Protected />}>
           <Route element={<Shell />}>
+            <Route path="crm-reports" element={<CRMReports />} />
             <Route path="sales-control" element={<SalesControl />} />
             <Route path="payments" element={<Payments />} />
             <Route path="hr-preview" element={<HRPreviewLanding />} />

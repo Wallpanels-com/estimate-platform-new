@@ -1,0 +1,275 @@
+"""Owner-only reports. No external requests or production databases."""
+
+import sys
+import tempfile
+import uuid
+from datetime import datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase, TestCase
+from unittest.mock import AsyncMock, patch
+
+from fastapi import HTTPException
+from starlette.requests import Request
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
+from app.api.v1.crm_reports import detail, owner, page_of
+from app.core.config import settings
+from app.services.page_access import authorize_request
+from app.services.sales.report_archive import (
+    archive,
+    events,
+    path,
+    project,
+    save_events,
+)
+from app.services.sales.report_engine import ZONE, Ledger
+from app.services.sales.report_rules import FORMS, missing, signal, topic
+from app.services.sales.report_sync import fetch, progress, store_page
+
+START = datetime(2026, 12, 1, tzinfo=ZONE)
+END = START + timedelta(days=1)
+
+
+class Boundary(IsolatedAsyncioTestCase):
+    async def test_owner_only(self):
+        uid = uuid.uuid4()
+        user = SimpleNamespace(
+            id=uid, is_active=True, page_access=["sales_control"], role="admin"
+        )
+        with patch.object(settings, "ACCESS_MANAGER_USER_ID", uid):
+            for suffix in ("", "/items", "/export"):
+                req = Request(
+                    dict(
+                        type="http",
+                        path="/api/v1/crm-reports" + suffix,
+                        method="GET",
+                        headers=[],
+                        query_string=b"",
+                    )
+                )
+                await authorize_request(user, None, req)
+                await owner(user)
+                for wrong in (
+                    dict(id=uuid.uuid4()),
+                    dict(is_active=False),
+                    dict(deleted_at=START),
+                    dict(_portal_profile={"owner": False}),
+                    dict(_portal_profile={"owner": True, "module": "hr"}),
+                ):
+                    other = SimpleNamespace(**{**vars(user), **wrong})
+                    with self.assertRaises(HTTPException) as err:
+                        await authorize_request(other, None, req)
+                    self.assertEqual(err.exception.status_code, 403)
+                    with self.assertRaises(HTTPException):
+                        await owner(other)
+                req.scope["method"] = "POST"
+                with self.assertRaises(HTTPException) as err:
+                    await authorize_request(user, None, req)
+                self.assertEqual(err.exception.status_code, 405)
+
+
+class Reports(TestCase):
+    def setUp(self):
+        self.b = Ledger(START, END)
+        self.b.pipes = {"pipe": "PIPELINE"}
+        self.b.stage_names = {"start": "NEW LEAD", "qual": "QUALIFIED LEAD"}
+        self.deal()
+
+    def deal(self, **kw):
+        self.b.deal(
+            {
+                **dict(
+                    id="o",
+                    cid="c",
+                    name="contact",
+                    owner="owner",
+                    source="web",
+                    status="open",
+                    stage_id="start",
+                    stage_at=None,
+                    pipeline_id="pipe",
+                    created=START,
+                ),
+                **kw,
+            }
+        )
+
+    def msg(
+        self,
+        minutes,
+        kind="CALL",
+        direction="outbound",
+        author="agent",
+        source="app",
+        text="",
+        status="completed",
+        activity=None,
+    ):
+        self.b.message(
+            (
+                str(minutes),
+                "c",
+                "thread",
+                START + timedelta(minutes=minutes),
+                "TYPE_" + kind,
+                direction,
+                author,
+                source,
+                status,
+                61,
+                text,
+                activity,
+            )
+        )
+
+    def qualify(self):
+        self.msg(
+            10,
+            "ACTIVITY_OPPORTUNITY",
+            author="rep",
+            activity={
+                "type": "opportunity_stage_updated",
+                "data": {"id": "o", "stage": {"newStageName": "QUALIFIED LEAD"}},
+            },
+        )
+
+    def test_calls_and_cohort(self):
+        self.msg(-1)
+        self.msg(0)
+        self.msg(1)
+        self.msg(2, author="other")
+        self.msg(3, status="voicemail")
+        self.msg(5, source="workflow")
+        self.qualify()
+        self.msg(1440)
+        self.b.transition(
+            "o", "qualified", END - timedelta(minutes=1), None, "snapshot"
+        )
+        self.b.finish()
+        t = self.b.summary()["totals"]
+        self.assertEqual(
+            [
+                t[k]
+                for k in (
+                    "calls",
+                    "connections",
+                    "reached",
+                    "converted",
+                    "qualified",
+                    "cohort_qualified",
+                    "robot_calls",
+                )
+            ],
+            [4, 3, 1, 1, 1, 1, 1],
+        )
+        self.assertEqual(len(self.b.hits("converted", "other")), 1)
+        self.assertEqual(self.b.hits("qualified")[0].owner, "rep")
+        for k, v in t.items():
+            if k not in ("seconds", "median"):
+                self.assertEqual(v, page_of(self.b, k, "", 1, "")["total"])
+
+    def test_multiple_deals_no_double_count(self):
+        self.deal(id="second")
+        self.msg(1)
+        self.qualify()
+        self.b.finish()
+        self.assertEqual(len(self.b.hits("calls")), 1)
+        self.assertEqual(len(detail(self.b, self.b.hits("calls")[0])["deals"]), 2)
+        self.assertFalse(self.b.hits("converted"))
+
+    def test_real_answer_not_automated(self):
+        self.msg(1, "SMS", "inbound", None, text="My budget is $500")
+        self.msg(2, "SMS", source="workflow")
+        self.msg(3, "SMS", status="failed")
+        self.msg(5, "SMS", text="Which wall?")
+        self.msg(7, "SMS", "inbound", None, text="STOP")
+        self.b.finish()
+        self.assertEqual(self.b.summary()["totals"]["median"], 240)
+        self.assertEqual(len(self.b.hits("automated")), 1)
+        self.assertEqual(len(self.b.hits("messages", "agent")), 1)
+        self.assertEqual(self.b.hits("signals")[0].kind, "optout")
+        self.assertFalse(self.b.hits("waiting"))
+        self.assertEqual(topic("Do you have pricing?"), "price")
+
+    def test_stages_and_status_are_separate(self):
+        self.deal(id="loss", status="lost", status_at=START.isoformat())
+        self.deal(id="excluded", source="Verona", cid="x")
+        self.b.finish()
+        self.assertEqual(len(self.b.hits("lost")), 1)
+        self.assertEqual(len(self.b.hits("leads")), 2)
+        self.assertFalse(self.b.hits("qualified"))
+
+    def test_booker_not_host(self):
+        self.b.bookings["a"] = dict(
+            id="a",
+            contactId="c",
+            title="Zoom consultation",
+            creator={"userId": "booker"},
+            assignedUserId="host",
+            dateAdded=START.isoformat(),
+            startTime=(END - timedelta(hours=4)).isoformat(),
+            appointmentStatus="showed",
+        )
+        self.msg(
+            4,
+            "ACTIVITY_APPOINTMENT",
+            activity={"type": "appointment_created", "data": {"id": "a"}},
+        )
+        self.b.finish()
+        self.assertEqual(len(self.b.hits("booked", "booker")), 1)
+        self.assertEqual(len(self.b.hits("attended", "host")), 1)
+        self.assertEqual(self.b.hits("signals")[0].kind, "meeting_hint")
+
+    def test_forms_and_evidence(self):
+        for keys in FORMS:
+            self.assertEqual(missing(dict.fromkeys(keys, "filled")), [])
+        self.assertTrue(missing(dict.fromkeys(FORMS[0][:4] + FORMS[1][4:], "filled")))
+        self.assertFalse(signal("Could we schedule a meeting?", True, "NEW LEAD"))
+        self.assertEqual(
+            signal("We received your deposit", False, "NEW LEAD"), "payment_hint"
+        )
+
+
+class Archive(IsolatedAsyncioTestCase):
+    async def test_replay_filter_and_disk_guard(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(settings, "STORAGE_PATH", tmp),
+        ):
+            m = dict(
+                id="a",
+                contactId="c",
+                conversationId="t",
+                messageType="TYPE_SMS",
+                source="workflow",
+                direction="outbound",
+                body="Private copy",
+                dateAdded=START.isoformat(),
+            )
+            c = SimpleNamespace(
+                get=AsyncMock(return_value={"messages": [m, m], "total": 3})
+            )
+            result = await fetch(c, "archive_channels", {}, END)
+            store_page("archive_channels", *result)
+            self.assertEqual(progress("archive_channels")[0]["shortfall"], 1)
+            with archive(True) as db:
+                save_events(db, [project(m)])
+            with archive() as db:
+                data = list(events(db, START, END))
+                self.assertEqual(len(data), 1)
+                self.assertEqual(data[0][10], "")
+            self.assertEqual(path().stat().st_mode & 0o777, 0o600)
+            with patch(
+                "app.services.sales.report_archive.space_available", return_value=False
+            ):
+                with self.assertRaises(OSError):
+                    store_page("archive_channels", {}, 1)
+                self.assertEqual(progress("archive_channels")[0]["shortfall"], 1)
+
+    async def test_stalled_pagination(self):
+        c = SimpleNamespace(
+            get=AsyncMock(return_value={"messages": [{}], "nextCursor": "same"})
+        )
+        with self.assertRaises(ValueError):
+            await fetch(c, "archive_email", {"cursor": "same"}, END)

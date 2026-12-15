@@ -51,8 +51,8 @@ def filters(q:str=Query('',max_length=200),pipeline:str='',stage:str='',owner:st
 async def status(db:AsyncSession=Depends(get_db)):
     states=(await db.scalars(select(SalesSync).where(SalesSync.location_id==loc(),~SalesSync.resource.like('contact:%'),~SalesSync.resource.like('messages:%')))).all()
     counts=dict((await db.execute(select(R.kind,func.count()).where(R.location_id==loc(),R.active==True).group_by(R.kind))).all())
-    jobs=(await db.execute(select(SalesJob.kind,func.count()).where(SalesJob.location_id==loc(),or_(SalesJob.kind!='analysis',SalesJob.priority>=20) if not settings.SALES_AI_ARCHIVE_AUTOMATIC else True).group_by(SalesJob.kind))).all()
-    errors=(await db.execute(select(SalesJob.kind,SalesJob.error,func.count()).where(SalesJob.location_id==loc(),SalesJob.error.is_not(None),or_(SalesJob.kind!='analysis',SalesJob.priority>=20) if not settings.SALES_AI_ARCHIVE_AUTOMATIC else True).group_by(SalesJob.kind,SalesJob.error))).all()
+    jobs=(await db.execute(select(SalesJob.kind,func.count()).where(SalesJob.location_id==loc(),SalesJob.kind.notin_(['analysis','asr'])).group_by(SalesJob.kind))).all()
+    errors=(await db.execute(select(SalesJob.kind,SalesJob.error,func.count()).where(SalesJob.location_id==loc(),SalesJob.error.is_not(None),SalesJob.kind.notin_(['analysis','asr'])).group_by(SalesJob.kind,SalesJob.error))).all()
     analyses=await db.scalar(select(func.count()).select_from(SalesAnalysis).where(SalesAnalysis.location_id==loc()))
     concerns=await db.scalar(select(func.count()).select_from(SalesAnalysis).where(SalesAnalysis.location_id==loc(),SalesAnalysis.payload['outcome'].astext=='review_needed'))
     today=now().date().isoformat()
@@ -60,7 +60,7 @@ async def status(db:AsyncSession=Depends(get_db)):
     return {'ai_usage':{'day':today,'reviews':usage.get('analysis_usage',0),'transcriptions':usage.get('transcription_usage',0)},'configured':bool(settings.SALES_GHL_TOKEN and loc()),'enabled':settings.SALES_SYNC_ENABLED,'read_only':True,'owner_only':True,'location_id':loc(),
         'counts':counts,'analyses':analyses,'concerns':concerns,'jobs':dict(jobs),'job_errors':[{'kind':k,'error':e,'count':n} for k,e,n in errors],
         'resources':[{'name':s.resource,'last_success':s.last_success,'next_run':s.next_run,'error':s.error,'state':s.state} for s in states],
-        'history_days':settings.SALES_HISTORY_DAYS,'ai_daily_limit':settings.SALES_AI_DAILY_LIMIT,'ai_archive_automatic':settings.SALES_AI_ARCHIVE_AUTOMATIC,'policy_status':'no_approved_sales_ops'}
+        'history_days':settings.SALES_HISTORY_DAYS,'ai_daily_limit':settings.SALES_AI_DAILY_LIMIT,'ai_archive_automatic':False,'policy_status':'no_approved_sales_ops'}
 
 @router.get('/lookups')
 async def lookups(db:AsyncSession=Depends(get_db)):
@@ -136,13 +136,9 @@ async def contact(contact_id:str,db:AsyncSession=Depends(get_db)):
     grouped={}
     for kind in ('opportunities','notes','tasks','calls','transcripts'):
         grouped[kind]=[serial(r) for r in (await db.scalars(base(kind).where(R.contact_id==contact_id).order_by(R.occurred_at.desc().nullslast()))).all()]
-    # Opening a client explicitly promotes archived Voice AI calls for review.
-    for call in grouped['calls']:
-        if call.get('transcript'):
-            await enqueue(db,'analysis','call:'+call['_id'],{'source_kind':'calls','id':call['_id'],'contactId':contact_id},priority=50)
     messages=(await db.scalars(base('messages').where(R.contact_id==contact_id).order_by(R.occurred_at.desc().nullslast()).limit(500))).all()
     reviews=(await db.scalars(select(SalesAnalysis).where(SalesAnalysis.location_id==loc(),SalesAnalysis.contact_id==contact_id).order_by(SalesAnalysis.created_at.desc()).limit(30))).all()
-    pending=await db.scalar(select(func.count()).select_from(SalesJob).where(SalesJob.location_id==loc(),or_(SalesJob.payload['contactId'].astext==contact_id,SalesJob.key=='contact:'+contact_id,SalesJob.key=='discover:'+contact_id)))
+    pending=await db.scalar(select(func.count()).select_from(SalesJob).where(SalesJob.location_id==loc(),SalesJob.kind.notin_(['analysis','asr']),or_(SalesJob.payload['contactId'].astext==contact_id,SalesJob.key=='contact:'+contact_id,SalesJob.key=='discover:'+contact_id)))
     return {'location_id':loc(),'contact':serial(contact_row) if contact_row else None,'conversations':[serial(r) for r in conversations],**grouped,'messages':[serial(r) for r in messages],
         'analyses':[{'id':r.source_id,'created_at':r.created_at,**r.payload} for r in reviews],
         'pending':pending,'history_days':settings.SALES_HISTORY_DAYS,'message_limit':500,'warning':state.error if state else None}
@@ -215,12 +211,8 @@ async def transcript(message_id:str,db:AsyncSession=Depends(get_db)):
     if not voice and (not message or message.payload.get('messageType')!='TYPE_CALL'):
         raise HTTPException(404,'Call not found in this location.')
     row=await get_record(db,'transcripts',message_id)
-    terminal=('available','not_recorded','no_speech','too_large')
+    terminal=('available','not_recorded','no_speech','too_large','not_available')
     if not row or row.payload.get('availability') not in terminal:
-        pending=await db.get(SalesJob,(loc(),'asr:'+message_id))
-        if not pending:
-            await enqueue(db,'transcript',message_id,{'id':message_id,'contactId':(message or voice).contact_id},priority=50)
-        return {**(serial(row) if row else {'_id':message_id,'segments':[]}),
-            'availability':row.payload.get('availability') if row and row.payload.get('availability') not in (None,'not_available') else 'queued',
-            'retry_at':pending.next_run if pending else None}
+        await enqueue(db,'transcript',message_id,{'id':message_id,'contactId':(message or voice).contact_id},priority=50)
+        return {'_id':message_id,'segments':[], 'availability':'queued'}
     return serial(row)
