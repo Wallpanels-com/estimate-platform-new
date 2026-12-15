@@ -8,12 +8,14 @@ export default function HRStatusSelect({
   value,
   onChange,
   onManage,
+  disabled = false,
   all = false,
 }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
   onManage: () => void;
+  disabled?: boolean;
   all?: boolean;
 }) {
   const { t, language } = useI18n();
@@ -21,6 +23,7 @@ export default function HRStatusSelect({
   return (
     <div className="hr-status-picker">
       <Select
+        disabled={disabled}
         id={id}
         aria-label={t("Candidate status")}
         value={value}
@@ -39,6 +42,7 @@ export default function HRStatusSelect({
       <Button
         variant="ghost"
         aria-label={t("Manage statuses")}
+        disabled={disabled}
         onClick={onManage}
       >
         <Settings2 size={17} />

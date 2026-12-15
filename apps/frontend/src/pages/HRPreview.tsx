@@ -1,5 +1,4 @@
 import {
-  DocumentImport,
   DriveDocuments,
   FolderLink,
   StaffDocuments,
@@ -503,9 +502,6 @@ function PreviewWorkspace({
               )}
             </span>
             <div className="hrp-header-actions">
-              {section === "documents" && user?.can_manage_access && (
-                <DocumentImport reload={() => void query.refetch()} />
-              )}
               {section === "employees" && (
                 <button
                   className="roster-action roster-primary"

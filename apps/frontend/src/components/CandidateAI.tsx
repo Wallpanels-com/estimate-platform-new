@@ -1,22 +1,30 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScanText, Copy, Check, MessageSquare, Pencil } from "lucide-react";
-import { patch, errorMessage } from "../lib/api";
+import { request, patch, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, useNotice } from "./ui";
 
-import {
-  loadCandidateReview,
-  type ReviewResult as Result,
-  type Evidence,
-} from "../lib/hrReview";
+import { loadCandidateReview, type Evidence } from "../lib/hrReview";
 import { outreachLine, copyOutreach } from "../lib/outreachRich";
 import { useHRLocalization } from "../lib/hrLocalization";
+type Outreach = {
+  body: string;
+  personal: boolean;
+  revision: number;
+  template_revision: number;
+};
 export default function CandidateAI({
+  name,
+  vacancy,
+  onMessageSaved,
   id,
   active = true,
   onCompose,
 }: {
+  name: string;
+  vacancy: string;
+  onMessageSaved?: () => void;
   id: string;
   active?: boolean;
   onCompose?: (message: string) => void;
@@ -35,14 +43,20 @@ export default function CandidateAI({
     refetchInterval: (query) =>
       query.state.status === "error" ? false : 30_000,
   });
-  const [editingMessage, setEditingMessage] = useState(false);
+  const url = "/hr/recruitment/message/" + id;
+  const outreachKey = ["hr-outreach", id];
+  const outreach = useQuery({
+    queryKey: outreachKey,
+    queryFn: ({ signal }) => request<Outreach>(url, { signal }),
+    enabled: active,
+    retry: 1,
+    gcTime: 0,
+    staleTime: 0,
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [edited, setEdited] = useState<{
-    text: string;
-    version: string;
-    language: string;
-  } | null>(null);
+  const [edited, setEdited] = useState<Outreach | null>(null);
+  const [confirm, setConfirm] = useState(false);
   const review = query.data?.review;
   const busy = query.isFetching && (!review || review.stale);
   const localization = useHRLocalization(
@@ -66,33 +80,52 @@ export default function CandidateAI({
       ? review.message_draft_en || tr(review.message_draft)
       : review.message_draft
     : "";
-  const currentEdit = edited?.language === language ? edited : null;
-  const message = currentEdit?.text ?? savedMessage;
-  const dirty = !!review && message !== savedMessage;
+  const raw = outreach.data?.body || savedMessage;
+  const display = (value: string) =>
+    value.replace(/\{(name|vacancy)\}/g, (_, field) =>
+      field === "name" ? name : vacancy,
+    );
+  const message = display(edited?.body ?? raw);
   const translating = language === "en" && localization.translating;
-  useEffect(() => {
-    setEditingMessage(false);
-  }, [language]);
-  async function saveMessage() {
-    if (!review || saving || busy || !dirty) return;
+  async function saveMessage(scope: "candidate" | "vacancy") {
+    if (!edited || saving || !edited.body.trim()) return;
     setSaving(true);
     setError("");
     try {
-      const result = await patch<Result>(`/hr/candidates/${id}/ai/message`, {
-        message,
-        expected_updated_at: currentEdit?.version ?? review.updated_at,
-        language: language === "en" ? "en" : "original",
+      const result = await patch<Outreach>(url, {
+        body: edited.body,
+        revision: edited.revision,
+        template_revision: edited.template_revision,
+        scope,
       });
-      client.setQueryData(key, result);
+      await client.cancelQueries({ queryKey: outreachKey });
+      client.setQueryData(outreachKey, result);
       setEdited(null);
-      setEditingMessage(false);
-      notify(t("Message saved"));
+      setConfirm(false);
+      onMessageSaved?.();
+      void client.invalidateQueries({ queryKey: ["hr-mail"] });
+      if (scope === "vacancy") {
+        void client.invalidateQueries({ queryKey: ["hr-vacancies"] });
+        void client.invalidateQueries({
+          queryKey: ["hr-outreach"],
+          predicate: (q) => q.queryKey[1] !== id,
+        });
+      }
+      notify(
+        language === "ru"
+          ? scope === "candidate"
+            ? "Сохранено для кандидата"
+            : "Сохранено для всей вакансии"
+          : "Message saved",
+      );
     } catch (e) {
       setError(errorMessage(e));
+      setConfirm(false);
     } finally {
       setSaving(false);
     }
   }
+  const ru = language === "ru";
   return (
     <section className="hr-ai" aria-labelledby={`ai-${id}`} aria-busy={busy}>
       <header className="hr-ai-heading">
@@ -121,7 +154,7 @@ export default function CandidateAI({
           {t("Checking professional answers and preparing a message…")}
         </p>
       )}
-      {error && <ErrorNotice>{t(error)}</ErrorNotice>}
+
       {translating && (
         <p role="status" className="hr-muted">
           {t("Translating HR content…")}
@@ -186,108 +219,152 @@ export default function CandidateAI({
                 ))}
               </ol>
             </section>
-            <section className="hr-ai-message">
-              <h4>
-                <MessageSquare size={17} />
-                {t("Message to the candidate")}
-              </h4>
-              {editingMessage ? (
-                <textarea
-                  aria-label={t("Recruiter message")}
-                  value={message}
-                  onChange={(e) =>
-                    setEdited({
-                      text: e.target.value,
-                      version: currentEdit?.version ?? review.updated_at,
-                      language,
-                    })
-                  }
-                  maxLength={6000}
-                  rows={9}
-                  disabled={saving || busy}
-                />
-              ) : (
-                <div
-                  className="hr-message-preview"
-                  role="document"
-                  aria-label={t("Recruiter message preview")}
-                  tabIndex={0}
-                >
-                  {message.split("\n").map((line, i) => {
-                    const { heading, rest } = outreachLine(line);
-                    return (
-                      <div key={i}>
-                        {heading && <strong>{heading}</strong>}
-                        {rest || (!heading ? "\u00a0" : "")}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="hr-ai-message-actions">
-                <div className="button-row">
-                  {onCompose && (
+          </>
+        )}
+      {outreach.isError && !outreach.data ? (
+        <ErrorNotice retry={() => void outreach.refetch()}>
+          {errorMessage(outreach.error)}
+        </ErrorNotice>
+      ) : (
+        outreach.data && (
+          <section className="hr-ai-message">
+            <h4>
+              <MessageSquare size={17} />
+              {t("Message to the candidate")}
+            </h4>
+            {edited ? (
+              <textarea
+                aria-label={t("Recruiter message")}
+                value={edited.body}
+                onChange={(e) => setEdited({ ...edited, body: e.target.value })}
+                maxLength={15000}
+                rows={9}
+                disabled={saving || confirm}
+                autoFocus
+              />
+            ) : message ? (
+              <div
+                className="hr-message-preview"
+                role="document"
+                aria-label={t("Recruiter message preview")}
+                tabIndex={0}
+              >
+                {message.split("\n").map((line, i) => {
+                  const { heading, rest } = outreachLine(line);
+                  return (
+                    <div key={i}>
+                      {heading && <strong>{heading}</strong>}
+                      {rest || (!heading ? "\u00a0" : "")}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+            {error && <ErrorNotice>{error}</ErrorNotice>}
+            {confirm && (
+              <p role="alert" className="rc-replace-warning">
+                {ru
+                  ? `Заменить сообщения всех кандидатов по вакансии «${vacancy}»? Личные варианты тоже заменятся. Письма не отправятся.`
+                  : `Replace all messages for “${vacancy}”, including personal drafts? No email will be sent.`}
+              </p>
+            )}
+            <div className="hr-ai-message-actions">
+              <div className="button-row">
+                {!edited ? (
+                  <>
+                    {onCompose && (
+                      <Button
+                        disabled={!message.trim()}
+                        onClick={() => onCompose(message)}
+                      >
+                        {ru ? "Открыть в почте" : "Compose email"}
+                      </Button>
+                    )}
                     <Button
-                      disabled={!message.trim() || translating}
-                      onClick={() => onCompose(message)}
-                    >
-                      {language === "ru" ? "Открыть в почте" : "Compose email"}
-                    </Button>
-                  )}
-                  {!editingMessage && (
-                    <Button
-                      onClick={() => setEditingMessage(true)}
-                      disabled={busy || translating}
+                      onClick={() => {
+                        setError("");
+                        setEdited({ ...outreach.data!, body: raw });
+                      }}
                     >
                       <Pencil size={16} />
                       {t("Edit message")}
                     </Button>
-                  )}
-                  {editingMessage && (
                     <Button
-                      onClick={() => void saveMessage()}
+                      variant="primary"
+                      disabled={!message.trim()}
+                      onClick={async () => {
+                        try {
+                          const format = await copyOutreach(message);
+                          notify(
+                            t(
+                              format === "rich"
+                                ? "Message copied with formatting"
+                                : "Message copied as plain text",
+                            ),
+                          );
+                        } catch {
+                          setError(
+                            t(
+                              "Could not copy. Select and copy the message manually.",
+                            ),
+                          );
+                        }
+                      }}
+                    >
+                      <Copy size={16} />
+                      {t("Copy message")}
+                    </Button>
+                  </>
+                ) : confirm ? (
+                  <>
+                    <Button disabled={saving} onClick={() => setConfirm(false)}>
+                      {ru ? "Назад" : "Back"}
+                    </Button>
+                    <Button
+                      variant="primary"
                       busy={saving}
-                      disabled={!dirty || busy || !message.trim()}
+                      onClick={() => void saveMessage("vacancy")}
+                    >
+                      {ru ? "Заменить для всех" : "Replace for everyone"}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      disabled={saving}
+                      onClick={() => {
+                        setEdited(null);
+                        setError("");
+                      }}
+                    >
+                      {t("Cancel")}
+                    </Button>
+                    <Button
+                      disabled={saving || !edited.body.trim()}
+                      onClick={() => setConfirm(true)}
+                    >
+                      {ru
+                        ? "Сохранить для всех по вакансии"
+                        : "Save for all candidates in this vacancy"}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      busy={saving}
+                      disabled={!edited.body.trim()}
+                      onClick={() => void saveMessage("candidate")}
                     >
                       <Check size={16} />
-                      {t("Save message")}
+                      {ru
+                        ? "Сохранить для кандидата"
+                        : "Save for this candidate"}
                     </Button>
-                  )}
-                  <Button
-                    variant="primary"
-                    disabled={!message.trim() || translating}
-                    onClick={async () => {
-                      try {
-                        const format = await copyOutreach(message);
-                        notify(
-                          t(
-                            format === "rich"
-                              ? "Message copied with formatting"
-                              : "Message copied as plain text",
-                          ),
-                        );
-                      } catch {
-                        setError(
-                          t(
-                            "Could not copy. Select and copy the message manually.",
-                          ),
-                        );
-                      }
-                    }}
-                  >
-                    <Copy size={16} />
-                    {t("Copy message")}
-                  </Button>
-                </div>
+                  </>
+                )}
               </div>
-              {dirty && (
-                <p role="status" className="hr-muted">
-                  {t("You have unsaved message changes.")}
-                </p>
-              )}
-            </section>
-          </>
-        )}
+            </div>
+          </section>
+        )
+      )}
     </section>
   );
 }

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import make_msgid
 from uuid import UUID
+from typing import Literal
 import re
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -19,36 +20,13 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
-from app.models.recruitment import Mailbox, MailTemplate, Outgoing
+from app.models.recruitment import Mailbox, MailTemplate, Outgoing, CandidateMessage
 from app.services.page_access import require_manager, is_access_manager
+from app.services.hr_messages import check_shared, vacancy_letter, save_shared
 from app.services.recruitment import LINK, VACANCY, health, wait_for_feed, feeds
 
 router = APIRouter(prefix='/hr/recruitment', tags=['Recruitment'])
 SENDER = 'hr@wallpanels.com'
-
-
-def vacancy_letter(vid, template):
-    if template:
-        return {'subject': template.subject, 'body': template.body, 'revision': template.revision}
-    if vid != VACANCY:
-        return None
-    return {
-        'revision': 0,
-        'subject': 'Ваш отклик на вакансию архитектора-координатора в Wallpanels.com',
-        'body': """Здравствуйте! Я рекрутер американской компании Wallpanels.com. Спасибо за отклик на нашу вакансию «Архитектор-координатор мебельных и интерьерных проектов»!
-
-Wallpanels.com создает премиальные стеновые панели, мебель и интерьерные решения для американского рынка. Мы реализуем масштабные проекты в сфере премиальных интерьеров, где дизайн сочетается с качественным исполнением и современными технологиями производства.
-
-Ищем специалиста с архитектурным или техническим образованием, опытом в мебельном производстве, уверенным пониманием чертежей и хорошим разговорным английским.
-
-Вам предстоит сопровождать проекты от технической проработки до производства и монтажа, видеть результат своей работы в готовых интерьерах и напрямую взаимодействовать с американскими клиентами и командой.
-
-Буду рада познакомиться с вашим опытом! Пришлите, пожалуйста, актуальное резюме.
-
-Наш сайт: https://wallpanels.com
-
-Instagram: https://www.instagram.com/wallpanels_com"""
-    }
 
 
 def cipher():
@@ -132,10 +110,13 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
     if not c:
         raise HTTPException(404,'Кандидат не найден.')
     template=await db.get(MailTemplate,c.vacancy_id)
+    draft=await db.get(CandidateMessage, ident)
+    personal=draft and draft.template_revision == (template.revision if template else 0)
     items=await db.scalars(select(Outgoing).where(Outgoing.candidate_id==ident).order_by(Outgoing.created_at.desc()))
     return {'sender':SENDER,'connected':bool(await password(db)),'host':settings.HR_SMTP_HOST,
             'can_reconnect':is_access_manager(user) and not settings.HR_SMTP_PASSWORD,
             'template':vacancy_letter(c.vacancy_id,template),
+            'personal':draft.body if personal else None,
             'items':[{k:getattr(row,k) for k in ('id','actor','subject','body','created_at','state','recipient')} for row in items]}
 
 
@@ -143,13 +124,53 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
 async def save_template(vid:UUID, data:TemplateChange, user=Depends(get_current_user),db=Depends(get_db)):
     if not await db.get(Vacancy,vid,with_for_update=True):
         raise HTTPException(404,'Вакансия не найдена.')
-    template = await db.get(MailTemplate,vid)
-    if (template.revision if template else 0)!=data.revision:
-        raise HTTPException(409,'Шаблон изменился. Откройте карточку заново.')
-    if '/interview#' in data.body or '/interview#' in data.subject:
-        raise HTTPException(422,'Персональную ссылку нельзя сохранять в шаблоне.')
-    await db.merge(MailTemplate(vacancy_id=vid,subject=data.subject,body=data.body,revision=data.revision+1))
-    return {'revision':data.revision+1}
+    return await save_shared(db, vid, data.revision, data.body, data.subject)
+
+
+class MessageChange(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    body: str = Field(min_length=1, max_length=15000)
+    revision: int = Field(ge=0)
+    template_revision: int = Field(ge=0)
+    scope: Literal['candidate', 'vacancy']
+
+
+@router.get('/message/{ident}')
+async def read_message(ident: UUID, response: Response, user=Depends(get_current_user), db=Depends(get_db)):
+    response.headers['Cache-Control'] = 'private, no-store'
+    row = (await db.execute(select(Candidate.vacancy_id, MailTemplate, CandidateMessage)
+                            .outerjoin(MailTemplate, MailTemplate.vacancy_id == Candidate.vacancy_id)
+                            .outerjoin(CandidateMessage, CandidateMessage.candidate_id == Candidate.id)
+                            .where(Candidate.id == ident))).one_or_none()
+    if not row:
+        raise HTTPException(404, 'Кандидат не найден.')
+    vid, template, draft = row
+    shared = vacancy_letter(vid, template)
+    version = shared['revision'] if shared else 0
+    personal = bool(draft and draft.template_revision == version)
+    return {'template_revision': version, 'revision': draft.revision if draft else 0,
+            'personal': personal, 'body': draft.body if personal else (shared['body'] if shared else '')}
+
+
+@router.patch('/message/{ident}')
+async def write_message(ident: UUID, data: MessageChange, user=Depends(get_current_user), db=Depends(get_db)):
+    vid = await db.scalar(select(Candidate.vacancy_id).where(Candidate.id == ident))
+    if not vid or not await db.get(Vacancy, vid, with_for_update=True):
+        raise HTTPException(404, 'Кандидат не найден.')
+    draft = await db.get(CandidateMessage, ident)
+    if (draft.revision if draft else 0) != data.revision:
+        raise HTTPException(409, 'Сообщение изменилось. Откройте карточку заново.')
+    check_shared(data.body)
+    if data.scope == 'vacancy':
+        await save_shared(db, vid, data.template_revision, data.body)
+    else:
+        shared = await db.get(MailTemplate, vid)
+        if data.template_revision != (shared.revision if shared else 0):
+            raise HTTPException(409, 'Шаблон изменился. Откройте карточку заново.')
+        await db.merge(CandidateMessage(candidate_id=ident, body=data.body,
+                                        template_revision=data.template_revision, revision=data.revision + 1))
+        await db.flush()
+    return await read_message(ident, Response(), user, db)
 
 
 @router.post('/mail/{ident}')

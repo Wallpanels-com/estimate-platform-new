@@ -29,15 +29,16 @@ try {
   Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{copied=text;},write:async items=>{copied=await items[0].data['text/plain'].text();rich=await items[0].data['text/html'].text();}},configurable:true});
   globalThis.fetch=async(path,options={})=>{
    const method=options.method||'GET';
+   if(path.endsWith('/recruitment/message/synthetic') && method==='GET')return new Response(JSON.stringify({body:'',personal:false,revision:4,template_revision:2}));
    if(path.endsWith('/hr/localize')) {translationCalls++;const texts=JSON.parse(options.body).texts;const dictionary={'Професійний огляд':'Professional summary','5 років':'5 years','Досвід':'Experience','Які проєкти?':'Which projects?',[sample]:englishSample};return new Response(JSON.stringify({translations:Object.fromEntries(texts.map(text=>[text,dictionary[text]||text]))}));}
    if(method==='POST') {writes.push(method);review={content:{summary:'Професійний огляд',experience:'5 років',strengths:[{text:'Досвід',question:'Experience',answer:'5 years'}],gaps:[],interview_questions:['Які проєкти?'],message_uk:sample},message_draft:sample,created_by:'Example',created_at:'2026-11-05T12:00:00Z',updated_at:'v1',stale:false};}
-   if(method==='PATCH') {const body=JSON.parse(options.body);writes.push(body);assert.equal(body.expected_updated_at,'v1','Dirty draft retains original concurrency version');assert.equal(body.language,lang==='en'?'en':'original');return new Response(JSON.stringify({detail:'Concurrent message edit'}),{status:409});}
+   if(method==='PATCH') {const body=JSON.parse(options.body);writes.push(body);assert.equal(body.revision,4);assert.equal(body.template_revision,2);assert.equal(body.scope,'candidate');return new Response(JSON.stringify({detail:'Concurrent message edit'}),{status:409});}
    return new Response(JSON.stringify({enabled:true,review}),{headers:{'Content-Type':'application/json'}});
   };
   let client,root;
   async function mount() {
    client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});root=createRoot(document.getElementById('root'));
-   await act(async()=>root.render(h(LanguageProvider,null,h(QueryClientProvider,{client},h(NoticeProvider,null,h(CandidateAI,{id:'synthetic'}))))));await settle();
+   await act(async()=>root.render(h(LanguageProvider,null,h(QueryClientProvider,{client},h(NoticeProvider,null,h(CandidateAI,{id:'synthetic',name:'Example',vacancy:'Tester'}))))));await settle();
   }
   await mount();
   assert.equal(writes.length,1,'Opening an unsaved application automatically generates once');
@@ -55,7 +56,7 @@ try {
   const input=document.querySelector('textarea');
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Відредагований чернетковий текст');input.dispatchEvent(new Event('input',{bubbles:true}));});
   await act(async()=>client.setQueryData(['hr-ai','synthetic'],{enabled:true,review:{...review,updated_at:'v2',message_draft:'Other employee change'}}));
-  await act(async()=>button(lang==='ru'?'Сохранить сообщение':'Save message').click());await settle();
+  await act(async()=>button(lang==='ru'?'Сохранить для кандидата':'Save for this candidate').click());await settle();
   assert.ok(document.body.textContent.includes('Concurrent message edit'));
   assert.equal(input.value,'Відредагований чернетковий текст','Conflict does not discard draft');
   await act(async()=>root.unmount());client.clear();

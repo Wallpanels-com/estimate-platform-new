@@ -10,7 +10,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
 os.environ.setdefault('DATABASE_URL','postgresql+asyncpg://unused:unused@127.0.0.1/unused')
 os.environ.setdefault('SECRET_KEY','local-test')
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
 from sqlalchemy import text, select, func
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
@@ -18,9 +18,9 @@ from app.core.database import Base
 from app.core.config import settings
 from app.services import recruitment as feed
 from app.services.page_access import authorize_request
-from app.api.v1 import recruitment as api
+from app.api.v1 import recruitment as api, hr
 from app.models.hr import Vacancy, Candidate
-from app.models.recruitment import Mailbox, Outgoing, MailTemplate
+from app.models.recruitment import Mailbox, Outgoing, MailTemplate, CandidateMessage
 from app.models.employee_pilot import EmployeeAssignment
 from app.models.user import User
 from app.schemas.employee_pilot import AssignmentSave, AssignmentSet
@@ -82,13 +82,66 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
         self.db=async_sessionmaker(self.engine,expire_on_commit=False)
         async with self.engine.begin() as conn:
             await conn.run_sync(lambda c: Base.metadata.create_all(c,tables=[m.__table__ for m in
-              (User,EmployeeAssignment,Vacancy,Candidate,Mailbox,Outgoing,MailTemplate)]))
+              (User,EmployeeAssignment,Vacancy,Candidate,Mailbox,Outgoing,MailTemplate,CandidateMessage)]))
 
     async def asyncTearDown(self):
         await self.engine.dispose()
         async with self.admin.begin() as conn:
             await conn.execute(text('DROP SCHEMA '+self.schema+' CASCADE'))
         await self.admin.dispose()
+
+    async def test_message_scope_and_vacancy_lifecycle(self):
+        user = SimpleNamespace(name='Recruiter')
+        async with self.db.begin() as db:
+            earlier = await hr.create_vacancy(hr.VacancyInput(name='First'), db, user)
+            job = await hr.create_vacancy(hr.VacancyInput(name='Second', description='Keep',
+                                                         message='Hi {name}'), db, user)
+            self.assertEqual((await hr.vacancies(db, user))[0]['id'], job['id'])
+            a, b, other = [Candidate(name=n, fingerprint=n, vacancy_id=vid) for n, vid in
+                           [('A', job['id']), ('B', job['id']), ('C', earlier['id'])]]
+            db.add_all([a,b,other])
+            await db.flush()
+            a_id, b_id, other_id = a.id, b.id, other.id
+            saved = await hr.edit_vacancy(job['id'], hr.VacancyInput(name='Updated',
+                                            expected_updated_at=job['updated_at']), db, user)
+            self.assertEqual(saved['description'], 'Keep')
+            self.assertEqual(saved['template']['body'], 'Hi {name}')
+        async with self.db.begin() as db:
+            personal = api.MessageChange(body='For A', scope='candidate', revision=0, template_revision=1)
+            self.assertTrue((await api.write_message(a_id, personal, user, db))['personal'])
+            self.assertEqual((await api.messages(a_id, Response(), user, db))['personal'], 'For A')
+            self.assertEqual((await api.read_message(b_id, Response(), user, db))['body'], 'Hi {name}')
+            with self.assertRaises(HTTPException) as stale:
+                await api.write_message(a_id, personal, user, db)
+            self.assertEqual(stale.exception.status_code, 409)
+            with self.assertRaises(HTTPException) as invite:
+                await api.write_message(b_id, api.MessageChange(body='https://example.org/interview#private',
+                    scope='vacancy', revision=0, template_revision=1), user, db)
+            self.assertEqual(invite.exception.status_code, 422)
+            await api.write_message(b_id, api.MessageChange(body='New', scope='vacancy',
+                                    revision=0, template_revision=1), user, db)
+            with self.assertRaises(HTTPException) as mismatch:
+                await api.write_message(b_id, personal, user, db)
+            self.assertEqual(mismatch.exception.status_code, 409)
+        async with self.db.begin() as db:
+            new = Candidate(name='Future', fingerprint='Future', vacancy_id=job['id'])
+            db.add(new)
+            await db.flush()
+            for cid in (a_id, b_id, new.id):
+                result = await api.read_message(cid, Response(), user, db)
+                self.assertFalse(result['personal'])
+                self.assertEqual(result['body'], 'New')
+                self.assertIsNone((await api.messages(cid, Response(), user, db))['personal'])
+            self.assertEqual((await api.read_message(other_id, Response(), user, db))['body'], '')
+            self.assertEqual(await db.scalar(select(func.count()).select_from(Outgoing)), 0)
+            await hr.remove_vacancy(job['id'], hr.VisibilityChange(expected_updated_at=saved['updated_at']), db, user)
+        async with self.db.begin() as db:
+            hidden = (await hr.vacancies(db, user))[0]
+            self.assertTrue(hidden['archived'])
+            await hr.restore_vacancy(job['id'], hr.VisibilityChange(expected_updated_at=hidden['updated_at']), db, user)
+            restored = (await hr.vacancies(db, user))[0]
+            self.assertFalse(restored['archived'])
+            self.assertEqual(restored['count'], 3)
 
     async def test_assignment_boundaries(self):
         async with self.db.begin() as db:

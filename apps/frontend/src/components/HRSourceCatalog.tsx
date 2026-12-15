@@ -20,6 +20,7 @@ import {
 } from "../lib/hrPreview";
 import type { HRSourceOrigin } from "../lib/hrSourceOrigins";
 import { countLabel } from "../lib/employeePilot";
+import { DocumentImport } from "./DriveDocuments";
 import "./hr-sources.css";
 
 function SourceAnchor({
@@ -106,6 +107,7 @@ export function HRSourcePanel({
   reload: () => void;
   readings?: Record<string, string>;
 }) {
+  const { user } = useAuth();
   const panel = useRef<HTMLDialogElement>(null);
   const dismiss = useRef(close);
   dismiss.current = close;
@@ -136,7 +138,12 @@ export function HRSourcePanel({
       dismiss.current();
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (
+        e.key !== "Escape" ||
+        (e.target instanceof window.Element &&
+          e.target.closest("dialog") !== dialog)
+      )
+        return;
       e.preventDefault();
       dismiss.current();
       trigger?.focus();
@@ -195,7 +202,7 @@ export function HRSourcePanel({
               <FileSpreadsheet size={20} />
               <span>
                 {source.title}
-                <small>Реестр сотрудников и ссылки на личные папки</small>
+                <small>Реестр сотрудников</small>
               </span>
               <ExternalLink size={16} />
             </SourceAnchor>
@@ -214,6 +221,9 @@ export function HRSourcePanel({
             <p>
               Файлы, добавленные в Estimate, хранятся в карточках сотрудников.
             </p>
+          )}
+          {variant === "hrp" && user?.can_manage_access && (
+            <DocumentImport reload={reload} />
           )}
         </div>
       ) : data ? (

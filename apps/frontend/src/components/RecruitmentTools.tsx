@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Send, Check, Mail, FilePenLine } from "lucide-react";
 import { post, request, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -17,6 +17,7 @@ type Message = Letter & {
   created_at: string;
 };
 type Inbox = {
+  personal?: string | null;
   sender: string;
   connected: boolean;
   can_reconnect: boolean;
@@ -140,6 +141,7 @@ export function MailTab({
     ru = language === "ru";
   const { user } = useAuth(),
     notify = useNotice();
+  const client = useQueryClient();
   const url = path + "/mail/" + c.id;
   const inbox = useQuery({
     queryKey: ["hr-mail", user?.id, c.id],
@@ -151,7 +153,9 @@ export function MailTab({
   });
   const [edit, setEdit] = useState(false),
     [draft, setDraft] = useState<Letter | null>(null),
-    [template, setTemplate] = useState<Letter | null>(null);
+    [template, setTemplate] = useState<(Letter & { revision: number }) | null>(
+      null,
+    );
   const [busy, setBusy] = useState(false),
     [reconnect, setReconnect] = useState(false),
     [problem, setProblem] = useState(""),
@@ -177,10 +181,12 @@ export function MailTab({
   };
   const saved = data?.template || empty;
   const substitute = (s: string) =>
-    s.replaceAll("{name}", () => c.name).replaceAll("{vacancy}", () => vacancy);
+    s.replace(/\{(name|vacancy)\}/g, (_, field) =>
+      field === "name" ? c.name : vacancy,
+    );
   const base = {
     subject: substitute(saved.subject),
-    body: substitute(saved.body),
+    body: substitute(data?.personal ?? saved.body),
   };
   useEffect(() => {
     if (!active || !data || !invite || usedInvite.current === invite) return;
@@ -203,12 +209,12 @@ export function MailTab({
     });
   }, [invite, !!data, active]);
   useEffect(() => {
-    if (offer) {
+    if (offer && data) {
       setDraft({ ...base, subject: base.subject || vacancy, body: offer });
       setCompose(true);
       setEdit(false);
     }
-  }, [offer]);
+  }, [offer, !!data]);
   if (!data)
     return inbox.isError ? (
       <ErrorNotice retry={() => void inbox.refetch()}>
@@ -220,7 +226,11 @@ export function MailTab({
   const letter = edit ? (template ?? saved) : (draft ?? base);
   const update = (changes: Partial<Letter>) => {
     const l = { subject: letter.subject, body: letter.body, ...changes };
-    if (edit) setTemplate(l);
+    if (edit)
+      setTemplate({
+        ...l,
+        revision: template?.revision ?? data.template?.revision ?? 0,
+      });
     else setDraft(l);
   };
   const normalize = (v: string) => v.trim().replace(/\s+/g, " ");
@@ -412,18 +422,36 @@ export function MailTab({
                 disabled={!letter.subject.trim() || !letter.body.trim()}
                 onClick={() =>
                   void run(async () => {
+                    if (
+                      !window.confirm(
+                        ru
+                          ? "Заменить сообщение для всех кандидатов этой вакансии, включая личные варианты? Письма не отправятся."
+                          : "Replace all messages for this vacancy, including personal drafts? No emails will be sent.",
+                      )
+                    )
+                      return;
                     await post(path + "/template/" + c.vacancy_id, {
                       subject: letter.subject,
                       body: letter.body,
-                      revision: data.template?.revision || 0,
+                      revision:
+                        template?.revision ?? data.template?.revision ?? 0,
                     });
+                    void client.invalidateQueries({
+                      queryKey: ["hr-outreach"],
+                    });
+                    void client.invalidateQueries({
+                      queryKey: ["hr-vacancies"],
+                    });
+                    setDraft(null);
                     setTemplate(null);
                     setEdit(false);
                     notify(ru ? "Шаблон сохранён" : "Template saved");
                   })
                 }
               >
-                {ru ? "Сохранить шаблон" : "Save template"}
+                {ru
+                  ? "Сохранить для всех по вакансии"
+                  : "Save for all candidates in this vacancy"}
               </Button>
             ) : (
               <>

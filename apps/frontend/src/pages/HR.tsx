@@ -14,6 +14,8 @@ import { canAccess } from "../lib/access";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Trash2,
+  RotateCcw,
   Plus,
   Mail,
   Upload,
@@ -66,6 +68,7 @@ import ImportDialog, { type ImportResult } from "../components/CandidateImport";
 import { useHRLocalization } from "../lib/hrLocalization";
 
 type Vacancy = {
+  template?: { body: string; subject: string; revision: number } | null;
   sheet?: SheetConfig | null;
   id: string;
   name: string;
@@ -198,7 +201,7 @@ function Board({
     (vacancies.data || []).flatMap((v) => [v.name, v.description]),
   );
   const [selected, setSelected] = useState("");
-  const [showArchive, setShowArchive] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -245,21 +248,14 @@ function Board({
   function editJob(job: Vacancy | "new") {
     setSource({ mode: job !== "new" && job.sheet ? "google" : "manual" });
     setError("");
+    setRemoving(false);
     setEdit(job);
   }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const visible = (vacancies.data || []).filter(
-    (v) => showArchive || !v.archived,
-  );
-  const current =
-    visible.find((v) => v.id === selected) ||
-    (workspace &&
-      visible.find(
-        (v) =>
-          v.id === feed.data?.vacancy_id || v.name === "Interior Architect",
-      )) ||
-    visible[0];
+  const visible = (vacancies.data || []).filter((v) => !v.archived);
+  const removed = (vacancies.data || []).filter((v) => v.archived);
+  const current = visible.find((v) => v.id === selected) || visible[0];
   const sources = useQuery({
     queryKey: ["vacancy-sources", user?.id],
     queryFn: ({ signal }) =>
@@ -411,6 +407,7 @@ function Board({
     return Promise.all([
       client.invalidateQueries({ queryKey: ["hr-candidates"] }),
       client.invalidateQueries({ queryKey: ["hr-vacancies"] }),
+      client.invalidateQueries({ queryKey: ["vacancy-sources"] }),
     ]);
   }
   async function quickAction(c: Candidate, key: "priority" | "hidden") {
@@ -435,10 +432,71 @@ function Board({
       setPendingRows(new Set(actionLocks.current));
     }
   }
+  async function changeVisibility(job: Vacancy, restore: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request("/hr/vacancies/" + job.id + (restore ? "/restore" : ""), {
+        method: restore ? "POST" : "DELETE",
+        body: JSON.stringify({ expected_updated_at: job.updated_at }),
+      });
+      setSelected(restore ? job.id : "");
+      setHiddenView(false);
+      setPage(1);
+      setQ("");
+      setSearch("");
+      setStatus("");
+      setPriority(false);
+      setFilters({
+        contact: "",
+        notes: false,
+        score_min: "",
+        score_max: "",
+        created_from: "",
+        created_to: "",
+      });
+      setIncoming(undefined);
+      await refresh();
+      setEdit(null);
+      notify(
+        restore
+          ? ru
+            ? "Вакансия восстановлена"
+            : "Vacancy restored"
+          : ru
+            ? "Вакансия удалена"
+            : "Vacancy removed",
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function saveVacancy(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || (workspace && (!readySource(source) || source.pending))) return;
+    if (
+      busy ||
+      removing ||
+      !edit ||
+      (workspace && (!readySource(source) || source.pending))
+    )
+      return;
     const f = new FormData(e.currentTarget);
+    const message = String(f.get("message") || "").trim();
+    const previous = edit === "new" ? null : edit.template;
+    const changed = message !== (previous?.body || "").trim();
+    if (
+      edit !== "new" &&
+      changed &&
+      !window.confirm(
+        ru
+          ? "Заменить сообщение для всех кандидатов этой вакансии, включая личные варианты? Письма не отправятся."
+          : "Replace all messages for this vacancy, including personal drafts? No emails will be sent.",
+      )
+    )
+      return;
     setBusy(true);
     setError("");
     try {
@@ -447,8 +505,9 @@ function Board({
           ? { sheet: source.sheet }
           : {}),
         name: f.get("name"),
-        description: f.get("description"),
-        archived: f.get("archived") === "on",
+        ...(changed
+          ? { message, template_revision: previous?.revision || 0 }
+          : {}),
         expected_updated_at: edit !== "new" ? edit?.updated_at : undefined,
       };
       const v =
@@ -474,6 +533,8 @@ function Board({
       setEdit(null);
       refresh();
       void client.invalidateQueries({ queryKey: ["hr-ai"] });
+      void client.invalidateQueries({ queryKey: ["hr-outreach"] });
+      void client.invalidateQueries({ queryKey: ["hr-mail"] });
       notify(t("Vacancy saved"));
     } catch (e) {
       setError(errorMessage(e));
@@ -731,14 +792,6 @@ function Board({
                 ))}
               </div>
             )}
-            <label className="hr-checkbox">
-              <input
-                type="checkbox"
-                checked={showArchive}
-                onChange={(e) => setShowArchive(e.target.checked)}
-              />
-              {t("Show archive")}
-            </label>
           </div>
           {!current ? (
             <EmptyState
@@ -1167,12 +1220,55 @@ function Board({
       <ModalPresence>
         {edit && (
           <Modal
-            title={edit === "new" ? "Add vacancy" : "Edit vacancy"}
+            title={
+              removing
+                ? ru
+                  ? "Удалить вакансию?"
+                  : "Remove vacancy?"
+                : edit === "new"
+                  ? "Add vacancy"
+                  : "Edit vacancy"
+            }
             onClose={() => {
               if (!busy) setEdit(null);
             }}
           >
-            <form onSubmit={saveVacancy}>
+            {removing && edit !== "new" && (
+              <>
+                <div className="modal-body">
+                  <strong>{edit.name}</strong>
+                  <p>
+                    {ru
+                      ? "Приём откликов остановится. Вакансию и её кандидатов можно восстановить через «Добавить вакансию»."
+                      : "Intake will stop. Restore this job and its candidates from Add vacancy."}
+                  </p>
+                  {error && (
+                    <p role="alert" className="error-message">
+                      {error}
+                    </p>
+                  )}
+                </div>
+                <footer className="modal-footer">
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      setRemoving(false);
+                      setError("");
+                    }}
+                  >
+                    {t("Cancel")}
+                  </Button>
+                  <Button
+                    busy={busy}
+                    className="rc-remove-confirm"
+                    onClick={() => void changeVisibility(edit, false)}
+                  >
+                    {ru ? "Подтвердить удаление" : "Confirm removal"}
+                  </Button>
+                </footer>
+              </>
+            )}
+            <form hidden={removing} onSubmit={saveVacancy}>
               <div className="modal-body form-grid">
                 <Field label="Vacancy name" className="span-all">
                   <input
@@ -1182,12 +1278,26 @@ function Board({
                     defaultValue={edit === "new" ? "" : edit.name}
                   />
                 </Field>
-                <Field label="Job requirements" className="span-all">
+                <Field
+                  label={
+                    ru
+                      ? "Сообщение кандидату · необязательно"
+                      : "Candidate message · optional"
+                  }
+                  className="span-all"
+                >
                   <textarea
-                    name="description"
-                    rows={4}
-                    maxLength={4000}
-                    defaultValue={edit === "new" ? "" : edit.description}
+                    name="message"
+                    rows={5}
+                    maxLength={15000}
+                    defaultValue={
+                      edit === "new" ? "" : edit.template?.body || ""
+                    }
+                    placeholder={
+                      ru
+                        ? "Здравствуйте, {name}! Спасибо за отклик на вакансию «{vacancy}»."
+                        : "Hello {name}, thank you for applying for {vacancy}."
+                    }
                   />
                 </Field>
                 {workspace && (
@@ -1198,15 +1308,25 @@ function Board({
                     busy={busy}
                   />
                 )}
-                {edit !== "new" && (
-                  <label className="hr-checkbox span-all">
-                    <input
-                      name="archived"
-                      type="checkbox"
-                      defaultChecked={edit.archived}
-                    />
-                    {t("Archive vacancy")}
-                  </label>
+                {edit === "new" && removed.length > 0 && (
+                  <details className="span-all rc-removed">
+                    <summary>
+                      {ru ? "Восстановить вакансию" : "Restore vacancy"} ·{" "}
+                      {removed.length}
+                    </summary>
+                    {removed.map((v) => (
+                      <div key={v.id}>
+                        <span>{v.name}</span>
+                        <Button
+                          disabled={busy}
+                          onClick={() => void changeVisibility(v, true)}
+                        >
+                          <RotateCcw size={14} />
+                          {ru ? "Восстановить" : "Restore"}
+                        </Button>
+                      </div>
+                    ))}
+                  </details>
                 )}
                 {error && (
                   <p role="alert" className="error-message span-all">
@@ -1215,6 +1335,20 @@ function Board({
                 )}
               </div>
               <footer className="modal-footer">
+                {edit !== "new" && (
+                  <Button
+                    disabled={busy}
+                    className="rc-remove-job"
+                    variant="ghost"
+                    onClick={() => {
+                      setError("");
+                      setRemoving(true);
+                    }}
+                  >
+                    <Trash2 size={15} />
+                    {ru ? "Удалить вакансию" : "Remove vacancy"}
+                  </Button>
+                )}
                 <Button disabled={busy} onClick={() => setEdit(null)}>
                   {t("Cancel")}
                 </Button>
@@ -1320,6 +1454,7 @@ function CandidateCard({
   const [invite, setInvite] = useState("");
   const [composeId, compose] = useState(0);
   const [offer, setOffer] = useState("");
+  const [messageVersion, syncMessage] = useState(0);
   const [cardTab, setCardTab] = useState<
     "ai" | "application" | "mail" | "interview" | "history"
   >(focusNotes ? "application" : "ai");
@@ -1346,7 +1481,6 @@ function CandidateCard({
     name: c.name,
     email: c.email,
     phone: c.phone,
-    status: c.status,
     notes: c.notes,
     telegram_username: c.telegram_username || "",
   });
@@ -1354,12 +1488,28 @@ function CandidateCard({
     draft.name !== c.name ||
     draft.phone !== c.phone ||
     draft.email !== c.email ||
-    draft.status !== c.status ||
     draft.notes !== c.notes ||
     draft.telegram_username !== (c.telegram_username || "");
   function dismiss() {
     if (!busy && (!dirty || window.confirm(t("Discard unsaved changes?"))))
       onClose();
+  }
+  async function changeStatus(status: string) {
+    if (busy || status === c.status) return;
+    setBusy(true);
+    setError("");
+    try {
+      onSaved(
+        await patch<Candidate>(`/hr/candidates/${c.id}/quick`, {
+          version: c.version,
+          status,
+        }),
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
   async function star() {
     if (busy) return;
@@ -1389,7 +1539,7 @@ function CandidateCard({
           name: draft.name,
           email: draft.email,
           phone: draft.phone,
-          status: draft.status,
+          status: c.status,
           priority: c.priority,
           location: c.location,
           location_verified: c.location_verified,
@@ -1425,6 +1575,12 @@ function CandidateCard({
             </Button>
             <CopyContact value={c.email} kind="email" />
             <CopyContact value={c.phone} kind="phone" />
+            <HRStatusSelect
+              disabled={busy}
+              value={c.status}
+              onChange={(v) => void changeStatus(v)}
+              onManage={onManageStatuses}
+            />
             {cardTab !== "mail" && (
               <Button
                 className="rc-write"
@@ -1501,6 +1657,7 @@ function CandidateCard({
           </div>
           <div role="tabpanel" hidden={cardTab !== "mail"}>
             <MailTab
+              key={messageVersion}
               composeId={composeId}
               active={cardTab === "mail"}
               candidate={c}
@@ -1521,6 +1678,13 @@ function CandidateCard({
           {cardTab === "history" && <HistoryTab candidate={c} />}
           <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
             <CandidateAI
+              name={c.name}
+              vacancy={vacancy}
+              onMessageSaved={() => {
+                setOffer("");
+                setInvite("");
+                syncMessage((n) => n + 1);
+              }}
               onCompose={(text) => {
                 setOffer(text);
                 setCardTab("mail");
@@ -1560,13 +1724,6 @@ function CandidateCard({
                   onChange={(e) =>
                     setDraft({ ...draft, phone: e.target.value })
                   }
-                />
-              </Field>
-              <Field label="Candidate status">
-                <HRStatusSelect
-                  value={draft.status}
-                  onChange={(v) => setDraft({ ...draft, status: v })}
-                  onManage={onManageStatuses}
                 />
               </Field>
               <Field label="Telegram username" className="hr-telegram-field">

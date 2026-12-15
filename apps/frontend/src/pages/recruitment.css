@@ -49,7 +49,7 @@
   overflow: visible;
 }
 .rc-board.hrp-workspace .hr-vacancy-bar {
-  grid-template-columns: minmax(210px, 390px) minmax(150px, 190px) auto;
+  grid-template-columns: minmax(200px, 390px) auto minmax(170px, 200px);
   justify-content: start;
   gap: 8px;
   margin: 0 0 10px;
@@ -303,9 +303,6 @@
     flex-wrap: wrap;
   }
 }
-.rc-board.hrp-workspace .hr-vacancy-bar {
-  grid-template-columns: minmax(200px, 390px) auto minmax(155px, 190px) auto;
-}
 .rc-board .hr-number input {
   width: 15px;
   height: 15px;
@@ -372,4 +369,53 @@
     display: flex;
     flex-wrap: wrap;
   }
+}
+.hr-review-modal .hr-candidate-contact .hr-status-picker {
+  width: min(252px, 100%);
+}
+.hr-review-modal .hr-ai-message-actions .button-row {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+}
+.hr-review-modal .hr-ai-message h4 {
+  margin: 0;
+}
+.hr-review-modal .rc-replace-warning {
+  color: #794215;
+  background: #fff6e8;
+  padding: 12px 16px;
+  border-radius: 7px;
+  margin: 0;
+}
+.modal-footer .button.rc-remove-job {
+  margin-right: auto;
+  color: #a13529;
+}
+.modal-footer .button.rc-remove-job:hover {
+  background: #fff2ef;
+}
+.modal-footer .button.rc-remove-confirm {
+  background: #a13529;
+  border-color: #a13529;
+  color: white;
+}
+.rc-removed summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: #476353;
+}
+.rc-removed > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e2e7e4;
+}
+.rc-removed > div span {
+  overflow-wrap: anywhere;
+}
+.rc-removed[open] {
+  max-height: 200px;
+  overflow: auto;
 }

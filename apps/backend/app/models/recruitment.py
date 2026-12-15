@@ -19,6 +19,14 @@ class MailTemplate(Base):
     revision: Mapped[int]
 
 
+class CandidateMessage(Base):
+    __tablename__ = 'hr_candidate_messages'
+    candidate_id: Mapped[UUID] = mapped_column(ForeignKey('hr_candidates.id'), primary_key=True)
+    body: Mapped[str] = mapped_column(Text)
+    template_revision: Mapped[int]
+    revision: Mapped[int]
+
+
 class Outgoing(Base):
     __tablename__ = 'hr_outgoing'
     id: Mapped[UUID] = mapped_column(primary_key=True,default=uuid4)

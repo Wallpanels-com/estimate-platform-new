@@ -11,6 +11,8 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.hr import Vacancy, Candidate, ImportBatch
 from app.models.governance import AuditEvent
+from app.models.recruitment import MailTemplate
+from app.services.hr_messages import save_shared, vacancy_letter
 from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows, contact_flags, suggested_questions, technical_column, row_keys, MAX_BYTES
 
 from app.services.hr_scoring import qualification_score
@@ -25,6 +27,8 @@ class Worksheet(BaseModel):
 
 
 class VacancyInput(BaseModel):
+    message: str | None = Field(default=None, max_length=15000)
+    template_revision: int = Field(default=0, ge=0)
     sheet: Worksheet | None = None
     name: str = Field(min_length=1,max_length=160)
     description: str = Field(default='',max_length=4000)
@@ -56,6 +60,7 @@ class CandidateQuickInput(BaseModel):
     version: int = Field(ge=1)
     priority: bool | None = None
     hidden: bool | None = None
+    status: str | None = Field(default=None, min_length=1, max_length=30)
 
 class SheetImportInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -78,9 +83,9 @@ async def vacancy(db, ident, lock=False):
     if not v:raise HTTPException(404,'Vacancy not found.')
     return v
 
-def vacancy_out(v, count=0):
+def vacancy_out(v, count=0, template=None):
     sheet = {'url':v.sheet_url,'mapping':v.sheet_mapping or {}} if getattr(v,'sheet_url',None) else None
-    return {k:getattr(v,k) for k in ('id','name','description','archived','created_at','updated_at')} | {'count':count,'sheet':sheet}
+    return {k:getattr(v,k) for k in ('id','name','description','archived','created_at','updated_at')} | {'count':count,'sheet':sheet,'template':vacancy_letter(v.id,template)}
 
 
 async def check_sheet(sheet, validate=False):
@@ -120,15 +125,24 @@ def candidate_out(c):
 
 @router.get('/vacancies')
 async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_user)):
-    rows=(await db.execute(select(Vacancy,func.count(Candidate.id)).outerjoin(Candidate,Candidate.vacancy_id==Vacancy.id).group_by(Vacancy.id).order_by(Vacancy.created_at,Vacancy.id))).all()
-    return [vacancy_out(v,n) for v,n in rows]
+    counts = select(Candidate.vacancy_id, func.count().label('total')).group_by(Candidate.vacancy_id).subquery()
+    rows = await db.execute(select(Vacancy, counts.c.total, MailTemplate)
+                            .outerjoin(counts, counts.c.vacancy_id == Vacancy.id)
+                            .outerjoin(MailTemplate, MailTemplate.vacancy_id == Vacancy.id)
+                            .order_by(Vacancy.listed_at.desc().nullslast(), Vacancy.created_at.desc(), Vacancy.id))
+    return [vacancy_out(v, n or 0, template) for v, n, template in rows]
 
 @router.post('/vacancies',status_code=201)
 async def create_vacancy(body:VacancyInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if not body.name.strip():raise HTTPException(422,'Enter a vacancy name.')
-    v=Vacancy(name=body.name.strip(),description=body.description,archived=False)
+    v=Vacancy(name=body.name.strip(),description=body.description,archived=False,listed_at=datetime.now(timezone.utc))
     await attach_sheet(db,v,body)
-    db.add(v);await db.flush();await db.refresh(v);return vacancy_out(v)
+    db.add(v)
+    await db.flush()
+    if body.message and body.message.strip():
+        await save_shared(db, v.id, 0, body.message)
+    await db.refresh(v)
+    return vacancy_out(v, template=await db.get(MailTemplate, v.id))
 
 @router.patch('/vacancies/{ident}')
 async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -136,15 +150,48 @@ async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends
     if body.expected_updated_at!=v.updated_at:raise HTTPException(409,'This vacancy has changed. Reload before saving.')
     if not body.name.strip():raise HTTPException(422,'Enter a vacancy name.')
     await attach_sheet(db,v,body)
-    v.name=body.name.strip();v.description=body.description;v.archived=body.archived
-    await db.flush();await db.refresh(v);return vacancy_out(v)
+    v.name = body.name.strip()
+    if 'description' in body.model_fields_set:
+        v.description = body.description
+    if 'archived' in body.model_fields_set:
+        v.archived = body.archived
+    if body.message is not None:
+        await save_shared(db, v.id, body.template_revision, body.message)
+    await db.flush()
+    await db.refresh(v)
+    return vacancy_out(v, template=await db.get(MailTemplate, v.id))
+
+
+class VisibilityChange(BaseModel):
+    expected_updated_at: datetime
+
+
+@router.delete('/vacancies/{ident}')
+async def remove_vacancy(ident: uuid.UUID, body: VisibilityChange, db=Depends(get_db), user=Depends(get_current_user)):
+    v = await vacancy(db, ident, True)
+    if v.updated_at != body.expected_updated_at:
+        raise HTTPException(409, 'Вакансия изменилась. Откройте её заново.')
+    # Reversible deletion stops the feed and retains applications, links and correspondence.
+    v.archived = True
+    await db.flush()
+    return {'removed': True}
+
+
+@router.post('/vacancies/{ident}/restore')
+async def restore_vacancy(ident: uuid.UUID, body: VisibilityChange, db=Depends(get_db), user=Depends(get_current_user)):
+    v = await vacancy(db, ident, True)
+    if v.updated_at != body.expected_updated_at or not v.archived:
+        raise HTTPException(409, 'Список вакансий изменился. Обновите страницу.')
+    v.archived = False
+    await db.flush()
+    return {'restored': True}
 
 @router.get('/recruitment/sources')
 async def recruiting_sources(response:Response, db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     from app.services.recruitment_export import worksheet_url
     response.headers['Cache-Control']='private, no-store'
     jobs = (await db.execute(select(Vacancy.id,Vacancy.name,Vacancy.sheet_url)
-                             .order_by(func.lower(Vacancy.name),Vacancy.id))).all()
+                             .where(Vacancy.archived.is_(False)).order_by(func.lower(Vacancy.name),Vacancy.id))).all()
     # Group in Postgres so we never fetch the applicant rows to render the source list.
     historic = await db.execute(select(Candidate.vacancy_id,func.split_part(Candidate.source,'&range=',1))
                                 .where(Candidate.source.startswith('https://docs.google.com/spreadsheets/d/')).distinct())
@@ -236,6 +283,8 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
 @router.patch('/candidates/{ident}/quick')
 async def quick_candidate(ident:uuid.UUID,body:CandidateQuickInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     changes={k:v for k,v in body.model_dump(exclude={'version'}).items() if v is not None}
+    if body.status is not None:
+        await validate_status(db, body.status)
     if len(changes)!=1:raise HTTPException(422,'Choose exactly one quick action.')
     c=(await db.execute(select(Candidate).where(Candidate.id==ident).with_for_update())).scalar_one_or_none()
     if not c:raise HTTPException(404,'Candidate not found.')

@@ -297,11 +297,11 @@ export function DocumentImport({ reload }: { reload: () => void }) {
         }}
       >
         <Link2 size={15} />
-        Импорт ссылок
+        Обновить ссылки Google Диска
       </button>
       {open && (
         <Dialog
-          title="Импорт ссылок из Google Drive"
+          title="Обновить ссылки Google Диска"
           busy={busy}
           error={error}
           close={() => {
@@ -322,7 +322,7 @@ export function DocumentImport({ reload }: { reload: () => void }) {
                 />
               </label>
               <label>
-                Список файлов Google Drive
+                Список папок и файлов в формате JSON
                 <textarea
                   rows={4}
                   spellCheck={false}
@@ -339,7 +339,7 @@ export function DocumentImport({ reload }: { reload: () => void }) {
                     count
                   : raw
                     ? "Проверьте формат списка"
-                    : "Новый список заменит предыдущий. Файлы останутся на Диске."}
+                    : "Обновятся только ссылки. Файлы останутся на Google Диске."}
               </span>
               <button
                 type="button"
