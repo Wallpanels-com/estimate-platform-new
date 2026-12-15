@@ -299,7 +299,11 @@ class Ledger:
                 # A completed call resolves a callback request, not a later
                 # question, an opt-out, or a separate appointment issue.
                 hint = self.hints.get(oid)
-                if hint and hint.kind == "call_hint" and hint.at <= at:
+                if (
+                    hint
+                    and hint.kind in ("call_hint", "call_commitment")
+                    and hint.at <= at
+                ):
                     self.hints.pop(oid)
                 for key in (thread, self.threads.get(cid, ("",))[0]):
                     request = self.pending.get(key)

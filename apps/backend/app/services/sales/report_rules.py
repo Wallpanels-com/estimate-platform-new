@@ -135,6 +135,21 @@ def signal(body, inbound, stage):
         text,
     ):
         return "pause"
+    # A client's explicit request may be a question. A rep's invitation to
+    # arrange a call is not a booking, even if the excerpt ends at "call at".
+    if (
+        inbound
+        and stage in EARLY
+        and not re.search(
+            r"\b(?:if|don't|don’t|cannot|can't|never|not)\b|не (?:надо|нужно|перезванивайте)",
+            text,
+        )
+        and re.search(
+            r"\b(?:call me (?:back|at|tomorrow|now|today)|(?:can|could|would) you (?:please )?call me|please call me|перезвоните)\b",
+            text,
+        )
+    ):
+        return "call_hint"
     if (
         re.search(
             r"\b(failed|if |not |cancel|would|could|can we|please confirm|do you|не |если )",
@@ -159,17 +174,18 @@ def signal(body, inbound, stage):
             text,
         ):
             return "meeting_hint"
-        if stage in EARLY and (
-            re.search(
-                r"(?:schedule|book|confirm).{0,10}(?:a |the )?call (?:at|for)|call you (?:at|tomorrow)|перезвоню (?:в|завтра)",
+        if (
+            stage in EARLY
+            and not inbound
+            and re.search(
+                r"\b(?:(?:i|we)(?:['’]ll| will) call you (?:back|at \d|today|tomorrow)"
+                r"|(?:scheduled|booked|confirmed) (?:a |our |the )?call (?:at|for) (?:\d|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+                r"|(?:our |the )?call (?:is |was )?(?:scheduled|booked|confirmed) (?:at|for) (?:\d|today|tomorrow)"
+                r"|перезвоню (?:в \d|завтра|сегодня))",
                 text,
             )
-            or (
-                inbound
-                and re.search(r"call me (?:back|at|tomorrow|now)|перезвоните", text)
-            )
         ):
-            return "call_hint"
+            return "call_commitment"
         if (
             stage in EARLY
             and inbound

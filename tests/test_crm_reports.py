@@ -232,6 +232,28 @@ class Reports(TestCase):
         self.assertEqual(item["basis"], "current")
         self.assertEqual(item["last_call"]["actor"], "caller")
 
+    def test_callback_direction_and_evidence(self):
+        for stage in ("NEW LEAD", "FOLLOW UP CALL"):
+            for offer in (
+                "I tried to reach you but was unable to get through. We can also schedule a call at a",
+                "We can schedule a call for tomorrow.",
+                "I can call you at 3.",
+                "Call me back at your convenience.",
+                "Could we book a call for 3pm?",
+            ):
+                self.assertFalse(signal(offer, False, stage))
+            self.assertEqual(signal("Could you call me now?", True, stage), "call_hint")
+            self.assertEqual(
+                signal("Please do not call me back.", True, stage), "optout"
+            )
+            self.assertEqual(
+                signal("I’ll call you at 3pm", False, stage), "call_commitment"
+            )
+        self.msg(1, "SMS", text="We booked a call for tomorrow.")
+        self.assertEqual(self.b.hints["o"].kind, "call_commitment")
+        self.msg(2)
+        self.assertFalse(self.b.hints)
+
     def test_callback_after_request_clears_alert_but_not_later_question(self):
         self.msg(1, "SMS", "inbound", None, text="Can call me Now")
         self.msg(2, status="no-answer")
