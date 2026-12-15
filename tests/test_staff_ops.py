@@ -20,7 +20,9 @@ from sqlalchemy.orm import Session
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'apps/backend'))
 from app.api.deps import get_current_user
-from app.api.v1 import staff_ops
+from app.api.v1 import staff_ops, hr_preview
+from app.services import staff_files
+from app.models.staff_ops import StaffFile
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
 from app.models.staff_ops import RosterEdit
@@ -64,6 +66,11 @@ class StaffOps(unittest.TestCase):
             Candidate.__table__.create(connection)
             with Operations.context(MigrationContext.configure(connection)):
                 migration.upgrade()
+                spec = importlib.util.spec_from_file_location(
+                    'files', ROOT / 'apps/backend/alembic/versions/0029_staff_files.py')
+                files = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(files)
+                files.upgrade()
         self.db = Session(engine, expire_on_commit=False)
         self.addCleanup(self.db.close)
         self.actor = SimpleNamespace(id=uuid4(), is_active=True,
@@ -78,6 +85,7 @@ class StaffOps(unittest.TestCase):
         self.addCleanup(mock.stop)
         app = FastAPI()
         app.include_router(staff_ops.router)
+        app.include_router(hr_preview.router)
         app.dependency_overrides[get_db] = lambda: AsyncAdapter(self.db)
         app.dependency_overrides[get_current_user] = lambda: self.actor
         self.client = TestClient(app)
@@ -91,6 +99,65 @@ class StaffOps(unittest.TestCase):
     def change(self, row, **updates):
         return self.client.patch('/staff-office/miami/' + row['staff_key'],
                                  json={'version': row['staff_version'], 'stamp': row['staff_stamp'], **updates})
+
+    def test_private_files_and_permissions(self):
+        self.actor.page_access.append('hr_preview_documents')
+        form = {'data': '{"data":{"name":"Sample"}}'}
+        files = [('files', ('../../cv.txt', b'private contents')), ('files', ('test.svg', b'<svg/>'))]
+        url = '/staff-office/miami/documents'
+        with patch.object(staff_files.settings, 'HR_DOCUMENT_KEY', 'de' * 32), patch.object(
+                staff_files, 'is_document_reader', return_value=False) as permit:
+            self.assertEqual(self.client.post(url, data=form, files=files).status_code, 403)
+            permit.return_value = True
+            with patch.object(staff_files, 'FILE_LIMIT', 5):
+                self.assertEqual(self.client.post(url, data=form, files=files).status_code, 413)
+            self.assertEqual(self.db.query(RosterEdit).count(), 0)
+            saved = self.client.post(url, data=form, files=files)
+            self.assertEqual(saved.status_code, 200)
+            self.assertEqual(self.db.query(StaffFile).count(), 2)
+            file = self.db.query(StaffFile).filter_by(name='cv.txt').one()
+            self.assertEqual(file.roster_key, saved.json()['key'])
+            self.assertNotIn(b'private contents', file.ciphertext)
+            path = '/hr-preview/documents/files/' + str(file.id)
+            content = self.client.get(path)
+            self.assertEqual(content.content, b'private contents')
+            self.assertIn('attachment', content.headers['content-disposition'])
+            self.assertIn('no-store', content.headers['cache-control'])
+            self.assertEqual(content.headers['x-content-type-options'], 'nosniff')
+            self.assertTrue(self.client.get(path + '?preview=true').headers['content-type'].startswith('text/plain'))
+            permit.return_value = False
+            self.assertEqual(self.client.get(path).status_code, 403)
+            self.assertEqual(self.client.get(path + '?preview=true').status_code, 403)
+            permit.return_value = True
+            self.actor.page_access.remove('hr_preview_documents')
+            self.assertEqual(self.client.get(path).status_code, 403)
+            self.assertEqual(self.client.post(url, data=form, files=files).status_code, 403)
+
+    def test_matching_staff_docs_does_not_use_name_alone(self):
+        from app.services.staff_ops import source_identity
+        source = dict(name='Person', source_row=4, source_id='main', source_tab='Main')
+        key = source_identity(source, 'main')
+        edit = SimpleNamespace(office='main', key=key, changes={'name': 'New name'},
+                               archived=False, version=1)
+        doc = dict(source, employee_name='Person', url='folder')
+        other = dict(doc, source_row=5, url='other')
+        files = [{'id': 'file', 'name': 'cv.pdf'}]
+        with patch.object(staff_files, 'get_section', return_value={'rows': [source]}):
+            payload = staff_files.project_documents({'rows': [doc, other]}, '', ([edit], [], {key: files}))
+        self.assertEqual(payload['rows'][0]['employee_name'], 'New name')
+        self.assertEqual(payload['rows'][0]['local_files'], files)
+        self.assertNotIn('local_files', payload['rows'][1])
+        self.assertNotIn('local_files', doc)
+
+    def test_preview_never_serves_active_markup(self):
+        self.assertEqual(staff_files.preview_content(b'<svg/>', 'test.jpg'), (b'', 'application/octet-stream'))
+        self.assertEqual(staff_files.preview_content(b'<html>', 'test.html'), (b'', 'application/octet-stream'))
+        self.assertEqual(staff_files.preview_content(b'broken', 'test.docx'), (b'', 'application/octet-stream'))
+        buf = BytesIO()
+        book = Workbook()
+        book.active.append(['Hello', 'World'])
+        book.save(buf)
+        self.assertEqual(staff_files.preview_content(buf.getvalue(), 'test.xlsx'), (b'Hello\tWorld', 'text/plain'))
 
     def test_permission(self):
         for pages in (['hr'], ['hr_workspace', 'hr_preview_recruitment'], ['hr_preview_employees']):

@@ -102,6 +102,11 @@ class TaskStatus(Command):
         return self
 
 
+class TaskDelete(Command):
+    action: Literal['task_delete']
+    task_id: UUID
+
+
 class TaskSet(TaskStatus):
     action: Literal['task_set']
     task_id: str = Field(min_length=1, max_length=80)
@@ -163,7 +168,7 @@ class DocumentAck(Command):
 
 
 EmployeeCommand = Annotated[Union[RequestCreate, RequestCancel, RequestReview, RequestChange, ChangeReview,
-                                  ChangeWithdraw, TaskSet, TaskCreate, TaskUpdate,
+                                  ChangeWithdraw, TaskSet, TaskCreate, TaskUpdate, TaskDelete,
                                   ProfileUpdate, AvatarUpdate, DocumentAck], Field(discriminator='action')]
 
 
@@ -178,4 +183,9 @@ class AssignmentSet(TaskStatus):
     task_id: UUID
 
 
-AssignmentCommand = Annotated[Union[AssignmentSave, AssignmentSet], Field(discriminator='action')]
+class AssignmentDelete(Command):
+    action: Literal['assignment_delete']
+    task_id: UUID
+
+
+AssignmentCommand = Annotated[Union[AssignmentSave, AssignmentSet, AssignmentDelete], Field(discriminator='action')]

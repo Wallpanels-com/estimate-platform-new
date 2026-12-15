@@ -32,6 +32,8 @@ export type PreviewMetric = {
   detail?: string;
 };
 export type HRPreviewData = {
+  can_upload_files?: boolean;
+  employee_folder_url?: string;
   schema_version: number;
   portraits?: Record<string, { handle: string; image: string }>;
   missing_portraits?: string[];

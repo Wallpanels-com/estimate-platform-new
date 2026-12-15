@@ -41,20 +41,6 @@ export const HR_PREVIEW_PAGES = [
     ru: "Адаптация",
     path: "/hr-preview/onboarding",
   },
-  {
-    key: "hr_preview_analytics",
-    section: "analytics",
-    label: "Analytics",
-    ru: "Аналитика",
-    path: "/hr-preview/analytics",
-  },
-  {
-    key: "hr_preview_settings",
-    section: "settings",
-    label: "Sources & settings",
-    ru: "Настройки",
-    path: "/hr-preview/settings",
-  },
 ] as const;
 export const EMPLOYEE_PAGES = [
   { section: "overview", ru: "Обзор", label: "Overview" },
@@ -94,7 +80,8 @@ type Grants = {
   employee_pilot_enabled?: boolean;
 };
 export function employeeAllowed(user: Grants | undefined, section?: string) {
-  if (user?.assignments_enabled && (!section || section === "tasks")) return true;
+  if (user?.assignments_enabled && (!section || section === "tasks"))
+    return true;
   if (!user?.employee_pilot_enabled) return false;
   const sections = user.employee_sections ?? [];
   return section ? sections.includes(section) : sections.length > 0;

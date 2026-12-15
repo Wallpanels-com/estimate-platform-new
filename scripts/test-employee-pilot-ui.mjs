@@ -117,6 +117,7 @@ const delegated = {
 };
 globalThis.fetch = async (url, options = {}) => {
   const body = options.body ? JSON.parse(options.body) : null;
+  if(url==="/api/v1/employee-pilot/assignments/photos")return json({});
   if (url === "/api/v1/employee-pilot/assignments") {
     if (body) {
       assert.equal(options.method, "POST");
@@ -849,8 +850,8 @@ try {
   await act(async()=>client.invalidateQueries({queryKey:["employee-assignments"]}));
   await settle();
   await click([...document.querySelectorAll(".ep-tabs button")].find(node=>node.textContent.startsWith("Выполненные")));
-  await click(button("Вернуть в работу"));
-  assert.equal(delegated.tasks[0].completed,false);
+  assert.ok(!document.body.textContent.includes("Вернуть в работу"));
+  assert.equal(delegated.tasks[0].completed,true);
   await click(find(".ept-boxes button:first-child"));
   const incoming = [...document.querySelectorAll(".ep-task")].find(node=>node.textContent.includes("Сверить макет"));
   assert.ok(incoming.textContent.includes("От · Коллега"));

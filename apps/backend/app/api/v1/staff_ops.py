@@ -5,7 +5,9 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from starlette.datastructures import UploadFile
+from app.services import staff_files
+from fastapi import Request, APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -179,3 +181,38 @@ async def hire_status(candidate_id: UUID, user=Depends(staff_access), db: AsyncS
         raise HTTPException(403, 'Нет доступа к рекрутингу.')
     office = await db.scalar(select(RosterEdit.office).where(RosterEdit.candidate_id == candidate_id))
     return {'office': office}
+
+
+@router.post('/{office}/documents')
+async def save_with_documents(office: Office, request: Request, user=Depends(staff_access),
+                              db: AsyncSession = Depends(get_db)):
+    if not await staff_files.reader(user):
+        raise HTTPException(403, 'Нет доступа к документам.')
+    length = request.headers.get('content-length', '')
+    if not length.isdecimal() or request.headers.get('transfer-encoding'):
+        raise HTTPException(411, 'Не указан размер загрузки.')
+    if int(length) > staff_files.BATCH_LIMIT:
+        raise HTTPException(413, 'Загрузите файлы частями до 100 МБ.')
+    async with request.form(max_fields=2) as form:
+        uploads = form.getlist('files')
+        if not uploads or any(not isinstance(f, UploadFile) or not f.size for f in uploads):
+            raise HTTPException(422, 'Выберите непустые файлы.')
+        if any(f.size > staff_files.FILE_LIMIT for f in uploads):
+            raise HTTPException(413, 'Один файл может занимать до 25 МБ.')
+        names = [staff_files.filename(f.filename) for f in uploads]
+        key = form.get('key')
+        try:
+            body = (StaffChange if key else NewStaff).model_validate_json(form.get('data'))
+        except (ValueError, TypeError):
+            raise HTTPException(422, 'Проверьте поля сотрудника.') from None
+        if key:
+            if not isinstance(key, str) or body.archived is not None:
+                raise HTTPException(422, 'Проверьте данные сотрудника.')
+            saved = await edit(office, key, body, user, db)
+        else:
+            saved = await create(office, body, user, db)
+        # Same transaction as the roster edit. A failed upload cancels the entire change.
+        for f, name in zip(uploads, names):
+            db.add(await run_in_threadpool(staff_files.encrypt, saved['key'], name, await f.read(), user.id))
+            await db.flush()
+        return saved

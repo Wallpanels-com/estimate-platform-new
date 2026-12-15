@@ -99,3 +99,49 @@ dialog.hrp-drawer:has(.drive-view) {
 .drive-import button {
   justify-self: end;
 }
+.drive-image {
+  width: 100%;
+  height: auto;
+  max-height: 63vh;
+  object-fit: contain;
+}
+.drive-text {
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 58vh;
+  padding: 20px;
+  background: #f7f9f8;
+  font: inherit;
+  line-height: 1.6;
+}
+.docs-sources {
+  padding: 8px 22px 22px;
+}
+.docs-sources > a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 4px;
+  color: #214936;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid #e1e6e1;
+}
+.docs-sources > a:hover {
+  background: #f3f7f4;
+}
+.docs-sources > a span {
+  flex: 1;
+}
+.docs-sources small,
+.docs-sources p {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 400;
+  color: #4e5f56;
+}
+.docs-sources p {
+  margin-top: 18px;
+}

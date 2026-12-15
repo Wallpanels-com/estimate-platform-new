@@ -195,6 +195,17 @@ class EmployeePilotFlowTests(TestCase):
         with self.assertRaises(ValidationError): command('task_set', task_id='profile', completed='true')
         with self.assertRaises(ValidationError): command('request_review', request_id='id', decision='rejected', comment='   ')
 
+    def test_private_task_can_be_deleted_without_touching_onboarding(self):
+        source = service.initial_data()
+        created = service.transition(source, command('task_create', title='Report'))
+        task_id = created['tasks'][0]['id']
+        removed = service.transition(created, command('task_delete', task_id=task_id))
+        self.assertEqual(removed['tasks'], source['tasks'])
+        with self.assertRaises(HTTPException):
+            service.transition(removed, command('task_delete', task_id=task_id))
+        with self.assertRaises(ValidationError):
+            command('task_delete', task_id='profile')
+
     def test_task_planning_preserves_legacy_rows_and_onboarding(self):
         source = service.initial_data()
         record = SimpleNamespace(data=source, revision=7)
@@ -528,7 +539,7 @@ class WorkspacePermissions(TestCase):
         actor.page_access = ['hr_workspace', 'hr_preview_onboarding']
         self.assertEqual(len(api.team_projection(actor, rows)['people'][0]['steps']), 3)
         actor.page_access = ['hr_workspace', 'hr_preview_analytics']
-        self.assertEqual(api.team_projection(actor, rows), {'requests': [], 'people': [], 'active_count': 1})
+        self.assertEqual(api.team_projection(actor, rows), {'requests': [], 'people': [], 'active_count': 0})
         actor.page_access = ['hr_workspace', 'hr_preview_leave']
         team = api.team_projection(actor, rows)
         self.assertIn('leave only', str(team))

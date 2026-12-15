@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, UserPlus, X } from "lucide-react";
+import { hrQuery } from "../lib/hrQuery";
+import { Paperclip, Archive, ArchiveRestore, UserPlus, X } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { errorMessage, patch, post, request } from "../lib/api";
 import { previewText, type PreviewRow } from "../lib/hrPreview";
@@ -99,6 +100,12 @@ export function StaffEditor({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
+  const documents = useQuery({
+    ...hrQuery(user?.id, "documents", user?.hr_preview_sections),
+    enabled: !!user?.hr_preview_sections?.includes("documents"),
+  });
   const updating = !!seed.staff_key;
   const miami = office === "miami";
   const archived = !!seed.archived;
@@ -128,7 +135,21 @@ export function StaffEditor({
     setBusy(true);
     setFailure("");
     try {
-      if (updating) {
+      if (files.length && !confirm) {
+        const form = new FormData();
+        const data = Object.fromEntries(new FormData(e.currentTarget));
+        const body = updating
+          ? { version: seed.staff_version, stamp: seed.staff_stamp, data }
+          : { candidate_id: candidateId, data };
+        form.append("data", JSON.stringify(body));
+        if (updating) form.append("key", String(seed.staff_key));
+        files.forEach((file) => form.append("files", file));
+        await request(
+          `/staff-office/${office}/documents`,
+          { method: "POST", body: form },
+          180000,
+        );
+      } else if (updating) {
         await patch(`/staff-office/${office}/${seed.staff_key}`, {
           version: seed.staff_version,
           stamp: seed.staff_stamp,
@@ -145,8 +166,8 @@ export function StaffEditor({
       if (candidateId)
         client.setQueryData(["staff-hire", user?.id, candidateId], { office });
       const sections = miami
-        ? ["miami"]
-        : ["employees", "overview", "analytics"];
+        ? ["miami", "documents"]
+        : ["employees", "overview", "documents"];
       await Promise.all(
         sections.map((section) =>
           client.invalidateQueries({
@@ -261,6 +282,63 @@ export function StaffEditor({
           {field("start_date", "Дата выхода", "date")}
           {field("end_date", "Дата окончания", "date")}
           {field("working_hours", "Рабочее время")}
+          {documents.data?.can_upload_files && (
+            <div className="roster-docs">
+              <input
+                hidden
+                ref={picker}
+                type="file"
+                multiple
+                onChange={(e) => {
+                  const chosen = Array.from(e.currentTarget.files || []);
+                  e.currentTarget.value = "";
+                  const next = files.concat(
+                    chosen.filter(
+                      (f) =>
+                        !files.some(
+                          (g) =>
+                            g.name === f.name &&
+                            g.size === f.size &&
+                            g.lastModified === f.lastModified,
+                        ),
+                    ),
+                  );
+                  if (next.some((f) => !f.size || f.size > 25 * 1024 * 1024))
+                    return setFailure(
+                      "Выберите непустые файлы до 25 МБ каждый.",
+                    );
+                  if (next.reduce((n, f) => n + f.size, 0) >= 100 * 1024 * 1024)
+                    return setFailure("Разделите загрузку на части до 100 МБ.");
+                  setFailure("");
+                  setFiles(next);
+                }}
+              />
+              <div>
+                <button
+                  type="button"
+                  className="roster-action"
+                  onClick={() => picker.current?.click()}
+                >
+                  <Paperclip size={16} />
+                  Прикрепить документы
+                </button>
+                <span>До 25 МБ на файл</span>
+              </div>
+              {files.map((file, i) => (
+                <div key={i}>
+                  <span>{file.name}</span>
+                  <button
+                    className="roster-action"
+                    type="button"
+                    aria-label={"Убрать " + file.name}
+                    onClick={() => setFiles(files.filter((_, j) => j !== i))}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </fieldset>
         {failure && <p role="alert">{failure}</p>}
         <footer>

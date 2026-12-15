@@ -1,11 +1,17 @@
 """Read-only HR pilot. Every section has its own access boundary."""
 import json
 from pathlib import Path
+from urllib.parse import quote
+from uuid import UUID
+
+from cryptography.exceptions import InvalidTag
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
-from app.services import hr_avatars
+from app.services import hr_avatars, staff_files
+from app.models.staff_ops import StaffFile
+from sqlalchemy.orm import undefer
 
 from app.api.deps import get_current_user
 from app.core.config import settings
@@ -104,12 +110,14 @@ async def import_index(request: Request, user=Depends(get_current_user), db=Depe
     return {**result, 'has_access': can_view_hr_preview(reader, 'documents')}
 
 
-def section_response(path, section, include_photos, access=None, edits=(), viewer_id=None, owner=False):
+def section_response(path, section, include_photos, access=None, edits=(), viewer_id=None, owner=False, documents=None):
     # get_section already selects and sanitizes JSON primitives. Encode here,
     # outside the event loop, avoiding a second traversal of large registers.
     payload = project_section(path, section, edits)
     if section == 'documents' and viewer_id:
         payload = attach_documents(payload, viewer_id, owner)
+        if documents is not None:
+            payload = staff_files.project_documents(payload, path, documents)
     if section == 'employees' and include_photos and payload.get('rows'):
         portraits = hr_avatars.cached_portraits(payload['rows'])
         missing = hr_avatars.cached_missing(payload['rows'])
@@ -123,6 +131,31 @@ def section_response(path, section, include_photos, access=None, edits=(), viewe
 @router.get('/{section}')
 async def read_section(request: Request, section: str, user=Depends(get_current_user)):
     authorize(user, section)
+    documents = None
+    db = getattr(request.state, 'estimate_session', None)
+    if section == 'documents' and db is not None and await staff_files.reader(user):
+        documents = await staff_files.directory(db)
     return await run_in_threadpool(section_response, snapshot_path(), section,
                                    section == 'employees', grants(user), await roster_changes(request, section),
-                                   user.id, is_access_manager(user))
+                                   user.id, is_access_manager(user), documents)
+
+
+@router.get('/documents/files/{ident}')
+async def staff_document(ident: UUID, preview: bool = False, user=Depends(get_current_user), db=Depends(get_db)):
+    if not await staff_files.reader(user):
+        raise HTTPException(403, 'Нет доступа к документам.')
+    file = await db.scalar(select(StaffFile).options(undefer(StaffFile.ciphertext)).where(StaffFile.id == ident))
+    if file is None:
+        raise HTTPException(404, 'Файл не найден.')
+    try:
+        data = await run_in_threadpool(staff_files.decrypt, file)
+    except InvalidTag:
+        raise HTTPException(503, 'Файл временно недоступен.') from None
+    mime = 'application/octet-stream'
+    if preview:
+        data, mime = await run_in_threadpool(staff_files.preview_content, data, file.name)
+    return Response(data, media_type=mime, headers={
+        'Content-Disposition': "attachment; filename*=UTF-8''" + quote(file.name, safe=''),
+        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+    })

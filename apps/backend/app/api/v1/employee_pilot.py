@@ -5,6 +5,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import Field
 from sqlalchemy import select
+from sqlalchemy.orm import load_only
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.database import get_db
@@ -21,7 +22,7 @@ from app.services.page_access import (
 router = APIRouter(prefix='/employee-pilot', tags=['Employee pilot'])
 ACTIONS = {
     'leave': {'request_create', 'request_cancel', 'request_change', 'change_withdraw'},
-    'tasks': {'task_create', 'task_update', 'task_set'},
+    'tasks': {'task_create', 'task_update', 'task_set', 'task_delete'},
     'onboarding': {'task_set'},
     'profile': {'profile_update', 'avatar_update'},
     'documents': {'document_ack'},
@@ -88,7 +89,6 @@ def team_projection(user, records):
     leave = can_view_hr_preview(user, 'leave')
     documents = can_view_hr_preview(user, 'documents')
     onboarding = can_view_hr_preview(user, 'onboarding')
-    analytics = can_view_hr_preview(user, 'analytics')
     result = {'requests': [], 'people': [], 'active_count': 0}
     roster = can_view_hr_preview(user, 'employees')
     for account, record in records:
@@ -103,8 +103,6 @@ def team_projection(user, records):
         person = {'id': str(account.id), 'name': account.name or account.email}
         if roster:
             person['handle'] = data['profile'].get('avatar_handle')
-        if analytics:
-            result['active_count'] += sum(r['status'] in ('pending', 'approved') for r in data['requests'])
         if leave:
             result['requests'].extend({
                 **r, 'person': dict(person), 'revision': record.revision,
@@ -157,3 +155,20 @@ async def put_assignment(command: AssignmentCommand, response: Response,
                          user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     await save_assignment(db, user, command)
     return await get_assignments(response, user, db)
+
+
+@router.get('/assignments/photos')
+async def assignment_photos(response: Response, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.employee_assignments import require_tasks
+    from app.services.employee_directory import colleague_handles
+    from app.services.hr_avatars import colleague_photos
+    from app.services.page_access import can_assign_tasks
+    require_tasks(user)
+    response.headers['Cache-Control'] = 'private, no-store'
+    accounts = await db.scalars(select(User).options(load_only(
+        User.id, User.email, User.name, User.page_access, User.is_active, User.deleted_at
+    )).where(
+        User.id != user.id, User.is_active.is_(True), User.deleted_at.is_(None)))
+    eligible = [(u.id, u.email, u.name) for u in accounts if can_assign_tasks(u)]
+    contacts = await run_in_threadpool(colleague_handles, eligible)
+    return await colleague_photos(contacts)

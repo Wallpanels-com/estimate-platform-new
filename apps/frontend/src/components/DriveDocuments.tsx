@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  Download,
   ArrowLeft,
   ArrowUpRight,
   FileText,
@@ -12,11 +13,85 @@ import { useQuery } from "@tanstack/react-query";
 import { hrQuery } from "../lib/hrQuery";
 import { safePreviewUrl, type PreviewRow } from "../lib/hrPreview";
 import { useAuth } from "../lib/auth";
-import { request, errorMessage } from "../lib/api";
+import { request, authorizedBlob, download, errorMessage } from "../lib/api";
 import { Dialog } from "./EmployeeRequestDialog";
 import "./drive-documents.css";
 
-type DriveFile = { id: string; name: string };
+type DriveFile = { id: string; name: string; local?: boolean };
+function PrivatePreview({ file, back }: { file: DriveFile; back: () => void }) {
+  const path = "/hr-preview/documents/files/" + encodeURIComponent(file.id);
+  const [view, setView] = useState<{ mime: string; body: string }>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const abort = new AbortController();
+    let url = "";
+    authorizedBlob(path + "?preview=true", { signal: abort.signal })
+      .then(async (blob) => {
+        const mime = blob.type.split(";")[0];
+        const text = mime === "text/plain" ? await blob.text() : "";
+        if (abort.signal.aborted) return;
+        if (
+          [
+            "application/pdf",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/gif",
+          ].includes(mime)
+        )
+          url = URL.createObjectURL(blob);
+        setView({ mime, body: url || text });
+      })
+      .catch(() => {
+        if (!abort.signal.aborted)
+          setError("Не удалось открыть файл. Проверьте доступ.");
+      });
+    return () => {
+      abort.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [path]);
+  return (
+    <div className="drive-preview">
+      <div className="drive-tools">
+        <button className="hrp-text-button" onClick={back}>
+          <ArrowLeft size={16} />
+          Все документы
+        </button>
+        <strong>{file.name}</strong>
+        <button
+          className="hrp-text-button"
+          onClick={() =>
+            void download(path, file.name).catch(() =>
+              setError("Не удалось скачать файл."),
+            )
+          }
+        >
+          <Download size={16} />
+          Скачать
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!view ? (
+        !error && <p role="status">Загрузка…</p>
+      ) : view.mime === "text/plain" ? (
+        <>
+          <span>
+            Предпросмотр текста
+            {file.name.toLowerCase().endsWith(".xlsx") ? " · первый лист" : ""}
+          </span>
+          <pre className="drive-text">{view.body}</pre>
+        </>
+      ) : !view.body ? (
+        <p>Скачайте файл, чтобы открыть его на устройстве.</p>
+      ) : view.mime === "application/pdf" ? (
+        <iframe className="drive-view" title={file.name} src={view.body} />
+      ) : (
+        <img className="drive-image" alt={file.name} src={view.body} />
+      )}
+    </div>
+  );
+}
 export function FolderLink({ row }: { row: PreviewRow }) {
   const url = safePreviewUrl(row.url);
   return url ? (
@@ -53,9 +128,12 @@ function FileIcon({ name }: { name: string }) {
 
 export function DriveDocuments({ row }: { row: PreviewRow }) {
   const [active, select] = useState<DriveFile | null>(null);
-  const files: DriveFile[] = Array.isArray(row.drive_files)
-    ? row.drive_files
-    : [];
+  const files: DriveFile[] = [
+    ...(Array.isArray(row.local_files)
+      ? row.local_files.map((f) => ({ ...f, local: true }))
+      : []),
+    ...(Array.isArray(row.drive_files) ? row.drive_files : []),
+  ];
   const folder = safePreviewUrl(row.url)?.match(
     /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]+)/,
   )?.[1];
@@ -70,7 +148,15 @@ export function DriveDocuments({ row }: { row: PreviewRow }) {
         }
       />
     ) : (
-      <p>Откройте документ по ссылке вверху.</p>
+      <p>
+        {row.url
+          ? "Откройте документ по ссылке вверху."
+          : "Документов пока нет"}
+      </p>
+    );
+  if (active?.local)
+    return (
+      <PrivatePreview key={active.id} file={active} back={() => select(null)} />
     );
   if (active) {
     const base =
@@ -124,18 +210,21 @@ export function StaffDocuments({ employee }: { employee: PreviewRow }) {
   const query = useQuery({
     ...hrQuery(user?.id, "documents", user?.hr_preview_sections),
     enabled:
-      !!employee.source_id &&
-      !!employee.source_row &&
+      (!!employee.staff_key ||
+        (!!employee.source_id && !!employee.source_row)) &&
       !!user?.hr_preview_sections?.includes("documents"),
   });
   if (!user?.hr_preview_sections?.includes("documents")) return null;
   const match = query.data?.rows.find(
     (r) =>
-      r.source_id === employee.source_id &&
-      r.source_tab === employee.source_tab &&
-      r.source_row === employee.source_row &&
-      r.employee_name === employee.name &&
-      r.url,
+      (employee.staff_key && r.staff_key === employee.staff_key) ||
+      (!r.staff_key &&
+        employee.source_row &&
+        r.source_id === employee.source_id &&
+        r.source_tab === employee.source_tab &&
+        r.source_row === employee.source_row &&
+        r.employee_name === employee.name &&
+        r.url),
   );
   return match ? (
     <section className="drive-staff">

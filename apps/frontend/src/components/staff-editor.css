@@ -206,3 +206,22 @@ dialog.roster-editor {
 .hrp-workspace .roster-dot[data-status="paused"] {
   background: #a86e21;
 }
+.roster-docs {
+  grid-column: 1/-1;
+  border-top: 1px solid #dee3de;
+  padding-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.roster-docs input[hidden] {
+  display: none;
+}
+.roster-docs > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  color: #4b6057;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

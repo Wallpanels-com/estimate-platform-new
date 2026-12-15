@@ -21,6 +21,20 @@ class DirectoryTests(TestCase):
         return resolve_employee(rows or [self.row], self.uid, login,
                                 self.links if bindings is None else bindings, allow_email=allow_email)
 
+    def test_only_unique_active_colleague_thumbnails(self):
+        from app.services import employee_directory as directory
+        row = dict(self.row, name='Test Person')
+        user = (self.uid, 'test', 'Test Person')
+        with patch.multiple(directory.settings, HR_PREVIEW_SYNC_ENABLED=True,
+                            ALLOW_SELF_REGISTRATION=False, EMPLOYEE_DIRECTORY_HANDLES='{}'), patch.object(
+                directory, 'get_section', return_value={'rows': [row]}) as read:
+            self.assertEqual(directory.colleague_handles([user]), self.links)
+            self.assertEqual(directory.colleague_handles([user, (uuid4(), 'other', 'Test Person')]), {})
+            read.return_value = {'rows': [row, row]}
+            self.assertEqual(directory.colleague_handles([user]), {})
+            read.return_value = {'rows': [dict(row, status='Inactive')]}
+            self.assertEqual(directory.colleague_handles([user]), {})
+
     def test_mixed_contact_and_limited_projection(self):
         self.assertEqual(self.resolve(), dict(display_name='Example', phone='+380000000000',
                           location='Украина', contact_email='Person@example.invalid', telegram='test_user',

@@ -38,6 +38,9 @@ class AsyncAdapter:
     async def scalars(self, query):
         return self.session.scalars(query)
 
+    async def delete(self, row):
+        self.session.delete(row)
+
     async def flush(self):
         self.session.flush()
 
@@ -98,7 +101,7 @@ class EmployeeAssignments(TestCase):
         self.assertTrue(self.client.post(self.path, json=move).json()['tasks'][0]['in_progress'])
         self.actor = self.author
         self.assertTrue(self.client.get(self.path).json()['tasks'][0]['in_progress'])
-        self.assertEqual(self.client.post(self.path, json=move).status_code, 409)
+        self.assertEqual(self.client.post(self.path, json=move).status_code, 403)
         self.assertEqual(self.mark(2, True).status_code, 403)
         self.actor = self.recipient
         self.assertFalse(self.mark(2, True).json()['tasks'][0]['in_progress'])
@@ -121,11 +124,30 @@ class EmployeeAssignments(TestCase):
         self.assertEqual(row['title'], 'Edited')
         self.actor = self.author
         self.assertTrue(self.client.get(self.path).json()['tasks'][0]['completed'])
+        self.assertEqual(self.mark(3, False).status_code, 403)
+        self.actor = self.recipient
         self.assertEqual(self.mark(3, False).status_code, 200)
+        self.actor = self.author
         self.assertEqual(self.save(revision=4, assignee_id=str(self.other.id)).status_code, 200)
         self.actor = self.recipient
         self.assertEqual(self.client.get(self.path).json()['tasks'], [])
         self.assertEqual(self.mark(5, True).status_code, 404)
+
+    def test_delete_and_move_permissions(self):
+        self.save()
+        remove = dict(action='assignment_delete', task_id=self.draft['task_id'], revision=1)
+        move = dict(remove, action='assignment_set', completed=False, in_progress=True)
+        self.assertEqual(self.client.post(self.path, json=move).status_code,403)
+        self.actor = self.other
+        self.assertEqual(self.client.post(self.path,json=remove).status_code,404)
+        self.actor = self.recipient
+        self.assertEqual(self.client.post(self.path,json=remove).status_code,403)
+        self.assertEqual(self.client.post(self.path,json=move).status_code,200)
+        self.actor = self.author
+        self.assertEqual(self.client.post(self.path,json=remove).status_code,409)
+        self.assertEqual(self.client.post(self.path,json=dict(remove,revision=2)).json()['tasks'],[])
+        self.actor = self.recipient
+        self.assertEqual(self.client.get(self.path).json()['tasks'],[])
 
     def test_authorization_and_private_fields(self):
         self.assertEqual(self.save().status_code, 200)

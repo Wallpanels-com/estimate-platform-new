@@ -83,3 +83,41 @@ def with_directory(state, entry):
     if 'avatar_handle' not in profile and entry['telegram']:
         profile['avatar_handle'] = entry['telegram']
     return {**state, 'profile': profile, 'directory': entry}
+
+
+def colleague_handles(accounts):
+    """Resolve display thumbnails only. These matches never authorize profile or file access."""
+    from collections import Counter, defaultdict
+
+    try:
+        bindings = json.loads(settings.EMPLOYEE_DIRECTORY_HANDLES or '{}')
+    except ValueError:
+        return {}
+    if not settings.HR_PREVIEW_SYNC_ENABLED or not isinstance(bindings, dict):
+        return {}
+    path = settings.HR_PREVIEW_SNAPSHOT_PATH or Path(settings.STORAGE_PATH) / 'hr-preview' / 'snapshot.json'
+    rows = get_section(path, 'employees')['rows']
+
+    def full_name(name):
+        return ' '.join((name or '').casefold().split())
+
+    active = defaultdict(list)
+    for row in rows:
+        if (row.get('source_id') == EMPLOYEES_ID and row.get('source_tab') == 'Main'
+                and _value(row, 'status').casefold() in ('active', 'paused')):
+            active[full_name(_value(row, 'name'))].append(contact_handle(row.get('phone')))
+    counts = Counter(full_name(name) for _, _, name in accounts)
+    result = {}
+    for user_id, login, name in accounts:
+        entry = resolve_employee(rows, user_id, login, bindings, allow_email=not settings.ALLOW_SELF_REGISTRATION)
+        handle = entry and entry['telegram']
+        # For managed accounts with a login instead of an email, only show
+        # the public portrait on a unique, exact full-name match.
+        key = full_name(name)
+        if (not entry and not settings.ALLOW_SELF_REGISTRATION and str(user_id) not in bindings
+                and not _EMAIL.fullmatch(login or '') and len(key.split()) >= 2
+                and counts[key] == 1 and len(active[key]) == 1 and active[key][0] not in bindings.values()):
+            handle = active[key][0]
+        if handle:
+            result[str(user_id)] = handle
+    return result

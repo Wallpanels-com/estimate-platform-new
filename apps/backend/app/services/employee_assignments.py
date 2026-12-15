@@ -70,8 +70,16 @@ async def save_assignment(db, actor, command):
                           .with_for_update().execution_options(populate_existing=True))
     if row is None:
         raise HTTPException(404, 'Задача не найдена.')
+    if command.action == 'assignment_set' and row.assignee_id != actor.id:
+        raise HTTPException(403, 'Статус изменяет только исполнитель.')
+    if command.action == 'assignment_delete' and row.author_id != actor.id:
+        raise HTTPException(403, 'Поручение удаляет только автор.')
     if row.revision != command.revision:
         raise HTTPException(409, 'Задача изменилась. Откройте её заново.')
+    if command.action == 'assignment_delete':
+        await db.delete(row)
+        await db.flush()
+        return
     if command.action == 'assignment_save':
         if row.author_id != actor.id:
             raise HTTPException(403, 'Условия задачи может изменить только автор.')
@@ -82,8 +90,6 @@ async def save_assignment(db, actor, command):
         for key, value in fields.items():
             setattr(row, key, value)
     else:
-        if command.completed and row.assignee_id != actor.id:
-            raise HTTPException(403, 'Выполнение отмечает ответственный.')
         if command.completed == bool(row.completed_at) and command.in_progress == row.in_progress:
             return
         row.in_progress = command.in_progress

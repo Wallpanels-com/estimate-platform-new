@@ -22,6 +22,7 @@ import { FieldContext } from "../lib/fieldContext";
 import { useI18n } from "../lib/i18n";
 
 export type Choice = {
+  icon?: ReactNode;
   value: string;
   label: string;
   disabled?: boolean;
@@ -271,6 +272,7 @@ export function ChoiceMenu({
           >
             <span>
               {item.create ? <Plus size={15} aria-hidden="true" /> : null}
+              {item.icon}
               {item.label}
             </span>
             {item.count !== undefined && (
@@ -292,12 +294,18 @@ export function ChoiceMenu({
 export default function Select({
   children,
   className = "",
+  renderIcon,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+}: SelectHTMLAttributes<HTMLSelectElement> & {
+  renderIcon?: (value: string, label: string) => ReactNode;
+}) {
   const field = useContext(FieldContext);
   const uid = useId();
   const native = useRef<HTMLSelectElement>(null);
-  const items = choices(children);
+  const items = choices(children).map((item) => ({
+    ...item,
+    icon: renderIcon?.(item.value, item.label),
+  }));
   const [current, setCurrent] = useState(
     String(props.value ?? props.defaultValue ?? items[0]?.value ?? ""),
   );
@@ -344,7 +352,10 @@ export default function Select({
         onKeyDown={(event) => c.onKeyDown(event)}
         onClick={() => (c.open ? c.close() : c.show())}
       >
-        <span>{selectedItem?.label || "—"}</span>
+        <span>
+          {selectedItem?.icon}
+          {selectedItem?.label || "—"}
+        </span>
         {selectedItem?.count !== undefined && (
           <span className="rc-count">{selectedItem.count}</span>
         )}

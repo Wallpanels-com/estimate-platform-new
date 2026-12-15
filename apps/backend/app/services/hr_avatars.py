@@ -268,6 +268,16 @@ async def _load(handles):
     await asyncio.wait([done], timeout=10)
 
 
+async def colleague_photos(contacts):
+    # Never send handles, phone numbers or other directory data to a task viewer.
+    available = _thumbnail.available(contacts)
+    missing = [handle for key, handle in contacts.items() if key not in available]
+    if missing:
+        await _load(missing)
+        available = _thumbnail.available(contacts)
+    return {key: portrait['image'] for key, portrait in available.items()}
+
+
 async def photos(path, numbers):
     handles = await asyncio.to_thread(roster, path)
     selected = {n: handles[n] for n in numbers if handles.get(n)}

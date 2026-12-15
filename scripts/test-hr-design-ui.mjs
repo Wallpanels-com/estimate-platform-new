@@ -713,10 +713,12 @@ try {
   await click("Для Марьяны 2");
   assert.equal(
     document.querySelectorAll("#hr3-navigation a").length,
-    8,
-    "Owner sees all eight active HR pages",
+    6,
+    "Owner sees six active HR pages",
   );
-  assert.equal(document.querySelector('#hr3-navigation a[href$="/compensation"]'), null);
+  for (const section of ["compensation", "analytics", "settings"]) {
+    assert.equal(document.querySelector(`#hr3-navigation a[href$="/${section}"]`), null);
+  }
   assert.ok(
     [...document.querySelectorAll("#hr3-navigation a")].every((link) =>
       new URL(link.href).pathname.startsWith("/hr-design/"),

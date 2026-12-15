@@ -86,11 +86,7 @@ export const patch = <T>(path: string, body: unknown) =>
   request<T>(path, { method: "PATCH", body: JSON.stringify(body) });
 export const remove = (path: string) =>
   request<void>(path, { method: "DELETE" });
-export async function download(
-  path: string,
-  filename: string,
-  options: RequestInit = {},
-) {
+export async function authorizedBlob(path: string, options: RequestInit = {}) {
   const response = await fetch(`${API_ORIGIN}/api/v1${path}`, {
     ...options,
     headers: {
@@ -107,7 +103,14 @@ export async function download(
       "The export could not be downloaded. Please try again.",
     );
   }
-  const url = URL.createObjectURL(await response.blob());
+  return response.blob();
+}
+export async function download(
+  path: string,
+  filename: string,
+  options: RequestInit = {},
+) {
+  const url = URL.createObjectURL(await authorizedBlob(path, options));
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;

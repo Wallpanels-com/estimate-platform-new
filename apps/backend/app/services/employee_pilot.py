@@ -156,6 +156,12 @@ def transition(previous, command, *, now=None):
     elif action == 'task_set':
         mark_task(data, command.task_id, command.completed, now, command.in_progress)
         title = 'Задача выполнена' if command.completed else ('Задача в работе' if command.in_progress else 'Задача к выполнению')
+    elif action == 'task_delete':
+        task = find(data['tasks'], str(command.task_id), 'Задача')
+        if task['category'] != 'personal':
+            raise HTTPException(403, 'Можно удалить только собственную задачу.')
+        data['tasks'].remove(task)
+        title = 'Личная задача удалена'
     elif action == 'task_create':
         if len(data['tasks']) >= 500:
             raise HTTPException(409, 'Достигнут лимит задач пилота.')

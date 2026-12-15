@@ -188,7 +188,35 @@ export function HRSourcePanel({
           <X size={18} />
         </button>
       </header>
-      {data ? (
+      {data?.section === "documents" ? (
+        <div className="docs-sources">
+          {data.sources.map((source) => (
+            <SourceAnchor key={source.id} url={source.url}>
+              <FileSpreadsheet size={20} />
+              <span>
+                {source.title}
+                <small>Реестр сотрудников и ссылки на личные папки</small>
+              </span>
+              <ExternalLink size={16} />
+            </SourceAnchor>
+          ))}
+          {data.employee_folder_url && (
+            <SourceAnchor url={data.employee_folder_url}>
+              <FolderOpen size={20} />
+              <span>
+                Employees · Google Диск
+                <small>Общая папка с документами сотрудников</small>
+              </span>
+              <ExternalLink size={16} />
+            </SourceAnchor>
+          )}
+          {data.can_upload_files && (
+            <p>
+              Файлы, добавленные в Estimate, хранятся в карточках сотрудников.
+            </p>
+          )}
+        </div>
+      ) : data ? (
         <HRSourceCatalog data={data} variant={variant} readings={readings} />
       ) : (
         <p role="status">{loading ? "Загрузка…" : "Нет данных"}</p>

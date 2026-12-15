@@ -149,6 +149,10 @@ function Cell({
 }) {
   const value = row[column.key],
     text = previewText(value);
+  if (column.key === "url" && row.staff_key && !text)
+    return (
+      <span>{row.office === "miami" ? "Estimate · Майами" : "Estimate"}</span>
+    );
   if (!text) return <span className="hrp-missing">—</span>;
   if (
     column.type === "link" ||
@@ -321,9 +325,9 @@ function PreviewWorkspace({
             ? (data?.rows || []).map((r): PreviewRow => ({
                 ...r,
                 file_count:
-                  Array.isArray(r.drive_files) && r.drive_files.length
-                    ? r.drive_files.length
-                    : undefined,
+                  (Array.isArray(r.drive_files) ? r.drive_files.length : 0) +
+                    (Array.isArray(r.local_files) ? r.local_files.length : 0) ||
+                  (r.staff_key && !r.url ? 0 : undefined),
               }))
             : data?.rows || [],
       [data?.rows, section, isArchive],
@@ -333,10 +337,13 @@ function PreviewWorkspace({
         section === "documents"
           ? [
               { key: "employee_name", label: "Сотрудник" },
-              ...(data?.rows.some((r) => Array.isArray(r.drive_files))
+              ...(data?.rows.some(
+                (r) =>
+                  Array.isArray(r.drive_files) || Array.isArray(r.local_files),
+              )
                 ? [{ key: "file_count", label: "Файлов" }]
                 : []),
-              { key: "url", label: "Папка документов", type: "url" },
+              { key: "url", label: "Хранилище", type: "url" },
             ]
           : (data?.columns || []).map((c) =>
               section === "employees" && c.key === "phone"
@@ -1470,9 +1477,7 @@ function DetailDrawer({
                 </dl>
               </section>
             )}
-            {section === "employees" && !miami && (
-              <StaffDocuments employee={row} />
-            )}
+            {section === "employees" && <StaffDocuments employee={row} />}
             {!!(row.source_url || source?.url) && (
               <section className="hrp-detail-source">
                 <h3>

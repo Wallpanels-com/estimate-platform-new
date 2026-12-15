@@ -86,6 +86,8 @@ export type EmployeeState = {
   activity: { id: string; kind: string; title: string; created_at: string }[];
 };
 export type EmployeeAction =
+  | { action: "task_delete"; task_id: string }
+  | { action: "assignment_delete"; task_id: string; revision: number }
   | {
       action: "request_create";
       type: LeaveType;

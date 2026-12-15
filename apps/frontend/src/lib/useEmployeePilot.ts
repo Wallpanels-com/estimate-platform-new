@@ -115,7 +115,9 @@ export function useEmployeePilot({
   const act: EmployeeAct = async (action, message = "Сохранено") => {
     if (submitting.current) return false;
     const shared =
-      action.action === "assignment_save" || action.action === "assignment_set";
+      action.action === "assignment_delete" ||
+      action.action === "assignment_save" ||
+      action.action === "assignment_set";
     if (shared ? !sharedEnabled : !enabled) return false;
     submitting.current = true;
     setError("");

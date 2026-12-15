@@ -7,7 +7,7 @@ from app.core.config import settings
 
 LEGACY_PAGES = ('estimates', 'quick_estimate', 'price_book', 'users', 'trash')
 HR_PREVIEW_SECTIONS = ('overview', 'recruitment', 'employees', 'leave', 'documents',
-                       'onboarding', 'analytics', 'settings')
+                       'onboarding',)
 HR_PREVIEW_PAGES = ('hr_workspace', *(f'hr_preview_{section}' for section in HR_PREVIEW_SECTIONS))
 EMPLOYEE_SECTIONS = ('overview', 'leave', 'tasks', 'documents', 'onboarding', 'profile')
 EMPLOYEE_PAGES = ('employee_pilot', *(f'employee_pilot_{s}' for s in EMPLOYEE_SECTIONS))
@@ -25,6 +25,8 @@ def effective_pages(grants):
 
 
 def can_view_hr_preview(user, section):
+    if section == "settings" and not getattr(user, "deleted_at", None):
+        return can_use_owner_preview(user)
     if section not in HR_PREVIEW_SECTIONS or not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
         return False
     if can_use_owner_preview(user):
@@ -74,7 +76,7 @@ def can_use_employee_pilot(user):
 
 
 def can_read_team(user):
-    return any(can_view_hr_preview(user, s) for s in ('leave', 'onboarding', 'documents', 'analytics'))
+    return any(can_view_hr_preview(user, s) for s in ('leave', 'onboarding', 'documents'))
 
 
 def can_view_hr_design(user):
@@ -159,7 +161,8 @@ async def authorize_request(user, db, request):
             return
         if re.fullmatch(r'/employee-pilot/team/[0-9a-f-]{36}', path) and method == 'POST' and can_view_hr_preview(user, 'leave'):
             return
-        if path == '/employee-pilot/assignments' and method in ('GET','POST'):
+        if ((path == '/employee-pilot/assignments' and method in ('GET', 'POST'))
+                or (path == '/employee-pilot/assignments/photos' and method == 'GET')):
             if not can_assign_tasks(user):
                 raise HTTPException(403, 'Раздел задач недоступен.')
             return
@@ -175,6 +178,9 @@ async def authorize_request(user, db, request):
             raise HTTPException(403, 'HR department 3 is not available for your account.')
         if method not in ('GET', 'HEAD'):
             raise HTTPException(405, 'HR department 3 is read-only.')
+        return
+    if (method == 'GET' and re.fullmatch(r'/hr-preview/documents/files/[0-9a-f-]{36}', path)
+            and can_view_hr_preview(user, 'documents')):
         return
     if path == '/hr-preview/documents/index' and method == 'POST':
         require_manager(user)

@@ -1,17 +1,12 @@
 import { TaskBoard, samples } from "./TaskBoard";
 import { useAuth } from "../lib/auth";
-import { Columns3, List } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { request } from "../lib/api";
+import { Columns3, List, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import {
-  CheckCircle2,
-  Flag,
-  Pencil,
-  Search,
-  Send,
-  RotateCcw,
-} from "lucide-react";
+import { CheckCircle2, Flag, Pencil, Search } from "lucide-react";
 import Select from "./Select";
-import { Field } from "./EmployeeRequestDialog";
+import { Field, Dialog } from "./EmployeeRequestDialog";
 import {
   employeeToday,
   type EmployeeTask,
@@ -26,11 +21,26 @@ import {
   type GroupBy,
 } from "../lib/employeeTasks";
 import type { EmployeeAct as Act } from "../lib/useEmployeePilot";
-import { previewDate } from "../lib/hrPreview";
+import { previewDate, previewInitials } from "../lib/hrPreview";
 import "./employee-tasks.css";
 
 type Common = { act: Act; busy: boolean };
 type Edit = (task: EmployeeTask) => void;
+
+function useColleaguePhotos(enabled: boolean) {
+  const { user } = useAuth();
+  const { data: photos } = useQuery({
+    queryKey: ["assignment-photos", user?.id],
+    queryFn: ({ signal }) =>
+      request<Record<string, string>>("/employee-pilot/assignments/photos", {
+        signal,
+      }),
+    enabled,
+    retry: false,
+    staleTime: 300000,
+  });
+  return photos;
+}
 
 export function Tasks({
   tasks: allTasks,
@@ -46,6 +56,7 @@ export function Tasks({
   setOutgoing: (value: boolean) => void;
 }) {
   const { user } = useAuth();
+  useColleaguePhotos(outgoing);
   const key = "estimate.board." + user?.id;
   const [board, setBoard] = useState(
     () => localStorage.getItem(key) !== "list",
@@ -68,7 +79,15 @@ export function Tasks({
         : t;
     }),
   );
-  const visible = demo && board ? [...allTasks, ...examples] : allTasks;
+  const visible =
+    demo && board
+      ? [
+          ...allTasks,
+          ...examples.filter(
+            (t) => localStorage.getItem(key + "." + t.id) !== "removed",
+          ),
+        ]
+      : allTasks;
   const own = visible.filter((t) => !t.outgoing);
   const sent = visible.filter((t) => t.outgoing);
   const tasks = outgoing ? sent : own;
@@ -156,11 +175,16 @@ export function Tasks({
       </div>
       {board ? (
         <TaskBoard
+          outgoing={outgoing}
           tasks={tasks.filter(matches)}
           act={act}
           busy={busy}
           edit={edit}
           search={!!needle}
+          removeExample={(id) => {
+            localStorage.setItem(key + "." + id, "removed");
+            setExamples((prev) => prev.filter((t) => t.id !== id));
+          }}
           onExample={(next) => {
             setExamples((prev) =>
               prev.map((item) => (item.id === next.id ? next : item)),
@@ -267,6 +291,7 @@ export function TaskRow({
   edit,
   today = employeeToday(),
 }: Common & { task: EmployeeTask; edit?: Edit; today?: string }) {
+  const [removing, confirm] = useState(false);
   const overdue = !!task.due_date && task.due_date < today && !task.completed;
   const priority = task.priority ?? "normal";
   const shared = task.category === "assignment";
@@ -288,17 +313,13 @@ export function TaskRow({
       completed ? "Задача выполнена" : "Задача возвращена в работу",
     );
   const checkbox = task.outgoing ? (
-    task.completed ? (
-      <button
-        className="ep-text-button ept-reopen"
-        disabled={busy}
-        onClick={() => mark(false)}
-      >
-        <RotateCcw size={13} /> Вернуть в работу
-      </button>
-    ) : (
-      <Send className="ept-sent" size={17} aria-hidden="true" />
-    )
+    <span className="ept-peer">
+      {task.completed
+        ? "Готово"
+        : task.in_progress
+          ? "В работе"
+          : "К выполнению"}
+    </span>
   ) : (
     <input
       type="checkbox"
@@ -380,6 +401,58 @@ export function TaskRow({
           )}
         </>
       )}
+      {edit && (task.outgoing || task.category === "personal") && (
+        <>
+          <button
+            type="button"
+            className="kb-delete"
+            aria-label={"Удалить задачу " + task.title}
+            disabled={busy}
+            onClick={() => confirm(true)}
+          >
+            <Trash2 size={16} />
+          </button>
+          {removing && (
+            <Dialog
+              title="Удалить задачу?"
+              error=""
+              busy={busy}
+              close={() => confirm(false)}
+            >
+              <p>{task.title}</p>
+              {task.outgoing && <p>Поручение исчезнет у вас и исполнителя.</p>}
+              <div className="kb-actions">
+                <button
+                  className="ep-button"
+                  disabled={busy}
+                  onClick={() => confirm(false)}
+                >
+                  Отмена
+                </button>
+                <button
+                  className="ep-button kb-danger"
+                  disabled={busy}
+                  onClick={() => {
+                    confirm(false);
+                    void act(
+                      task.outgoing
+                        ? {
+                            action: "assignment_delete",
+                            task_id: task.id,
+                            revision: task.revision!,
+                          }
+                        : { action: "task_delete", task_id: task.id },
+                      "Задача удалена",
+                    );
+                  }}
+                >
+                  Подтвердить удаление
+                </button>
+              </div>
+            </Dialog>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -399,6 +472,8 @@ export function TaskForm({
   people?: TaskAssignments["people"];
   onCreate: (sent: boolean) => void;
 }) {
+  const { user } = useAuth();
+  const photos = useColleaguePhotos(!!user && (!task || !!task.outgoing));
   const [assignee, setAssignee] = useState(task?.assignee_id ?? "");
   const [newId] = useState(() => crypto.randomUUID());
   const invalidAssignee = assignee
@@ -468,6 +543,18 @@ export function TaskForm({
         <Field label="Ответственный">
           <Select
             aria-label="Ответственный"
+            className="assignee-select"
+            renderIcon={(id, name) =>
+              id && id !== "none" && people?.some((p) => p.id === id) ? (
+                <span aria-hidden="true" className="assignee-avatar">
+                  {photos?.[id] ? (
+                    <img src={photos[id]} alt="" />
+                  ) : (
+                    previewInitials(name.split(" · ")[0])
+                  )}
+                </span>
+              ) : null
+            }
             value={assignee}
             onChange={(event) => setAssignee(event.target.value)}
           >

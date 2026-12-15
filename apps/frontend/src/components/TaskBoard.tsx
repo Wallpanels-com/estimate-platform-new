@@ -17,6 +17,7 @@ import {
   Circle,
   CircleDot,
   Flag,
+  Trash2,
   Pencil,
   UserRound,
 } from "lucide-react";
@@ -44,8 +45,7 @@ function withStage(task: Card, to: Stage): Card {
     completed_at: to === "done" ? new Date().toISOString() : null,
   };
 }
-const allowed = (task: Card, to: Stage) =>
-  stage(task) !== to && (!task.outgoing || to !== "done");
+const allowed = (task: Card, to: Stage) => !task.outgoing && stage(task) !== to;
 const days = () => planningDays(employeeToday());
 
 export function samples(outgoing: boolean): Card[] {
@@ -143,15 +143,16 @@ function Tile({
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: task.id,
-    disabled: busy,
+    disabled: busy || task.outgoing,
   });
   return (
     <button
       type="button"
       className="kb-card"
       ref={setNodeRef}
-      {...attributes}
+      {...(!task.outgoing ? attributes : {})}
       {...listeners}
+      data-outgoing={!!task.outgoing}
       aria-label={task.title}
       aria-haspopup="dialog"
       data-dragging={isDragging}
@@ -176,6 +177,8 @@ function Lane({
   busy: boolean;
   search: boolean;
 }) {
+  const [limit, more] = useState(10);
+  const done = col.id === "done";
   const disabled = !!moving && !allowed(moving, col.id);
   const { setNodeRef, isOver } = useDroppable({ id: col.id, disabled });
   return (
@@ -191,10 +194,7 @@ function Lane({
         {col.title}
         <span>{items.length}</span>
       </h2>
-      {moving?.outgoing && col.id === "done" ? (
-        <span className="kb-blocked">Завершает исполнитель</span>
-      ) : null}
-      {items.map((task) => (
+      {(done ? items.slice(0, limit) : items).map((task) => (
         <Tile
           key={task.id}
           task={task}
@@ -202,6 +202,20 @@ function Lane({
           open={() => open(task.id)}
         />
       ))}
+      {done && items.length > 10 && (
+        <div className="kb-more">
+          {limit < items.length && (
+            <button type="button" onClick={() => more(limit + 10)}>
+              Показать ещё {Math.min(10, items.length - limit)}
+            </button>
+          )}
+          {limit > 10 && (
+            <button type="button" onClick={() => more(10)}>
+              Свернуть
+            </button>
+          )}
+        </div>
+      )}
       {!items.length && !moving?.outgoing && (
         <div className="kb-blank">
           {search
@@ -216,20 +230,25 @@ function Lane({
 }
 
 export function TaskBoard({
+  outgoing,
   tasks,
   act,
   edit,
   busy,
   search,
+  removeExample,
   onExample,
 }: {
   tasks: Card[];
   act: EmployeeAct;
   edit: (task: EmployeeTask) => void;
   busy: boolean;
+  outgoing: boolean;
   search: boolean;
+  removeExample: (id: string) => void;
   onExample: (task: Card) => void;
 }) {
+  const [confirm, ask] = useState(false);
   const [opened, setOpened] = useState<string>();
   const [drag, setDrag] = useState<string>();
   const [pending, setPending] = useState<Card>();
@@ -272,6 +291,28 @@ export function TaskBoard({
       setPending(undefined);
     }
   };
+  const remove = async (t: Card) => {
+    if (lock.current || busy) return;
+    if (t.example) removeExample(t.id);
+    else {
+      lock.current = true;
+      try {
+        await act(
+          t.outgoing
+            ? {
+                action: "assignment_delete",
+                task_id: t.id,
+                revision: t.revision!,
+              }
+            : { action: "task_delete", task_id: t.id },
+          "Задача удалена",
+        );
+      } finally {
+        lock.current = false;
+      }
+    }
+    setOpened(undefined);
+  };
   const ordered = tasks.map((t) => (pending?.id === t.id ? pending : t));
   const blocked = busy || !!pending;
   return (
@@ -290,7 +331,7 @@ export function TaskBoard({
         <div className="kb-board" data-moving={!!moving}>
           {columns.map((col) => (
             <Lane
-              key={col.id}
+              key={col.id + String(search) + String(outgoing)}
               col={col}
               items={ordered
                 .filter((t) => stage(t) === col.id)
@@ -303,7 +344,10 @@ export function TaskBoard({
                     : byDeadline,
                 )}
               moving={moving}
-              open={setOpened}
+              open={(id) => {
+                ask(false);
+                setOpened(id);
+              }}
               busy={blocked}
               search={search}
             />
@@ -328,60 +372,131 @@ export function TaskBoard({
           error=""
         >
           <div className="kb-details">
-            <div className="kb-info">
-              <span>Ответственный</span>
-              <strong>{selected.outgoing ? selected.peer : "Я"}</strong>
-              {selected.peer && !selected.outgoing && (
-                <>
-                  <span>Поручил</span>
-                  <strong>{selected.peer}</strong>
-                </>
-              )}
-              <span>Срок</span>
-              <strong>
-                {selected.due_date
-                  ? previewDate(selected.due_date)
-                  : "Без срока"}
-              </strong>
-              <span>Приоритет</span>
-              <strong>{priorityLabel[selected.priority ?? "normal"]}</strong>
-            </div>
-            <div className="kb-status" role="group" aria-label="Статус задачи">
-              {columns.map(({ id, title, Icon }) => (
-                <button
-                  className="ep-button"
-                  type="button"
-                  key={id}
-                  aria-pressed={id === stage(selected)}
-                  disabled={blocked || !allowed(selected, id)}
-                  onClick={() => void move(selected, id)}
-                >
-                  <Icon size={16} />
-                  {title}
-                </button>
-              ))}
-            </div>
-            {selected.outgoing && !selected.completed && (
-              <span>Задачу завершает исполнитель.</span>
-            )}
-            {selected.example ? (
-              <span>Тестовая карточка. Уведомления не отправляются.</span>
+            {confirm ? (
+              <>
+                <p role="alert">
+                  {selected.outgoing
+                    ? "Удалить поручение у вас и исполнителя?"
+                    : "Удалить эту задачу?"}
+                </p>
+                <div className="kb-actions">
+                  <button
+                    className="ep-button"
+                    disabled={busy}
+                    onClick={() => ask(false)}
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    className="ep-button kb-danger"
+                    disabled={busy}
+                    onClick={() => void remove(selected)}
+                  >
+                    Подтвердить удаление
+                  </button>
+                </div>
+              </>
             ) : (
-              !selected.completed &&
-              (!selected.peer || selected.outgoing) && (
-                <button
-                  type="button"
-                  className="ep-button"
-                  disabled={blocked}
-                  onClick={() => {
-                    setOpened(undefined);
-                    edit(selected);
-                  }}
-                >
-                  <Pencil size={15} />
-                  Изменить задачу
-                </button>
-              )
+              <>
+                <dl className="kb-info">
+                  <dt>
+                    <UserRound size={16} />
+                    Ответственный
+                  </dt>
+                  <dd>{selected.outgoing ? selected.peer : "Я"}</dd>
+                  {selected.peer && !selected.outgoing && (
+                    <>
+                      <dt>
+                        <UserRound size={16} />
+                        Поручил
+                      </dt>
+                      <dd>{selected.peer}</dd>
+                    </>
+                  )}
+                  <dt>
+                    <CalendarDays size={16} />
+                    Срок
+                  </dt>
+                  <dd>
+                    {selected.due_date
+                      ? previewDate(selected.due_date)
+                      : "Без срока"}
+                  </dd>
+                  <dt>
+                    <Flag size={16} />
+                    Приоритет
+                  </dt>
+                  <dd>{priorityLabel[selected.priority ?? "normal"]}</dd>
+                  {selected.outgoing && (
+                    <>
+                      <dt>
+                        <CircleDot size={16} />
+                        Статус
+                      </dt>
+                      <dd className="kb-current" data-stage={stage(selected)}>
+                        {columns.find((c) => c.id === stage(selected))?.title}
+                      </dd>
+                    </>
+                  )}
+                </dl>
+                {!selected.outgoing && (
+                  <div
+                    className="kb-status"
+                    role="group"
+                    aria-label="Статус задачи"
+                  >
+                    {columns.map(({ id, title, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        data-stage={id}
+                        aria-pressed={id === stage(selected)}
+                        disabled={blocked || !allowed(selected, id)}
+                        onClick={() => void move(selected, id)}
+                      >
+                        <Icon size={16} />
+                        {title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {selected.example && <span>Пример · виден только вам</span>}
+                {(selected.example ||
+                  selected.outgoing ||
+                  selected.category === "personal" ||
+                  (!selected.completed &&
+                    selected.category === "onboarding")) && (
+                  <div className="kb-actions">
+                    {(selected.example ||
+                      selected.outgoing ||
+                      selected.category === "personal") && (
+                      <button
+                        type="button"
+                        className="kb-delete"
+                        disabled={blocked}
+                        onClick={() => ask(true)}
+                      >
+                        <Trash2 size={15} />
+                        Удалить задачу
+                      </button>
+                    )}
+                    {!selected.example && !selected.completed && (
+                      <button
+                        type="button"
+                        className="ep-button"
+                        disabled={blocked}
+                        onClick={() => {
+                          setOpened(undefined);
+                          edit(selected);
+                        }}
+                      >
+                        <Pencil size={15} />
+                        Изменить задачу
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </Dialog>
