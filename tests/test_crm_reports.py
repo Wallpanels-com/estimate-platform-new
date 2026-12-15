@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.services.page_access import authorize_request
 from app.services.sales.report_archive import (
     archive,
+    space_available,
     events,
     path,
     project,
@@ -264,6 +265,24 @@ class Reports(TestCase):
 
 
 class Archive(IsolatedAsyncioTestCase):
+    def test_volume_guards_leave_headroom_for_live_calendars(self):
+        mib = 1024**2
+        disk = SimpleNamespace(total=1024*mib, free=300*mib)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(settings, "STORAGE_PATH", tmp),
+            patch("app.services.sales.report_archive.shutil.disk_usage", return_value=disk),
+        ):
+            self.assertTrue(space_available(bulk=True))
+            disk.free = 230*mib
+            self.assertFalse(space_available(bulk=True))
+            self.assertTrue(space_available())
+            disk.free = 210*mib
+            self.assertFalse(space_available())
+            disk.total = 16*1024*mib
+            disk.free = 1024*mib
+            self.assertFalse(space_available())
+
     async def test_replay_filter_and_disk_guard(self):
         with (
             tempfile.TemporaryDirectory() as tmp,

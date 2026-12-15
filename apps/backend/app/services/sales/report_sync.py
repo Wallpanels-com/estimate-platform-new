@@ -319,6 +319,8 @@ async def poll_reports(c):
             if not space_available():
                 await asyncio.sleep(300)
                 return
+            if name not in ("calendar", "deal_fields") and not space_available(bulk=True):
+                continue
             state, due = progress(name)
             if due > time.time():
                 continue
@@ -349,7 +351,7 @@ def capture_activity(rows, thread, cid):
     without issuing another request or scheduling a PostgreSQL job.
     """
     try:
-        if not space_available():
+        if not space_available(bulk=True):
             return
         projected = [
             project(r, thread, cid)

@@ -40,11 +40,23 @@ def path():
     )
 
 
-def space_available():
+def limits(usage):
+    # On a 1 GiB mount a fixed 1 GiB reserve disables even the first calendar.
+    # Keep at least 1/5 of the entire volume plus a WAL / page-write margin.
+    reserve = min(RESERVE, max(192 * MIB, usage.total // 5))
+    cap = min(MAX_BYTES, usage.total // 12)
+    return reserve, cap
+
+
+def space_available(bulk=False):
     f = path()
     root = next(p for p in f.parents if p.exists())
-    return shutil.disk_usage(root).free > RESERVE + 16 * MIB and (
-        not f.exists() or f.stat().st_size < MAX_BYTES - 4 * MIB
+    usage = shutil.disk_usage(root)
+    reserve, cap = limits(usage)
+    # Stop bulk imports before current calendar and field lookups get blocked.
+    margin = (20 if bulk else 4) * MIB
+    return usage.free > reserve + 16 * MIB + margin and (
+        not f.exists() or f.stat().st_size < cap - margin
     )
 
 
@@ -68,7 +80,8 @@ def archive(write=False):
         if write:
             db.execute("pragma journal_mode=wal")
             size = db.execute("pragma page_size").fetchone()[0]
-            db.execute(f"pragma max_page_count={MAX_BYTES // size}")
+            _, cap = limits(shutil.disk_usage(f.parent))
+            db.execute(f"pragma max_page_count={cap // size}")
             db.execute("pragma journal_size_limit=4194304")
             if not db.execute("pragma user_version").fetchone()[0]:
                 db.executescript(SCHEMA + "PRAGMA user_version=1;")

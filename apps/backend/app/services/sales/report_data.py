@@ -140,7 +140,7 @@ def assemble(book, lookups, deals, changes, live):
         def done(k):
             return state.get(k, {}).get("complete")
 
-        if not space_available():
+        if not space_available(bulk=True):
             book.meta["errors"].append("storage")
         pending = (
             db.execute("select count(*) from threads where due is not null").fetchone()[
