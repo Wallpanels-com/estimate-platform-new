@@ -419,3 +419,31 @@
   max-height: 200px;
   overflow: auto;
 }
+
+.rc-google-dialog {
+  width: min(590px, 94vw);
+}
+.rc-google {
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+}
+.rc-google strong {
+  font-size: 16px;
+}
+.rc-google .rc-row {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.rc-google p {
+  margin: 0;
+  color: #49554e;
+  line-height: 1.5;
+}
+.rc-google .rc-row span,
+.rc-google [role="status"] {
+  color: #266044;
+}
+.rc-google [role="alert"] {
+  color: #9e3827;
+}

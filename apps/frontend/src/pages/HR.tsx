@@ -6,6 +6,7 @@ import VacancySource, {
   type SheetConfig,
 } from "../components/VacancySource";
 import { HireCandidate } from "../components/StaffEditor";
+import GmailConnect from "../components/GmailConnect";
 import { MailTab, HistoryTab } from "../components/RecruitmentTools";
 import CandidateInterview from "../components/CandidateInterview";
 
@@ -580,6 +581,7 @@ function Board({
               {incoming.name} · +{incoming.count}
             </Button>
           )}
+          {workspace && <GmailConnect />}
           {workspace && (
             <button
               className="hrp-text-button"

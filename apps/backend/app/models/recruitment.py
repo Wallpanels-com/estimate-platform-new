@@ -9,6 +9,7 @@ class Mailbox(Base):
     __tablename__ = 'hr_mailbox'
     sender: Mapped[str] = mapped_column(String(100), primary_key=True)
     credential: Mapped[str] = mapped_column(Text)
+    google_pending: Mapped[str | None] = mapped_column(Text)
 
 
 class MailTemplate(Base):

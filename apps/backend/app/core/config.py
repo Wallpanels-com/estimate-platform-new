@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = Field(default="", repr=False)
     MANUAL_IMPORT_GROQ_API_KEY: str = Field(default="", repr=False)
     MANUAL_IMPORT_AI_MODEL: str = "openai/gpt-oss-120b"
+    HR_GOOGLE_CLIENT_ID: str = ""
+    HR_GOOGLE_CLIENT_SECRET: str = Field(default="", repr=False)
+    HR_GOOGLE_REDIRECT_URI: str = "https://estimate-platform-production.up.railway.app/api/v1/hr/recruitment/google/callback"
     HR_SMTP_HOST: str = "smtp.gmail.com"
     HR_SMTP_PASSWORD: str = Field(default="", repr=False)
     HR_AI_MODEL: str = "openai/gpt-oss-120b"

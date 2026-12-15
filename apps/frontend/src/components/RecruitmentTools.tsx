@@ -1,3 +1,4 @@
+import GmailConnect from "./GmailConnect";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Send, Check, Mail, FilePenLine } from "lucide-react";
@@ -21,6 +22,7 @@ type Inbox = {
   sender: string;
   connected: boolean;
   can_reconnect: boolean;
+  oauth_ready: boolean;
   host: string;
   template: (Letter & { revision: number }) | null;
   items: Message[];
@@ -325,9 +327,13 @@ export function MailTab({
         >
           <summary>
             {reconnect
-              ? ru
-                ? "Новый пароль приложения"
-                : "New app password"
+              ? data.oauth_ready
+                ? ru
+                  ? "Переподключить Gmail"
+                  : "Reconnect Gmail"
+                : ru
+                  ? "Новый пароль приложения"
+                  : "New app password"
               : ru
                 ? "Подключить Gmail"
                 : "Connect Gmail"}
@@ -335,42 +341,49 @@ export function MailTab({
           <div className="rc-setup">
             {user?.can_manage_access ? (
               <>
-                <a
-                  className="rc-feed"
-                  href="https://myaccount.google.com/apppasswords"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {ru ? "Создать пароль приложения" : "Create app password"} ↗
-                </a>
-                <Field
-                  label={
-                    ru
-                      ? "Пароль приложения · " + data.host
-                      : "App password · " + data.host
-                  }
-                >
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="xxxx xxxx xxxx xxxx"
-                    value={secret}
-                    onChange={(e) => setSecret(e.target.value)}
-                  />
-                </Field>
-                <Button
-                  disabled={!secret || busy}
-                  onClick={() =>
-                    void run(async () => {
-                      setSecret("");
-                      await post(path + "/account", { secret });
-                      setReconnect(false);
-                      notify(ru ? "Почта подключена" : "Mailbox connected");
-                    })
-                  }
-                >
-                  {ru ? "Подключить" : "Connect"}
-                </Button>
+                {data.oauth_ready ? (
+                  <GmailConnect inline />
+                ) : (
+                  <>
+                    <a
+                      className="rc-feed"
+                      href="https://myaccount.google.com/apppasswords"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {ru ? "Создать пароль приложения" : "Create app password"}{" "}
+                      ↗
+                    </a>
+                    <Field
+                      label={
+                        ru
+                          ? "Пароль приложения · " + data.host
+                          : "App password · " + data.host
+                      }
+                    >
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder="xxxx xxxx xxxx xxxx"
+                        value={secret}
+                        onChange={(e) => setSecret(e.target.value)}
+                      />
+                    </Field>
+                    <Button
+                      disabled={!secret || busy}
+                      onClick={() =>
+                        void run(async () => {
+                          setSecret("");
+                          await post(path + "/account", { secret });
+                          setReconnect(false);
+                          notify(ru ? "Почта подключена" : "Mailbox connected");
+                        })
+                      }
+                    >
+                      {ru ? "Подключить" : "Connect"}
+                    </Button>
+                  </>
+                )}
               </>
             ) : ru ? (
               "Владелец платформы ещё не подключил почту."

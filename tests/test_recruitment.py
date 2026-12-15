@@ -143,6 +143,133 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(restored['archived'])
             self.assertEqual(restored['count'], 3)
 
+    async def test_google_flow_is_single_use_and_does_not_replace_on_failure(self):
+        from app.services import hr_gmail as google
+        from urllib.parse import parse_qs, urlsplit
+        import httpx
+        profile = {'email': 'info@wallpanels.com', 'email_verified': True}
+        grants = {'access_token':'test-access', 'refresh_token':'private-test-refresh',
+                  'scope': 'openid email ' + google.SEND}
+        calls = []
+
+        def endpoint(req):
+            calls.append(req.url)
+            if req.url == google.TOKEN:
+                params = parse_qs(req.content.decode())
+                self.assertEqual(google._digest(params['code_verifier'][0]), challenge)
+                return httpx.Response(200, json=grants)
+            self.assertEqual(req.url, google.INFO)
+            self.assertEqual(req.headers['Authorization'], 'Bearer test-access')
+            return httpx.Response(200, json=profile)
+
+        async with self.db.begin() as db:
+            owner = User(name='QA',email='test@example.org',password_hash='-')
+            db.add(owner)
+            await db.flush()
+        async def start():
+            async with self.db() as db:
+                response = await api.google_start(Response(), owner, db)
+                values = parse_qs(urlsplit(response['url']).query)
+                self.assertEqual(set(values['scope'][0].split()), {'openid', 'email', google.SEND})
+                self.assertEqual(values['access_type'], ['offline'])
+                self.assertEqual(values['code_challenge_method'], ['S256'])
+                self.assertNotIn('client_secret', values)
+                return values['state'][0], values['code_challenge'][0]
+
+        async def finish(state, code='qa-code'):
+            async with self.db.begin() as db:
+                return await google.finish(db, state, code)
+
+        with patch.object(settings, 'HR_GOOGLE_CLIENT_ID', 'test'), \
+             patch.object(settings, 'HR_GOOGLE_CLIENT_SECRET', 'server-only'), \
+             patch.object(settings, 'ACCESS_MANAGER_USER_ID', owner.id), \
+             patch.object(google, '_client', lambda: httpx.AsyncClient(transport=httpx.MockTransport(endpoint))):
+            async with self.db() as db:
+                with self.assertRaises(HTTPException) as e:
+                    await api.google_start(Response(), SimpleNamespace(id=uuid4(),is_active=True), db)
+                self.assertEqual(e.exception.status_code, 403)
+            old, _ = await start()
+            state, challenge = await start()
+            self.assertEqual(await finish(old), 'expired')
+            self.assertEqual(await finish('forged'), 'expired')
+            self.assertEqual(calls, [])
+            self.assertEqual(await finish(state), 'wrong')
+            self.assertEqual(await finish(state), 'expired')
+            profile.update(email=api.SENDER, email_verified=False)
+            state, challenge = await start()
+            self.assertEqual(await finish(state), 'wrong')
+            profile.update(email_verified=True)
+            state, challenge = await start()
+            self.assertEqual(await finish(state), 'connected')
+            state, challenge = await start()
+            self.assertEqual(await finish(state, ''), 'cancelled')
+            state, challenge = await start()
+            grants.update(scope='openid email')
+            self.assertEqual(await finish(state), 'permission')
+            state, challenge = await start()
+            with patch.object(google, 'TTL', -1):
+                self.assertEqual(await finish(state), 'expired')
+            async with self.db() as db:
+                box = await db.get(Mailbox,api.SENDER)
+                self.assertNotIn('private-test-refresh',box.credential)
+                self.assertEqual(google.refresh_token(box),'private-test-refresh')
+                self.assertNotIn(state,box.google_pending)
+                self.assertTrue((await api.google_status(Response(), owner, db))['google_connected'])
+
+    async def test_gmail_reservation_refresh_and_revocation(self):
+        import base64
+        import json
+        from email.parser import BytesParser
+        from email.policy import default
+        import httpx
+        from app.services import hr_gmail as google
+        rows,_=feed.parse_leads(DATA)
+        async with self.db.begin() as db:
+            await feed.import_leads(db,rows)
+            ident = await db.scalar(select(Candidate.id))
+            db.add(Mailbox(sender=api.SENDER,credential=google._pack('test-refresh')))
+        messages = []
+        state = 'ok'
+        def handle(req):
+            if req.url == google.TOKEN:
+                self.assertIn(b'refresh_token=test-refresh',req.content)
+                if state=='revoked':
+                    return httpx.Response(400,json={'error':'invalid_grant'})
+                return httpx.Response(200,json={'access_token':'temporary'})
+            self.assertEqual(req.url,google.OUTBOX)
+            self.assertEqual(req.headers['Authorization'],'Bearer temporary')
+            raw = base64.urlsafe_b64decode(json.loads(req.content)['raw'])
+            messages.append(BytesParser(policy=default).parsebytes(raw))
+            if state=='timeout':
+                raise httpx.ReadTimeout('test')
+            return httpx.Response(200,json={'id':'mail-1'})
+        async def send(body):
+            async with self.db() as db:
+                letter=api.Send(subject='Тема',body=body,recipient='qa@example.org',version=1)
+                return await api.send(ident,letter,SimpleNamespace(name='HR'),db)
+        with patch.object(google, '_client', lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))), \
+             patch.object(api, 'transport') as smtp:
+            self.assertEqual((await send('Привет'))['state'],'sent')
+            self.assertEqual(messages[0]['From'],google.SENDER)
+            self.assertEqual(messages[0]['To'],'qa@example.org')
+            self.assertEqual(messages[0]['Subject'],'Тема')
+            self.assertEqual(messages[0].get_content().strip(),'Привет')
+            with self.assertRaises(HTTPException):
+                await send('Привет')
+            state = 'timeout'
+            with self.assertRaises(HTTPException):
+                await send('Second')
+            with self.assertRaises(HTTPException):
+                await send('Second')
+            state = 'revoked'
+            with self.assertRaises(HTTPException):
+                await send('Third')
+            self.assertEqual(len(messages), 2)
+            smtp.assert_not_called()
+            async with self.db() as db:
+                self.assertFalse(google.refresh_token(await db.get(Mailbox,api.SENDER)))
+                self.assertEqual(set(await db.scalars(select(Outgoing.state))),{'sent','unknown','failed'})
+
     async def test_assignment_boundaries(self):
         async with self.db.begin() as db:
             a,b,c=[User(name=n,email=n+'@example.org',password_hash='-',page_access=['employee_pilot','employee_pilot_tasks']) for n in 'abc']

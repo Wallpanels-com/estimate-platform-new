@@ -11,7 +11,10 @@ from typing import Literal
 import re
 
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Depends, HTTPException, Response
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Response, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from app.services import hr_gmail as gmail
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, EmailStr
 from sqlalchemy import select, text
 from starlette.concurrency import run_in_threadpool
@@ -26,7 +29,7 @@ from app.services.hr_messages import check_shared, vacancy_letter, save_shared
 from app.services.recruitment import LINK, VACANCY, health, wait_for_feed, feeds
 
 router = APIRouter(prefix='/hr/recruitment', tags=['Recruitment'])
-SENDER = 'hr@wallpanels.com'
+SENDER = gmail.SENDER
 
 
 def cipher():
@@ -38,7 +41,7 @@ async def password(db):
     if settings.HR_SMTP_PASSWORD:
         return settings.HR_SMTP_PASSWORD
     stored = await db.get(Mailbox, SENDER)
-    if stored:
+    if stored and not stored.credential.startswith(gmail.PREFIX):
         try:
             return cipher().decrypt(stored.credential.encode()).decode()
         except InvalidToken:
@@ -81,10 +84,64 @@ async def feed(response:Response, after:str='', user=Depends(get_current_user), 
     return {**health,'feeds':{key:dict(value) for key,value in feeds.items()},'url':LINK,'vacancy_id':VACANCY,'enabled':settings.HR_PREVIEW_SYNC_ENABLED}
 
 
+def mailbox_state(box):
+    linked = bool(gmail.refresh_token(box))
+    return {'oauth_ready': gmail.configured(), 'google_connected': linked,
+            'connection_id': hashlib.sha256(box.credential.encode()).hexdigest()[:20] if linked else None}
+
+
+@router.get('/google')
+async def google_status(response: Response, user=Depends(get_current_user), db=Depends(get_db)):
+    require_manager(user)
+    response.headers['Cache-Control'] = 'no-store'
+    return mailbox_state(await db.get(Mailbox, SENDER))
+
+
+@router.post('/google')
+async def google_start(response: Response, user=Depends(get_current_user), db=Depends(get_db)):
+    require_manager(user)
+    response.headers['Cache-Control'] = 'no-store'
+    url = await gmail.start(db, user)
+    await db.commit()
+    return {'url': url, 'ttl': gmail.TTL}
+
+
+_GOOGLE_RESULTS = {
+    'connected': 'Почта hr@wallpanels.com подключена. Вернитесь в Estimate.',
+    'expired': 'Ссылка устарела. Начните подключение заново в Estimate.',
+    'wrong': 'Выберите hr@wallpanels.com. Другой адрес подключить нельзя.',
+    'cancelled': 'Подключение отменено. Почта не изменена.',
+    'permission': 'Нужно разрешить отправку писем. Повторите подключение в Estimate.',
+    'failed': 'Подключить почту не удалось. Повторите подключение в Estimate.',
+}
+_PRIVATE = {'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'}
+
+
+@router.get('/google/callback', include_in_schema=False)
+async def google_callback(request: Request, db=Depends(get_db)):
+    # One-time, server-held PKCE grant. The HR browser can differ from the owner's.
+    params = request.query_params
+    request.scope['query_string'] = b''
+    result = await gmail.finish(db, params.get('state', ''), '' if 'error' in params else params.get('code', ''))
+    await db.commit()
+    return RedirectResponse('/api/v1/hr/recruitment/google/result/' + result, 303, headers=_PRIVATE)
+
+
+@router.get('/google/result/{result}', include_in_schema=False)
+async def google_result(result: str):
+    message = _GOOGLE_RESULTS.get(result, _GOOGLE_RESULTS['failed'])
+    return HTMLResponse(f"""<!doctype html><html lang="ru"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Estimate · Gmail</title><style>body{{font:17px/1.5 system-ui;color:#233c32;
+        max-width:460px;margin:18vh auto;padding:24px}}h1{{font-size:24px}}</style>
+        <h1>Estimate · Gmail</h1><p>{message}</p></html>""", headers={
+            **_PRIVATE, 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"})
+
+
 @router.post('/account')
 async def connect(data: Account, user=Depends(get_current_user), db=Depends(get_db)):
     require_manager(user)
-    if settings.HR_SMTP_PASSWORD:
+    if settings.HR_SMTP_PASSWORD or gmail.refresh_token(await db.get(Mailbox, SENDER)):
         raise HTTPException(409,'Почта настроена на сервере.')
     secret = data.secret.get_secret_value().strip()
     if settings.HR_SMTP_HOST == 'smtp.gmail.com':
@@ -113,7 +170,9 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
     draft=await db.get(CandidateMessage, ident)
     personal=draft and draft.template_revision == (template.revision if template else 0)
     items=await db.scalars(select(Outgoing).where(Outgoing.candidate_id==ident).order_by(Outgoing.created_at.desc()))
-    return {'sender':SENDER,'connected':bool(await password(db)),'host':settings.HR_SMTP_HOST,
+    status = mailbox_state(await db.get(Mailbox, SENDER))
+    return {'sender':SENDER,'connected':status['google_connected'] or bool(await password(db)),
+            'google_connected':status['google_connected'], 'oauth_ready':status['oauth_ready'], 'host':settings.HR_SMTP_HOST,
             'can_reconnect':is_access_manager(user) and not settings.HR_SMTP_PASSWORD,
             'template':vacancy_letter(c.vacancy_id,template),
             'personal':draft.body if personal else None,
@@ -188,8 +247,10 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
         record = await db.get(Interview, ident)
         if not record or links != [token(record,'invite')]:
             raise HTTPException(409,'Проверьте ссылку на интервью в карточке кандидата.')
-    secret=await password(db)
-    if not secret:
+    mailbox = await db.get(Mailbox, SENDER)
+    refresh = gmail.refresh_token(mailbox)
+    secret = None if refresh else await password(db)
+    if not refresh and not secret:
         raise HTTPException(409,'Сначала подключите почту.')
     digest=hashlib.sha256('\0'.join([str(ident),data.recipient.casefold(),' '.join(data.body.split())]).encode()).hexdigest()
     item=await db.scalar(select(Outgoing).where(Outgoing.digest==digest))
@@ -213,15 +274,25 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
     msg['Subject']=data.subject
     msg['Message-ID']=make_msgid(domain='wallpanels.com')
     msg.set_content(data.body)
-    # Persist the unique reservation before crossing the SMTP boundary.
+    # Persist the unique reservation before sending via either transport.
     await db.commit()
     try:
-        await run_in_threadpool(transport,secret,msg)
+        if refresh:
+            await gmail.deliver(refresh, msg)
+        else:
+            await run_in_threadpool(transport,secret,msg)
         item.state='sent'
-    except (smtplib.SMTPAuthenticationError,smtplib.SMTPRecipientsRefused,
+    except gmail.Reconnect:
+        from sqlalchemy import update
+        await db.execute(update(Mailbox).where(Mailbox.sender == SENDER, Mailbox.credential == mailbox.credential)
+                         .values(credential=''))
+        item.state = 'failed'
+        await db.commit()
+        raise HTTPException(409, 'Google отклонил доступ. Администратору нужно переподключить Gmail.') from None
+    except (gmail.Rejected,smtplib.SMTPAuthenticationError,smtplib.SMTPRecipientsRefused,
             smtplib.SMTPSenderRefused,smtplib.SMTPDataError,ConnectionRefusedError):
         item.state='failed'
-    except (OSError,ValueError):
+    except (httpx.HTTPError,OSError,ValueError,AttributeError):
         item.state='unknown'
     await db.commit()
     if item.state!='sent':
