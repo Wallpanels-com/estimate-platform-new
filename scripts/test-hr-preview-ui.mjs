@@ -578,6 +578,8 @@ try {
   );
   await render("overview");
   const overview = document.querySelector(".hrp-overview");
+  assert.equal(document.querySelector(".hrp-header-actions"),null);
+  assert.equal(document.querySelector(".hrp-asof"),null);
   assert.ok(overview.querySelector('a[href="/hr-preview/employees?view=map"]'));
   assert.doesNotMatch(overview.textContent, /Hidden recruitment|Past absence/);
   const upcoming = overview.querySelector(".hrp-upcoming");

@@ -195,7 +195,10 @@ def _source_health(item, clock, captured):
     }.get(error) if isinstance(error, str) else None
     if not code and (error or state in {'stale', 'error', 'unavailable'}):
         code = 'read_failed'
-    if not code and clock - (_timestamp(item.get('last_success_at')) or captured) > timedelta(days=1):
+    # Only scheduled reads can miss a daily refresh. A successful manual import
+    # has a real as-of date, and no promise that the server will poll it.
+    imported = item.get('mode') == 'connector_readonly' and _timestamp(item.get('last_success_at'))
+    if not code and not imported and clock - (_timestamp(item.get('last_success_at')) or captured) > timedelta(days=1):
         code = 'delayed'
     if code and state in {'ready', 'partial'}:
         state = 'stale'

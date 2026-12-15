@@ -478,65 +478,71 @@ function PreviewWorkspace({
     <section className="hrp-workspace" aria-labelledby="hrp-page-title">
       <header className="hrp-header">
         <h1 id="hrp-page-title">{details.title}</h1>
-        <span className="hrp-asof">
-          {miami && data?.as_of ? (
-            <span className={data.stale ? "hs-warning" : undefined}>
-              {data.stale ? "Последние данные" : "Проверено"}{" "}
-              {previewDate(data.as_of, true)}
+        {section !== "overview" && (
+          <>
+            <span className="hrp-asof">
+              {miami && data?.as_of ? (
+                <span className={data.stale ? "hs-warning" : undefined}>
+                  {data.stale ? "Последние данные" : "Проверено"}{" "}
+                  {previewDate(data.as_of, true)}
+                </span>
+              ) : sync.failed ? (
+                <span className="hs-warning">Нет связи с обновлением</span>
+              ) : (
+                <SourceStatus
+                  data={data}
+                  checkedAt={sync.progress?.checked_at}
+                />
+              )}
             </span>
-          ) : sync.failed ? (
-            <span className="hs-warning">Нет связи с обновлением</span>
-          ) : (
-            <SourceStatus data={data} checkedAt={sync.progress?.checked_at} />
-          )}
-        </span>
-        <div className="hrp-header-actions">
-          {section === "documents" && user?.can_manage_access && (
-            <DocumentImport reload={() => void query.refetch()} />
-          )}
-          {section === "employees" && (
-            <button
-              className="roster-action roster-primary"
-              onClick={() => setEditor({})}
-            >
-              <UserPlus size={16} />
-              Добавить сотрудника
-            </button>
-          )}
-          {section !== "settings" && !!data?.sources.length && (
-            <button
-              className="hrp-text-button"
-              onClick={() => setSourceOpen((v) => !v)}
-              aria-expanded={sourceOpen}
-              aria-controls="hrp-source-panel"
-            >
-              Источники
-            </button>
-          )}
-          {data &&
-            data.state !== "unavailable" &&
-            data.state !== "error" &&
-            (data.rows.length > 0 || data.metrics.length > 0) && (
-              <button
-                className="hrp-button"
-                disabled={exporting}
-                onClick={() => void exportRows()}
-                title={
-                  section === "employees"
-                    ? "Скачать реестр без архива"
-                    : "Скачать все записи Google Sheets без фильтров"
-                }
-              >
-                <Download size={16} />
-                {exporting
-                  ? "Экспорт…"
-                  : pilot &&
-                      ["leave", "overview", "analytics"].includes(section)
-                    ? "Excel из таблиц"
-                    : "Скачать Excel"}
-              </button>
-            )}
-        </div>
+            <div className="hrp-header-actions">
+              {section === "documents" && user?.can_manage_access && (
+                <DocumentImport reload={() => void query.refetch()} />
+              )}
+              {section === "employees" && (
+                <button
+                  className="roster-action roster-primary"
+                  onClick={() => setEditor({})}
+                >
+                  <UserPlus size={16} />
+                  Добавить сотрудника
+                </button>
+              )}
+              {section !== "settings" && !!data?.sources.length && (
+                <button
+                  className="hrp-text-button"
+                  onClick={() => setSourceOpen((v) => !v)}
+                  aria-expanded={sourceOpen}
+                  aria-controls="hrp-source-panel"
+                >
+                  Источники
+                </button>
+              )}
+              {data &&
+                data.state !== "unavailable" &&
+                data.state !== "error" &&
+                (data.rows.length > 0 || data.metrics.length > 0) && (
+                  <button
+                    className="hrp-button"
+                    disabled={exporting}
+                    onClick={() => void exportRows()}
+                    title={
+                      section === "employees"
+                        ? "Скачать реестр без архива"
+                        : "Скачать все записи Google Sheets без фильтров"
+                    }
+                  >
+                    <Download size={16} />
+                    {exporting
+                      ? "Экспорт…"
+                      : pilot && ["leave", "analytics"].includes(section)
+                        ? "Excel из таблиц"
+                        : "Скачать Excel"}
+                  </button>
+                )}
+            </div>
+          </>
+        )}
       </header>
       {section === "employees" && (
         <div className="roster-nav">

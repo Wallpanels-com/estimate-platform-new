@@ -261,6 +261,7 @@ globalThis.fetch = async (url, options = {}) => {
       );
       break;
     case "task_set":
+      state.tasks.find((item) => item.id === body.task_id).in_progress = !!body.in_progress;
       state.tasks.find((item) => item.id === body.task_id).completed =
         body.completed;
       break;
@@ -768,6 +769,11 @@ try {
   assert.equal(document.querySelector("dialog"), null);
 
   await render("tasks");
+  assert.equal(document.querySelectorAll(".kb-lane").length,3);
+  await click(find(".kb-card"));
+  await click(button("В работе",dialog()));
+  assert.ok(find('[data-stage="doing"] .kb-card'));
+  await click(button("Список"));
   await click(button("Новая задача"));
   assert.equal(button("Добавить", dialog()).disabled, true);
   await input(find('input:not([type="date"])', dialog()), hostile);

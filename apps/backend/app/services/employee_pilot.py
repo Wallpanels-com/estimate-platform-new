@@ -72,8 +72,9 @@ def find(items, ident, label):
     return item
 
 
-def mark_task(data, ident, completed, now):
+def mark_task(data, ident, completed, now, in_progress=False):
     task = find(data['tasks'], ident, 'Задача')
+    task['in_progress'] = in_progress
     task['completed'] = completed
     task['completed_at'] = now if completed else None
 
@@ -153,8 +154,8 @@ def transition(previous, command, *, now=None):
         data['requests'].remove(item)
         data['requests'].insert(0, item)
     elif action == 'task_set':
-        mark_task(data, command.task_id, command.completed, now)
-        title = 'Задача выполнена' if command.completed else 'Задача возвращена в работу'
+        mark_task(data, command.task_id, command.completed, now, command.in_progress)
+        title = 'Задача выполнена' if command.completed else ('Задача в работе' if command.in_progress else 'Задача к выполнению')
     elif action == 'task_create':
         if len(data['tasks']) >= 500:
             raise HTTPException(409, 'Достигнут лимит задач пилота.')

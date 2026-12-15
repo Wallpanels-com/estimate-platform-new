@@ -40,6 +40,7 @@ export type EmployeeRequest = {
 };
 export type TaskPriority = "urgent" | "normal" | "low";
 export type EmployeeTask = {
+  in_progress?: boolean;
   priority?: TaskPriority;
   id: string;
   title: string;
@@ -125,11 +126,17 @@ export type EmployeeAction =
     }
   | {
       action: "assignment_set";
+      in_progress?: boolean;
       task_id: string;
       revision: number;
       completed: boolean;
     }
-  | { action: "task_set"; task_id: string; completed: boolean }
+  | {
+      action: "task_set";
+      in_progress?: boolean;
+      task_id: string;
+      completed: boolean;
+    }
   | ((
       { action: "task_create" } | { action: "task_update"; task_id: string }
     ) & {

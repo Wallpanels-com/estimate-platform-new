@@ -91,10 +91,20 @@ class ChangeWithdraw(Command):
     change_id: str = Field(min_length=1, max_length=80)
 
 
-class TaskSet(Command):
+class TaskStatus(Command):
+    completed: StrictBool
+    in_progress: StrictBool = False
+
+    @model_validator(mode='after')
+    def validate_status(self):
+        if self.completed and self.in_progress:
+            raise ValueError('Укажите один статус задачи.')
+        return self
+
+
+class TaskSet(TaskStatus):
     action: Literal['task_set']
     task_id: str = Field(min_length=1, max_length=80)
-    completed: StrictBool
 
 
 TaskPriority = Literal['urgent', 'normal', 'low']
@@ -163,10 +173,9 @@ class AssignmentSave(TaskFields):
     assignee_id: UUID
 
 
-class AssignmentSet(Command):
+class AssignmentSet(TaskStatus):
     action: Literal['assignment_set']
     task_id: UUID
-    completed: StrictBool
 
 
 AssignmentCommand = Annotated[Union[AssignmentSave, AssignmentSet], Field(discriminator='action')]

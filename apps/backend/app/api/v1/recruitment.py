@@ -27,6 +27,30 @@ router = APIRouter(prefix='/hr/recruitment', tags=['Recruitment'])
 SENDER = 'hr@wallpanels.com'
 
 
+def vacancy_letter(vid, template):
+    if template:
+        return {'subject': template.subject, 'body': template.body, 'revision': template.revision}
+    if vid != VACANCY:
+        return None
+    return {
+        'revision': 0,
+        'subject': 'Ваш отклик на вакансию архитектора-координатора в Wallpanels.com',
+        'body': """Здравствуйте! Я рекрутер американской компании Wallpanels.com. Спасибо за отклик на нашу вакансию «Архитектор-координатор мебельных и интерьерных проектов»!
+
+Wallpanels.com создает премиальные стеновые панели, мебель и интерьерные решения для американского рынка. Мы реализуем масштабные проекты в сфере премиальных интерьеров, где дизайн сочетается с качественным исполнением и современными технологиями производства.
+
+Ищем специалиста с архитектурным или техническим образованием, опытом в мебельном производстве, уверенным пониманием чертежей и хорошим разговорным английским.
+
+Вам предстоит сопровождать проекты от технической проработки до производства и монтажа, видеть результат своей работы в готовых интерьерах и напрямую взаимодействовать с американскими клиентами и командой.
+
+Буду рада познакомиться с вашим опытом! Пришлите, пожалуйста, актуальное резюме.
+
+Наш сайт: https://wallpanels.com
+
+Instagram: https://www.instagram.com/wallpanels_com"""
+    }
+
+
 def cipher():
     key = hashlib.sha256(('estimate:mail:v1:' + settings.SECRET_KEY).encode()).digest()
     return Fernet(base64.urlsafe_b64encode(key))
@@ -111,7 +135,7 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
     items=await db.scalars(select(Outgoing).where(Outgoing.candidate_id==ident).order_by(Outgoing.created_at.desc()))
     return {'sender':SENDER,'connected':bool(await password(db)),'host':settings.HR_SMTP_HOST,
             'can_reconnect':is_access_manager(user) and not settings.HR_SMTP_PASSWORD,
-            'template':{'subject':template.subject,'body':template.body,'revision':template.revision} if template else None,
+            'template':vacancy_letter(c.vacancy_id,template),
             'items':[{k:getattr(row,k) for k in ('id','actor','subject','body','created_at','state','recipient')} for row in items]}
 
 

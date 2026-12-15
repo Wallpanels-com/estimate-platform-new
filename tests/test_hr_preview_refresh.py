@@ -51,7 +51,7 @@ class PrivateReadingTest(unittest.TestCase):
     def source(self, clock):
         return next(s for s in get_section(self.path, 'overview', now=clock)['sources'] if s['id'] == SID)
 
-    def test_manual_read_protected_from_concurrent_public_worker_and_expires(self):
+    def test_manual_read_keeps_real_date_without_daily_failure(self):
         self.assertEqual(self.source(self.clock)['error_code'], 'access')
         refresh_private(self.path, self.body)
         self.assertEqual(self.source(self.clock)['sync_mode'], 'manual')
@@ -61,7 +61,11 @@ class PrivateReadingTest(unittest.TestCase):
         published = publish_automatic(self.path.parent, self.raw, pending, rebuild_snapshot)
         self.assertEqual(published['sources'][-1]['last_success_at'], self.clock.isoformat())
         self.assertEqual(get_section(self.path, 'recruitment')['rows'][0]['name'], 'New')
-        self.assertEqual(self.source(self.clock + timedelta(days=2))['state'], 'stale')
+        later = self.source(self.clock + timedelta(days=2))
+        self.assertEqual(later['state'], 'ready')
+        self.assertIsNone(later['error_code'])
+        self.assertEqual(later['last_success_at'], self.source(self.clock)['last_success_at'])
+        self.assertEqual(later['sync_mode'], 'manual')
         with self.assertRaises(SeedError):
             refresh_private(self.path, self.body)
 

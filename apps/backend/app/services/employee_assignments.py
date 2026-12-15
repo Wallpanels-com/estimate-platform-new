@@ -42,7 +42,7 @@ async def assignments(db, actor):
         tasks.append({
             'id': row.id, 'category': 'assignment', 'title': row.title,
             'revision': row.revision, 'due_date': row.due_date, 'priority': row.priority,
-            'completed': row.completed_at is not None, 'completed_at': row.completed_at,
+            'in_progress': row.in_progress, 'completed': row.completed_at is not None, 'completed_at': row.completed_at,
             'outgoing': outgoing, 'peer': names.get(other, 'Сотрудник недоступен'),
             'assignee_id': row.assignee_id,
         })
@@ -77,13 +77,16 @@ async def save_assignment(db, actor, command):
             raise HTTPException(403, 'Условия задачи может изменить только автор.')
         if row.completed_at:
             raise HTTPException(409, 'Сначала верните задачу в работу.')
+        if row.assignee_id != recipient.id:
+            row.in_progress = False
         for key, value in fields.items():
             setattr(row, key, value)
     else:
         if command.completed and row.assignee_id != actor.id:
             raise HTTPException(403, 'Выполнение отмечает ответственный.')
-        if command.completed == bool(row.completed_at):
+        if command.completed == bool(row.completed_at) and command.in_progress == row.in_progress:
             return
+        row.in_progress = command.in_progress
         row.completed_at = datetime.now(timezone.utc) if command.completed else None
     row.revision += 1
     await db.flush()

@@ -1,7 +1,7 @@
 """Private employee pilot state, separate from employee HR records and source sheets."""
 import uuid
 from datetime import date, datetime
-from sqlalchemy import Date, String, DateTime, ForeignKey, Integer, JSON, func
+from sqlalchemy import Boolean, false, Date, String, DateTime, ForeignKey, Integer, JSON, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -28,4 +28,5 @@ class EmployeeAssignment(Base):
     due_date: Mapped[date | None] = mapped_column(Date)
     priority: Mapped[str] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    in_progress: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -35,6 +35,16 @@ l:4,,Incomplete,,,,
 
 
 class FeedTest(unittest.IsolatedAsyncioTestCase):
+    def test_default_interior_letter_is_editable_and_scoped(self):
+        default = api.vacancy_letter(feed.VACANCY, None)
+        self.assertIn('Архитектор-координатор', default['body'])
+        self.assertIn('https://www.instagram.com/wallpanels_com', default['body'])
+        self.assertEqual(default['revision'], 0)
+        self.assertIsNone(api.vacancy_letter(uuid4(), None))
+        custom = SimpleNamespace(subject="New",body="Edited",revision=2)
+        self.assertEqual(api.vacancy_letter(feed.VACANCY, custom), vars(custom))
+
+
     def test_columns(self):
         rows,skipped = feed.parse_leads(DATA)
         self.assertEqual((len(rows),skipped),(2,2))

@@ -470,7 +470,7 @@ export function MailTab({
         <div>
           <Button
             onClick={() => {
-              setDraft({ subject: base.subject, body: "" });
+              setDraft({ ...base, body: already ? "" : base.body });
               setCompose(true);
             }}
           >

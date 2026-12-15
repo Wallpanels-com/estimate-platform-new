@@ -1,3 +1,6 @@
+import { TaskBoard, samples } from "./TaskBoard";
+import { useAuth } from "../lib/auth";
+import { Columns3, List } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
   CheckCircle2,
@@ -42,19 +45,44 @@ export function Tasks({
   outgoing: boolean;
   setOutgoing: (value: boolean) => void;
 }) {
-  const own = allTasks.filter((t) => !t.outgoing);
-  const sent = allTasks.filter((t) => t.outgoing);
+  const { user } = useAuth();
+  const key = "estimate.board." + user?.id;
+  const [board, setBoard] = useState(
+    () => localStorage.getItem(key) !== "list",
+  );
+  const [demo, setDemo] = useState(
+    () =>
+      !!user?.can_manage_access &&
+      localStorage.getItem(key + ".examples") !== "off",
+  );
+  const [examples, setExamples] = useState(() =>
+    [...samples(false), ...samples(true)].map((t) => {
+      const saved = localStorage.getItem(key + "." + t.id);
+      return saved
+        ? {
+            ...t,
+            completed: saved === "done",
+            in_progress: saved === "doing",
+            completed_at: saved === "done" ? new Date().toISOString() : null,
+          }
+        : t;
+    }),
+  );
+  const visible = demo && board ? [...allTasks, ...examples] : allTasks;
+  const own = visible.filter((t) => !t.outgoing);
+  const sent = visible.filter((t) => t.outgoing);
   const tasks = outgoing ? sent : own;
   const [view, setView] = useState("open");
   const [search, setSearch] = useState("");
   const [groupBy, setGroupBy] = useState<GroupBy>("date");
   const needle = search.trim().toLocaleLowerCase();
+  const matches = (task: EmployeeTask) =>
+    [task.title, task.peer].some((field) =>
+      field?.toLocaleLowerCase().includes(needle),
+    );
   const filtered = tasks.filter(
     (task) =>
-      (view === "all" || (view === "done") === task.completed) &&
-      [task.title, task.peer].some((field) =>
-        field?.toLocaleLowerCase().includes(needle),
-      ),
+      (view === "all" || (view === "done") === task.completed) && matches(task),
   );
   const today = employeeToday();
   const completed = tasks.filter((task) => task.completed).length;
@@ -66,47 +94,32 @@ export function Tasks({
   ];
   return (
     <>
-      <div className="ept-boxes" role="group" aria-label="Исполнители">
-        <button aria-pressed={!outgoing} onClick={() => setOutgoing(false)}>
-          У меня <span>{own.filter((t) => !t.completed).length}</span>
-        </button>
-        <button aria-pressed={outgoing} onClick={() => setOutgoing(true)}>
-          Поручено коллегам{" "}
-          <span>{sent.filter((t) => !t.completed).length}</span>
-        </button>
-      </div>
-      <div className="ep-toolbar ep-task-toolbar">
-        <div className="ep-tabs" role="group" aria-label="Фильтр задач">
-          {tabs.map(({ value, label, count }) => (
-            <button
-              key={value}
-              aria-pressed={view === value}
-              onClick={() => setView(value)}
-            >
-              {label}
-              <span>{count}</span>
-            </button>
-          ))}
+      <div className="kb-tools">
+        <div className="ept-boxes" role="group" aria-label="Исполнители">
+          <button aria-pressed={!outgoing} onClick={() => setOutgoing(false)}>
+            У меня
+            <span>{own.filter((t) => !t.completed).length}</span>
+          </button>
+          <button aria-pressed={outgoing} onClick={() => setOutgoing(true)}>
+            Поручено коллегам
+            <span>{sent.filter((t) => !t.completed).length}</span>
+          </button>
         </div>
-        {view !== "done" && completed !== tasks.length && (
-          <div
-            className="ept-segments"
-            role="group"
-            aria-label="Группировка задач"
-          >
-            <button
-              aria-pressed={groupBy === "date"}
-              onClick={() => setGroupBy("date")}
-            >
-              По сроку
-            </button>
-            <button
-              aria-pressed={groupBy === "priority"}
-              onClick={() => setGroupBy("priority")}
-            >
-              По приоритету
-            </button>
-          </div>
+        {board && user?.can_manage_access && (
+          <label className="kb-sample">
+            <input
+              type="checkbox"
+              checked={demo}
+              onChange={(e) => {
+                setDemo(e.target.checked);
+                localStorage.setItem(
+                  key + ".examples",
+                  e.target.checked ? "on" : "off",
+                );
+              }}
+            />
+            Примеры
+          </label>
         )}
         <label className="ep-search">
           <Search size={15} />
@@ -118,51 +131,131 @@ export function Tasks({
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
+        <div className="ept-segments" role="group" aria-label="Вид задач">
+          <button
+            aria-pressed={board}
+            onClick={() => {
+              setBoard(true);
+              localStorage.setItem(key, "board");
+            }}
+          >
+            <Columns3 size={15} />
+            Доска
+          </button>
+          <button
+            aria-pressed={!board}
+            onClick={() => {
+              setBoard(false);
+              localStorage.setItem(key, "list");
+            }}
+          >
+            <List size={15} />
+            Список
+          </button>
+        </div>
       </div>
-      <div className="ep-task-list">
-        {groups.length ? (
-          groups.map((group) => (
-            <section
-              key={group.key}
-              className="ept-group"
-              data-group={group.key}
-            >
-              <h2>
-                {group.title}
-                <span>{group.rows.length}</span>
-              </h2>
-              {group.rows.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  act={act}
-                  busy={busy}
-                  edit={edit}
-                  today={today}
-                />
+      {board ? (
+        <TaskBoard
+          tasks={tasks.filter(matches)}
+          act={act}
+          busy={busy}
+          edit={edit}
+          search={!!needle}
+          onExample={(next) => {
+            setExamples((prev) =>
+              prev.map((item) => (item.id === next.id ? next : item)),
+            );
+            localStorage.setItem(
+              key + "." + next.id,
+              next.completed ? "done" : next.in_progress ? "doing" : "todo",
+            );
+          }}
+        />
+      ) : (
+        <>
+          <div className="ep-toolbar ep-task-toolbar">
+            <div className="ep-tabs" role="group" aria-label="Фильтр задач">
+              {tabs.map(({ value, label, count }) => (
+                <button
+                  key={value}
+                  aria-pressed={view === value}
+                  onClick={() => setView(value)}
+                >
+                  {label}
+                  <span>{count}</span>
+                </button>
               ))}
-            </section>
-          ))
-        ) : (
-          <div className="ept-empty" role="status">
-            {needle ? <Search size={22} /> : <CheckCircle2 size={24} />}
-            {needle
-              ? "Задачи не найдены"
-              : view === "done"
-                ? "Пока нет выполненных задач"
-                : completed
-                  ? "Все задачи выполнены"
-                  : outgoing
-                    ? "Поручений пока нет"
-                    : "Задач пока нет"}
-            {needle && (
-              <button className="ep-text-button" onClick={() => setSearch("")}>
-                Сбросить поиск
-              </button>
+            </div>
+            {view !== "done" && completed !== tasks.length && (
+              <div
+                className="ept-segments"
+                role="group"
+                aria-label="Группировка задач"
+              >
+                <button
+                  aria-pressed={groupBy === "date"}
+                  onClick={() => setGroupBy("date")}
+                >
+                  По сроку
+                </button>
+                <button
+                  aria-pressed={groupBy === "priority"}
+                  onClick={() => setGroupBy("priority")}
+                >
+                  По приоритету
+                </button>
+              </div>
             )}
           </div>
-        )}
-      </div>
+          <div className="ep-task-list">
+            {groups.length ? (
+              groups.map((group) => (
+                <section
+                  key={group.key}
+                  className="ept-group"
+                  data-group={group.key}
+                >
+                  <h2>
+                    {group.title}
+                    <span>{group.rows.length}</span>
+                  </h2>
+                  {group.rows.map((task) => (
+                    <TaskRow
+                      key={task.id}
+                      task={task}
+                      act={act}
+                      busy={busy}
+                      edit={edit}
+                      today={today}
+                    />
+                  ))}
+                </section>
+              ))
+            ) : (
+              <div className="ept-empty" role="status">
+                {needle ? <Search size={22} /> : <CheckCircle2 size={24} />}
+                {needle
+                  ? "Задачи не найдены"
+                  : view === "done"
+                    ? "Пока нет выполненных задач"
+                    : completed
+                      ? "Все задачи выполнены"
+                      : outgoing
+                        ? "Поручений пока нет"
+                        : "Задач пока нет"}
+                {needle && (
+                  <button
+                    className="ep-text-button"
+                    onClick={() => setSearch("")}
+                  >
+                    Сбросить поиск
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </>
   );
 }

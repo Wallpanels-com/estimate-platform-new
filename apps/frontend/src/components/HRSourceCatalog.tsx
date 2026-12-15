@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
   Copy,
@@ -10,7 +10,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { request } from "../lib/api";
+import { errorMessage, request } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
   previewDate,
@@ -71,6 +71,13 @@ export function SourceStatus({
     return (
       <span className="hs-warning">
         Не обновлено {failures} из {data.sources.length}
+      </span>
+    );
+  const manual = data.sources.filter((s) => s.sync_mode === "manual").length;
+  if (manual)
+    return (
+      <span>
+        {data.sources.length - manual} авто · {manual} вручную
       </span>
     );
   const stamp =
@@ -187,6 +194,84 @@ export function HRSourcePanel({
         <p role="status">{loading ? "Загрузка…" : "Нет данных"}</p>
       )}
     </dialog>
+  );
+}
+
+function PrivateImport({ sources }: { sources: PreviewSource[] }) {
+  const input = useRef<HTMLInputElement>(null);
+  const cache = useQueryClient();
+  const [file, setFile] = useState<File>();
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  async function upload() {
+    if (!file || busy) return;
+    setBusy(true);
+    try {
+      if (file.size > 4194304)
+        throw new Error("Максимальный размер файла — 4 МБ");
+      const body = await file.text();
+      const allowed = new Set(
+        sources.filter((s) => s.sync_mode === "manual").map((s) => s.id),
+      );
+      const batch = JSON.parse(body);
+      if (
+        !Array.isArray(batch?.sources) ||
+        !batch.sources.length ||
+        batch.sources.some((s: { id: string }) => !allowed.has(s?.id))
+      )
+        throw new SyntaxError();
+      const result = await request<{ sources: number }>(
+        "/operations/hr-preview-connector",
+        { method: "POST", body },
+        60000,
+      );
+      setStatus("Обновлено таблиц — " + result.sources);
+      setFile(undefined);
+      await cache.invalidateQueries({ queryKey: ["hr-preview"] });
+    } catch (e) {
+      setStatus(
+        e instanceof SyntaxError
+          ? "Нужен файл импорта Google Drive в формате JSON"
+          : errorMessage(e),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        aria-label="Файл импорта Google Drive"
+        hidden
+        accept=".json,application/json"
+        onChange={(e) => {
+          setFile(e.target.files?.[0]);
+          setStatus("");
+          e.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        disabled={busy}
+        className="hs-filter"
+        onClick={() => input.current?.click()}
+      >
+        Выбрать файл
+      </button>
+      {file && (
+        <button
+          className="hs-filter"
+          type="button"
+          disabled={busy}
+          onClick={() => void upload()}
+        >
+          {busy ? "Загрузка…" : "Импортировать " + file.name}
+        </button>
+      )}
+      {status && <span role="status">{status}</span>}
+    </>
   );
 }
 
@@ -342,6 +427,11 @@ export function HRSourceCatalog({
               </span>
             </button>
           )}
+          {manual &&
+            user?.can_manage_access &&
+            !user.hr_preview_team_enabled && (
+              <PrivateImport sources={data.sources} />
+            )}
           {!!errors && (
             <button
               className="hs-filter"

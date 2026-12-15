@@ -170,7 +170,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
               onClick={() => open({ kind: "task" })}
             >
               <Plus size={16} />
-              Новая задача
+              {outgoing || assignmentsOnly ? "Поручить задачу" : "Новая задача"}
             </button>
           )}
           {section === "leave" && state && (
@@ -300,7 +300,13 @@ function Workspace({ section }: { section: EmployeeSection }) {
       )}
       {modal?.kind === "task" && (
         <Dialog
-          title={modal.task ? "Изменить задачу" : "Новая задача"}
+          title={
+            modal.task
+              ? "Изменить задачу"
+              : outgoing || assignmentsOnly
+                ? "Поручить задачу"
+                : "Новая задача"
+          }
           close={close}
           busy={busy}
           error={error}
@@ -309,7 +315,9 @@ function Workspace({ section }: { section: EmployeeSection }) {
             {...common}
             task={modal.task}
             people={assignments?.people}
-            requireColleague={!user.employee_sections?.includes("tasks")}
+            requireColleague={
+              outgoing || !user.employee_sections?.includes("tasks")
+            }
             onCreate={(sent) => {
               setOutgoing(sent);
               setCreatedTasks((n) => n + 1);

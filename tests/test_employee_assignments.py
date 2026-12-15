@@ -56,6 +56,11 @@ class EmployeeAssignments(TestCase):
             User.__table__.create(connection)
             with Operations.context(MigrationContext.configure(connection)):
                 migration.upgrade()
+                spec = importlib.util.spec_from_file_location(
+                    'progress', ROOT / 'apps/backend/alembic/versions/0028_task_progress.py')
+                progress = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(progress)
+                progress.upgrade()
         self.db = Session(engine, expire_on_commit=False)
         self.addCleanup(self.db.close)
         self.users = [User(name=name, email=f'{name}@example.invalid', password_hash='test',
@@ -83,6 +88,20 @@ class EmployeeAssignments(TestCase):
     def mark(self, revision, completed):
         return self.client.post(self.path, json=dict(
             action='assignment_set', revision=revision, task_id=self.draft['task_id'], completed=completed))
+
+    def test_shared_board_progress_and_revision(self):
+        self.save()
+        move = dict(action='assignment_set', revision=1, task_id=self.draft['task_id'],
+                    completed=False, in_progress=True)
+        self.actor = self.recipient
+        self.assertEqual(self.client.post(self.path, json=move | {'completed': True}).status_code, 422)
+        self.assertTrue(self.client.post(self.path, json=move).json()['tasks'][0]['in_progress'])
+        self.actor = self.author
+        self.assertTrue(self.client.get(self.path).json()['tasks'][0]['in_progress'])
+        self.assertEqual(self.client.post(self.path, json=move).status_code, 409)
+        self.assertEqual(self.mark(2, True).status_code, 403)
+        self.actor = self.recipient
+        self.assertFalse(self.mark(2, True).json()['tasks'][0]['in_progress'])
 
     def test_delegation_retries_revision_completion_and_reassignment(self):
         self.assertEqual(self.save().status_code, 200)
