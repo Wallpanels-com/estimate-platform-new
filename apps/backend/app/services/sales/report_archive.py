@@ -6,6 +6,7 @@ Only keep fields needed for attribution, status, drill-downs and short excerpts.
 
 import hashlib
 import json
+import re
 import shutil
 import sqlite3
 from contextlib import contextmanager
@@ -151,6 +152,10 @@ def project(item, thread="", cid="", mail=False):
             or (mail and "@wallpanels.com" in str(item.get("to")).lower())
             else ""
         )
+    if mail and item.get("direction") == "outbound":
+        domains = re.findall(r"@([a-z0-9._-]+)", str(item.get("to") or "").lower())
+        if domains and all(domain == "wallpanels.com" for domain in domains):
+            body = "[internal]"
     return (
         item["id"],
         cid,
@@ -171,7 +176,7 @@ def project(item, thread="", cid="", mail=False):
 def save_events(db, rows, refresh=False):
     cmd = "INSERT INTO events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO "
     cmd += (
-        "UPDATE SET status=excluded.status,duration=excluded.duration,body=excluded.body,author=excluded.author,mail_thread=excluded.mail_thread WHERE events.status IS NOT excluded.status OR events.duration IS NOT excluded.duration OR events.author IS NOT excluded.author OR events.body IS NOT excluded.body OR events.mail_thread IS NOT excluded.mail_thread"
+        "UPDATE SET source=excluded.source,status=excluded.status,duration=excluded.duration,body=excluded.body,author=excluded.author,mail_thread=excluded.mail_thread WHERE events.source IS NOT excluded.source OR events.status IS NOT excluded.status OR events.duration IS NOT excluded.duration OR events.author IS NOT excluded.author OR events.body IS NOT excluded.body OR events.mail_thread IS NOT excluded.mail_thread"
         if refresh
         else "NOTHING"
     )

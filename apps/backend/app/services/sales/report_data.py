@@ -59,6 +59,17 @@ async def load(db, start, end, pipeline, source):
         ).all()
     )
     deals = (await db.execute(text(DEALS), args)).mappings().all()
+    owners = (
+        await db.execute(
+            text("""
+        select external_id, payload->>'assignedTo' from sales_records
+        where location_id=:loc and kind='contacts' and active
+        and payload->>'assignedTo' is not null
+    """),
+            args,
+        )
+    ).all()
+    book.contact_owners.update(owners)
     changes = (
         await db.execute(
             select(R.occurred_at, R.payload)
@@ -163,7 +174,12 @@ def assemble(book, lookups, deals, changes, live):
             ),
             gaps=sum(
                 state.get(k, {}).get(flag, 0)
-                for k in ("archive_email", "archive_channels")
+                for k in (
+                    "archive_email",
+                    "archive_channels",
+                    "recent_email",
+                    "recent_channels",
+                )
                 for flag in ("shortfall", "recent_gap")
             ),
             calendars=bool(
@@ -223,6 +239,27 @@ def assemble(book, lookups, deals, changes, live):
                 )
         current = {r[0]: r for r in live if r[4] != "TYPE_EMAIL" or r[0] not in mail}
         history = events(db, book.start, book.end) if db else []
+        # A cached conversation can retain a provisional status indefinitely.
+        # Prefer the finalized exported call while retaining a missing author.
+        # Resolve only overlapping calls before merging, keeping the rest
+        # of the archive streaming in timestamp order.
+        if db and current:
+            for ident, author, status, seconds in db.execute(
+                "SELECT id,author,status,duration FROM events WHERE kind='TYPE_CALL' AND at>=? AND at<?",
+                (
+                    int(max(book.start, now() - timedelta(days=3)).timestamp() * 1000),
+                    int(book.end.timestamp() * 1000),
+                ),
+            ):
+                if (
+                    ident in current
+                    and status in ("completed", "connected")
+                    and seconds
+                ):
+                    row = list(current[ident])
+                    row[6] = author or row[6]
+                    row[8:10] = (status, seconds)
+                    current[ident] = row
         for row in heapq.merge(
             current.values(),
             (r for r in history if r[0] not in current),

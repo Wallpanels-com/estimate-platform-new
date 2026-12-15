@@ -3,7 +3,7 @@ FROM node:22-slim AS frontend
 WORKDIR /build
 COPY package.json package-lock.json ./
 COPY apps/frontend/package.json apps/frontend/package.json
-RUN npm ci
+RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
 COPY apps/frontend apps/frontend
 COPY apps/backend/app/data/category_icons.json apps/backend/app/data/category_icons.json
 RUN npm run build

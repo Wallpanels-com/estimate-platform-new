@@ -41,9 +41,10 @@ function Workspace({ userId }: { userId: string }) {
     [now, setNow] = useState(today);
   const [from, setFrom] = useState(now),
     [to, setTo] = useState(now);
-  const [person, choose] = useState(""),
-    [source, setSource] = useState(""),
+  const [people, choose] = useState<string[]>([]),
+    [sources, setSources] = useState<string[]>([]),
     [pipeline, setPipe] = useState("");
+  const [metrics, setMetrics] = useState(["calls"]);
   const [time, toggle] = useState(false);
   const [view, show] = useState<View | null>(null);
   useEffect(() => {
@@ -63,13 +64,10 @@ function Workspace({ userId }: { userId: string }) {
   const last = days === -1 ? to : days === -2 ? offset(now, -1) : now;
   const valid =
     !!first && !!last && first <= last && last <= now && first >= "1970-01-01";
-  const query = new URLSearchParams({
-    first,
-    last,
-    person,
-    pipeline,
-    source,
-  }).toString();
+  const params = new URLSearchParams({ first, last, pipeline });
+  for (const person of [...people].sort()) params.append("person", person);
+  for (const source of [...sources].sort()) params.append("source", source);
+  const query = params.toString();
   const res = useQuery({
     queryKey: ["crm", userId, query],
     queryFn: ({ signal }) =>
@@ -84,25 +82,21 @@ function Workspace({ userId }: { userId: string }) {
     if (r) remember(r);
   }, [r]);
   const lookups = r || options;
-  const open: Open = (metric, id = person, bucket) =>
-    show({ metric, person: id, bucket });
-  const filtered = !!(source || pipeline || person);
-  const managerOptions = [
-    { value: "", label: s("Все менеджеры", "All managers") },
-    ...(lookups
-      ? [...new Set([...Object.keys(lookups.people), "unknown", person])]
-          .filter(Boolean)
-          .map((value) => ({ value, label: personName(lookups, value, s) }))
-          .sort((a, b) => a.label.localeCompare(b.label))
-      : []),
-  ];
+  const open: Open = (metric, id, bucket) =>
+    show({ metric, person: id ? [id] : people, bucket });
+  const filtered = !!(sources.length || pipeline || people.length);
+  const managerOptions = lookups
+    ? [...new Set([...Object.keys(lookups.people), "unknown", ...people])]
+        .filter(Boolean)
+        .map((value) => ({ value, label: personName(lookups, value, s) }))
+        .sort((a, b) => a.label.localeCompare(b.label))
+    : [];
   const sourceOptions = [
-    { value: "", label: s("Все источники", "All sources") },
-    ...(lookups?.sources || []).map((value) => ({
-      value,
-      label: value === "—" ? s("Без источника", "Unknown source") : value,
-    })),
-  ];
+    ...new Set([...(lookups?.sources || []), ...sources]),
+  ].map((value) => ({
+    value,
+    label: value === "—" ? s("Без источника", "Unknown source") : value,
+  }));
 
   const sections = [
     s("Обзор", "Overview"),
@@ -128,10 +122,10 @@ function Workspace({ userId }: { userId: string }) {
         ? (first === last ? "" : date(first, s, false) + " – ") +
           date(last, s, false)
         : "";
-  const props = r && { r, s, open };
+  const props = r && { r, s, open, metrics, setMetrics, query };
   const focus = (id: string) => {
     toggle(true);
-    choose(id);
+    choose([id]);
     select(1);
     window.scrollTo({ top: 0 });
   };
@@ -237,11 +231,12 @@ function Workspace({ userId }: { userId: string }) {
         </div>
         <div className="cr-selects">
           <Filter
-            label={s("Менеджер", "Manager")}
-            value={person}
-            change={(id) => {
-              choose(id);
-              toggle(!!id);
+            label={s("Менеджеры", "Managers")}
+            all={s("Все менеджеры", "All managers")}
+            values={people}
+            change={(ids) => {
+              choose(ids);
+              toggle(ids.length === 1);
             }}
             options={managerOptions}
           />
@@ -256,9 +251,10 @@ function Workspace({ userId }: { userId: string }) {
             <option value="Cheap Leads PIPELINE">Cheap Leads</option>
           </Select>
           <Filter
-            label={s("Источник", "Source")}
-            value={source}
-            change={setSource}
+            label={s("Источники", "Sources")}
+            all={s("Все источники", "All sources")}
+            values={sources}
+            change={setSources}
             options={sourceOptions}
           />
           {filtered && (
@@ -267,10 +263,10 @@ function Workspace({ userId }: { userId: string }) {
               aria-label={s("Сбросить фильтры", "Clear filters")}
               title={s("Сбросить фильтры", "Clear filters")}
               onClick={() => {
-                choose("");
+                choose([]);
                 toggle(false);
                 setPipe("");
-                setSource("");
+                setSources([]);
               }}
             >
               <X size={16} />
@@ -370,7 +366,7 @@ function Workspace({ userId }: { userId: string }) {
                 {...props}
                 keys={["cards", "checked", "missing", "skipped", "issues"]}
               />
-              <div className="cr-pair">
+              <div className="cr-checks">
                 <Bars
                   {...props}
                   title={s("Заполнение карточек", "Card completeness")}
@@ -472,19 +468,19 @@ function Conversion({ r, s, open }: PanelProps) {
     </section>
   );
 }
-function Alerts({ r, s, open }: PanelProps) {
+function Alerts({ r, s, open, query }: PanelProps & { query: string }) {
   return (
     <section className="cr-panel">
       <div className="cr-heading">
         <h2>{s("Проверить этап сделки", "Stage review")}</h2>
         <button className="cr-btn" onClick={() => open("signals")}>
-          {s("Все сигналы", "All signals")} · {num(r.totals.signals)}
+          {s("Все сигналы", "All signals")} <b>{num(r.totals.signals)}</b>
         </button>
       </div>
       {r.alerts.length ? (
         <div className="cr-alerts">
           {r.alerts.map((h, i) => (
-            <RecordItem key={i} {...{ h, r, s }} />
+            <RecordItem key={h.cid + h.at + i} {...{ h, r, s, query }} />
           ))}
         </div>
       ) : (

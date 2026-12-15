@@ -1,4 +1,4 @@
-"""Private reporting for the configured owner. All routes read the local mirror."""
+"""Private reporting for the configured owner. Transcripts and recordings load on demand."""
 
 from datetime import date
 
@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.services.page_access import can_use_owner_preview
+from app.services.sales import report_transcript
 from app.services.sales.report_data import snapshot
 from app.services.sales.report_engine import ZONE
 from app.services.sales.report_rules import topic
@@ -29,12 +30,16 @@ async def report(
     first: date,
     last: date,
     pipeline: str = Query("", max_length=120),
-    source: str = Query("", max_length=500),
+    source: list[str] = Query(default=[]),
     db=Depends(get_db),
 ):
     if first > last or first.year < 1970 or last > now().astimezone(ZONE).date():
         raise HTTPException(422, "Invalid reporting period.")
-    return await snapshot(db, first, last, pipeline, source)
+    if len(source) > 100 or any(len(v) > 500 for v in source):
+        raise HTTPException(422, "Invalid source filter.")
+    return await snapshot(
+        db, first, last, pipeline, tuple(sorted(set(filter(None, source))))
+    )
 
 
 def detail(b, h):
@@ -42,7 +47,8 @@ def detail(b, h):
     thread = h.thread or (conv and conv[0])
     latest = b.last.get(thread)
     context = None
-    if latest:
+    call = b.last_call.get(h.cid)
+    if latest and (not call or latest.at > call.at):
         context = dict(
             topic=topic(latest.text), customer=latest.basis == "owner", at=latest.at
         )
@@ -54,6 +60,19 @@ def detail(b, h):
         name=b.contacts.get(h.cid, "—"),
         thread=thread if thread and not thread.startswith("missing:") else None,
         context=context,
+        contact_owner=b.contact_owners.get(h.cid) or (conv and conv[1]),
+        call_ref=(
+            h.ref
+            if h.basis != "system"
+            and h.seconds
+            and h.kind in ("completed", "connected")
+            else None
+        ),
+        last_call=(
+            dict(at=call.at, actor=call.owner, ref=call.ref, seconds=call.seconds)
+            if call and call.ref != h.ref and h.kind not in ("completed", "connected")
+            else None
+        ),
         actor=h.owner,
         basis=h.basis,
         kind=h.kind,
@@ -104,7 +123,9 @@ def overview(b, person):
 
 
 @router.get("")
-async def summary(person: str = "", b=Depends(report)):
+async def summary(
+    person: list[str] = Query(default=[], max_length=100), b=Depends(report)
+):
     return await run_in_threadpool(overview, b, person)
 
 
@@ -131,10 +152,12 @@ def page_of(b, metric, person, page, q, bucket=""):
 @router.get("/items")
 async def items(
     metric: str,
-    person: str = "",
+    person: list[str] = Query(default=[], max_length=100),
     page: int = Query(1, ge=1),
     q: str = Query("", max_length=120),
-    bucket: str = Query("", pattern=r"^(?:[0-9]{4}-[0-9]{2}(?:-[0-9]{2}(?:T[0-9]{2})?)?)?$"),
+    bucket: str = Query(
+        "", pattern=r"^(?:[0-9]{4}-[0-9]{2}(?:-[0-9]{2}(?:T[0-9]{2})?)?)?$"
+    ),
     b=Depends(report),
 ):
     return await run_in_threadpool(page_of, b, metric, person, page, q, bucket)
@@ -169,16 +192,18 @@ def excel(b, person, first, last):
             str(first),
             str(last),
             "America/New_York",
-            "Частичные данные"
-            if not b.meta["complete"]
-            or not b.meta["calendars"]
-            or b.meta["errors"]
-            or b.meta["gaps"]
-            or not b.meta["forms"]
-            or b.meta["messages"]
-            or not b.meta["last"]
-            or (now() - b.meta["last"]).total_seconds() > 180
-            else "По загруженным событиям",
+            (
+                "Частичные данные"
+                if not b.meta["complete"]
+                or not b.meta["calendars"]
+                or b.meta["errors"]
+                or b.meta["gaps"]
+                or not b.meta["forms"]
+                or b.meta["messages"]
+                or not b.meta["last"]
+                or (now() - b.meta["last"]).total_seconds() > 180
+                else "По загруженным событиям"
+            ),
         ],
         [
             "Менеджер",
@@ -293,15 +318,19 @@ def excel(b, person, first, last):
                             d.get("source"),
                             d.get("stage"),
                             base + "contacts/detail/" + v["cid"] if v["cid"] else "",
-                            base + "conversations/conversations/" + v["thread"]
-                            if v["thread"]
-                            else "",
-                            base
-                            + "opportunities/list/"
-                            + h.oid
-                            + "?tab=OpportunityDetails"
-                            if h.oid
-                            else "",
+                            (
+                                base + "conversations/conversations/" + v["thread"]
+                                if v["thread"]
+                                else ""
+                            ),
+                            (
+                                base
+                                + "opportunities/list/"
+                                + h.oid
+                                + "?tab=OpportunityDetails"
+                                if h.oid
+                                else ""
+                            ),
                             h.kind + " " + h.text,
                         ],
                     )
@@ -313,8 +342,35 @@ def excel(b, person, first, last):
 
 
 @router.get("/export")
-async def export(first: date, last: date, person: str = "", b=Depends(report)):
+async def export(
+    first: date,
+    last: date,
+    person: list[str] = Query(default=[], max_length=100),
+    b=Depends(report),
+):
     return Response(
         await run_in_threadpool(excel, b, person, first, last),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
+
+
+@router.get("/transcript")
+async def call_transcript(
+    response: Response,
+    message_id: str = Query(..., pattern=r"^[A-Za-z0-9_-]{1,128}$"),
+    contact_id: str = Query(..., pattern=r"^[A-Za-z0-9_-]{1,64}$"),
+    b=Depends(report),
+    db=Depends(get_db),
+):
+    response.headers.update(report_transcript.PRIVATE)
+    return await report_transcript.transcript(db, b, message_id, contact_id)
+
+
+@router.get("/recording")
+async def call_recording(
+    message_id: str = Query(..., pattern=r"^[A-Za-z0-9_-]{1,128}$"),
+    contact_id: str = Query(..., pattern=r"^[A-Za-z0-9_-]{1,64}$"),
+    b=Depends(report),
+    db=Depends(get_db),
+):
+    return await report_transcript.recording(db, b, message_id, contact_id)

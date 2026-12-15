@@ -1,99 +1,177 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { ChoiceMenu, useChoices, type Choice } from "../Select";
 import { useSalesText } from "../sales/shared";
+import "./controls.css";
 
-/** Search the existing options without committing partial input to the report. */
+/** Stage a whole selection locally. Closing without applying never refetches the report. */
 export function Filter({
   label,
-  value,
+  all,
+  values,
   change,
   options,
+  reset = [],
 }: {
   label: string;
-  value: string;
-  change: (value: string) => void;
+  all?: string;
+  values: string[];
+  change: (values: string[]) => void;
   options: Choice[];
+  reset?: string[];
 }) {
   const s = useSalesText();
   const [term, setTerm] = useState("");
-  const selected = options.find((o) => o.value === value)?.label || value;
-  const items = options.filter((o) =>
-    o.label.toLocaleLowerCase().includes(term.trim().toLocaleLowerCase()),
+  const [draft, setDraft] = useState(values);
+  const input = useRef<HTMLInputElement>(null);
+  const query = term.trim().toLocaleLowerCase();
+  // Keep applied entries easy to find. Draft changes must not reorder an open list.
+  const ordered =
+    all && values.length
+      ? [...options].sort(
+          (a, b) =>
+            Number(values.includes(b.value)) - Number(values.includes(a.value)),
+        )
+      : options;
+  const items = ordered.filter((o) =>
+    o.label.toLocaleLowerCase().includes(query),
   );
-  const c = useChoices(items, value, change);
-  useEffect(() => {
-    if (!c.open) setTerm("");
+  const c = useChoices(items, values[0] || "", toggle, {
+    minWidth: 286,
+    maxHeight: 380,
+  });
+  const selected = values.map(
+    (v) => options.find((o) => o.value === v)?.label || v,
+  );
+  const title = values.length > 1 ? label : selected[0] || all;
+  // The report endpoint accepts up to 100 repeated manager/source parameters.
+  const overLimit = draft.length > 100;
+  const valid = !overLimit && (!!all || !!draft.length);
+  useLayoutEffect(() => {
+    if (c.open) input.current?.focus({ preventScroll: true });
+    else setTerm("");
   }, [c.open]);
-  function toggle() {
-    if (c.open) {
-      c.close();
-      return;
+  function show() {
+    setDraft(values);
+    c.show(0);
+  }
+  function toggle(value: string) {
+    setDraft((current) =>
+      current.includes(value)
+        ? current.filter((id) => id !== value)
+        : [...current, value],
+    );
+    if (term) {
+      setTerm("");
+      c.setActive(ordered.findIndex((o) => o.value === value));
     }
-    setTerm("");
-    c.show(options.findIndex((o) => o.value === value));
+  }
+  function apply() {
+    if (!valid) return;
+    if (
+      values.length !== draft.length ||
+      draft.some((v) => !values.includes(v))
+    )
+      change(draft);
+    c.close();
+    c.trigger.current?.focus({ preventScroll: true });
   }
   return (
-    <div className="choice cr-filter" data-filtered={!!value}>
-      <input
-        role="combobox"
-        ref={c.trigger as RefObject<HTMLInputElement>}
-        aria-label={label}
-        aria-autocomplete="list"
-        aria-expanded={c.open}
-        aria-controls={c.id}
-        aria-activedescendant={
-          c.open && items[c.active] ? c.id + "-" + c.active : undefined
-        }
-        autoComplete="off"
-        value={c.open ? term : selected}
-        title={selected}
-        placeholder={s("Поиск…", "Search…")}
-        onClick={() => {
-          if (!c.open) toggle();
-        }}
-        onFocus={(e) => {
-          if (!c.open) e.currentTarget.select();
-        }}
-        onBlur={() => {
-          c.close();
-          setTerm("");
-        }}
-        onKeyDown={(e) => {
-          if (
-            !c.open &&
-            (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp")
-          ) {
-            e.preventDefault();
-            toggle();
-            return;
-          }
-          c.onKeyDown(e, true);
-        }}
-        onChange={(e) => {
-          setTerm(e.target.value);
-          if (!c.open) c.show(0);
-          c.setActive(0);
-        }}
-      />
+    <div className="choice cr-multi" data-filtered={!!values.length}>
       <button
         type="button"
-        tabIndex={-1}
+        className="choice-trigger"
+        ref={c.trigger as RefObject<HTMLButtonElement>}
+        title={selected.join(", ") || all}
         aria-label={label}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          c.trigger.current?.focus();
-          toggle();
+        aria-describedby={c.id + "-summary"}
+        aria-haspopup="dialog"
+        aria-expanded={c.open}
+        aria-controls={c.id}
+        onClick={() => (c.open ? c.close() : show())}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!c.open) show();
+          }
         }}
       >
-        {c.open ? <Search size={15} /> : <ChevronDown size={16} />}
+        <span>{title}</span>
+        {values.length > 1 && <b>{values.length}</b>}
+        <ChevronDown size={16} aria-hidden="true" />
       </button>
+      <span id={c.id + "-summary"} hidden>
+        {selected.join(", ") || all}
+      </span>
       <ChoiceMenu
         controller={c}
         items={items}
-        selected={value}
         label={label}
-        empty={s("Ничего не найдено", "No results")}
+        empty={s("Ничего не найдено", "No matches")}
+        multiple={{
+          className: "cr-picker",
+          values: draft,
+          toggle,
+          header: (
+            <label className="cr-find">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="text"
+                role="searchbox"
+                ref={input}
+                autoComplete="off"
+                placeholder={s("Поиск…", "Search…")}
+                aria-label={label}
+                aria-controls={c.id + "-items"}
+                aria-activedescendant={
+                  c.open && items[c.active] ? c.id + "-" + c.active : undefined
+                }
+                value={term}
+                onChange={(e) => {
+                  setTerm(e.target.value);
+                  c.setActive(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Enter" || (e.key === " " && !term)) {
+                    e.preventDefault();
+                    if (e.ctrlKey || e.metaKey) apply();
+                    else if (items[c.active]) toggle(items[c.active].value);
+                  } else if (
+                    ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)
+                  )
+                    c.onKeyDown(e, true);
+                }}
+              />
+            </label>
+          ),
+          footer: (
+            <div className="cr-picker-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(reset);
+                  setTerm("");
+                  c.setActive(0);
+                  input.current?.focus({ preventScroll: true });
+                }}
+              >
+                {s("Сбросить", "Reset")}
+              </button>
+              <button
+                type="button"
+                disabled={!valid}
+                className="cr-apply"
+                onClick={apply}
+              >
+                {overLimit
+                  ? s("Не более 100", "Up to 100")
+                  : s("Применить", "Apply")}
+                {!overLimit && draft.length > 0 && <span>{draft.length}</span>}
+              </button>
+            </div>
+          ),
+        }}
       />
     </div>
   );

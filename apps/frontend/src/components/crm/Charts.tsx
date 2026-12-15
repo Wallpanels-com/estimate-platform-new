@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import Select from "../Select";
+import { Filter } from "./Filter";
 import { ArrowDown, ArrowUp, ChartColumn, Clock3 } from "lucide-react";
 import {
   fields,
@@ -54,19 +54,22 @@ function timeline(r: PanelProps["r"], first: string, last: string) {
       : bucket.slice(8) + "." + bucket.slice(5, 7),
   }));
 }
-const series = [
-  ["calls", "connections"],
-  ["messages", "qualified"],
-  ["leads", "booked"],
-];
-const measures = [
-  "calls",
-  "reached",
-  "qualified",
-  "booked",
-  "messages",
-  "leads",
-];
+// Keep a metric's color stable as the user adds or removes other series.
+const palette: Record<string, string> = {
+  calls: "#262920",
+  reached: "#b2ca59",
+  qualified: "#6598a3",
+  connections: "#bd8552",
+  messages: "#8172a1",
+  booked: "#d99791",
+  leads: "#99a49b",
+};
+const measures = Object.keys(palette);
+type ChartProps = PanelProps & {
+  metrics: string[];
+  first: string;
+  last: string;
+};
 function initials(name: string) {
   return name
     .split(/\s+/)
@@ -75,27 +78,37 @@ function initials(name: string) {
     .join("");
 }
 
-function Ranking({ r, s, open, metric }: PanelProps & { metric: string }) {
+function Ranking({ r, s, open, metrics: keys }: ChartProps) {
   const rows = r.team
-    .filter((row) => row.metrics[metric] > 0)
-    .sort(
-      (a, b) =>
-        b.metrics[metric] - a.metrics[metric] || a.id.localeCompare(b.id),
-    );
+    .filter((row) => keys.some((k) => row.metrics[k] > 0))
+    .sort((a, b) => {
+      for (const key of keys) {
+        const delta = (b.metrics[key] || 0) - (a.metrics[key] || 0);
+        if (delta) return delta;
+      }
+      return a.id.localeCompare(b.id);
+    });
   if (!rows.length)
     return (
       <div className="cr-empty">
         {s("Нет событий за этот период", "No activity in this period")}
       </div>
     );
-  const peak = rows[0].metrics[metric];
+  const peak = Math.max(
+    ...rows.flatMap((row) => keys.map((key) => row.metrics[key] || 0)),
+  );
   const names = rows.map(({ id }) => personName(r, id, s));
   const short = names.map((name) => name.split(" ")[0]);
+  const multiple = keys.length > 1;
+  const width = Math.max(25, num(peak).length * 8 + 6);
   return (
-    <div className="cr-ranking" role="group" aria-label={label(metric, s, r)}>
+    <div
+      className="cr-ranking"
+      role="group"
+      aria-label={s("Сравнение менеджеров", "Manager comparison")}
+    >
       {rows.map(({ id, metrics }, i) => {
-        const value = metrics[metric],
-          name = names[i];
+        const name = names[i];
         const nickname =
           short.indexOf(short[i]) === short.lastIndexOf(short[i]) &&
           id !== "unknown" &&
@@ -103,61 +116,83 @@ function Ranking({ r, s, open, metric }: PanelProps & { metric: string }) {
           r.people[id] !== "—"
             ? short[i]
             : name;
-        return (
-          <button
-            key={id}
-            data-peak={value === peak}
-            title={name}
-            aria-label={name + " · " + label(metric, s, r) + " · " + num(value)}
-            onClick={() => open(metric, id)}
-          >
-            <span className="cr-height">
-              <span
-                className="cr-volume"
-                style={{ height: (100 * value) / peak + "%" }}
-              >
-                <b>{num(value)}</b>
+        const bars = keys.map((key) => {
+          const value = metrics[key] || 0;
+          const caption = label(key, s, r);
+          return (
+            <button
+              key={key}
+              data-metric={key}
+              disabled={!value}
+              title={name + ", " + caption + " " + num(value)}
+              aria-label={name + ", " + caption + " " + num(value)}
+              onClick={() => open(key, id)}
+            >
+              <span className="cr-height">
+                <span
+                  className="cr-volume"
+                  style={{
+                    height: (100 * value) / peak + "%",
+                    background: !value
+                      ? "none"
+                      : multiple
+                        ? palette[key]
+                        : undefined,
+                  }}
+                >
+                  <b>{num(value)}</b>
+                </span>
               </span>
-            </span>
+            </button>
+          );
+        });
+        return (
+          <div
+            className="cr-rep"
+            key={id}
+            data-peak={metrics[keys[0]] === peak}
+            style={{
+              minWidth: Math.max(58, keys.length * width) + "px",
+              maxWidth: Math.max(112, keys.length * 58) + "px",
+            }}
+          >
+            <div className="cr-rep-bars">{bars}</div>
             <i className="cr-avatar">
               {id === "unknown" ? "?" : initials(name)}
             </i>
-            <span className="cr-name">{nickname}</span>
-          </button>
+            <span className="cr-name" title={name}>
+              {nickname}
+            </span>
+          </div>
         );
       })}
     </div>
   );
 }
-
-type ChartProps = PanelProps & { first: string; last: string };
 export function Activity({
   time,
   toggle,
+  setMetrics,
   ...p
-}: ChartProps & { time: boolean; toggle: (time: boolean) => void }) {
-  const { s, r, open } = p;
-  const [metric, setMetric] = useState("calls");
-  const [selection, set] = useState(0);
-  const choices = time
-    ? [s("Звонки", "Calls"), s("Общение", "Messages"), s("Сделки", "Deals")]
-    : measures.map((k) => label(k, s, r));
+}: ChartProps & {
+  time: boolean;
+  toggle: (time: boolean) => void;
+  setMetrics: (metrics: string[]) => void;
+}) {
+  const { s, r, open, metrics: keys } = p;
   return (
     <section className="cr-panel cr-plot">
       <div className="cr-heading">
-        <Select
-          aria-label={s("Показатель графика", "Chart measure")}
-          value={time ? String(selection) : metric}
-          onChange={(e) =>
-            time ? set(Number(e.target.value)) : setMetric(e.target.value)
-          }
-        >
-          {choices.map((v, i) => (
-            <option key={v} value={time ? String(i) : measures[i]}>
-              {v}
-            </option>
-          ))}
-        </Select>
+        <Filter
+          label={s("Показатели", "Measures")}
+          values={keys}
+          change={setMetrics}
+          reset={["calls"]}
+          options={measures.map((value) => ({
+            value,
+            label: label(value, s, r),
+          }))}
+        />
         <div
           className="cr-switch"
           role="group"
@@ -173,33 +208,33 @@ export function Activity({
           </button>
         </div>
       </div>
-      {time ? (
-        <Timeline {...p} key={selection} selection={selection} />
+      {keys.length === 1 ? (
+        <button className="cr-total" onClick={() => open(keys[0])}>
+          {s("Всего", "Total")} {num(r.totals[keys[0]])}
+        </button>
       ) : (
-        <>
-          <button className="cr-total" onClick={() => open(metric)}>
-            {s("Всего", "Total")} · {num(r.totals[metric])}
-          </button>
-          <Ranking {...p} key={metric} metric={metric} />
-        </>
+        <div className="cr-legend">
+          {keys.map((k) => (
+            <button key={k} onClick={() => open(k)}>
+              <i style={{ background: palette[k] }} />
+              {label(k, s, r)} <b>{num(r.totals[k])}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      {time ? (
+        <Timeline {...p} key={keys.join(",")} />
+      ) : (
+        <Ranking {...p} key={keys.join(",")} />
       )}
     </section>
   );
 }
-function Timeline({
-  r,
-  s,
-  open,
-  first,
-  last,
-  selection,
-}: ChartProps & { selection: number }) {
+function Timeline({ r, s, open, first, last, metrics: keys }: ChartProps) {
   const data = useMemo(() => timeline(r, first, last), [r, first, last]);
-  const keys = series[selection];
-  // Keep empty hours between events. Trim only the empty edges, with
-  // an hour of context on either side of the team's working day.
+  // Empty buckets between events represent true gaps in activity.
   const nonzero = data
-    .map((point, i) => (keys.some((key) => point.values[key]) ? i : -1))
+    .map((p, i) => (keys.some((k) => p.values[k]) ? i : -1))
     .filter((i) => i >= 0);
   const points =
     first === last && nonzero.length
@@ -211,7 +246,7 @@ function Timeline({
   const captions = keys.map((k) => label(k, s, r));
   const max = Math.max(
     0,
-    ...points.map((p) => Math.max(...keys.map((k) => p.values[k] || 0))),
+    ...points.flatMap((p) => keys.map((k) => p.values[k] || 0)),
   );
   const unit = 10 ** Math.floor(Math.log10(Math.max(1, max / 4)));
   const step =
@@ -220,60 +255,84 @@ function Timeline({
       (n) => n * unit >= max / 4 && Number.isInteger(n * unit),
     ) || 10);
   const ticks = Math.ceil(max / step) || 1;
-  const skip = Math.max(1, Math.ceil(points.length / 8));
-  const firstActive = points.findIndex((p) => keys.some((k) => p.values[k]));
-  const [focus, move] = useState(-1);
-  const active =
-    focus >= 0 &&
-    focus < points.length &&
-    keys.some((k) => points[focus].values[k])
-      ? focus
-      : firstActive;
+  const minWidth = keys.length * 12 + 6;
+  const skip = Math.min(
+    Math.max(1, Math.ceil(points.length / 8)),
+    Math.ceil(48 / minWidth),
+  );
+  const [focus, move] = useState("");
+  const [tip, hover] = useState<{ bucket: string; left: boolean } | null>(null);
+  const enabled = points.flatMap((p) =>
+    keys.filter((k) => p.values[k]).map((k) => p.bucket + ":" + k),
+  );
+  const active = enabled.includes(focus) ? focus : enabled[0];
+  if (!max)
+    return (
+      <div className="cr-empty">
+        {s("Нет событий за этот период", "No activity in this period")}
+      </div>
+    );
+  function show(node: HTMLElement, bucket: string) {
+    const box = node.getBoundingClientRect();
+    const viewport = node.closest(".cr-times")!.getBoundingClientRect();
+    hover({
+      bucket,
+      left: box.x + box.width / 2 > viewport.x + viewport.width / 2,
+    });
+  }
+  const current = tip && points.find((p) => p.bucket === tip.bucket);
   return (
-    <>
-      <div className="cr-legend">
-        {keys.map((k, i) => (
-          <button key={k} onClick={() => open(k)}>
-            <i />
-            {captions[i]} <b>{num(r.totals[k])}</b>
-          </button>
+    <div
+      className="cr-times"
+      onMouseLeave={() => hover(null)}
+      onBlur={() => hover(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") hover(null);
+      }}
+    >
+      <div
+        className="cr-axis"
+        aria-hidden="true"
+        style={{ minWidth: num(ticks * step).length + "ch" }}
+      >
+        {Array.from({ length: ticks + 1 }, (_, i) => (
+          <span key={i} style={{ bottom: (100 * i) / ticks + "%" }}>
+            {num(i * step)}
+          </span>
         ))}
       </div>
-      {!max ? (
-        <div className="cr-empty">
-          {s("Нет событий за этот период", "No activity in this period")}
-        </div>
-      ) : (
+      <div className="cr-time-scroll" onScroll={() => hover(null)}>
         <div
           className="cr-chart"
           role="group"
           aria-label={s("Активность за период", "Activity over time")}
+          style={{ minWidth: points.length * minWidth + "px" }}
         >
           {Array.from({ length: ticks + 1 }, (_, i) => (
             <div
               key={i}
               className="cr-tick"
               style={{ bottom: (100 * i) / ticks + "%" }}
-            >
-              <span>{num(i * step)}</span>
-            </div>
+            />
           ))}
           {points.map(({ title, bucket, values }, idx) => (
-            <div className="cr-column" key={bucket}>
+            <div
+              className="cr-column"
+              key={bucket}
+              onMouseEnter={(e) => show(e.currentTarget, bucket)}
+            >
               {keys.map((k, j) => (
                 <button
-                  key={j}
+                  key={k}
+                  data-metric={k}
                   className="cr-bar"
-                  aria-label={
-                    title + " · " + captions[j] + " · " + num(values[k])
-                  }
-                  tabIndex={
-                    idx === active && (j === 0 || !values[keys[0]]) && values[k]
-                      ? 0
-                      : -1
-                  }
+                  aria-label={title + ", " + captions[j] + " " + num(values[k])}
+                  tabIndex={bucket + ":" + k === active ? 0 : -1}
                   disabled={!values[k]}
-                  onFocus={() => move(idx)}
+                  onFocus={(e) => {
+                    move(bucket + ":" + k);
+                    show(e.currentTarget, bucket);
+                  }}
                   onKeyDown={(e) => {
                     if (
                       ![
@@ -299,35 +358,29 @@ function Timeline({
                 >
                   <span
                     style={{
-                      transform:
-                        "scaleY(" + (values[k] || 0) / (ticks * step) + ")",
+                      background: palette[k],
+                      height: (100 * (values[k] || 0)) / (ticks * step) + "%",
                     }}
                   />
                 </button>
               ))}
-              {idx % skip === 0 && (
-                <small className={idx % (skip * 2) ? "cr-minor" : ""}>
-                  {title}
-                </small>
-              )}
-              <div
-                aria-hidden="true"
-                className="cr-tooltip"
-                data-side={idx < points.length / 2 ? "right" : "left"}
-              >
-                <b>{title}</b>
-                {captions.map((v, j) => (
-                  <div key={v}>
-                    {v}
-                    <strong>{num(values[keys[j]])}</strong>
-                  </div>
-                ))}
-              </div>
+              {idx % skip === 0 && <small>{title}</small>}
+            </div>
+          ))}
+        </div>
+      </div>
+      {tip && current && (
+        <div aria-hidden="true" className="cr-time-tip" data-left={tip.left}>
+          <b>{current.title}</b>
+          {captions.map((v, j) => (
+            <div key={v}>
+              <i style={{ background: palette[keys[j]] }} />
+              {v} <strong>{num(current.values[keys[j]])}</strong>
             </div>
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }
 export function Bars({

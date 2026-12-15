@@ -22,6 +22,7 @@ type Import = {
   source_kind: string;
   source_text: string;
   status: string;
+  queue?: { reason: string; next_run: string | null } | null;
   estimate_id: string | null;
   deleted: boolean;
   created_at: string;
@@ -37,6 +38,7 @@ type Import = {
 type Imports = {
   test_import_enabled: boolean;
   enabled: boolean;
+  automation_state: string;
   automatic_since: string;
   photo_count: number;
   items: Import[];
@@ -80,6 +82,84 @@ export function ImportNoteButton({
   );
 }
 
+function AutomationStatus({ data }: { data: Imports }) {
+  const s = useSalesText();
+  const since = when(data.automatic_since);
+  const states: Record<string, string> = {
+    disabled: s(
+      "Автоматическое создание выключено",
+      "Automatic creation is disabled",
+    ),
+    sync_paused: s("Синхронизация CRM приостановлена", "CRM sync is paused"),
+    setup: s(
+      "Нужно настроить обработку заметок",
+      "Note processing needs configuration",
+    ),
+    provider: s(
+      "Сервис обработки смет не настроен",
+      "Estimate service is not configured",
+    ),
+    missing_start: s(
+      "Дата запуска не задана",
+      "Automatic start date is missing",
+    ),
+    scheduled: s("Запуск запланирован на ", "Scheduled to start on ") + since,
+    enabled:
+      s(
+        "Автоматическое создание включено с ",
+        "Automatic creation enabled since ",
+      ) + since,
+  };
+  return (
+    <p className="sales-muted">
+      {states[data.automation_state] ||
+        s("Статус неизвестен", "Status unknown")}
+      . {s("Фото в библиотеке", "Reference photos")} {data.photo_count ?? "—"}
+    </p>
+  );
+}
+
+function QueueStatus({ queue }: { queue: NonNullable<Import["queue"]> }) {
+  const s = useSalesText();
+  const reasons: Record<string, string> = {
+    no_job: s(
+      "Активное задание не найдено.",
+      "No active processing job was found.",
+    ),
+    paused: s("Обработка приостановлена.", "Processing is paused."),
+    contact: s(
+      "У заметки нет привязки к контакту CRM.",
+      "The note has no linked CRM contact.",
+    ),
+    name: s("Ждём имя клиента из CRM.", "Waiting for the CRM client name."),
+    budget: s(
+      "Исчерпан дневной лимит обработки.",
+      "The daily processing budget is exhausted.",
+    ),
+    limited: s(
+      "Сервис временно ограничил частоту запросов.",
+      "The provider is rate-limiting requests.",
+    ),
+    due: s("Задание ожидает обработки.", "Waiting for a worker."),
+  };
+  return (
+    <p className="sales-muted">
+      {reasons[queue.reason]}{" "}
+      {queue.next_run && (
+        <>
+          {s("Следующая попытка не раньше ", "Next attempt no earlier than ")}
+          <time dateTime={queue.next_run}>
+            {new Date(queue.next_run).toLocaleString(s("ru-RU", "en-US"), {
+              dateStyle: "short",
+              timeStyle: "medium",
+            })}
+          </time>
+        </>
+      )}
+    </p>
+  );
+}
+
 function ImportCard({
   item,
   retry,
@@ -96,16 +176,25 @@ function ImportCard({
     skipped: s("Без создания сметы", "No estimate created"),
     error: s("Требуется внимание", "Needs attention"),
   };
+  const state = item.queue?.reason;
+  const status =
+    state === "no_job"
+      ? labels.error
+      : state === "paused"
+        ? s("Приостановлено", "Paused")
+        : item.queue?.next_run
+          ? s("Ожидает", "Waiting")
+          : state === "due"
+            ? labels.queued
+            : labels[item.status] || item.status;
   return (
     <article className="sales-message sales-estimate-import">
       <header className="sales-row">
         <strong>
           {item.client_name ||
-            s("Загружаем имя клиента…", "Loading client name…")}
+            s("Имя клиента не указано", "Client name unavailable")}
         </strong>
-        <span className="sales-badge">
-          {labels[item.status] || item.status}
-        </span>
+        <span className="sales-badge">{status}</span>
       </header>
       <p className="sales-muted">
         {when(item.created_at)} ·{" "}
@@ -122,7 +211,15 @@ function ImportCard({
           })}
         </p>
       )}
-      {item.details.error && <ErrorNotice>{item.details.error}</ErrorNotice>}
+      {item.queue && <QueueStatus queue={item.queue} />}
+      {item.details.error &&
+        !(
+          item.client_name &&
+          item.details.error === "Waiting for CRM client name."
+        ) &&
+        !["name", "contact", "budget", "limited", "paused"].includes(
+          state || "",
+        ) && <ErrorNotice>{item.details.error}</ErrorNotice>}
       {item.details.reason && <p>{item.details.reason}</p>}
       {!!item.details.warnings?.length && (
         <details open>
@@ -210,18 +307,7 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
             "New internal pricing notes create drafts in the shared estimate register. Review zones, measurements, prices and photos before use.",
           )}
         </p>
-        <p className="sales-muted">
-          {query.data?.enabled
-            ? s("Автоматически с", "Automatic since") +
-              " " +
-              when(query.data.automatic_since)
-            : s(
-                "Автоматическое создание выключено",
-                "Automatic creation is disabled",
-              )}{" "}
-          · {s("Фото в библиотеке", "Reference library photos")}:{" "}
-          {query.data?.photo_count ?? "—"}
-        </p>
+        {query.data && !query.isError && <AutomationStatus data={query.data} />}
       </div>
       {!contactId && query.data?.test_import_enabled && (
         <details className="sales-import-test">
@@ -294,12 +380,7 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
       ) : (
         <>
           {!query.data?.items.length && (
-            <Blank>
-              {s(
-                "Черновиков пока нет. Новые заметки обрабатываются автоматически; старую можно отправить кнопкой под жёлтой заметкой в истории клиента.",
-                "No drafts yet. New notes are processed automatically; use the button under an older internal note in client history to import it.",
-              )}
-            </Blank>
+            <Blank>{s("Черновиков пока нет.", "No drafts yet.")}</Blank>
           )}
           <div className="sales-import-list">
             {query.data?.items.map((item) => (

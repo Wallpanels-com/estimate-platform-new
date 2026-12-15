@@ -1,0 +1,518 @@
+/* Panel controls follow the neutral focus treatment used on dark chart labels. */
+.crm.cr-page .choice-trigger:is(:focus, [aria-expanded="true"]),
+.crm.cr-page .cr-active .choice-trigger {
+  border-color: #b8bbb2;
+  color: var(--ink);
+  outline: none;
+  box-shadow: none;
+}
+.crm.cr-page .choice-trigger:focus-visible,
+.crm .cr-picker button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.crm.cr-page .choice-menu [aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.crm.cr-page .choice-menu [data-active="true"] {
+  background: #f1f2ee;
+}
+.cr-multi .choice-trigger b {
+  font-size: 12px;
+  background: #eeefe9;
+  border-radius: 8px;
+  font-weight: 600;
+  min-width: 19px;
+  padding: 3px 5px;
+  text-align: center;
+  margin-right: auto;
+}
+.crm .cr-picker.choice-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-radius: 16px;
+  overflow-y: auto;
+  box-shadow:
+    0 8px 25px #1418191a,
+    0 1px 3px #1418190b;
+}
+.crm .cr-picker [role="listbox"] {
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 52px;
+  scrollbar-width: thin;
+}
+.crm .cr-picker [role="option"] {
+  gap: 10px;
+  border-radius: 9px;
+  padding: 9px 12px;
+  justify-content: flex-start;
+  position: relative;
+}
+.cr-picker [role="option"]::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 5px;
+  border: 1px solid #c9ccc3;
+  box-sizing: border-box;
+}
+.cr-picker [aria-selected="true"]::before {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.crm .cr-picker [role="option"] > svg {
+  position: absolute;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  color: #fff;
+  stroke-width: 2.4;
+}
+.cr-picker .cr-find {
+  display: flex;
+  align-items: center;
+  padding: 0 17px;
+  margin: 0;
+  gap: 10px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.crm.cr-page .cr-picker .cr-find input[type="text"] {
+  height: 45px;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+}
+.crm .cr-picker [role="listbox"] p {
+  margin: 7px 12px;
+}
+.cr-picker-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  flex: none;
+}
+.crm .cr-picker-actions button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.crm .cr-picker-actions .cr-apply {
+  background: var(--ink);
+  color: #fff;
+  padding-inline: 17px;
+}
+.cr-apply span {
+  font-size: 12px;
+  color: #dddeda;
+}
+.crm .cr-picker-actions .cr-apply:enabled:hover {
+  background: #373b32;
+}
+.crm .cr-picker-actions button:first-child:hover {
+  background: var(--light);
+}
+@media (max-width: 600px) {
+  .crm.cr-page .cr-picker .cr-find input[type="text"] {
+    font-size: 16px;
+  }
+}
+.cr-plot {
+  container-type: inline-size;
+}
+.cr-plot .cr-heading {
+  flex-wrap: wrap;
+}
+
+.cr-plot .choice {
+  width: auto;
+  max-width: 100%;
+}
+.crm .cr-plot .choice-trigger {
+  border: none;
+  padding: 0;
+  gap: 8px;
+  font-size: 18px;
+  letter-spacing: -0.45px;
+  font-weight: 600;
+}
+.crm .cr-plot .choice-trigger svg {
+  color: var(--muted);
+}
+.cr-plot .choice-menu {
+  min-width: 200px;
+}
+.crm .cr-switch {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--light);
+  padding: 3px;
+  border-radius: 20px;
+}
+.crm .cr-switch button {
+  padding: 6px 12px;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 18px;
+}
+.crm .cr-switch button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.crm .cr-total {
+  margin-top: 5px;
+  padding: 4px 11px;
+  background: var(--tint);
+  color: #45551b;
+  border-radius: 18px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.cr-ranking {
+  display: flex;
+  gap: clamp(9px, 2.4cqw, 20px);
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 28px 2px 4px;
+}
+.crm .cr-ranking button {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  align-items: center;
+  outline: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+.cr-chart,
+.cr-ranking {
+  animation: cr-reveal 0.22s var(--ease);
+}
+@keyframes cr-reveal {
+  from {
+    opacity: 0.45;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cr-height {
+  display: flex;
+  align-items: flex-end;
+  height: 160px;
+  width: 100%;
+}
+.cr-volume {
+  display: block;
+  position: relative;
+  width: 100%;
+  min-height: 1px;
+  background: linear-gradient(#dfdfd6, #c8c9c1);
+  border-radius: 12px 12px 4px 4px;
+  transition:
+    height 0.28s var(--ease),
+    filter 0.18s,
+    transform 0.18s;
+}
+.cr-volume b {
+  display: block;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  width: 100%;
+  font-size: 13px;
+  color: #53554e;
+  font-weight: 500;
+}
+.cr-ranking .cr-rep:nth-child(-n + 3) .cr-volume {
+  background: linear-gradient(#333528, #181a12);
+}
+.cr-ranking .cr-rep[data-peak="true"] .cr-volume {
+  background: linear-gradient(#d9f760, #b3c881);
+}
+.crm .cr-ranking .cr-avatar {
+  margin-top: 6px;
+}
+.cr-name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.cr-ranking button:enabled:is(:hover, :focus-visible) .cr-volume {
+  filter: brightness(0.92);
+  transform: translateY(-2px);
+}
+.cr-rep:has(button:enabled:is(:hover, :focus-visible)) .cr-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cr-rep:has(button:focus-visible) .cr-avatar {
+  background: var(--lime);
+}
+@container (max-width:500px) {
+  .cr-height {
+    height: 130px;
+  }
+  .crm .cr-switch button {
+    padding: 5px 8px;
+  }
+  .crm .cr-plot .choice-trigger {
+    font-size: 16px;
+  }
+}
+.cr-plot .cr-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.cr-legend b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.cr-plot .cr-legend i {
+  border-radius: 2px;
+  height: 10px;
+  width: 10px;
+  background: var(--ink);
+}
+.cr-chart {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  margin: 12px 11px 30px;
+  height: var(--chart-height);
+  font-size: 11px;
+  color: var(--muted);
+}
+.cr-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 1px solid #edf0ee;
+  pointer-events: none;
+}
+.cr-column {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  flex: 1;
+  padding-inline: 2px;
+  justify-content: center;
+}
+.crm .cr-bar {
+  height: 100%;
+  flex: 1;
+  max-width: 38px;
+  position: relative;
+  padding: 0 1px;
+  display: flex;
+  align-items: flex-end;
+}
+.crm .cr-column small {
+  position: absolute;
+  top: calc(100% + 8px);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.crm .cr-chart .cr-bar:is(:hover, :active, :focus, :focus-visible) {
+  box-shadow: none;
+  outline: none;
+  border: 0;
+  background: transparent;
+}
+.crm .cr-chart .cr-bar {
+  border: 0;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 0;
+}
+.cr-chart .cr-bar:focus-visible:after {
+  content: "";
+  position: absolute;
+  bottom: -5px;
+  width: 6px;
+  height: 3px;
+  background: var(--ink);
+  border-radius: 2px;
+}
+.cr-chart:has(.cr-column:hover, .cr-bar:focus-visible)
+  .cr-column:not(:hover, :focus-within)
+  .cr-bar
+  span {
+  opacity: 0.56;
+}
+.cr-bar:active span {
+  opacity: 0.8;
+}
+.cr-column .cr-bar:enabled:hover span {
+  filter: brightness(0.86);
+}
+
+/* A manager has one horizontal slot. All metrics use the same baseline and scale. */
+.cr-ranking .cr-rep {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  flex: 1;
+  gap: 7px;
+}
+.cr-rep-bars {
+  display: flex;
+  width: 100%;
+  gap: 2px;
+}
+.crm .cr-ranking .cr-rep-bars button:disabled {
+  opacity: 1;
+}
+.crm .cr-rep-bars button:disabled .cr-volume {
+  min-height: 0;
+}
+.crm .cr-rep-bars button:disabled b {
+  color: #81857a;
+}
+.cr-rep-bars:has(button + button) .cr-volume {
+  border-radius: 6px 6px 2px 2px;
+}
+.cr-rep-bars:has(button + button) .cr-volume b {
+  font-size: 12px;
+}
+.cr-ranking .cr-rep button:focus-visible .cr-volume b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--ink);
+}
+.cr-rep:nth-child(3n + 2) .cr-avatar {
+  background: #faf0ca;
+  color: #625222;
+}
+.cr-rep:nth-child(3n) .cr-avatar {
+  background: #edf6cb;
+  color: #4e5b1b;
+}
+.crm .cr-plot .cr-legend button {
+  font-size: 12px;
+  gap: 5px;
+}
+/* Horizontal scrolling keeps dense time series usable, while the axis stays fixed. */
+.cr-times {
+  display: flex;
+  position: relative;
+  --chart-height: 205px;
+  margin-top: 9px;
+}
+.cr-axis {
+  margin: 12px 4px 0 0;
+  position: relative;
+  width: 40px;
+  height: var(--chart-height);
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.cr-axis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+.cr-time-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex: 1;
+}
+.cr-times .cr-column .cr-bar span {
+  width: 100%;
+  transition:
+    height 0.18s var(--ease),
+    opacity 0.12s;
+  border-radius: 4px 4px 1px 1px;
+  max-width: 32px;
+}
+.cr-times .cr-bar:enabled span {
+  min-height: 1px;
+}
+.cr-times .cr-time-tip {
+  position: absolute;
+  top: 10px;
+  right: 6px;
+  font-size: 12px;
+  border-radius: 12px;
+  padding: 11px 14px;
+  max-width: calc(100% - 20px);
+  background: white;
+  pointer-events: none;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 18px #15211d16;
+}
+.cr-times .cr-time-tip[data-left="true"] {
+  left: 48px;
+  right: auto;
+}
+.cr-time-tip b {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 5px;
+  color: var(--muted);
+}
+.cr-time-tip div {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.cr-time-tip strong {
+  margin-left: auto;
+  font-weight: 600;
+}
+.cr-time-tip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+@container (max-width:440px) {
+  .cr-times {
+    --chart-height: 165px;
+  }
+  .cr-axis {
+    width: 30px;
+    font-size: 10px;
+  }
+  .cr-times .cr-time-tip {
+    bottom: calc(100% - 10px);
+    top: auto;
+  }
+  .cr-times .cr-time-tip[data-left="true"] {
+    left: 8px;
+  }
+}

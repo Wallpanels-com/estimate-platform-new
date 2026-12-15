@@ -67,6 +67,7 @@ export function useChoices(
   items: Choice[],
   selected: string,
   choose: (value: string) => void,
+  { minWidth = 200, maxHeight = 300 } = {},
 ) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement | HTMLInputElement>(null);
@@ -86,12 +87,15 @@ export function useChoices(
     const below = window.innerHeight - rect.bottom - 14;
     const above = rect.top - 14;
     const upwards = below < 200 && above > below;
-    const width = Math.min(Math.max(rect.width, 200), window.innerWidth - 24);
+    const width = Math.min(
+      Math.max(rect.width, minWidth),
+      window.innerWidth - 24,
+    );
     node.style.width = `${width}px`;
-    node.style.maxHeight = `${Math.min(300, Math.max(80, upwards ? above : below))}px`;
+    node.style.maxHeight = `${Math.min(maxHeight, Math.max(80, upwards ? above : below))}px`;
     node.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))}px`;
     node.style.top = `${upwards ? Math.max(12, rect.top - node.getBoundingClientRect().height - 6) : rect.bottom + 6}px`;
-  }, []);
+  }, [minWidth, maxHeight]);
   useEffect(() => {
     const node = menu.current!;
     // Native auto light-dismiss can close a list opened by input focus during
@@ -132,7 +136,9 @@ export function useChoices(
   useLayoutEffect(() => {
     // Scrolling a partially visible row on hover fights the trackpad.
     if (pointerActive.current) return;
-    const list = menu.current;
+    const list =
+      menu.current?.querySelector<HTMLElement>('[role="listbox"]') ??
+      menu.current;
     const option = list?.querySelector('[data-active="true"]');
     if (!open || !list || !option) return;
     const itemRect = option.getBoundingClientRect();
@@ -242,35 +248,38 @@ export function useChoices(
 export function ChoiceMenu({
   controller: c,
   items,
-  selected,
+  selected = "",
+  multiple,
   label,
   labelId,
   empty,
 }: {
   controller: ReturnType<typeof useChoices>;
   items: Choice[];
-  selected: string;
+  selected?: string;
+  multiple?: {
+    values: string[];
+    toggle: (value: string) => void;
+    header: ReactNode;
+    footer: ReactNode;
+    className?: string;
+  };
   label?: string;
   labelId?: string;
   empty?: string;
 }) {
   const { t } = useI18n();
-  return (
-    <div
-      id={c.id}
-      ref={c.menu}
-      className="choice-menu"
-      role="listbox"
-      aria-label={label}
-      aria-labelledby={labelId}
-    >
+  const checked = (item: Choice) =>
+    multiple ? multiple.values.includes(item.value) : item.value === selected;
+  const content = (
+    <>
       {items.length ? (
         items.map((item, index) => (
           <div
             key={item.value}
             id={`${c.id}-${index}`}
             role="option"
-            aria-selected={item.value === selected}
+            aria-selected={checked(item)}
             aria-disabled={item.disabled || undefined}
             className={item.create ? "choice-create" : undefined}
             data-active={index === c.active}
@@ -281,7 +290,7 @@ export function ChoiceMenu({
             onClick={(event) => {
               // A wrapping label otherwise activates the trigger again after selection.
               event.preventDefault();
-              if (!item.disabled) c.select(item.value);
+              if (!item.disabled) (multiple?.toggle ?? c.select)(item.value);
             }}
           >
             <span>
@@ -292,15 +301,45 @@ export function ChoiceMenu({
             {item.count !== undefined && (
               <span className="rc-count">{item.count}</span>
             )}
-            {item.value === selected ? (
-              <Check size={15} aria-hidden="true" />
-            ) : null}
+            {checked(item) ? <Check size={15} aria-hidden="true" /> : null}
           </div>
         ))
       ) : (
         <p>
           {empty ?? t("No matching options. You can enter your own value.")}
         </p>
+      )}
+    </>
+  );
+  return (
+    <div
+      id={c.id}
+      ref={c.menu}
+      className={
+        multiple?.className
+          ? "choice-menu " + multiple.className
+          : "choice-menu"
+      }
+      role={multiple ? "dialog" : "listbox"}
+      aria-label={label}
+      aria-labelledby={labelId}
+    >
+      {multiple ? (
+        <>
+          {multiple.header}
+          <div
+            id={c.id + "-items"}
+            role="listbox"
+            aria-label={label}
+            aria-labelledby={labelId}
+            aria-multiselectable="true"
+          >
+            {content}
+          </div>
+          {multiple.footer}
+        </>
+      ) : (
+        content
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { CallReview } from "./CallReview";
 import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -30,9 +31,30 @@ import {
   partial,
 } from "./model";
 
-export function RecordItem({ h, r, s }: { h: Item; r: Report; s: Text }) {
+export function RecordItem({
+  h,
+  r,
+  s,
+  query,
+}: {
+  h: Item;
+  r: Report;
+  s: Text;
+  query: string;
+}) {
   const link = (kind: "contact" | "conversation" | "opportunity", id: string) =>
     ghlLink(r.meta.location, kind, id);
+  const status = (key: string) =>
+    ({
+      open: s("Открыта", "Open"),
+      won: s("Выиграна", "Won"),
+      lost: s("Проиграна", "Lost"),
+      abandoned: s("Закрыта", "Abandoned"),
+    })[key] || key;
+  const owner = h.contact_owner;
+  const actor =
+    h.actor && h.actor !== "unknown" ? personName(r, h.actor, s) : "";
+  const deal = h.deals[0];
   const topics: Record<string, string> = {
     price: s("Цена и бюджет", "Price and budget"),
     photos: s("Фотографии и размеры", "Photos and measurements"),
@@ -40,60 +62,128 @@ export function RecordItem({ h, r, s }: { h: Item; r: Report; s: Text }) {
     brochure: s("Каталог и образцы", "Catalog and samples"),
     call: s("Звонок", "Phone call"),
     project: s("Детали проекта", "Project details"),
-    pause: s("Возможная пауза", "Possible pause"),
-    stop: s("Возможный отказ от связи", "Possible opt-out"),
+    pause: s("Пауза", "On hold"),
+    stop: s("Отказ от связи", "Opt-out"),
   };
+  const isCurrent = ["owner", "current"].includes(h.basis);
+  const responsible = owner || deal?.owner;
+  const primary = isCurrent
+    ? s("Ответственный за сделку", "Deal owner")
+    : h.basis === "creator"
+      ? s("Создал запись", "Booked by")
+      : h.basis === "author"
+        ? s("Сотрудник", "Team member")
+        : label(h.basis, s, r).replaceAll(" · ", ", ");
+  const last = h.last_call;
+  const event =
+    h.kind === "current"
+      ? s("Карточка сделки", "Deal details")
+      : label(h.kind, s, r);
   return (
     <article className="cr-record">
-      <div className="cr-heading">
+      <div className="cr-record-title">
         <strong>{h.name}</strong>
         <time>{date(h.at, s)}</time>
       </div>
       <div className="cr-line">
-        {label(h.kind, s, r)} {h.delivery && " · " + h.delivery}{" "}
-        {h.seconds > 0 && <b> · {duration(h.seconds)}</b>}
+        <span>{event}</span>
+        {h.delivery && <span>{h.delivery}</span>}
+        {h.seconds > 0 && <b>{duration(h.seconds)}</b>}
       </div>
       {h.text && <div className="cr-excerpt">{h.text}</div>}
-      {h.context && (
-        <p>
-          {topics[h.context.topic] && <b>{topics[h.context.topic]} · </b>}
-          {h.context.customer
-            ? s(
-                "Последним за период написал клиент",
-                "Customer sent the last message in this period",
-              )
-            : s(
-                "Последним за период написал менеджер",
-                "Rep sent the last message in this period",
-              )}{" "}
-          · {date(h.context.at, s)}
-        </p>
+      <dl className="cr-facts">
+        {actor && (!isCurrent || deal?.owner || !owner) && (
+          <>
+            <dt>{primary}</dt>
+            <dd>{actor}</dd>
+          </>
+        )}
+        {owner &&
+          (!actor ||
+            actor !== personName(r, owner, s) ||
+            (isCurrent && !deal?.owner)) && (
+            <>
+              <dt>{s("Владелец контакта", "Contact owner")}</dt>
+              <dd>{personName(r, owner, s)}</dd>
+            </>
+          )}
+        {!actor && !isCurrent && (
+          <>
+            <dt>{s("Автор события", "Event author")}</dt>
+            <dd>
+              {h.basis === "system"
+                ? s("Автоматизация", "Automation")
+                : s("В CRM не указан", "Not specified in CRM")}
+            </dd>
+          </>
+        )}
+        {!isCurrent &&
+          deal?.owner &&
+          deal.owner !== h.actor &&
+          deal.owner !== owner && (
+            <>
+              <dt>{s("Ведёт сделку", "Deal owner")}</dt>
+              <dd>{personName(r, deal.owner, s)}</dd>
+            </>
+          )}
+        {isCurrent && !responsible && !actor && (
+          <>
+            <dt>{s("Ответственный", "Owner")}</dt>
+            <dd>{s("Не назначен", "Unassigned")}</dd>
+          </>
+        )}
+        {h.deals.map((d) => (
+          <div className="cr-deal" key={d.id}>
+            <dt>{h.deals.length > 1 ? d.name : s("Этап", "Stage")}</dt>
+            <dd>
+              <span>{d.stage}</span>
+              <small>{status(d.status)}</small>
+            </dd>
+          </div>
+        ))}
+        {h.appointment && (
+          <>
+            <dt>{s("По календарю", "Scheduled for")}</dt>
+            <dd>{date(h.appointment, s)}</dd>
+            {h.host && (
+              <>
+                <dt>{s("Ведущий", "Host")}</dt>
+                <dd>{personName(r, h.host, s)}</dd>
+              </>
+            )}
+          </>
+        )}
+        {h.context && h.context.at !== h.at && (
+          <>
+            <dt>
+              {h.context.customer
+                ? s("Клиент написал", "Customer message")
+                : s("Менеджер написал", "Rep message")}
+            </dt>
+            <dd>
+              {topics[h.context.topic]} <time>{date(h.context.at, s)}</time>
+            </dd>
+          </>
+        )}
+        {last && (
+          <>
+            <dt>{s("Последний дозвон", "Last connection")}</dt>
+            <dd>
+              {last.actor !== "unknown" && personName(r, last.actor, s)}{" "}
+              <time>{date(last.at, s)}</time> <b>{duration(last.seconds)}</b>
+            </dd>
+          </>
+        )}
+      </dl>
+      {(h.call_ref || last?.ref) && (
+        <CallReview
+          key={h.call_ref || last?.ref}
+          id={h.call_ref || last!.ref}
+          cid={h.cid}
+          query={query}
+          s={s}
+        />
       )}
-      {h.appointment && (
-        <div>
-          {s("По календарю", "Calendar")} · {date(h.appointment, s)}{" "}
-          {h.host && " · " + personName(r, h.host, s)}
-        </div>
-      )}
-      <p>
-        {personName(r, h.actor, s)} · {label(h.basis, s, r)}
-      </p>
-      {h.deals.map((d) => (
-        <div className="cr-deal" key={d.id}>
-          <span>
-            {d.stage} · {d.status}
-            {h.deals.length > 1 ? " · " + d.name : ""}
-          </span>
-          <a
-            href={link("opportunity", d.id)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <BriefcaseBusiness size={14} />
-            {s("Сделка", "Opportunity")}
-          </a>
-        </div>
-      ))}
       <div className="cr-links">
         {h.cid && (
           <a
@@ -115,6 +205,19 @@ export function RecordItem({ h, r, s }: { h: Item; r: Report; s: Text }) {
             {s("Переписка", "Conversation")}
           </a>
         )}
+        {h.deals.map((d, i) => (
+          <a
+            key={d.id}
+            href={link("opportunity", d.id)}
+            title={d.name}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <BriefcaseBusiness size={14} />
+            {s("Сделка", "Opportunity")}
+            {h.deals.length > 1 ? " " + (i + 1) : ""}
+          </a>
+        ))}
       </div>
     </article>
   );
@@ -130,7 +233,7 @@ export function Items({
   r: Report;
   s: Text;
   metric: string;
-  person: string;
+  person: string[];
   query: string;
   userId: string;
 }) {
@@ -147,7 +250,8 @@ export function Items({
   }, [term, q]);
   const params = new URLSearchParams(query);
   params.set("metric", metric);
-  params.set("person", person);
+  params.delete("person");
+  person.forEach((id) => params.append("person", id));
   params.set("page", String(page));
   params.set("q", q);
   const result = useQuery({
@@ -197,7 +301,12 @@ export function Items({
             {s("Нет подходящих записей", "No matching records")}
           </div>
         ) : (
-          data.items.map((h, i) => <RecordItem key={i} {...{ h, r, s }} />)
+          data.items.map((h, i) => (
+            <RecordItem
+              key={h.cid + h.at + h.kind + i}
+              {...{ h, r, s, query }}
+            />
+          ))
         )}
       </div>
       {data && term === q && data.total > 40 && (
@@ -294,8 +403,8 @@ export function Method({ r, s }: { r: Report; s: Text }) {
           "After connection counts distinct unambiguous contacts qualified after connecting in this period, attributed to the last caller. Contacts can overlap across people.",
         ),
         s(
-          "Звонки и сообщения — по автору. Если автор перехода неизвестен, показан ответственный по доступной истории назначений. Ведущий встречи и создатель записи учитываются отдельно.",
-          "Calls and messages use the event author. Stages without an author use the owner from available assignments. Meeting hosts and creators are separate.",
+          "Новые сделки учитываются по текущему ответственному. Звонки и сообщения — по автору. Если автор перехода неизвестен, показан ответственный по доступной истории назначений. Ведущий встречи и создатель записи учитываются отдельно.",
+          "New deals use the current owner. Calls and messages use the event author. Stages without an author use the owner from available assignments. Meeting hosts and creators are separate.",
         ),
         s(
           "Проверка карточек использует текущее заполнение по одной из двух форм для сделок с активностью за период. Сигналы по тексту — повод проверить контекст. Карточки и рассылки не изменяются.",
@@ -319,13 +428,13 @@ export function Share({
   s: Text;
   query: string;
   period: string;
-  person: string;
+  person: string[];
 }) {
   const [state, set] = useState("");
   const t = r.totals;
   const summary = [
     "WallPanels · " + period + " · NY",
-    person ? personName(r, person, s) : "",
+    person.map((id) => personName(r, id, s)).join(", "),
     partial(r)
       ? s("Предварительно · данные неполные", "Preliminary · incomplete data")
       : "",
@@ -400,7 +509,7 @@ export function Share({
   );
 }
 
-export type View = { metric: string; person: string; bucket?: string };
+export type View = { metric: string; person: string[]; bucket?: string };
 export function Drawer({
   view,
   close,
@@ -431,7 +540,7 @@ export function Drawer({
             )
           : period;
   const metric = view?.metric || "",
-    person = view?.person || "";
+    person = view?.person || [];
   return (
     <Dialog.Root
       open={!!view}
@@ -458,7 +567,10 @@ export function Drawer({
             </Dialog.Close>
           </div>
           <div className="cr-sub">
-            {range} · NY {person && " · " + personName(r, person, s)}
+            {range} NY{" "}
+            {person.length > 0 && (
+              <span>{person.map((id) => personName(r, id, s)).join(", ")}</span>
+            )}
           </div>
           {metric === "method" ? (
             <Method {...{ r, s }} />

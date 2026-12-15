@@ -93,7 +93,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
 
 # Only build artifacts with a content hash in the filename may be reused
 # across releases. API responses and the HTML entry keep their own policies.
-_VERSIONED_ASSET = re.compile(r'/assets/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css|woff2?|png|webp|svg|avif)')
+_VERSIONED_ASSET = re.compile(r'/assets/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css|wasm|woff2?|png|webp|svg|avif)')
 
 
 @app.middleware('http')

@@ -211,6 +211,81 @@ class Reports(TestCase):
         self.assertEqual(len(detail(self.b, self.b.hits("calls")[0])["deals"]), 2)
         self.assertFalse(self.b.hits("converted"))
 
+    def test_current_owner_is_not_the_original_author(self):
+        self.b.deals["o"]["owner"] = "current"
+        self.b.contact_owners["c"] = "contact"
+        self.b.handoffs["o"].append((START + timedelta(hours=1), None))
+        self.msg(5, author="caller")
+        self.b.finish()
+        self.assertEqual(self.b.hits("calls")[0].owner, "caller")
+        item = detail(self.b, self.b.hits("leads")[0])
+        self.assertEqual((item["actor"], item["contact_owner"]), ("current", "contact"))
+        self.assertEqual(item["basis"], "current")
+        self.assertEqual(item["last_call"]["actor"], "caller")
+
+    def test_callback_after_request_clears_alert_but_not_later_question(self):
+        self.msg(1, "SMS", "inbound", None, text="Can call me Now")
+        self.msg(2, status="no-answer")
+        self.assertTrue(self.b.hints)
+        self.assertTrue(self.b.pending)
+        self.msg(3)
+        self.assertFalse(self.b.hints)
+        self.assertFalse(self.b.pending)
+        self.msg(4, "SMS", "inbound", None, text="How much does it cost?")
+        self.b.finish()
+        self.assertEqual(len(self.b.hits("waiting")), 1)
+        self.assertEqual(len(self.b.hits("signals")), 0)
+
+    def test_grouped_filters_and_first_unique_contact_bucket(self):
+        self.b.source = frozenset(["web", "second"])
+        self.deal(id="included", cid="c2", source="second")
+        self.deal(id="excluded", cid="c3", source="unselected")
+        self.assertEqual(set(self.b.deals), {"o", "included"})
+        self.msg(1, author="outside")
+        self.msg(62, author="a")
+        self.msg(124, author="b")
+        self.b.finish()
+        group = ["a", "b"]
+        summary = self.b.summary(group)
+        self.assertEqual(summary["totals"]["calls"], 2)
+        self.assertEqual(summary["totals"]["reached"], 1)
+        self.assertEqual(sum(row["metrics"]["reached"] for row in summary["team"]), 2)
+        self.assertEqual(summary["hours"][1]["reached"], 1)
+        self.assertEqual(summary["hours"][2]["reached"], 0)
+        self.assertEqual(
+            page_of(self.b, "reached", group, 1, "", "2026-12-01T01")["total"], 1
+        )
+        self.assertEqual(
+            page_of(self.b, "reached", group, 1, "", "2026-12-01T02")["total"], 0
+        )
+
+    def test_internal_mail_is_not_a_client_message(self):
+        for i, recipients in enumerate(
+            [
+                ["inside@wallpanels.com"],
+                ["outside@example.org", "inside@wallpanels.com"],
+            ]
+        ):
+            m = project(
+                dict(
+                    id=str(i),
+                    contactId="c",
+                    direction="outbound",
+                    conversationId="t",
+                    userId="a",
+                    messageType="TYPE_EMAIL",
+                    to=recipients,
+                    source="app",
+                    body="Testing",
+                    dateAdded=START.isoformat(),
+                ),
+                mail=True,
+            )
+            self.b.message((*m[:3], START, *m[4:12]))
+        self.b.finish()
+        self.assertEqual(len(self.b.hits("internal")), 1)
+        self.assertEqual(len(self.b.hits("messages")), 1)
+
     def test_real_answer_not_automated(self):
         self.msg(1, "SMS", "inbound", None, text="My budget is $500")
         self.msg(2, "SMS", source="workflow")
@@ -267,20 +342,22 @@ class Reports(TestCase):
 class Archive(IsolatedAsyncioTestCase):
     def test_volume_guards_leave_headroom_for_live_calendars(self):
         mib = 1024**2
-        disk = SimpleNamespace(total=1024*mib, free=300*mib)
+        disk = SimpleNamespace(total=1024 * mib, free=300 * mib)
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch.object(settings, "STORAGE_PATH", tmp),
-            patch("app.services.sales.report_archive.shutil.disk_usage", return_value=disk),
+            patch(
+                "app.services.sales.report_archive.shutil.disk_usage", return_value=disk
+            ),
         ):
             self.assertTrue(space_available(bulk=True))
-            disk.free = 230*mib
+            disk.free = 230 * mib
             self.assertFalse(space_available(bulk=True))
             self.assertTrue(space_available())
-            disk.free = 210*mib
+            disk.free = 210 * mib
             self.assertFalse(space_available())
-            disk.total = 16*1024*mib
-            disk.free = 1024*mib
+            disk.total = 16 * 1024 * mib
+            disk.free = 1024 * mib
             self.assertFalse(space_available())
 
     async def test_replay_filter_and_disk_guard(self):
@@ -317,6 +394,50 @@ class Archive(IsolatedAsyncioTestCase):
                 with self.assertRaises(OSError):
                     store_page("archive_channels", {}, 1)
                 self.assertEqual(progress("archive_channels")[0]["shortfall"], 1)
+
+    async def test_finished_call_replaces_provisional_without_duplication(self):
+        from app.services.sales.report_data import assemble
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(settings, "STORAGE_PATH", tmp),
+            patch("app.services.sales.report_data.now", return_value=END),
+        ):
+            m = dict(
+                id="answered",
+                contactId="c",
+                conversationId="thread",
+                userId="author",
+                messageType="TYPE_CALL",
+                direction="outbound",
+                dateAdded=START.isoformat(),
+                meta={"call": {"duration": 39, "status": "completed"}},
+                source="app",
+            )
+            c = SimpleNamespace(get=AsyncMock(return_value={"messages": [m]}))
+            result = await fetch(c, "recent_channels", {}, END)
+            store_page("recent_channels", *result)
+            live = [
+                (
+                    "answered",
+                    "c",
+                    "thread",
+                    START,
+                    "TYPE_CALL",
+                    "outbound",
+                    "author",
+                    "app",
+                    "ringing",
+                    None,
+                    "",
+                    None,
+                )
+            ]
+            b = Ledger(START, END)
+            b.meta = {"errors": [], "complete": False}
+            assemble(b, [], [], [], live)
+            self.assertEqual(len(b.hits("calls")), 1)
+            self.assertEqual(b.hits("reached")[0].seconds, 39)
 
     async def test_stalled_pagination(self):
         c = SimpleNamespace(

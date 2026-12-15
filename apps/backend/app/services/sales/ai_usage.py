@@ -94,8 +94,17 @@ def ledger():
 
 
 def usage_status():
-    with ledger() as state:
-        return {**state, 'daily_limit': settings.SALES_PREESTIMATE_DAILY_TOKEN_LIMIT}
+    # The ledger writer replaces files atomically. Polling the list must not
+    # acquire its write lock or create a new file every five seconds.
+    today = datetime.now(timezone.utc).date().isoformat()
+    file = Path(settings.STORAGE_PATH) / 'sales-ai-usage' / (today + '.json')
+    try:
+        state = json.loads(file.read_text())
+    except FileNotFoundError:
+        state = {'day': today, 'tokens': 0, 'reserved': 0, 'requests': 0, 'cache_hits': 0}
+    except (OSError, ValueError):
+        return None
+    return {**state, 'daily_limit': settings.SALES_PREESTIMATE_DAILY_TOKEN_LIMIT}
 
 
 def cache_hit():

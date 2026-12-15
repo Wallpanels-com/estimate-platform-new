@@ -44,16 +44,24 @@ class Hit(NamedTuple):
     delivery: str = ""
 
 
+def selection(value):
+    if isinstance(value, str):
+        return frozenset([value]) if value else frozenset()
+    return frozenset(filter(None, value))
+
+
 class Ledger:
     def __init__(self, start, end, pipeline="", source=""):
         self.start = start
         self.end = end
         self.pipeline = pipeline
-        self.source = source
+        self.source = selection(source)
         self.people = {}
         self.sources = Counter()
         self.threads = {}
         self.contacts = {}
+        self.contact_owners = {}
+        self.last_call = {}
         self.deals = {}
         self.by_contact = defaultdict(list)
         self.excluded = set()
@@ -97,7 +105,7 @@ class Ledger:
             self.pipeline
             and d["pipeline"] != self.pipeline
             or self.source
-            and (d["source"] or "—") != self.source
+            and (d["source"] or "—") not in self.source
         ):
             self.excluded.add(cid)
             return
@@ -124,6 +132,14 @@ class Ledger:
         ):
             self.steps[key] = (basis, at, author)
 
+    def current_owner(self, cid, oid=""):
+        return (
+            (self.deals[oid]["owner"] if oid else None)
+            or self.contact_owners.get(cid)
+            or self.threads.get(cid, ("", None))[1]
+            or UNKNOWN
+        )
+
     def responsible(self, oid, at):
         who = self.deals[oid]["owner"]
         for when, before in self.handoffs[oid]:
@@ -137,9 +153,7 @@ class Ledger:
             return None
         # Communication belongs to a contact. Do not guess between concurrent deals.
         oid = deals[0] if len(deals) == 1 and cid not in self.excluded else ""
-        conv = self.threads.get(cid)
-        who = self.deals[oid]["owner"] if oid else None
-        return oid, who or (conv and conv[1]) or UNKNOWN
+        return oid, self.current_owner(cid, oid)
 
     def add(self, metric, hit):
         self.people.setdefault(hit.owner, "—")
@@ -237,8 +251,6 @@ class Ledger:
         if not scope:
             return
         oid, owner = scope
-        if oid:
-            owner = self.responsible(oid, at)
         channel = self.identifiers.setdefault(kind, kind.removeprefix("TYPE_"))
         inbound = direction == "inbound"
         automated = source in (
@@ -283,6 +295,22 @@ class Ledger:
                 self.missed.pop(cid, None)
             if status in ("completed", "connected") and seconds > 0:
                 self.add("answered", hit)
+                self.last_call[cid] = hit
+                # A completed call resolves a callback request, not a later
+                # question, an opt-out, or a separate appointment issue.
+                hint = self.hints.get(oid)
+                if hint and hint.kind == "call_hint" and hint.at <= at:
+                    self.hints.pop(oid)
+                for key in (thread, self.threads.get(cid, ("",))[0]):
+                    request = self.pending.get(key)
+                    last = self.last.get(key)
+                    if (
+                        request
+                        and last
+                        and last.at <= at
+                        and signal(last.text, True, "NEW LEAD") == "call_hint"
+                    ):
+                        self.pending.pop(key, None)
                 if not inbound:
                     self.add("connections", hit)
                     self.reached.setdefault((cid, actor), hit)
@@ -307,6 +335,16 @@ class Ledger:
         if channel not in CHANNELS:
             return
         hit = hit._replace(text=plain(body))
+        if not inbound and channel == "EMAIL" and hit.text == "[internal]":
+            self.add(
+                "internal",
+                hit._replace(
+                    text="",
+                    owner=UNKNOWN if automated else actor,
+                    basis="system" if automated else hit.basis,
+                ),
+            )
+            return
         if automated and not inbound:
             hit = hit._replace(
                 owner=UNKNOWN,
@@ -363,10 +401,10 @@ class Ledger:
                     Hit(
                         at,
                         d["cid"],
-                        self.responsible(oid, at),
+                        self.current_owner(d["cid"], oid),
                         oid,
                         kind="new",
-                        basis="owner",
+                        basis="current",
                     ),
                 )
         for (oid, step), (basis, at, author) in self.steps.items():
@@ -456,11 +494,15 @@ class Ledger:
                     "deleted",
                 ):
                     self.add(
-                        "attended"
-                        if status in ("showed", "completed", "attended")
-                        else "noshow"
-                        if status in ("noshow", "no_show")
-                        else "cancelled",
+                        (
+                            "attended"
+                            if status in ("showed", "completed", "attended")
+                            else (
+                                "noshow"
+                                if status in ("noshow", "no_show")
+                                else "cancelled"
+                            )
+                        ),
                         scheduled,
                     )
             if status not in ("deleted", "cancelled", "canceled") and typ == "meeting":
@@ -494,7 +536,7 @@ class Ledger:
             h = Hit(
                 at,
                 d["cid"],
-                d["owner"] or UNKNOWN,
+                self.current_owner(d["cid"], oid),
                 oid,
                 kind="current",
                 basis="current",
@@ -549,14 +591,16 @@ class Ledger:
             # but only the last caller before qualification receives credit.
             credited = {h.cid for h in self.hits("converted", person)}
             return [h for h in self.hits("reached", person) if h.cid not in credited]
+        selected = selection(person)
         hits = self.rows.get(metric, [])
-        if person:
-            return [h for h in hits if h.owner == person]
+        if selected:
+            hits = [h for h in hits if h.owner in selected]
         if metric == "reached":
             return list({h.cid: h for h in reversed(hits)}.values())
         return hits
 
     def summary(self, person=""):
+        selected = selection(person)
         totals = {}
         groups = defaultdict(Counter)
         trend = defaultdict(Counter)
@@ -564,7 +608,7 @@ class Ledger:
         hours = defaultdict(Counter)
         for key, events in self.rows.items():
             for h in events:
-                if person and h.owner != person:
+                if selected and h.owner not in selected:
                     continue
                 groups[h.owner][key] += 1
                 if key == "replies":
@@ -582,7 +626,12 @@ class Ledger:
                     trend[bucket][key] += 1
                     hours[local.hour][key] += 1
             totals[key] = sum(r[key] for r in groups.values())
-        totals["reached"] = len(self.hits("reached", person))
+        reached = self.hits("reached", selected)
+        totals["reached"] = len(reached)
+        for h in reached:
+            local = h.at.astimezone(ZONE)
+            trend[local.date().isoformat()]["reached"] += 1
+            hours[local.hour]["reached"] += 1
         totals["median"] = int(median(replies)) if replies else None
         totals["seconds"] = sum(h.seconds for h in self.hits("answered", person))
         return dict(

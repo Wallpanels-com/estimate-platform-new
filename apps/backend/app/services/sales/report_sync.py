@@ -18,6 +18,8 @@ log = logging.getLogger(__name__)
 RESOURCES = (
     "deal_fields",
     "calendar",
+    "recent_channels",
+    "recent_email",
     "archive_email",
     "archive_channels",
     "archive",
@@ -107,7 +109,15 @@ async def fetch(c, name, state, started):
             )
 
         return {}, 3600, apply
+    if name in ("recent_channels", "recent_email"):
+        # Re-read finalized call statuses and individual emails, even when
+        # HighLevel has not changed lastMessageBody or lastMessageDate.
+        state.setdefault("complete", True)
+        state.setdefault("last", (started - timedelta(days=1)).isoformat())
+        return await export_page(c, name, state, started)
     if name in ("archive_channels", "archive_email"):
+        if state.get("complete"):
+            return state, 86400, None
         return await export_page(c, name, state, started)
     if name == "archive":
         if state.get("complete"):
@@ -238,7 +248,7 @@ async def fetch(c, name, state, started):
 
 
 async def export_page(c, resource, state, started):
-    mail = resource == "archive_email"
+    mail = resource.endswith("_email")
     hot = state.get("complete")
     end = stamp(state.get("end")) or started
     first = (end - timedelta(microseconds=1)).replace(
@@ -305,7 +315,7 @@ async def export_page(c, resource, state, started):
                 "last": end.isoformat() if hot else progress["last"],
                 "recent_gap": shortfall,
             },
-            (120 if mail else 240) if hot else 1,
+            (120 if mail else 75) if hot else 1,
             apply,
         )
     return {**progress, "end": first.isoformat()}, 1, apply
@@ -319,7 +329,12 @@ async def poll_reports(c):
             if not space_available():
                 await asyncio.sleep(300)
                 return
-            if name not in ("calendar", "deal_fields") and not space_available(bulk=True):
+            if name not in (
+                "calendar",
+                "deal_fields",
+                "recent_email",
+                "recent_channels",
+            ) and not space_available(bulk=True):
                 continue
             state, due = progress(name)
             if due > time.time():

@@ -2,6 +2,9 @@ export type Text = (ru: string, en: string) => string;
 export type Metrics = Record<string, number>;
 export type Member = { id: string; metrics: Metrics };
 export type Item = {
+  contact_owner?: string;
+  call_ref?: string;
+  last_call?: { ref: string; actor: string; seconds: number; at: string };
   context?: { topic: string; customer: boolean; at: string };
   at: string;
   cid: string;
@@ -87,7 +90,7 @@ export const duration = (n: number) =>
       String(n % 60).padStart(2, "0");
 export const personName = (r: Report, id: string, s: Text) =>
   id === "unknown" || !id
-    ? s("Без автора", "Unattributed")
+    ? s("Не определён", "Unattributed")
     : r.people[id] && r.people[id] !== "—"
       ? r.people[id]
       : s("Сотрудник", "User") + " · " + id.slice(-5);
@@ -204,7 +207,7 @@ export function label(key: string, s: Text, r: Report): string {
         l[k.replace("cohort_", "")] ||
         k.replace("channel_", ""),
     )
-    .join(" · ");
+    .join(", ");
 }
 export const fields = [
   "calls",
