@@ -109,9 +109,9 @@ export const labels = (s: Text): Record<string, string> => ({
   leads: s("Новые сделки", "New deals"),
   calls: s("Исходящие звонки", "Outbound calls"),
   connections: s("Соединения", "Connections"),
-  reached: s("Дозвонились", "Contacts reached"),
+  reached: s("Контакты с соединением", "Connected contacts"),
   qualified: s("Квалификации", "Qualified"),
-  converted: s("После дозвона", "After connection"),
+  converted: s("После соединения", "After connection"),
   unconfirmed_qualification: s(
     "Квалификация не подтверждена",
     "Qualification not confirmed",
@@ -184,7 +184,7 @@ export const labels = (s: Text): Record<string, string> => ({
   history: s("История GHL · ответственный", "GHL history · owner"),
   status: s("По дате статуса · ответственный", "Status date · owner"),
   caller: s(
-    "Последний дозвон перед квалификацией",
+    "Последнее соединение перед квалификацией",
     "Last connection before qualification",
   ),
   completed: s("Завершён", "Completed"),

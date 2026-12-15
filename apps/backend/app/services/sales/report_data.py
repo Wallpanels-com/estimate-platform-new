@@ -14,7 +14,7 @@ from app.models.sales import SalesRecord as R
 
 from .report_archive import archive, events, space_available
 from .report_engine import ZONE, Ledger
-from .report_rules import FORMS, STEPS
+from .report_rules import CHANNELS, FORMS, STEPS
 from .store import loc, now, stamp
 
 DEALS = """select external_id as id, contact_id as cid,occurred_at as created,
@@ -240,26 +240,48 @@ def assemble(book, lookups, deals, changes, live):
         current = {r[0]: r for r in live if r[4] != "TYPE_EMAIL" or r[0] not in mail}
         history = events(db, book.start, book.end) if db else []
         # A cached conversation can retain a provisional status indefinitely.
-        # Prefer the finalized exported call while retaining a missing author.
-        # Resolve only overlapping calls before merging, keeping the rest
-        # of the archive streaming in timestamp order.
+        # Resolve overlapping rows only within the live window, leaving older
+        # events streaming. An export can finish after the last thread refresh.
         if db and current:
-            for ident, author, status, seconds in db.execute(
-                "SELECT id,author,status,duration FROM events WHERE kind='TYPE_CALL' AND at>=? AND at<?",
+            for ident, kind, author, source, status, seconds in db.execute(
+                """SELECT id,kind,author,source,status,duration FROM events
+                   WHERE at>=? AND at<? AND (kind='TYPE_CALL' OR direction='outbound')""",
                 (
                     int(max(book.start, now() - timedelta(days=3)).timestamp() * 1000),
                     int(book.end.timestamp() * 1000),
                 ),
             ):
-                if (
-                    ident in current
-                    and status in ("completed", "connected")
-                    and seconds
-                ):
-                    row = list(current[ident])
-                    row[6] = author or row[6]
-                    row[8:10] = (status, seconds)
-                    current[ident] = row
+                if ident not in current or kind != current[ident][4]:
+                    continue
+                row = list(current[ident])
+                if kind == "TYPE_CALL":
+                    if status in ("completed", "connected") and seconds:
+                        row[8:10] = (status, seconds)
+                elif kind.removeprefix("TYPE_") in CHANNELS:
+                    if row[8] in (
+                        None,
+                        "",
+                        "pending",
+                        "sending",
+                        "queued",
+                        "scheduled",
+                        "sent",
+                    ) and status in (
+                        "delivered",
+                        "read",
+                        "sent",
+                        "failed",
+                        "undelivered",
+                        "bounced",
+                        "cancelled",
+                        "canceled",
+                    ):
+                        row[8] = status
+                else:
+                    continue
+                row[6] = row[6] or author
+                row[7] = row[7] or source
+                current[ident] = row
         for row in heapq.merge(
             current.values(),
             (r for r in history if r[0] not in current),

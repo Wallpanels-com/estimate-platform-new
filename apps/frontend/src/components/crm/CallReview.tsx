@@ -13,6 +13,18 @@ type Phase =
   "loading" | "missing" | "model" | "speech" | "audio" | "failed" | "ready";
 let running: AbortController | undefined;
 
+function voicemailGreeting(segments: Result["segments"]) {
+  const opening = segments
+    .slice(0, 10)
+    .filter(({ start_ms }) => start_ms == null || start_ms < 18000)
+    .map(({ text }) => text)
+    .join(" ")
+    .replace(/\s+/g, " ");
+  return /\b(?:not available to take your call|please leave (?:a |the |your )?(?:voice ?)?message|after the (?:tone|beep)|forwarded to (?:an? )?(?:automated )?voice ?mail)\b|оставьте (?:голосовое )?сообщение после|после звукового сигнала/i.test(
+    opening,
+  );
+}
+
 export function CallReview({
   cid,
   id,
@@ -184,9 +196,22 @@ function Playback({
       )}
       {result && (
         <>
+          {voicemailGreeting(result.segments) && (
+            <div className="cr-highlights" role="status">
+              <strong>
+                {s("Возможно, ответила голосовая почта", "Possible voicemail")}
+              </strong>
+              <p>
+                {s(
+                  "В начале записи слышно типичное приветствие. Проверьте по аудио, состоялся ли разговор.",
+                  "The transcript starts with a typical greeting. Check the audio to see if the customer answered.",
+                )}
+              </p>
+            </div>
+          )}
           {result.summary && (
             <div className="cr-highlights">
-              <strong>{s("Главное из разговора", "Call highlights")}</strong>
+              <strong>{s("Ключевые фразы", "Call highlights")}</strong>
               <p>{result.summary}</p>
             </div>
           )}

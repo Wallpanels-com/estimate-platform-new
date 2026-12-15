@@ -172,7 +172,11 @@ try {
       json = {
         status: "available",
         summary: "Discussed the kitchen.",
-        segments: [{ text: "Kitchen wall", start_ms: 2000, channel: null }],
+        segments: [
+          { text: "Please leave", start_ms: 0, channel: null },
+          { text: "a message after the tone.", start_ms: 1200, channel: null },
+          { text: "Kitchen wall", start_ms: 3200, channel: null },
+        ],
       };
     }
     if (path.endsWith("/items")) {
@@ -229,6 +233,14 @@ try {
     await p.screenshot({ path: dir + "/" + name + ".png" });
   };
   await shot("overview");
+  const baseline = await p
+    .locator(".cr-strip strong")
+    .evaluateAll((values) =>
+      values.map((value) => value.getBoundingClientRect().bottom),
+    );
+  assert.ok(
+    baseline.length === 6 && Math.max(...baseline) - Math.min(...baseline) < 1,
+  );
   const offsets = await p.locator(".cr-table tbody tr").evaluateAll((rows) =>
     rows.map((row) =>
       Array.from(row.querySelectorAll("td"), (td) => {
@@ -374,7 +386,8 @@ try {
   );
   assert.ok((await modal.innerText()).includes("Jessica Taylor"));
   await modal.locator(".cr-review>button").click();
-  await modal.locator(".cr-highlights").waitFor();
+  await modal.getByText("Возможно, ответила голосовая почта").waitFor();
+  await modal.getByText("Discussed the kitchen.").waitFor();
   await modal.locator("details summary").click();
   assert.match(await modal.innerText(), /Kitchen wall/);
   await shot("fixed");
@@ -412,7 +425,7 @@ try {
   );
   await close();
   await p.locator(".cr-plot .choice-trigger").click();
-  await picker.getByText("Дозвонились").click();
+  await picker.getByText("Контакты с соединением").click();
   await picker.getByText("Квалификации").click();
   await apply.click();
   assert.equal(await p.locator(".cr-legend button").count(), 3);

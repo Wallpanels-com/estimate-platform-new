@@ -297,7 +297,7 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 0;
+  gap: 4px;
   padding: 16px 20px;
   text-align: left;
   border-radius: 0;
@@ -329,7 +329,7 @@
   letter-spacing: -1px;
 }
 .cr-strip strong {
-  margin-top: 4px;
+  margin-top: auto;
 }
 .cr-pair {
   display: grid;

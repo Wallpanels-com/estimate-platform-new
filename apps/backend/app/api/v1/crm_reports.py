@@ -70,7 +70,7 @@ def detail(b, h):
         ),
         last_call=(
             dict(at=call.at, actor=call.owner, ref=call.ref, seconds=call.seconds)
-            if call and call.ref != h.ref and h.kind not in ("completed", "connected")
+            if call and (not h.ref or booking)
             else None
         ),
         actor=h.owner,

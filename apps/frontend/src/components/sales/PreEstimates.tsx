@@ -41,6 +41,7 @@ type Imports = {
   automation_state: string;
   automatic_since: string;
   photo_count: number;
+  ai_usage?: { tokens: number; daily_limit: number; reserved: number } | null;
   items: Import[];
   total: number;
   page_size: number;
@@ -115,6 +116,21 @@ function AutomationStatus({ data }: { data: Imports }) {
       {states[data.automation_state] ||
         s("Статус неизвестен", "Status unknown")}
       . {s("Фото в библиотеке", "Reference photos")} {data.photo_count ?? "—"}
+      {data.test_import_enabled &&
+        data.ai_usage &&
+        data.ai_usage.daily_limit > 0 && (
+          <span>
+            {". "}
+            {s("Токены за сутки (UTC)", "Daily tokens (UTC)")}{" "}
+            {data.ai_usage.tokens.toLocaleString()} /{" "}
+            {data.ai_usage.daily_limit.toLocaleString()}
+            {data.ai_usage.reserved > 0 &&
+              " (" +
+                s("зарезервировано ", "reserved ") +
+                data.ai_usage.reserved.toLocaleString() +
+                ")"}
+          </span>
+        )}
     </p>
   );
 }
@@ -140,6 +156,8 @@ function QueueStatus({ queue }: { queue: NonNullable<Import["queue"]> }) {
       "Сервис временно ограничил частоту запросов.",
       "The provider is rate-limiting requests.",
     ),
+    scheduled: s("Обработка отложена.", "Processing deferred."),
+    retry: s("Запланирована повторная попытка.", "Retry scheduled."),
     due: s("Задание ожидает обработки.", "Waiting for a worker."),
   };
   return (
@@ -200,7 +218,9 @@ function ImportCard({
         {when(item.created_at)} ·{" "}
         {item.source_kind === "test"
           ? s("Тестовая заметка", "Test note")
-          : s("Заметка CRM", "CRM note")}
+          : item.source_kind === "messages"
+            ? s("Внутренняя заметка в переписке", "Internal conversation note")
+            : s("Заметка CRM", "CRM note")}
       </p>
       {item.status === "ready" && (
         <p>

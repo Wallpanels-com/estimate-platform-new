@@ -167,6 +167,15 @@ class Reports(TestCase):
                 self.assertEqual(result["total"], expected)
                 self.assertEqual(t["reached"] - t["converted"], expected)
 
+    def test_missed_attempt_does_not_offer_another_calls_audio(self):
+        self.msg(1, status="no-answer")
+        self.msg(2)
+        self.b.finish()
+        attempt, connected = sorted(self.b.hits("calls"), key=lambda hit: hit.at)
+        self.assertIsNone(detail(self.b, attempt)["call_ref"])
+        self.assertIsNone(detail(self.b, attempt)["last_call"])
+        self.assertEqual(detail(self.b, connected)["call_ref"], "2")
+
     def test_calls_and_cohort(self):
         self.msg(-1)
         self.msg(0)
@@ -438,6 +447,62 @@ class Archive(IsolatedAsyncioTestCase):
             assemble(b, [], [], [], live)
             self.assertEqual(len(b.hits("calls")), 1)
             self.assertEqual(b.hits("reached")[0].seconds, 39)
+
+    async def test_export_settles_pending_sms_and_preserves_newer_delivery(self):
+        from app.services.sales.report_data import assemble
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(settings, "STORAGE_PATH", tmp),
+            patch("app.services.sales.report_data.now", return_value=END),
+        ):
+            pairs = [
+                ("a", "pending", "delivered"),
+                ("b", "sending", "delivered"),
+                ("c", "sent", "undelivered"),
+                ("d", "delivered", "pending"),
+                ("e", "queued", "pending"),
+            ]
+            messages = [
+                dict(
+                    id=key,
+                    contactId=key,
+                    conversationId=key,
+                    userId="rep",
+                    messageType="TYPE_SMS",
+                    direction="outbound",
+                    source="app",
+                    dateAdded=START.isoformat(),
+                    status=final,
+                )
+                for key, _, final in pairs
+            ]
+            client = SimpleNamespace(get=AsyncMock(return_value={"messages": messages}))
+            store_page(
+                "recent_channels", *await fetch(client, "recent_channels", {}, END)
+            )
+            live = [
+                (
+                    key,
+                    key,
+                    key,
+                    START,
+                    "TYPE_SMS",
+                    "outbound",
+                    "rep",
+                    "app",
+                    status,
+                    None,
+                    "",
+                    None,
+                )
+                for key, status, _ in pairs
+            ]
+            b = Ledger(START, END)
+            b.meta = {"errors": [], "complete": False}
+            assemble(b, [], [], [], live)
+            self.assertCountEqual([h.cid for h in b.hits("messages")], ["a", "b", "d"])
+            self.assertCountEqual([h.cid for h in b.hits("unverified")], ["c", "e"])
 
     async def test_stalled_pagination(self):
         c = SimpleNamespace(

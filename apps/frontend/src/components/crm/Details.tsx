@@ -167,7 +167,7 @@ export function RecordItem({
         )}
         {last && (
           <>
-            <dt>{s("Последний дозвон", "Last connection")}</dt>
+            <dt>{s("Последнее соединение", "Last connection")}</dt>
             <dd>
               {last.actor !== "unknown" && personName(r, last.actor, s)}{" "}
               <time>{date(last.at, s)}</time> <b>{duration(last.seconds)}</b>
@@ -391,15 +391,15 @@ export function Method({ r, s }: { r: Report; s: Text }) {
           "New York time. PIPELINE and Cheap Leads. Without deal filters, unlinked conversations are included. Recruiting, B2B, Investors and Verona sources are excluded.",
         ),
         s(
-          "Исходящие — попытки звонка. Дозвон — уникальный контакт с исходящим completed или connected и положительной длительностью. Это техническое соединение. Голосовая почта с отдельным статусом исключена.",
-          "Outbound calls are attempts. Reached counts distinct contacts with a completed or connected outbound call lasting over zero seconds. This is a technical connection. Explicit voicemail is excluded.",
+          "Исходящие — попытки звонка. Соединение — исходящий звонок со статусом completed или connected и ненулевой длительностью. Считаем уникальные контакты с такими звонками. CRM иногда отмечает ответ голосовой почты как completed.",
+          "Outbound calls are attempts. Connected contacts counts distinct contacts with a completed or connected outbound call lasting over zero seconds. This is a technical connection. Explicit voicemail is excluded.",
         ),
         s(
           "Квалификация — первый известный вход сделки в QUALIFIED LEAD. Дата берётся из истории или из даты текущего этапа. Отметка без даты вынесена на проверку.",
           "Qualification is the first known entry into QUALIFIED LEAD, using history or the current stage timestamp. Undated flags go to review.",
         ),
         s(
-          "После дозвона — уникальные контакты с однозначной сделкой, квалифицированные после соединения в том же периоде. Засчитываем последнему звонившему. Итоги по людям могут пересекаться.",
+          "После соединения — уникальные контакты с однозначной сделкой, квалифицированные после соединения в том же периоде. Засчитываем последнему звонившему. Итоги по людям могут пересекаться.",
           "After connection counts distinct unambiguous contacts qualified after connecting in this period, attributed to the last caller. Contacts can overlap across people.",
         ),
         s(

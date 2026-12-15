@@ -466,6 +466,7 @@ export function Team({
     (
       ({
         calls: s("Звонки", "Calls"),
+        reached: s("Контакты", "Contacts"),
         rate: s("Конверсия", "Conversion"),
         issues: s("Проверить", "Review"),
         messages: s("Сообщения", "Messages"),
@@ -570,8 +571,8 @@ export function Team({
       </div>
       <p>
         {s(
-          "Конверсия показывает, какую долю клиентов квалифицировали после дозвона.",
-          "Conversion uses unique contacts qualified after a connection. Qualified includes all recorded entries, including those without a call.",
+          "Контакты считаются один раз за период. В соединения могут попадать автоответчики. Конверсия — доля контактов, квалифицированных после соединения.",
+          "Contacts are counted once per period. Connections may include voicemail. Conversion is the share of contacts qualified after connecting.",
         )}
       </p>
     </section>

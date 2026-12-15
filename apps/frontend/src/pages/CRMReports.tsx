@@ -416,7 +416,7 @@ function Conversion({ r, s, open }: PanelProps) {
   const t = r.totals;
   return (
     <section className="cr-panel cr-conversion">
-      <h2>{s("Квалификация после дозвона", "Qualification after contact")}</h2>
+      <h2>{s("Квалификация после звонка", "Qualification after a call")}</h2>
       <div className="cr-outcome">
         <button
           className="cr-ratio"
