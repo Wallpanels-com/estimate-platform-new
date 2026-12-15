@@ -628,7 +628,8 @@ try {
   assert.ok(dialog().textContent.includes("Одобрено"));
   assert.equal(dialog().querySelector(".ep-review-controls"), null);
   await close();
-  await click(find(".hri-toggle"));
+  assert.ok(dialog().textContent.includes("История заявок"));
+  await close();
   // A proposed change is not another absence. Effective dates stay booked until HR accepts.
   await click(find(".ep-row-button"));
   await click(button("Выйти раньше", dialog()));

@@ -88,7 +88,6 @@ try {
     departments,
     branchLayout,
     mapMetrics,
-    mapPageSize,
     mapPlace,
     departmentPlaces,
   } = await import(pathToFileURL(path));
@@ -131,7 +130,7 @@ try {
   for (const compact of [true, false]) {
     const { hub, leaf, gap } = mapMetrics(compact);
     assert(2 * (leaf.width + gap) + hub.width + 32 <= (compact ? 704 : 1000));
-    for (let n = 1; n <= mapPageSize; n++) {
+    for (let n = 1; n <= 63; n++) {
       const slots = branchLayout(n, compact);
       for (const a of slots) {
         assert(a.position.x + leaf.width < 0 || a.position.x > hub.width);
@@ -168,13 +167,13 @@ try {
   assert.notEqual(find("output").textContent, pct);
   await click(find('[aria-label="Вместить карту"]'));
   await click(find(".dm-leaf"));
-  assert.equal(all(".dm-person").length, mapPageSize);
+  assert.equal(all(".dm-person").length, 38);
   assert.match(find(".dm-hub").textContent, /Studio/);
-  assert.equal(all(".dm-flag").length, 5);
-  await click(find('[aria-label="Следующая страница"]'));
-  assert.equal(all(".react-flow__edge").length, 8);
-  await click(find(".dm-leaf"));
-  assert.equal(selection, people[8]);
+  assert.ok(all(".dm-flag").length > 8);
+  assert.equal(find('[aria-label="Следующая страница"]'), null);
+  assert.equal(all(".react-flow__edge").length, 38);
+  await click(all(".dm-leaf")[37]);
+  assert.equal(selection, people[37]);
   await click(all("button").find((b) => b.textContent === "Все отделы"));
   assert.equal(all(".dm-team-name").length, 7);
   await show([people[53]]);
@@ -187,7 +186,7 @@ try {
     root.unmount();
   });
   console.log(
-    "Department map: 123 employees, flags, geometry, live graph, drill-down, paging and filter changes passed.",
+    "Department map: 123 employees, flags, geometry, live graph, drill-down, continuous list and filter changes passed.",
   );
 } finally {
   dom.window.close();

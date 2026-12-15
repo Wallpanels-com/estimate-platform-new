@@ -1,4 +1,5 @@
 """Read-only HR pilot. Every section has its own access boundary."""
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -10,7 +11,11 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.services.hr_preview import SECTIONS, export_filename, export_section
 from app.services.staff_ops import active_rows, project_section, saved_edits
-from app.services.page_access import can_view_hr_preview
+from app.services.page_access import can_view_hr_preview, is_access_manager, require_manager
+from app.services.hr_documents import attach_documents, save_index
+from app.models.user import User
+from app.core.database import get_db
+from sqlalchemy import select
 
 router = APIRouter(prefix='/hr-preview', tags=['HR preview'])
 
@@ -76,10 +81,35 @@ def restrict_overview(payload, access):
                         and ('подбор' not in m['label'].lower() or 'recruitment' in access)]}
 
 
-def section_response(path, section, include_photos, access=None, edits=()):
+@router.post('/documents/index')
+async def import_index(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    require_manager(user)
+    authorize(user, 'documents')
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 1024 * 1024:
+            raise HTTPException(413, 'Слишком большой список документов.')
+        body.extend(chunk)
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise HTTPException(422, 'Неверный формат списка.') from None
+    if not isinstance(data, dict) or not isinstance(data.get('reader'), str):
+        raise HTTPException(422, 'Укажите логин HR.')
+    reader = await db.scalar(select(User).where(User.email == data['reader'].strip().lower(),
+                                                User.is_active.is_(True), User.deleted_at.is_(None)))
+    if not reader:
+        raise HTTPException(404, 'Аккаунт HR не найден.')
+    result = await run_in_threadpool(save_index, snapshot_path(), data.get('folders'), reader.id)
+    return {**result, 'has_access': can_view_hr_preview(reader, 'documents')}
+
+
+def section_response(path, section, include_photos, access=None, edits=(), viewer_id=None, owner=False):
     # get_section already selects and sanitizes JSON primitives. Encode here,
     # outside the event loop, avoiding a second traversal of large registers.
     payload = project_section(path, section, edits)
+    if section == 'documents' and viewer_id:
+        payload = attach_documents(payload, viewer_id, owner)
     if section == 'employees' and include_photos and payload.get('rows'):
         portraits = hr_avatars.cached_portraits(payload['rows'])
         missing = hr_avatars.cached_missing(payload['rows'])
@@ -94,4 +124,5 @@ def section_response(path, section, include_photos, access=None, edits=()):
 async def read_section(request: Request, section: str, user=Depends(get_current_user)):
     authorize(user, section)
     return await run_in_threadpool(section_response, snapshot_path(), section,
-                                   section == 'employees', grants(user), await roster_changes(request, section))
+                                   section == 'employees', grants(user), await roster_changes(request, section),
+                                   user.id, is_access_manager(user))

@@ -26,6 +26,7 @@ export type Choice = {
   label: string;
   disabled?: boolean;
   keywords?: string;
+  count?: number;
   create?: boolean;
 };
 const text = (node: ReactNode): string =>
@@ -43,6 +44,7 @@ function choices(children: ReactNode): Choice[] {
       value?: string | number;
       children?: ReactNode;
       disabled?: boolean;
+      "data-count"?: number;
     }>;
     if (element.type === Fragment) return choices(element.props.children);
     if (element.type !== "option") return [];
@@ -52,6 +54,7 @@ function choices(children: ReactNode): Choice[] {
         value: String(element.props.value ?? label),
         label,
         disabled: element.props.disabled,
+        count: element.props["data-count"],
       },
     ];
   });
@@ -270,6 +273,9 @@ export function ChoiceMenu({
               {item.create ? <Plus size={15} aria-hidden="true" /> : null}
               {item.label}
             </span>
+            {item.count !== undefined && (
+              <span className="rc-count">{item.count}</span>
+            )}
             {item.value === selected ? (
               <Check size={15} aria-hidden="true" />
             ) : null}
@@ -296,6 +302,7 @@ export default function Select({
     String(props.value ?? props.defaultValue ?? items[0]?.value ?? ""),
   );
   const selected = String(props.value ?? current);
+  const selectedItem = items.find((item) => item.value === selected);
   const c = useChoices(items, selected, (value) => {
     const node = native.current!;
     node.value = value;
@@ -337,9 +344,10 @@ export default function Select({
         onKeyDown={(event) => c.onKeyDown(event)}
         onClick={() => (c.open ? c.close() : c.show())}
       >
-        <span>
-          {items.find((item) => item.value === selected)?.label || "—"}
-        </span>
+        <span>{selectedItem?.label || "—"}</span>
+        {selectedItem?.count !== undefined && (
+          <span className="rc-count">{selectedItem.count}</span>
+        )}
         <ChevronDown size={16} aria-hidden="true" />
       </button>
       <select

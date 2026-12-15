@@ -1,0 +1,101 @@
+dialog.hrp-drawer:has(.drive-files) {
+  width: min(790px, 94vw);
+}
+dialog.hrp-drawer:has(.drive-view) {
+  width: min(1060px, 94vw);
+}
+.drive-folder {
+  margin-left: auto;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.drive-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr));
+  gap: 14px;
+}
+.drive-file {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 22px;
+  padding: 18px;
+  background: white;
+  border: 1px solid #dce3df;
+  border-radius: 10px;
+  color: #23342b;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.drive-file:hover {
+  background: #f6faf7;
+  border-color: #8fa99b;
+}
+.drive-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #335f96;
+  font-size: 12px;
+  font-weight: 600;
+}
+.drive-kind[data-type="PDF"] {
+  color: #ae453c;
+}
+.drive-kind[data-type="image"] {
+  color: #735192;
+}
+.drive-kind[data-type="sheet"] {
+  color: #23704b;
+}
+.drive-file strong,
+.drive-tools strong {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.drive-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.drive-tools .hrp-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.drive-staff {
+  margin-top: 22px;
+}
+.drive-view {
+  display: block;
+  width: 100%;
+  height: 64dvh;
+  border: 0;
+  border-radius: 8px;
+  background: #f3f5f3;
+}
+.drive-import,
+.drive-import label {
+  display: grid;
+  gap: 12px;
+}
+.drive-import input,
+.drive-import textarea {
+  border: 1px solid #cdd7d1;
+  padding: 10px;
+  border-radius: 6px;
+  font: inherit;
+  width: 100%;
+}
+.drive-import button {
+  justify-self: end;
+}

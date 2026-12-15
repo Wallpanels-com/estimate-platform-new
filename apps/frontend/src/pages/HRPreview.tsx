@@ -1,3 +1,9 @@
+import {
+  DocumentImport,
+  DriveDocuments,
+  FolderLink,
+  StaffDocuments,
+} from "../components/DriveDocuments";
 import { StaffEditor } from "../components/StaffEditor";
 import RequestCalendar from "../components/RequestCalendar";
 import PilotAvatar from "../components/PilotAvatar";
@@ -29,6 +35,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
+  History,
   Archive,
   Pencil,
   UserPlus,
@@ -249,6 +256,7 @@ function PreviewWorkspace({
   });
   const sync = useHRSync("hr-preview", section, query.data);
   const { state: pilot } = useHRTeam();
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [selection, setSelection] = useState<{ id: string } | null>(null);
   const data = useMemo(
     () => projectPilot(query.data, pilot, user),
@@ -309,17 +317,33 @@ function PreviewWorkspace({
       () =>
         section === "employees"
           ? (data?.rows || []).filter((r) => !!r.archived === isArchive)
-          : data?.rows || [],
+          : section === "documents"
+            ? (data?.rows || []).map((r): PreviewRow => ({
+                ...r,
+                file_count:
+                  Array.isArray(r.drive_files) && r.drive_files.length
+                    ? r.drive_files.length
+                    : undefined,
+              }))
+            : data?.rows || [],
       [data?.rows, section, isArchive],
     ),
     columns = useMemo(
       () =>
-        (data?.columns || []).map((c) =>
-          section === "employees" && c.key === "phone"
-            ? { ...c, label: "Контакт" }
-            : c,
-        ),
-      [data?.columns, section],
+        section === "documents"
+          ? [
+              { key: "employee_name", label: "Сотрудник" },
+              ...(data?.rows.some((r) => Array.isArray(r.drive_files))
+                ? [{ key: "file_count", label: "Файлов" }]
+                : []),
+              { key: "url", label: "Папка документов", type: "url" },
+            ]
+          : (data?.columns || []).map((c) =>
+              section === "employees" && c.key === "phone"
+                ? { ...c, label: "Контакт" }
+                : c,
+            ),
+      [data?.columns, data?.rows, section],
     );
   const preferred: Partial<Record<HRPreviewSection, string[]>> = {
     recruitment: [
@@ -467,6 +491,9 @@ function PreviewWorkspace({
           )}
         </span>
         <div className="hrp-header-actions">
+          {section === "documents" && user?.can_manage_access && (
+            <DocumentImport reload={() => void query.refetch()} />
+          )}
           {section === "employees" && (
             <button
               className="roster-action roster-primary"
@@ -571,11 +598,13 @@ function PreviewWorkspace({
             basePath="/hr-preview"
             section={section}
             selection={selection}
+            historyControl={
+              section === "leave" && hasCalendar
+                ? { open: historyOpen, close: () => setHistoryOpen(false) }
+                : undefined
+            }
           />
         )}
-      {section === "documents" && pilot && (
-        <HRProgress team={pilot} documents />
-      )}
       {exportError && (
         <p className="hrp-error-inline" role="alert">
           {exportError}
@@ -634,6 +663,12 @@ function PreviewWorkspace({
                             {option === "calendar" ? "Календарь" : "Список"}
                           </button>
                         ))}
+                        <button
+                          aria-haspopup="dialog"
+                          onClick={() => setHistoryOpen(true)}
+                        >
+                          <History size={15} /> История заявок
+                        </button>
                       </div>
                     )}
                     {hasBoard && (
@@ -966,6 +1001,7 @@ function PreviewWorkspace({
       ) : null}
       {selected && data && (
         <DetailDrawer
+          miami={miami}
           row={selected}
           columns={
             section === "overview"
@@ -1097,7 +1133,7 @@ function DataTable({
               <td>
                 <button
                   className="hrp-icon-button"
-                  aria-label={`Открыть карточку ${previewText(row.name || row.employee_name || row[columns[0]?.key])}`}
+                  aria-label={`Открыть карточку ${previewText(row.employee_name || row.name || row[columns[0]?.key])}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     open(row);
@@ -1254,6 +1290,7 @@ function Overview({
 }
 
 function DetailDrawer({
+  miami,
   edit,
   row,
   columns,
@@ -1264,6 +1301,7 @@ function DetailDrawer({
   row: PreviewRow;
   columns: PreviewColumn[];
   sources: PreviewSource[];
+  miami: boolean;
   edit?: () => void;
   section: HRPreviewSection;
   close: () => void;
@@ -1305,7 +1343,8 @@ function DetailDrawer({
     : [];
   const name =
     previewText(
-      row.name ||
+      (section === "documents" && row.employee_name) ||
+        row.name ||
         row.employee_name ||
         row.candidate_name ||
         row.title ||
@@ -1357,6 +1396,7 @@ function DetailDrawer({
           )}
           {name}
         </h2>
+        {section === "documents" && <FolderLink row={row} />}
         {edit && (
           <button
             className="hrp-button"
@@ -1377,66 +1417,76 @@ function DetailDrawer({
         </button>
       </header>
       <div className="hrp-drawer-content">
-        {section === "leave" && (
-          <RequestCalendar start={row.start_date} end={row.end_date} />
-        )}
-        <dl className="hrp-detail-fields">
-          {detailColumns
-            .filter(
-              (c) =>
-                !(
-                  ["name", "candidate_name", "employee_name"].includes(c.key) &&
-                  previewText(row[c.key]) === name
-                ) && !!previewText(row[c.key]),
-            )
-            .map((column) => (
-              <div key={column.key}>
-                <dt>
-                  {section === "employees" && column.key === "phone"
-                    ? telegramLabel(row.phone)
-                    : column.label}
-                </dt>
-                <dd>
-                  <Cell
-                    row={row}
-                    column={column}
-                    employee={section === "employees"}
-                  />
-                </dd>
-              </div>
-            ))}
-        </dl>
-        {sourceFields.length > 0 && (
-          <section className="hrp-questionnaire">
-            <h3>Ответы и заметки из источника</h3>
-            <dl>
-              {sourceFields.map((field, index) => (
-                <div key={`${field.label}-${index}`}>
-                  <dt>{field.label.replaceAll("_", " ")}</dt>
-                  <dd>{field.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
-        {!!(row.source_url || source?.url) && (
-          <section className="hrp-detail-source">
-            <h3>
-              <FileText size={15} />
-              Исходная запись
-            </h3>
-            <SourceLink url={row.source_url || source?.url}>
-              {source?.title || previewText(row.source_title) || "Источник"}
-            </SourceLink>
-            {!!row.source_tab && (
-              <p>
-                {previewText(row.source_tab)}
-                {row.source_row
-                  ? ` · строка ${previewText(row.source_row)}`
-                  : ""}
-              </p>
+        {section === "documents" ? (
+          <DriveDocuments row={row} />
+        ) : (
+          <>
+            {section === "leave" && (
+              <RequestCalendar start={row.start_date} end={row.end_date} />
             )}
-          </section>
+            <dl className="hrp-detail-fields">
+              {detailColumns
+                .filter(
+                  (c) =>
+                    !(
+                      ["name", "candidate_name", "employee_name"].includes(
+                        c.key,
+                      ) && previewText(row[c.key]) === name
+                    ) && !!previewText(row[c.key]),
+                )
+                .map((column) => (
+                  <div key={column.key}>
+                    <dt>
+                      {section === "employees" && column.key === "phone"
+                        ? telegramLabel(row.phone)
+                        : column.label}
+                    </dt>
+                    <dd>
+                      <Cell
+                        row={row}
+                        column={column}
+                        employee={section === "employees"}
+                      />
+                    </dd>
+                  </div>
+                ))}
+            </dl>
+            {sourceFields.length > 0 && (
+              <section className="hrp-questionnaire">
+                <h3>Ответы и заметки из источника</h3>
+                <dl>
+                  {sourceFields.map((field, index) => (
+                    <div key={`${field.label}-${index}`}>
+                      <dt>{field.label.replaceAll("_", " ")}</dt>
+                      <dd>{field.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+            {section === "employees" && !miami && (
+              <StaffDocuments employee={row} />
+            )}
+            {!!(row.source_url || source?.url) && (
+              <section className="hrp-detail-source">
+                <h3>
+                  <FileText size={15} />
+                  Исходная запись
+                </h3>
+                <SourceLink url={row.source_url || source?.url}>
+                  {source?.title || previewText(row.source_title) || "Источник"}
+                </SourceLink>
+                {!!row.source_tab && (
+                  <p>
+                    {previewText(row.source_tab)}
+                    {row.source_row
+                      ? ` · строка ${previewText(row.source_row)}`
+                      : ""}
+                  </p>
+                )}
+              </section>
+            )}
+          </>
         )}
       </div>
     </dialog>

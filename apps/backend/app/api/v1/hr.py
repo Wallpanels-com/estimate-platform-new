@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
+from fastapi import Response, APIRouter, Depends, HTTPException, UploadFile, File, Query
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from sqlalchemy import select, func, or_, delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -139,10 +139,34 @@ async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends
     v.name=body.name.strip();v.description=body.description;v.archived=body.archived
     await db.flush();await db.refresh(v);return vacancy_out(v)
 
+@router.get('/recruitment/sources')
+async def recruiting_sources(response:Response, db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+    from app.services.recruitment_export import worksheet_url
+    response.headers['Cache-Control']='private, no-store'
+    jobs = (await db.execute(select(Vacancy.id,Vacancy.name,Vacancy.sheet_url)
+                             .order_by(func.lower(Vacancy.name),Vacancy.id))).all()
+    # Group in Postgres so we never fetch the applicant rows to render the source list.
+    historic = await db.execute(select(Candidate.vacancy_id,func.split_part(Candidate.source,'&range=',1))
+                                .where(Candidate.source.startswith('https://docs.google.com/spreadsheets/d/')).distinct())
+    links = {}
+    for vid, raw in historic:
+        url = worksheet_url(raw)
+        if url:
+            links.setdefault(vid,set()).add(url)
+    result = []
+    for vid,name,live in jobs:
+        urls=links.get(vid,set())
+        if worksheet_url(live):
+            urls.add(live)
+        for url in sorted(urls,key=lambda v:(v!=live,v)):
+            result.append({'vacancy_id':vid,'name':name,'url':url,'connected':url==live})
+    return result
+
+
 @router.get('/vacancies/{ident}/candidates')
-async def candidates(ident:uuid.UUID,q:str=Query('',max_length=200),status:str|None=Query(None,max_length=30),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+async def candidates(ident:uuid.UUID,q:str=Query('',max_length=200),status:str|None=Query(None,max_length=30),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,ids:list[uuid.UUID]|None=Query(None,max_length=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if page_size not in (20,50,100):raise HTTPException(422,'Choose 20, 50 or 100 candidates per page.')
-    await vacancy(db,ident)
+    job=await vacancy(db,ident)
     where=[Candidate.vacancy_id==ident, Candidate.hidden.is_(hidden)]
     if status:where.append(Candidate.status==status)
     else:where.append(Candidate.status!='archived')
@@ -157,10 +181,24 @@ async def candidates(ident:uuid.UUID,q:str=Query('',max_length=200),status:str|N
     if q.strip():
         term='%'+q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
         where.append(or_(*(c.ilike(term) for c in (Candidate.name,Candidate.email,Candidate.phone))))
-    total=(await db.execute(select(func.count()).select_from(Candidate).where(*where))).scalar_one()
-    page=min(page,max(1,(total+page_size-1)//page_size))
     order = {'match':(Candidate.priority.desc(),Candidate.score.desc().nulls_last(),Candidate.created_at.desc()),
              'latest':(Candidate.created_at.desc(),),'oldest':(Candidate.created_at.asc(),),'name':(func.lower(Candidate.name),)}
+    if export:
+        from app.services.recruitment_export import candidate_workbook
+        from app.services.hr_statuses import status_rows
+        if export=='selected':
+            if not ids:
+                raise HTTPException(422,'Выберите кандидатов.')
+            where.append(Candidate.id.in_(ids))
+        matches=(await db.scalars(select(Candidate).where(*where).order_by(*order[sort],Candidate.id))).all()
+        if not matches or (export=='selected' and len(matches)!=len(set(ids))):
+            raise HTTPException(409,'Список изменился. Проверьте выбор.')
+        labels={s.key:s.name_ru for s in await status_rows(db)}
+        content=await run_in_threadpool(candidate_workbook,job.name,matches,labels)
+        return Response(content, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        headers={'Content-Disposition':'attachment; filename="Candidates.xlsx"','Cache-Control':'private, no-store'})
+    total=(await db.execute(select(func.count()).select_from(Candidate).where(*where))).scalar_one()
+    page=min(page,max(1,(total+page_size-1)//page_size))
     rows=(await db.execute(select(Candidate).where(*where).order_by(*order[sort],Candidate.id).offset((page-1)*page_size).limit(page_size))).scalars().all()
     counts=(await db.execute(select(Candidate.status,func.count()).where(Candidate.vacancy_id==ident).group_by(Candidate.status))).all()
     return {'items':[candidate_out(c) for c in rows],'total':total,'counts':dict(counts),'page':page,'page_size':page_size}

@@ -8,7 +8,7 @@ import VacancySource, {
 import { HireCandidate } from "../components/StaffEditor";
 import { MailTab, HistoryTab } from "../components/RecruitmentTools";
 import CandidateInterview from "../components/CandidateInterview";
-import { lazy, Suspense } from "react";
+
 import { useSearchParams } from "react-router-dom";
 import { canAccess } from "../lib/access";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -17,6 +17,8 @@ import {
   Plus,
   Mail,
   Upload,
+  Download,
+  ArrowUpRight,
   Pencil,
   Star,
   Search,
@@ -29,7 +31,14 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { request, post, patch, errorMessage } from "../lib/api";
+import {
+  request,
+  post,
+  patch,
+  errorMessage,
+  download,
+  safeFilename,
+} from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import {
   ModalPresence,
@@ -117,29 +126,33 @@ const professional = (answers: Record<string, string>) =>
 export default function HR({ workspace = false }: { workspace?: boolean }) {
   return workspace ? <Workspace /> : <Board workspace={false} />;
 }
-const SourceRegister = lazy(() => import("./HRPreview"));
+type JobSource = {
+  vacancy_id: string;
+  name: string;
+  url: string;
+  connected: boolean;
+};
 function Workspace() {
   const [params, setParams] = useSearchParams();
-  const { language } = useI18n();
-  if (params.get("view") === "sources")
-    return (
-      <>
-        <Button onClick={() => setParams({})}>
-          {language === "ru" ? "← К вакансиям" : "← Vacancies"}
-        </Button>
-        <Suspense fallback={<Loading />}>
-          <SourceRegister section="recruitment" />
-        </Suspense>
-      </>
-    );
-  return <Board workspace openSources={() => setParams({ view: "sources" })} />;
+  const sourcesOpen = params.get("view") === "sources";
+  function showSources(open: boolean) {
+    const next = new URLSearchParams(params);
+    if (open) next.set("view", "sources");
+    else next.delete("view");
+    setParams(next, { replace: true });
+  }
+  return (
+    <Board workspace sourcesOpen={sourcesOpen} showSources={showSources} />
+  );
 }
 function Board({
   workspace,
-  openSources,
+  sourcesOpen = false,
+  showSources = () => {},
 }: {
   workspace: boolean;
-  openSources?: () => void;
+  sourcesOpen?: boolean;
+  showSources?: (open: boolean) => void;
 }) {
   const { user } = useAuth();
   const { t, language } = useI18n();
@@ -247,7 +260,14 @@ function Board({
           v.id === feed.data?.vacancy_id || v.name === "Interior Architect",
       )) ||
     visible[0];
-  const live = current && feed.data?.feeds?.[current.id];
+  const sources = useQuery({
+    queryKey: ["vacancy-sources", user?.id],
+    queryFn: ({ signal }) =>
+      request<JobSource[]>("/hr/recruitment/sources", { signal }),
+    enabled: sourcesOpen,
+    staleTime: 0,
+    gcTime: 0,
+  });
   const lastAdded = useRef<Record<string, number>>({});
   const [incoming, setIncoming] = useState<{
     id: string;
@@ -303,6 +323,30 @@ function Board({
     }, 250);
     return () => clearTimeout(timer);
   }, [q]);
+  const resultURL = `/hr/vacancies/${ident}/candidates?${new URLSearchParams({
+    ...Object.fromEntries(
+      Object.entries(filters)
+        .filter(([, v]) => v !== false && v !== "")
+        .map(([k, v]) => [
+          k,
+          k.startsWith("created_") ? String(v) + "T00:00:00Z" : String(v),
+        ]),
+    ),
+    ...(workspace ? { sort } : {}),
+    q: search,
+    status: status || "",
+    priority: String(priority),
+    page: String(page),
+    page_size: String(pageSize),
+    hidden: String(hiddenView),
+  })
+    .toString()
+    .replace("status=&", "")}`;
+  const [chosen, choose] = useState<{ url: string; ids: string[] }>({
+    url: "",
+    ids: [],
+  });
+  const [exporting, setExporting] = useState(false);
   const query = useQuery({
     queryKey: [
       "hr-candidates",
@@ -317,31 +361,40 @@ function Board({
       filters,
     ],
     enabled: !!ident,
-    queryFn: () =>
-      request<Results>(
-        `/hr/vacancies/${ident}/candidates?${new URLSearchParams({
-          ...Object.fromEntries(
-            Object.entries(filters)
-              .filter(([, v]) => v !== false && v !== "")
-              .map(([k, v]) => [
-                k,
-                k.startsWith("created_") ? String(v) + "T00:00:00Z" : String(v),
-              ]),
-          ),
-          ...(workspace ? { sort } : {}),
-          q: search,
-          status: status || "",
-          priority: String(priority),
-          page: String(page),
-          page_size: String(pageSize),
-          hidden: String(hiddenView),
-        })
-          .toString()
-          .replace("status=&", "")}`,
-      ),
+    queryFn: () => request<Results>(resultURL),
     refetchInterval: 20000,
     refetchOnWindowFocus: true,
   });
+  const pageIds = query.data?.items.map((c) => c.id) || [];
+  const picked =
+    chosen.url === resultURL
+      ? chosen.ids.filter((id) => pageIds.includes(id))
+      : [];
+  const selectRows = (ids: string[]) => choose({ url: resultURL, ids });
+  async function exportCandidates() {
+    if (!current || !query.data || exporting) return;
+    const extra = new URLSearchParams({
+      export: picked.length ? "selected" : "all",
+    });
+    for (const id of picked) extra.append("ids", id);
+    setExporting(true);
+    try {
+      await download(
+        resultURL + "&" + extra.toString(),
+        safeFilename(current.name + (ru ? " Кандидаты" : " Candidates")) +
+          ".xlsx",
+      );
+    } catch {
+      notify(
+        ru
+          ? "Не удалось скачать Excel. Проверьте список и повторите."
+          : "Could not export. Check the list and retry.",
+        true,
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
   const skillsText = useHRLocalization(
     {
       scope: "candidates",
@@ -467,7 +520,10 @@ function Board({
             </Button>
           )}
           {workspace && (
-            <button className="hrp-text-button" onClick={openSources}>
+            <button
+              className="hrp-text-button"
+              onClick={() => showSources(true)}
+            >
               {ru ? "Источники" : "Sources"}
             </button>
           )}
@@ -502,8 +558,89 @@ function Board({
             <Upload size={17} />
             {t("Import Excel")}
           </Button>
+          {workspace && (
+            <Button
+              disabled={!query.data?.total || !!query.isError || search !== q}
+              busy={exporting}
+              onClick={() => void exportCandidates()}
+              title={
+                picked.length
+                  ? ru
+                    ? "Только отмеченные кандидаты"
+                    : "Selected candidates"
+                  : ru
+                    ? "Все кандидаты по текущим фильтрам"
+                    : "All matching candidates"
+              }
+            >
+              <Download size={16} />
+              {ru ? "Скачать Excel" : "Download Excel"}
+              {picked.length > 0 ? " · " + picked.length : ""}
+            </Button>
+          )}
         </div>
       </header>
+      {sourcesOpen && (
+        <Modal
+          title={ru ? "Источники вакансий" : "Vacancy sources"}
+          onClose={() => showSources(false)}
+        >
+          <div className="modal-body rc-sources">
+            {sources.isLoading ? (
+              <Loading />
+            ) : sources.isError ? (
+              <ErrorNotice retry={() => void sources.refetch()}>
+                {errorMessage(sources.error)}
+              </ErrorNotice>
+            ) : !sources.data?.length ? (
+              <p>
+                {ru ? "Нет ссылок на Google Sheets" : "No Google Sheets links"}
+              </p>
+            ) : (
+              sources.data.map((item) => {
+                const state = feed.data?.feeds?.[item.vacancy_id];
+                const paused =
+                  vacancies.data?.find((v) => v.id === item.vacancy_id)
+                    ?.archived || feed.data?.enabled === false;
+                return (
+                  <div
+                    key={item.vacancy_id + item.url}
+                    className="rc-source-entry"
+                  >
+                    <span>{item.name}</span>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={item.url}
+                    >
+                      Google Sheets <ArrowUpRight size={14} />
+                    </a>
+                    {item.connected && (
+                      <small>
+                        {paused
+                          ? ru
+                            ? "Пауза"
+                            : "Paused"
+                          : state?.error
+                            ? ru
+                              ? "Не удалось обновить"
+                              : "Update failed"
+                            : state?.checked
+                              ? (ru ? "Проверено " : "Checked ") +
+                                new Date(state.checked).toLocaleTimeString(
+                                  ru ? "ru-RU" : "en-US",
+                                )
+                              : null}
+                      </small>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </Modal>
+      )}
       {vacancies.isPending ? (
         <Loading />
       ) : vacancies.isError ? (
@@ -529,12 +666,22 @@ function Board({
                   }}
                 >
                   {visible.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {vacancyText.display(v.name)} · {v.count}
+                    <option key={v.id} value={v.id} data-count={v.count}>
+                      {vacancyText.display(v.name)}
                       {v.archived ? " · " + t("Archived") : ""}
                     </option>
                   ))}
                 </Select>
+                {current && (
+                  <Button
+                    variant="ghost"
+                    aria-label={t("Edit vacancy")}
+                    title={t("Edit vacancy")}
+                    onClick={() => editJob(current)}
+                  >
+                    <Pencil size={16} />
+                  </Button>
+                )}
                 <Select
                   aria-label={ru ? "Порядок" : "Sort"}
                   value={sort}
@@ -606,56 +753,30 @@ function Board({
             </EmptyState>
           ) : (
             <section className="hr-board" ref={board}>
-              <div className="hr-board-heading">
-                <div className="min-zero">
-                  {!workspace && <h2>{vacancyText.display(current.name)}</h2>}
-                  {workspace && current.sheet && (
-                    <a
-                      className="rc-feed"
-                      data-error={!!live?.error}
-                      href={current.sheet.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Google Sheets ·{" "}
-                      {current.archived || feed.data?.enabled === false
-                        ? ru
-                          ? "Пауза"
-                          : "Paused"
-                        : live?.error
-                          ? ru
-                            ? "Не удалось обновить"
-                            : "Update failed"
-                          : live?.checked
-                            ? (ru ? "Проверено " : "Checked ") +
-                              new Date(live.checked).toLocaleTimeString(
-                                ru ? "ru-RU" : "en-US",
-                              )
-                            : ru
-                              ? "Проверяем…"
-                              : "Checking…"}{" "}
-                      ↗
-                    </a>
-                  )}
-                  {current.description && (
-                    <p className="hr-description">
-                      {vacancyText.translating
-                        ? t("Translating HR content…")
-                        : vacancyText.display(current.description)}
-                    </p>
-                  )}
+              {!workspace && (
+                <div className="hr-board-heading">
+                  <div className="min-zero">
+                    <h2>{vacancyText.display(current.name)}</h2>
+                    {current.description && (
+                      <p className="hr-description">
+                        {vacancyText.translating
+                          ? t("Translating HR content…")
+                          : vacancyText.display(current.description)}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    variant="ghost"
+                    aria-label={t("Edit vacancy")}
+                    onClick={() => {
+                      editJob(current);
+                      setError("");
+                    }}
+                  >
+                    <Pencil size={17} />
+                  </Button>
                 </div>
-                <Button
-                  variant="ghost"
-                  aria-label={t("Edit vacancy")}
-                  onClick={() => {
-                    editJob(current);
-                    setError("");
-                  }}
-                >
-                  <Pencil size={17} />
-                </Button>
-              </div>
+              )}
               <div
                 className={
                   workspace ? "hr-view-tabs roster-office" : "hr-view-tabs"
@@ -819,7 +940,30 @@ function Board({
                     <table className="hr-table">
                       <thead>
                         <tr>
-                          <th className="hr-number">№</th>
+                          <th className="hr-number">
+                            {workspace ? (
+                              <input
+                                type="checkbox"
+                                aria-label={
+                                  ru
+                                    ? "Выбрать всю страницу"
+                                    : "Select this page"
+                                }
+                                checked={picked.length === pageIds.length}
+                                ref={(el) => {
+                                  if (el)
+                                    el.indeterminate =
+                                      !!picked.length &&
+                                      picked.length < pageIds.length;
+                                }}
+                                onChange={(e) =>
+                                  selectRows(e.target.checked ? pageIds : [])
+                                }
+                              />
+                            ) : (
+                              "№"
+                            )}
+                          </th>
                           <th>{t("Candidate")}</th>
                           {workspace && <th>{ru ? "Контакты" : "Contacts"}</th>}
                           <th>{t("Experience & skills")}</th>
@@ -834,7 +978,24 @@ function Board({
                             className={c.priority ? "hr-priority" : ""}
                           >
                             <td className="hr-number">
-                              {(query.data!.page - 1) * pageSize + index + 1}
+                              {workspace ? (
+                                <input
+                                  type="checkbox"
+                                  aria-label={
+                                    (ru ? "Выбрать " : "Select ") + c.name
+                                  }
+                                  checked={picked.includes(c.id)}
+                                  onChange={(e) =>
+                                    selectRows(
+                                      e.target.checked
+                                        ? [...picked, c.id]
+                                        : picked.filter((id) => id !== c.id),
+                                    )
+                                  }
+                                />
+                              ) : (
+                                (query.data!.page - 1) * pageSize + index + 1
+                              )}
                             </td>
                             <td>
                               <button
@@ -1308,7 +1469,7 @@ function CandidateCard({
               role="tab"
               aria-selected={cardTab === "ai"}
               aria-controls="hr-ai-panel"
-              variant={cardTab === "ai" ? "primary" : "ghost"}
+              variant="ghost"
               onClick={() => setCardTab("ai")}
             >
               {t("Application review")}
@@ -1317,7 +1478,7 @@ function CandidateCard({
               role="tab"
               aria-selected={cardTab === "application"}
               aria-controls="hr-application-panel"
-              variant={cardTab === "application" ? "primary" : "ghost"}
+              variant="ghost"
               onClick={() => setCardTab("application")}
             >
               {t("Application & notes")}
@@ -1327,7 +1488,7 @@ function CandidateCard({
                 key={tab}
                 role="tab"
                 aria-selected={cardTab === tab}
-                variant={cardTab === tab ? "primary" : "ghost"}
+                variant="ghost"
                 onClick={() => setCardTab(tab)}
               >
                 {

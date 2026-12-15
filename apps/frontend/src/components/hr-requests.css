@@ -211,3 +211,14 @@
   gap: 10px;
   align-items: center;
 }
+dialog.ep-dialog:has(.hri-archive) {
+  width: min(970px, 94vw);
+}
+.ep-dialog-body .hri-archive {
+  margin: 0;
+}
+.hrp-view-switch button[aria-haspopup="dialog"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

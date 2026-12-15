@@ -5,7 +5,8 @@
   background: #f8faf9;
   border: 1px solid #dde5df;
   border-radius: 12px;
-  overflow: hidden;
+  overflow: auto;
+  scrollbar-width: thin;
   isolation: isolate;
 }
 .dm-canvas .react-flow__handle {
@@ -294,4 +295,17 @@
 }
 .dm-compact .dm-hub {
   padding-inline: 8px;
+}
+
+.dm-graph {
+  min-height: 100%;
+}
+.dm-canvas .dm-leaf:has(.dm-person) {
+  padding: 7px 12px;
+}
+.dm-canvas .dm-person .dm-identity {
+  gap: 1px;
+}
+.dm-canvas .dm-person .dm-location {
+  margin-top: 0;
 }

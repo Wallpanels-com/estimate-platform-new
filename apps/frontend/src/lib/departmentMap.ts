@@ -74,17 +74,16 @@ export function departments(rows: PreviewRow[]): Department[] {
   );
 }
 
-// Fixed, balanced branches keep the two columns readable even on the last page.
-export const mapPageSize = 8;
-export function mapMetrics(compact: boolean) {
+export function mapMetrics(compact: boolean, people = false) {
   return {
     hub: { width: compact ? 144 : 178, height: 118 },
-    leaf: { width: compact ? 214 : 260, height: 106 },
+    leaf: { width: compact ? 214 : 260, height: people ? 84 : 106 },
+    spacing: people ? 10 : 22,
     gap: compact ? 48 : 76,
   };
 }
-export function branchLayout(count: number, compact = false) {
-  const { hub: hubSize, leaf: leafSize, gap } = mapMetrics(compact);
+export function branchLayout(count: number, compact = false, people = false) {
+  const { hub: hubSize, leaf: leafSize, gap, spacing } = mapMetrics(compact, people);
   return Array.from({ length: count }, (_, index) => {
     const left = count > 1 && index % 2 === 0;
     const level = Math.floor(index / 2);
@@ -97,7 +96,7 @@ export function branchLayout(count: number, compact = false) {
         x: left ? -leafSize.width - gap : hubSize.width + gap,
         y:
           (hubSize.height - leafSize.height) / 2 +
-          (level - (levels - 1) / 2) * (leafSize.height + 22),
+          (level - (levels - 1) / 2) * (leafSize.height + spacing),
       },
     };
   });

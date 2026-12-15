@@ -176,6 +176,9 @@ async def authorize_request(user, db, request):
         if method not in ('GET', 'HEAD'):
             raise HTTPException(405, 'HR department 3 is read-only.')
         return
+    if path == '/hr-preview/documents/index' and method == 'POST':
+        require_manager(user)
+        return
     if path == '/hr-preview' or path.startswith('/hr-preview/'):
         match = re.fullmatch(r'/hr-preview/(?:export/)?([a-z]+)', path)
         section = match.group(1) if match else ''

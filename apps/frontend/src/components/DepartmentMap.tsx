@@ -13,7 +13,6 @@ import {
 } from "@xyflow/react";
 import {
   ArrowLeft,
-  ChevronLeft,
   ChevronRight,
   MapPin,
   Minus,
@@ -29,7 +28,6 @@ import {
   departmentPlaces,
   departments,
   mapMetrics,
-  mapPageSize,
   mapPlace,
   type Department,
   type Place,
@@ -231,26 +229,26 @@ export default function DepartmentMap({ rows, onSelect }: MapProps) {
   }, [hasPeople]);
   const groups = useMemo(() => departments(rows), [rows]);
   const [selection, setSelection] = useState<string | null>(null);
-  const [pageIndex, setPage] = useState(0);
+
   const [highlighted, highlight] = useState<string | null>(null);
   const department =
     groups.length === 1 ? groups[0] : groups.find((g) => g.name === selection);
   const entries = department?.members.length ?? groups.length;
-  const pageCount = Math.ceil(entries / mapPageSize);
-  const page = Math.min(pageIndex, Math.max(pageCount - 1, 0));
-  const start = page * mapPageSize;
-  const visible = Math.min(entries - start, mapPageSize);
-
+  const metrics = mapMetrics(compact, !!department);
+  const contentHeight =
+    Math.ceil(entries / 2) * (metrics.leaf.height + metrics.spacing) + 124;
   // Clear a stale drill-down when a directory filter excludes its department.
   useEffect(() => {
     if (selection && !groups.some((g) => g.name === selection)) {
       setSelection(null);
-      setPage(0);
-    } else if (page !== pageIndex) setPage(page);
-  }, [groups, selection, pageIndex, page]);
+    }
+  }, [groups, selection]);
 
+  useLayoutEffect(() => {
+    if (canvas.current) canvas.current.scrollTop = 0;
+  }, [department?.name]);
   const nodes = useMemo(() => {
-    const metrics = mapMetrics(compact);
+    const metrics = mapMetrics(compact, !!department);
     const hub: Hub = {
       id: "hub",
       type: "hub",
@@ -263,10 +261,10 @@ export default function DepartmentMap({ rows, onSelect }: MapProps) {
         details: !!department,
       },
     };
-    const branches = branchLayout(visible, compact).map(
+    const branches = branchLayout(entries, compact, !!department).map(
       ({ side, position }, i): Branch => {
-        const person = department?.members[start + i];
-        const team = department ? undefined : groups[start + i];
+        const person = department?.members[i];
+        const team = department ? undefined : groups[i];
         return {
           id: `leaf-${i}`,
           type: "branch",
@@ -284,7 +282,6 @@ export default function DepartmentMap({ rows, onSelect }: MapProps) {
               if (person) onSelect(person);
               if (team) {
                 setSelection(team.name);
-                setPage(0);
               }
             },
           },
@@ -292,7 +289,7 @@ export default function DepartmentMap({ rows, onSelect }: MapProps) {
       },
     );
     return [hub, ...branches];
-  }, [department, groups, rows.length, visible, start, onSelect, compact]);
+  }, [department, groups, rows.length, entries, onSelect, compact]);
   const edges = useMemo(
     () =>
       nodes.flatMap((node): Edge[] =>
@@ -318,66 +315,48 @@ export default function DepartmentMap({ rows, onSelect }: MapProps) {
       className={compact ? "dm-canvas dm-compact" : "dm-canvas"}
       aria-label="Карта отделов"
     >
-      <ReactFlow<ChartNode>
-        key={JSON.stringify([department?.name, visible, compact])}
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        fitView
-        fitViewOptions={fitOptions}
-        minZoom={0.45}
-        maxZoom={1.8}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        nodesFocusable={false}
-        edgesFocusable={false}
-        elementsSelectable={false}
-        deleteKeyCode={null}
-        zoomOnScroll={false}
-        preventScrolling={false}
-        zoomOnDoubleClick={false}
+      <div
+        className="dm-graph"
+        style={{ height: entries <= 14 ? "100%" : contentHeight }}
       >
-        <Background gap={20} size={1} color="#c3d0c9" />
-        <ZoomBar />
-        {department && groups.length > 1 && (
-          <Panel position="top-left" className="dm-tools">
-            <button
-              type="button"
-              onClick={() => {
-                setSelection(null);
-                setPage(Math.floor(groups.indexOf(department) / mapPageSize));
-                highlight(null);
-              }}
-            >
-              <ArrowLeft size={16} />
-              Все отделы
-            </button>
-          </Panel>
-        )}
-        {pageCount > 1 && (
-          <Panel position="bottom-center" className="dm-tools">
-            <button
-              type="button"
-              aria-label="Предыдущая страница"
-              disabled={!page}
-              onClick={() => setPage(page - 1)}
-            >
-              <ChevronLeft size={17} />
-            </button>
-            <span aria-live="polite">
-              {start + 1}–{start + visible} из {entries}
-            </span>
-            <button
-              type="button"
-              aria-label="Следующая страница"
-              disabled={page + 1 >= pageCount}
-              onClick={() => setPage(page + 1)}
-            >
-              <ChevronRight size={17} />
-            </button>
-          </Panel>
-        )}
-      </ReactFlow>
+        <ReactFlow<ChartNode>
+          key={JSON.stringify([department?.name, entries, compact])}
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          fitView
+          fitViewOptions={fitOptions}
+          minZoom={0.45}
+          maxZoom={1.8}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          nodesFocusable={false}
+          edgesFocusable={false}
+          elementsSelectable={false}
+          deleteKeyCode={null}
+          zoomOnScroll={false}
+          preventScrolling={false}
+          zoomOnDoubleClick={false}
+        >
+          <Background gap={20} size={1} color="#c3d0c9" />
+          <ZoomBar />
+          {department && groups.length > 1 && (
+            <Panel position="top-left" className="dm-tools">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelection(null);
+
+                  highlight(null);
+                }}
+              >
+                <ArrowLeft size={16} />
+                Все отделы
+              </button>
+            </Panel>
+          )}
+        </ReactFlow>
+      </div>
     </section>
   );
 }

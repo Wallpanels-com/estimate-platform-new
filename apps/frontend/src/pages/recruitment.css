@@ -24,12 +24,12 @@
   border-color: #b6b9bf;
   background: #f6f6f7;
 }
-.rc-board .button.primary:not(.hr-view-tabs button) {
+.rc-board .button.primary:not([role="tab"], .hr-view-tabs button) {
   background: #2e3932;
   border-color: #2e3932;
   color: white;
 }
-.rc-board .button.primary:not(.hr-view-tabs button):hover {
+.rc-board .button.primary:not([role="tab"], .hr-view-tabs button):hover {
   background: #1f2822;
 }
 .rc-board .hrp-header-actions .button svg {
@@ -300,6 +300,76 @@
     flex: 1 1 240px;
   }
   .rc-board .hrp-header {
+    flex-wrap: wrap;
+  }
+}
+.rc-board.hrp-workspace .hr-vacancy-bar {
+  grid-template-columns: minmax(200px, 390px) auto minmax(155px, 190px) auto;
+}
+.rc-board .hr-number input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #315e47;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.rc-board .hr-table tr:has(.hr-number input:checked) {
+  background: #eff5f2;
+}
+.rc-board .choice .rc-count {
+  display: inline-block;
+  flex: 0 0 auto;
+  min-width: 32px;
+  text-align: center;
+  font-size: 12px;
+  color: #385745;
+  padding: 1px 7px;
+  line-height: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: #eaf0ec;
+  border-radius: 4px;
+  margin-left: auto;
+}
+.rc-board .choice-menu [role="option"]:has(.rc-count) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  gap: 10px;
+  align-items: center;
+}
+.rc-board .rc-source-entry {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 16px;
+  padding: 12px 0;
+  align-items: center;
+  border-bottom: 1px solid #e7ebe8;
+}
+.rc-board .rc-source-entry:first-child {
+  padding-top: 0;
+}
+.rc-board .rc-source-entry:last-child {
+  border: 0;
+}
+.rc-source-entry a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #315e47;
+  text-decoration: none;
+}
+.rc-source-entry a:hover {
+  text-decoration: underline;
+}
+.rc-source-entry small {
+  grid-column: 1/-1;
+  font-size: 12px;
+  color: #59635d;
+}
+@media (max-width: 1080px) {
+  .rc-board.hrp-workspace .hr-vacancy-bar {
+    display: flex;
     flex-wrap: wrap;
   }
 }
