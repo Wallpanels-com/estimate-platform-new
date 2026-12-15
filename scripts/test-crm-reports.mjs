@@ -299,6 +299,15 @@ try {
   const picker = p.locator(".cr-picker:visible");
   const search = picker.getByRole("searchbox");
   const apply = picker.locator(".cr-apply");
+  // Reproduce the owner toolbar docked beside the source and reset buttons.
+  // No live feedback service or real session in this regression.
+  await p.evaluate(() => {
+    const toolbar = document.createElement("div");
+    toolbar.className = "workspace-feedback-host";
+    toolbar.style.cssText =
+      "position:fixed;right:20px;width:44px;height:44px;z-index:1000;border-radius:50%;background:#222";
+    document.body.append(toolbar);
+  });
   const pending = queries.length;
   await manager.click();
   await search.fill("Jess");
@@ -315,6 +324,18 @@ try {
     "user1",
   ]);
   assert.equal(await p.locator(".cr-ranking .cr-rep").count(), 2);
+  const hitReset = await p.locator(".cr-reset").evaluate((button) => {
+    const r = button.getBoundingClientRect();
+    const toolbar = document.querySelector(".workspace-feedback-host");
+    toolbar.style.top = r.y - 4 + "px";
+    return (
+      button.contains(
+        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+      ) && r.right + 8 <= toolbar.getBoundingClientRect().left
+    );
+  });
+  assert.ok(hitReset, "Feedback must not cover Clear filters");
+  await p.locator(".workspace-feedback-host").evaluate((el) => el.remove());
   assert.equal(
     await p.locator(".cr-strip button").nth(1).locator("strong").innerText(),
     "61",

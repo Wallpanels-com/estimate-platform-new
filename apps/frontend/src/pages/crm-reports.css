@@ -252,6 +252,13 @@
   margin-bottom: 18px;
   gap: 12px;
 }
+/* Leave the right edge clear for the owner's floating feedback button. */
+@container reports (min-width: 700px) {
+  body:has(.workspace-feedback-host) .crm .cr-selects {
+    margin-inline-end: 56px;
+    max-width: calc(100% - 56px);
+  }
+}
 .cr-range {
   padding: 3px;
   background: #fff;
