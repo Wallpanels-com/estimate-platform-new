@@ -1,6 +1,16 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ScanText, Copy, Check, MessageSquare, Pencil } from "lucide-react";
+import {
+  ScanText,
+  BriefcaseBusiness,
+  CircleCheck,
+  CircleHelp,
+  MessagesSquare,
+  Copy,
+  Check,
+  MessageSquare,
+  Pencil,
+} from "lucide-react";
 import { request, patch, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, useNotice } from "./ui";
@@ -20,6 +30,7 @@ export default function CandidateAI({
   onMessageSaved,
   id,
   active = true,
+  legacyMessage = true,
   onCompose,
 }: {
   name: string;
@@ -27,7 +38,8 @@ export default function CandidateAI({
   onMessageSaved?: () => void;
   id: string;
   active?: boolean;
-  onCompose?: (message: string) => void;
+  legacyMessage?: boolean;
+  onCompose?: (text: string) => void;
 }) {
   const { t, language } = useI18n();
   const notify = useNotice();
@@ -35,20 +47,19 @@ export default function CandidateAI({
   const key = ["hr-ai", id];
   const query = useQuery({
     queryKey: key,
-    queryFn: () => loadCandidateReview(id),
+    queryFn: ({ signal }) => loadCandidateReview(id, signal),
     enabled: active,
     retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
-    refetchInterval: (query) =>
-      query.state.status === "error" ? false : 30_000,
+    refetchOnReconnect: false,
   });
   const url = "/hr/recruitment/message/" + id;
   const outreachKey = ["hr-outreach", id];
   const outreach = useQuery({
     queryKey: outreachKey,
     queryFn: ({ signal }) => request<Outreach>(url, { signal }),
-    enabled: active,
+    enabled: active && legacyMessage,
     retry: 1,
     gcTime: 0,
     staleTime: 0,
@@ -128,7 +139,9 @@ export default function CandidateAI({
   const ru = language === "ru";
   return (
     <section className="hr-ai" aria-labelledby={`ai-${id}`} aria-busy={busy}>
-      <header className="hr-ai-heading">
+      <header
+        className={legacyMessage ? "hr-ai-heading" : "hr-ai-heading sr-only"}
+      >
         <div>
           <h3 id={`ai-${id}`}>
             <ScanText size={18} />
@@ -177,9 +190,31 @@ export default function CandidateAI({
               </p>
             )}
             <div className="hr-ai-overview">
-              <p>{tr(review.content.summary)}</p>
-              <h4>{t("Experience from the application")}</h4>
-              <p>{tr(review.content.experience)}</p>
+              {legacyMessage ? (
+                <>
+                  <p>{tr(review.content.summary)}</p>
+                  <h4>{t("Experience from the application")}</h4>
+                  <p>{tr(review.content.experience)}</p>
+                </>
+              ) : (
+                <>
+                  {" "}
+                  <section className="rc-summary">
+                    <h4>
+                      <ScanText size={17} />
+                      {ru ? "Краткий обзор" : "Summary"}
+                    </h4>
+                    <p>{tr(review.content.summary)}</p>
+                  </section>
+                  <section className="rc-experience">
+                    <h4>
+                      <BriefcaseBusiness size={17} />
+                      {t("Experience from the application")}
+                    </h4>
+                    <p>{tr(review.content.experience)}</p>
+                  </section>
+                </>
+              )}
             </div>
             <div className="hr-ai-evidence-grid">
               {(
@@ -187,9 +222,18 @@ export default function CandidateAI({
                   ["Supported strengths", review.content.strengths],
                   ["Limitations stated by the candidate", review.content.gaps],
                 ] as [string, Evidence[]][]
-              ).map(([title, points]) => (
+              ).map(([title, points], idx) => (
                 <section key={title}>
-                  <h4>{t(title)}</h4>
+                  <h4>
+                    {!legacyMessage ? (
+                      idx ? (
+                        <CircleHelp size={17} />
+                      ) : (
+                        <CircleCheck size={17} />
+                      )
+                    ) : null}
+                    {t(title)}
+                  </h4>
                   {points.length ? (
                     <ul>
                       {points.map((point, i) => (
@@ -212,7 +256,10 @@ export default function CandidateAI({
               ))}
             </div>
             <section className="hr-ai-questions">
-              <h4>{t("Questions for the interview")}</h4>
+              <h4>
+                {!legacyMessage && <MessagesSquare size={17} />}
+                {t("Questions for the interview")}
+              </h4>
               <ol>
                 {review.content.interview_questions.map((q, i) => (
                   <li key={i}>{tr(q)}</li>
@@ -221,7 +268,7 @@ export default function CandidateAI({
             </section>
           </>
         )}
-      {outreach.isError && !outreach.data ? (
+      {!legacyMessage ? null : outreach.isError && !outreach.data ? (
         <ErrorNotice retry={() => void outreach.refetch()}>
           {errorMessage(outreach.error)}
         </ErrorNotice>

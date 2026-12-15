@@ -45,6 +45,26 @@ class FeedTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(api.vacancy_letter(feed.VACANCY, custom), vars(custom))
 
 
+    def test_formatted_mail_is_safe_and_matches_plain_text(self):
+        from email.message import EmailMessage
+        from pydantic import ValidationError
+        from app.services.hr_mail_format import MailBody
+        message = EmailMessage()
+        body = MailBody(body='Привет <b>\n\nПортфолио', formatting=[
+            [{'text':'Привет <b>', 'bold':True}], [],
+            [{'text':'Портфолио', 'href':'https://example.org/?x=1&y=2', 'italic':True,'underline':True}]])
+        body.attach_to(message)
+        html = message.get_body(('html',)).get_content()
+        self.assertIn('<strong>Привет &lt;b&gt;</strong><br><br>', html)
+        self.assertIn('<a href="https://example.org/?x=1&amp;y=2"><u><em>Портфолио</em></u></a>', html)
+        self.assertIn('Портфолио (https://example.org/?x=1&y=2)',message.get_body(('plain',)).get_content())
+        for run in [{'text':'other'}, {'text':'ok','href':'javascript:alert(0)'},
+                    {'text':'ok','href':'https://example.org/interview#secret'},
+                    {'text':'ok','href':'https://example.org/interview%23secret'},
+                    {'text':'ok','html':'oops'}]:
+            with self.assertRaises(ValidationError):
+                MailBody(body='ok',formatting=[[run]])
+
     def test_columns(self):
         rows,skipped = feed.parse_leads(DATA)
         self.assertEqual((len(rows),skipped),(2,2))
@@ -107,9 +127,10 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(saved['description'], 'Keep')
             self.assertEqual(saved['template']['body'], 'Hi {name}')
         async with self.db.begin() as db:
-            personal = api.MessageChange(body='For A', scope='candidate', revision=0, template_revision=1)
+            personal = api.MessageChange(body='For A', formatting=[[{'text':'For A','bold':True}]], scope='candidate', revision=0, template_revision=1)
             self.assertTrue((await api.write_message(a_id, personal, user, db))['personal'])
             self.assertEqual((await api.messages(a_id, Response(), user, db))['personal'], 'For A')
+            self.assertEqual((await api.messages(a_id, Response(), user, db))['personal_format'], [[{'text':'For A','bold':True}]])
             self.assertEqual((await api.read_message(b_id, Response(), user, db))['body'], 'Hi {name}')
             with self.assertRaises(HTTPException) as stale:
                 await api.write_message(a_id, personal, user, db)
@@ -118,8 +139,9 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 await api.write_message(b_id, api.MessageChange(body='https://example.org/interview#private',
                     scope='vacancy', revision=0, template_revision=1), user, db)
             self.assertEqual(invite.exception.status_code, 422)
-            await api.write_message(b_id, api.MessageChange(body='New', scope='vacancy',
-                                    revision=0, template_revision=1), user, db)
+            style = [[{'text': 'New', 'italic': True}]]
+            await api.save_template(job['id'], api.TemplateChange(body='New', subject='Hello',
+                                    formatting=style, revision=1), user, db)
             with self.assertRaises(HTTPException) as mismatch:
                 await api.write_message(b_id, personal, user, db)
             self.assertEqual(mismatch.exception.status_code, 409)
@@ -131,7 +153,10 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 result = await api.read_message(cid, Response(), user, db)
                 self.assertFalse(result['personal'])
                 self.assertEqual(result['body'], 'New')
-                self.assertIsNone((await api.messages(cid, Response(), user, db))['personal'])
+                mailbox = await api.messages(cid, Response(), user, db)
+                self.assertIsNone(mailbox['personal'])
+                self.assertIsNone(mailbox['personal_format'])
+                self.assertEqual(mailbox['template_format'], style)
             self.assertEqual((await api.read_message(other_id, Response(), user, db))['body'], '')
             self.assertEqual(await db.scalar(select(func.count()).select_from(Outgoing)), 0)
             await hr.remove_vacancy(job['id'], hr.VisibilityChange(expected_updated_at=saved['updated_at']), db, user)
@@ -243,9 +268,9 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             if state=='timeout':
                 raise httpx.ReadTimeout('test')
             return httpx.Response(200,json={'id':'mail-1'})
-        async def send(body):
+        async def send(body, formatting=None):
             async with self.db() as db:
-                letter=api.Send(subject='Тема',body=body,recipient='qa@example.org',version=1)
+                letter=api.Send(subject='Тема',body=body,formatting=formatting,recipient='qa@example.org',version=1)
                 return await api.send(ident,letter,SimpleNamespace(name='HR'),db)
         with patch.object(google, '_client', lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))), \
              patch.object(api, 'transport') as smtp:
@@ -256,6 +281,12 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(messages[0].get_content().strip(),'Привет')
             with self.assertRaises(HTTPException):
                 await send('Привет')
+            rich = [[{'text':'Ссылка','bold':True,'href':'https://example.org'}]]
+            self.assertEqual((await send('Ссылка',rich))['state'],'sent')
+            self.assertIn('<strong>Ссылка</strong>',messages[-1].get_body(('html',)).get_content())
+            async with self.db() as db:
+                history = await api.messages(ident, Response(), SimpleNamespace(id=uuid4()), db)
+                self.assertEqual(history['items'][0]['formatting'], rich)
             state = 'timeout'
             with self.assertRaises(HTTPException):
                 await send('Second')
@@ -264,7 +295,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             state = 'revoked'
             with self.assertRaises(HTTPException):
                 await send('Third')
-            self.assertEqual(len(messages), 2)
+            self.assertEqual(len(messages), 3)
             smtp.assert_not_called()
             async with self.db() as db:
                 self.assertFalse(google.refresh_token(await db.get(Mailbox,api.SENDER)))

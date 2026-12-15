@@ -263,12 +263,12 @@ export default function Shell() {
           ) : null}
           {canAccess(user, "hr") ? (
             <NavLink
-              aria-label={t("HR department")}
-              title={collapsed ? t("HR department") : undefined}
+              aria-label={t("HR department old")}
+              title={collapsed ? t("HR department old") : undefined}
               to="/hr"
             >
               <BriefcaseBusiness size={18} />
-              <span className="nav-label">{t("HR department")}</span>
+              <span className="nav-label">{t("HR department old")}</span>
             </NavLink>
           ) : null}
           <HRPreviewNavigation

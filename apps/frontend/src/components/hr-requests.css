@@ -211,13 +211,11 @@
   gap: 10px;
   align-items: center;
 }
-dialog.ep-dialog:has(.hri-archive) {
-  width: min(970px, 94vw);
+.hri-archive > p {
+  padding: 16px 20px;
+  color: #48544f;
 }
-.ep-dialog-body .hri-archive {
-  margin: 0;
-}
-.hrp-view-switch button[aria-haspopup="dialog"] {
+.hrp-view-switch button:has(svg) {
   display: inline-flex;
   align-items: center;
   gap: 6px;

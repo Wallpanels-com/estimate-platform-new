@@ -35,7 +35,7 @@ def check_shared(body):
         raise HTTPException(422, 'Проверьте текст сообщения.')
 
 
-async def save_shared(db, vid, revision, body, subject=None):
+async def save_shared(db, vid, revision, body, subject=None, formatting=None):
     # The caller holds the vacancy row lock across the revision check and write.
     current = await db.get(MailTemplate, vid)
     if (current.revision if current else 0) != revision:
@@ -45,6 +45,6 @@ async def save_shared(db, vid, revision, body, subject=None):
         subject = old['subject'] if old else 'Отклик на вакансию «{vacancy}» · Wallpanels.com'
     check_shared(body)
     check_shared(subject)
-    await db.merge(MailTemplate(vacancy_id=vid, subject=subject, body=body.strip(), revision=revision + 1))
+    await db.merge(MailTemplate(vacancy_id=vid, subject=subject, body=body.strip(), formatting=formatting, revision=revision + 1))
     await db.flush()
     return {'revision': revision + 1}

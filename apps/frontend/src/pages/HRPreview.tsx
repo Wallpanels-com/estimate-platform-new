@@ -259,7 +259,6 @@ function PreviewWorkspace({
   });
   const sync = useHRSync("hr-preview", section, query.data);
   const { state: pilot } = useHRTeam();
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [selection, setSelection] = useState<{ id: string } | null>(null);
   const data = useMemo(
     () => projectPilot(query.data, pilot, user),
@@ -269,7 +268,7 @@ function PreviewWorkspace({
 
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Record<string, string>>({});
-  const [view, setView] = useState<"table" | "board" | "calendar">(
+  const [view, setView] = useState<"table" | "board" | "calendar" | "history">(
     section === "leave" ? "calendar" : "table",
   );
   const [params, setParams] = useSearchParams();
@@ -601,16 +600,44 @@ function PreviewWorkspace({
           }}
         />
       )}
+      {section === "leave" && (
+        <div className="hrp-data-heading">
+          <div
+            className="hrp-view-switch"
+            role="group"
+            aria-label="Представление"
+          >
+            {(["calendar", "table", "history"] as const).map((option) =>
+              option === "calendar" && !hasCalendar ? null : (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={activeView === option}
+                  onClick={() => setView(option)}
+                >
+                  {option === "calendar" ? (
+                    "Календарь"
+                  ) : option === "table" ? (
+                    "Список"
+                  ) : (
+                    <>
+                      <History size={15} /> История заявок
+                    </>
+                  )}
+                </button>
+              ),
+            )}
+          </div>
+        </div>
+      )}
       {user?.hr_preview_sections?.includes("leave") &&
         (section === "overview" || section === "leave") && (
           <HRRequests
             basePath="/hr-preview"
             section={section}
             selection={selection}
-            historyControl={
-              section === "leave" && hasCalendar
-                ? { open: historyOpen, close: () => setHistoryOpen(false) }
-                : undefined
+            historyView={
+              section === "leave" ? activeView === "history" : undefined
             }
           />
         )}
@@ -619,7 +646,7 @@ function PreviewWorkspace({
           {exportError}
         </p>
       )}
-      {query.isLoading ? (
+      {activeView === "history" ? null : query.isLoading ? (
         <LoadingWorkspace />
       ) : query.isError && !data ? (
         <div className="hrp-empty" role="alert">
@@ -658,28 +685,6 @@ function PreviewWorkspace({
               {rows.length > 0 || section === "employees" ? (
                 <section className="hrp-data-panel" aria-label={details.title}>
                   <div className="hrp-data-heading">
-                    {section === "leave" && hasCalendar && (
-                      <div
-                        className="hrp-view-switch"
-                        aria-label="Представление"
-                      >
-                        {(["calendar", "table"] as const).map((option) => (
-                          <button
-                            key={option}
-                            aria-pressed={activeView === option}
-                            onClick={() => setView(option)}
-                          >
-                            {option === "calendar" ? "Календарь" : "Список"}
-                          </button>
-                        ))}
-                        <button
-                          aria-haspopup="dialog"
-                          onClick={() => setHistoryOpen(true)}
-                        >
-                          <History size={15} /> История заявок
-                        </button>
-                      </div>
-                    )}
                     {hasBoard && (
                       <div
                         className="hrp-view-switch"

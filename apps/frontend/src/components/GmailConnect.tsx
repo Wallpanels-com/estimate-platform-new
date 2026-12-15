@@ -138,7 +138,9 @@ function Connect() {
         </Button>
         <Button disabled={busy} onClick={() => void connect(true)}>
           <Copy size={15} />
-          {ru ? "Ссылка для другого профиля" : "Copy link for another profile"}
+          {ru
+            ? "Скопировать ссылку для подключения в другом профиле Chrome"
+            : "Copy link for another profile"}
         </Button>
       </div>
       {pending && (

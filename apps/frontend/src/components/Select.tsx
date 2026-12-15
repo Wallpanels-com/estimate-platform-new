@@ -8,6 +8,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type InputHTMLAttributes,
@@ -72,6 +73,7 @@ export function useChoices(
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const pointerActive = useRef(false);
   const search = useRef({ text: "", time: 0 });
   const close = useCallback(() => {
     menu.current?.hidePopover();
@@ -127,7 +129,9 @@ export function useChoices(
       document.removeEventListener("scroll", dismiss, true);
     };
   }, [open, close, position]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Scrolling a partially visible row on hover fights the trackpad.
+    if (pointerActive.current) return;
     const list = menu.current;
     const option = list?.querySelector('[data-active="true"]');
     if (!open || !list || !option) return;
@@ -143,6 +147,7 @@ export function useChoices(
       (item) => item.value === selected && !item.disabled,
     ),
   ) {
+    pointerActive.current = false;
     menu.current!.showPopover();
     position();
     setActive(index >= 0 ? index : items.findIndex((item) => !item.disabled));
@@ -154,6 +159,7 @@ export function useChoices(
     trigger.current?.focus();
   }
   function onKeyDown(event: KeyboardEvent, editable = false) {
+    pointerActive.current = false;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -223,6 +229,10 @@ export function useChoices(
     open,
     active,
     setActive,
+    hover: (index: number) => {
+      pointerActive.current = true;
+      setActive(index);
+    },
     close,
     show,
     select,
@@ -263,7 +273,9 @@ export function ChoiceMenu({
             className={item.create ? "choice-create" : undefined}
             data-active={index === c.active}
             onMouseDown={(event) => event.preventDefault()}
-            onMouseMove={() => !item.disabled && c.setActive(index)}
+            onMouseMove={() =>
+              !item.disabled && index !== c.active && c.hover(index)
+            }
             onClick={(event) => {
               // A wrapping label otherwise activates the trigger again after selection.
               event.preventDefault();
@@ -302,10 +314,14 @@ export default function Select({
   const field = useContext(FieldContext);
   const uid = useId();
   const native = useRef<HTMLSelectElement>(null);
-  const items = choices(children).map((item) => ({
-    ...item,
-    icon: renderIcon?.(item.value, item.label),
-  }));
+  const items = useMemo(
+    () =>
+      choices(children).map((item) => ({
+        ...item,
+        icon: renderIcon?.(item.value, item.label),
+      })),
+    [children, renderIcon],
+  );
   const [current, setCurrent] = useState(
     String(props.value ?? props.defaultValue ?? items[0]?.value ?? ""),
   );

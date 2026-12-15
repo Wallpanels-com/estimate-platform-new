@@ -68,7 +68,7 @@ export default function EmployeeNavigation({
     },
   );
   if (!employeeAllowed(user)) return null;
-  const title = language === "ru" ? "Для сотрудника" : "For employee";
+  const title = language === "ru" ? "Личный кабинет" : "My workspace";
   return (
     <div
       ref={group}

@@ -25,6 +25,7 @@ from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
 from app.models.recruitment import Mailbox, MailTemplate, Outgoing, CandidateMessage
 from app.services.page_access import require_manager, is_access_manager
+from app.services.hr_mail_format import MailBody
 from app.services.hr_messages import check_shared, vacancy_letter, save_shared
 from app.services.recruitment import LINK, VACANCY, health, wait_for_feed, feeds
 
@@ -59,10 +60,8 @@ class Account(BaseModel):
     secret: SecretStr
 
 
-class Letter(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+class Letter(MailBody):
     subject: str = Field(min_length=1,max_length=240,pattern=r'^[^\r\n\x00]+$')
-    body: str = Field(min_length=1,max_length=15000)
 
 
 class TemplateChange(Letter):
@@ -176,19 +175,20 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
             'can_reconnect':is_access_manager(user) and not settings.HR_SMTP_PASSWORD,
             'template':vacancy_letter(c.vacancy_id,template),
             'personal':draft.body if personal else None,
-            'items':[{k:getattr(row,k) for k in ('id','actor','subject','body','created_at','state','recipient')} for row in items]}
+            'personal_format':draft.formatting if personal else None,
+            'template_format':template.formatting if template else None,
+            'draft_revision':draft.revision if draft else 0,
+            'items':[{k:getattr(row,k) for k in ('id','actor','subject','body','formatting','created_at','state','recipient')} for row in items]}
 
 
 @router.post('/template/{vid}')
 async def save_template(vid:UUID, data:TemplateChange, user=Depends(get_current_user),db=Depends(get_db)):
     if not await db.get(Vacancy,vid,with_for_update=True):
         raise HTTPException(404,'Вакансия не найдена.')
-    return await save_shared(db, vid, data.revision, data.body, data.subject)
+    return await save_shared(db, vid, data.revision, data.body, data.subject, data.stored_format())
 
 
-class MessageChange(BaseModel):
-    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
-    body: str = Field(min_length=1, max_length=15000)
+class MessageChange(MailBody):
     revision: int = Field(ge=0)
     template_revision: int = Field(ge=0)
     scope: Literal['candidate', 'vacancy']
@@ -221,12 +221,12 @@ async def write_message(ident: UUID, data: MessageChange, user=Depends(get_curre
         raise HTTPException(409, 'Сообщение изменилось. Откройте карточку заново.')
     check_shared(data.body)
     if data.scope == 'vacancy':
-        await save_shared(db, vid, data.template_revision, data.body)
+        await save_shared(db, vid, data.template_revision, data.body, formatting=data.stored_format())
     else:
         shared = await db.get(MailTemplate, vid)
         if data.template_revision != (shared.revision if shared else 0):
             raise HTTPException(409, 'Шаблон изменился. Откройте карточку заново.')
-        await db.merge(CandidateMessage(candidate_id=ident, body=data.body,
+        await db.merge(CandidateMessage(candidate_id=ident, body=data.body, formatting=data.stored_format(),
                                         template_revision=data.template_revision, revision=data.revision + 1))
         await db.flush()
     return await read_message(ident, Response(), user, db)
@@ -268,12 +268,13 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
     item.state='sending'
     item.subject=data.subject
     item.body=data.body
+    item.formatting=data.stored_format()
     msg=EmailMessage()
     msg['From']=SENDER
     msg['To']=data.recipient
     msg['Subject']=data.subject
     msg['Message-ID']=make_msgid(domain='wallpanels.com')
-    msg.set_content(data.body)
+    data.attach_to(msg)
     # Persist the unique reservation before sending via either transport.
     await db.commit()
     try:

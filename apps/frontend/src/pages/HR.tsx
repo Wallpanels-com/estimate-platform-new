@@ -19,6 +19,11 @@ import {
   RotateCcw,
   Plus,
   Mail,
+  Phone,
+  ScanText,
+  NotebookPen,
+  Video,
+  History,
   Upload,
   Download,
   ArrowUpRight,
@@ -200,6 +205,7 @@ function Board({
   const vacancyText = useHRLocalization(
     { scope: "vacancies" },
     (vacancies.data || []).flatMap((v) => [v.name, v.description]),
+    !workspace,
   );
   const [selected, setSelected] = useState("");
   const [removing, setRemoving] = useState(false);
@@ -358,7 +364,8 @@ function Board({
       filters,
     ],
     enabled: !!ident,
-    queryFn: () => request<Results>(resultURL),
+    queryFn: ({ signal }) => request<Results>(resultURL, { signal }),
+    staleTime: workspace ? 10000 : 0,
     refetchInterval: 20000,
     refetchOnWindowFocus: true,
   });
@@ -400,6 +407,7 @@ function Board({
     (query.data?.items || []).flatMap((c) =>
       c.evidence.slice(0, 2).map((e) => e.answer),
     ),
+    !workspace,
   );
   useEffect(() => {
     if (query.data && query.data.page !== page) setPage(query.data.page);
@@ -552,7 +560,7 @@ function Board({
               ? ru
                 ? "Рекрутинг"
                 : "Recruitment"
-              : t("HR department")}
+              : t("HR department old")}
           </h1>
         </div>
         <div className={workspace ? "hrp-header-actions" : "page-actions"}>
@@ -716,6 +724,7 @@ function Board({
             {workspace ? (
               <>
                 <Select
+                  className="rc-vacancies"
                   aria-label={ru ? "Вакансия" : "Vacancy"}
                   value={ident || ""}
                   onChange={(e) => {
@@ -1376,6 +1385,7 @@ function Board({
       <ModalPresence>
         {candidate && (
           <CandidateCard
+            workspace={workspace}
             initial={candidate}
             vacancy={current?.name || ""}
             focusNotes={notesFocus}
@@ -1436,6 +1446,7 @@ function Board({
   );
 }
 function CandidateCard({
+  workspace,
   initial: c,
   vacancy,
   focusNotes = false,
@@ -1444,6 +1455,7 @@ function CandidateCard({
   onManageStatuses,
 }: {
   onManageStatuses: () => void;
+  workspace: boolean;
   initial: Candidate;
   vacancy: string;
   focusNotes?: boolean;
@@ -1456,12 +1468,15 @@ function CandidateCard({
   const [invite, setInvite] = useState("");
   const [composeId, compose] = useState(0);
   const [offer, setOffer] = useState("");
+  const panel = useRef<HTMLDivElement>(null);
   const [messageVersion, syncMessage] = useState(0);
   const [cardTab, setCardTab] = useState<
     "ai" | "application" | "mail" | "interview" | "history"
   >(focusNotes ? "application" : "ai");
   useEffect(() => {
-    document.querySelector("dialog.hr-review-modal[open]")?.scrollTo?.(0, 0);
+    if (workspace && panel.current) panel.current.scrollTop = 0;
+    else
+      document.querySelector("dialog.hr-review-modal[open]")?.scrollTo?.(0, 0);
   }, [cardTab]);
   const notesInput = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -1556,9 +1571,38 @@ function CandidateCard({
       setBusy(false);
     }
   }
+  const flags = c.contact_flags.length > 0 && (
+    <div className="hr-contact-flags">
+      <MapPin size={16} />
+      <span>
+        {c.contact_flags
+          .map((f) =>
+            t(
+              f === "phone_plus7"
+                ? "Phone +7 — confirm location"
+                : "Email .ru — confirm location",
+            ),
+          )
+          .join(" · ")}
+        <small>
+          {t(
+            "Contact details do not establish citizenship or residence and do not affect priority.",
+          )}
+        </small>
+      </span>
+    </div>
+  );
   return (
-    <Modal title={c.name} wide className="hr-review-modal" onClose={dismiss}>
-      <div>
+    <Modal
+      title={c.name}
+      wide
+      className={workspace ? "hr-review-modal rc-profile" : "hr-review-modal"}
+      onClose={dismiss}
+      description={
+        workspace && <span className="rc-profile-role">{vacancy}</span>
+      }
+    >
+      <div className={workspace ? "rc-profile-main" : undefined}>
         <div className="modal-body hr-candidate-body">
           <div className="hr-candidate-contact">
             <Button
@@ -1575,15 +1619,34 @@ function CandidateCard({
             >
               <Star size={20} fill={c.priority ? "currentColor" : "none"} />
             </Button>
-            <CopyContact value={c.email} kind="email" />
-            <CopyContact value={c.phone} kind="phone" />
+            {workspace ? (
+              <>
+                {c.email && (
+                  <span className="rc-identity">
+                    <Mail size={15} />
+                    <CopyContact value={c.email} kind="email" />
+                  </span>
+                )}
+                {c.phone && (
+                  <span className="rc-identity">
+                    <Phone size={15} />
+                    <CopyContact value={c.phone} kind="phone" />
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <CopyContact value={c.email} kind="email" />
+                <CopyContact value={c.phone} kind="phone" />
+              </>
+            )}
             <HRStatusSelect
               disabled={busy}
               value={c.status}
               onChange={(v) => void changeStatus(v)}
               onManage={onManageStatuses}
             />
-            {cardTab !== "mail" && (
+            {!workspace && cardTab !== "mail" && (
               <Button
                 className="rc-write"
                 onClick={() => {
@@ -1597,27 +1660,7 @@ function CandidateCard({
             )}
             <HireCandidate candidate={c} vacancy={vacancy} />
           </div>
-          {c.contact_flags.length > 0 && (
-            <div className="hr-contact-flags">
-              <MapPin size={16} />
-              <span>
-                {c.contact_flags
-                  .map((f) =>
-                    t(
-                      f === "phone_plus7"
-                        ? "Phone +7 — confirm location"
-                        : "Email .ru — confirm location",
-                    ),
-                  )
-                  .join(" · ")}
-                <small>
-                  {t(
-                    "Contact details do not establish citizenship or residence and do not affect priority.",
-                  )}
-                </small>
-              </span>
-            </div>
-          )}
+          {!workspace && flags}
           <div
             className="hr-card-tabs"
             role="tablist"
@@ -1630,6 +1673,7 @@ function CandidateCard({
               variant="ghost"
               onClick={() => setCardTab("ai")}
             >
+              {workspace && <ScanText size={16} />}
               {t("Application review")}
             </Button>
             <Button
@@ -1639,6 +1683,7 @@ function CandidateCard({
               variant="ghost"
               onClick={() => setCardTab("application")}
             >
+              {workspace && <NotebookPen size={16} />}
               {t("Application & notes")}
             </Button>
             {(["mail", "interview", "history"] as const).map((tab, i) => (
@@ -1646,9 +1691,17 @@ function CandidateCard({
                 key={tab}
                 role="tab"
                 aria-selected={cardTab === tab}
+                aria-controls={"hr-" + tab + "-panel"}
                 variant="ghost"
                 onClick={() => setCardTab(tab)}
               >
+                {!workspace ? null : tab === "mail" ? (
+                  <Mail size={16} />
+                ) : tab === "history" ? (
+                  <History size={16} />
+                ) : (
+                  <Video size={16} />
+                )}
                 {
                   (language === "ru"
                     ? ["Почта", "Видеоинтервью", "История"]
@@ -1657,151 +1710,183 @@ function CandidateCard({
               </Button>
             ))}
           </div>
-          <div role="tabpanel" hidden={cardTab !== "mail"}>
-            <MailTab
-              key={messageVersion}
-              composeId={composeId}
-              active={cardTab === "mail"}
-              candidate={c}
-              vacancy={vacancy}
-              invite={invite}
-              offer={offer}
-            />
-          </div>
-          {cardTab === "interview" && (
-            <CandidateInterview
-              candidateId={c.id}
-              onInvite={(link) => {
-                setInvite(link);
-                setCardTab("mail");
-              }}
-            />
-          )}
-          {cardTab === "history" && <HistoryTab candidate={c} />}
-          <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
-            <CandidateAI
-              name={c.name}
-              vacancy={vacancy}
-              onMessageSaved={() => {
-                setOffer("");
-                setInvite("");
-                syncMessage((n) => n + 1);
-              }}
-              onCompose={(text) => {
-                setOffer(text);
-                setCardTab("mail");
-              }}
-              key={c.id}
-              id={c.id}
-              active={cardTab === "ai"}
-            />
-          </div>
-          <div
-            id="hr-application-panel"
-            role="tabpanel"
-            hidden={cardTab !== "application"}
-          >
-            <form id="hr-card-edit" onSubmit={save} className="form-grid">
-              <Field label={language === "ru" ? "Имя" : "Name"}>
-                <input
-                  required
-                  value={draft.name}
-                  maxLength={240}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+          <div className="rc-profile-scroll" ref={panel}>
+            <div id="hr-mail-panel" role="tabpanel" hidden={cardTab !== "mail"}>
+              <MailTab
+                key={messageVersion}
+                legacy={!workspace}
+                composeId={composeId}
+                offer={offer}
+                active={cardTab === "mail"}
+                candidate={c}
+                vacancy={vacancy}
+                invite={invite}
+              />
+            </div>
+            {cardTab === "interview" && (
+              <div id="hr-interview-panel" role="tabpanel">
+                <CandidateInterview
+                  candidateId={c.id}
+                  onInvite={(link) => {
+                    setInvite(link);
+                    setCardTab("mail");
+                  }}
                 />
-              </Field>
-              <Field label="Email">
-                <input
-                  value={draft.email}
-                  maxLength={320}
-                  onChange={(e) =>
-                    setDraft({ ...draft, email: e.target.value })
-                  }
-                />
-              </Field>
-              <Field label={language === "ru" ? "Телефон" : "Phone"}>
-                <input
-                  value={draft.phone}
-                  maxLength={100}
-                  onChange={(e) =>
-                    setDraft({ ...draft, phone: e.target.value })
-                  }
-                />
-              </Field>
-              <Field label="Telegram username" className="hr-telegram-field">
-                <input
-                  name="telegram_username"
-                  maxLength={200}
-                  value={draft.telegram_username}
-                  onChange={(e) =>
-                    setDraft({ ...draft, telegram_username: e.target.value })
-                  }
-                  placeholder={t("@username or https://t.me/username")}
-                  autoComplete="off"
-                />
-              </Field>
-              <Field label="HR notes" className="span-all">
-                <textarea
-                  name="notes"
-                  ref={notesInput}
-                  rows={3}
-                  maxLength={20000}
-                  value={draft.notes}
-                  onChange={(e) =>
-                    setDraft({ ...draft, notes: e.target.value })
-                  }
-                />
-              </Field>
-            </form>
-            {answersText.translating && (
-              <p role="status">{t("Translating HR content…")}</p>
+              </div>
             )}
-            {language === "en" && answersText.isError && (
-              <ErrorNotice retry={() => void answersText.refetch()}>
-                {t("Could not translate the HR content. Please try again.")}
-              </ErrorNotice>
+            {cardTab === "history" && (
+              <div id="hr-history-panel" role="tabpanel">
+                <HistoryTab candidate={c} />
+              </div>
             )}
-            {!answersText.translating &&
-              !(language === "en" && answersText.isError) && (
-                <>
-                  <section className="hr-answers">
-                    <h3>
-                      {t("Professional match")}:{" "}
-                      {c.score === null ? t("Not scored") : `${c.score}/100`}
-                    </h3>
-                    <p className="hr-muted">
-                      {t(
-                        "Equal weight for available criteria: experience, English, US market and technical drawings. Self-reported answers; human review required.",
-                      )}
-                    </p>
-                    <dl>
-                      {c.evidence.map((e) => (
-                        <div key={e.criterion}>
-                          <dt>{answersText.display(e.question)}</dt>
-                          <dd>
-                            {answersText.display(e.answer) || "—"} · {e.points}/
-                            {e.maximum}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </section>
-                  <section className="hr-answers">
-                    <h3>{t("Application answers")}</h3>
-                    <dl>
-                      {professional(c.answers).map(([k, v]) => (
-                        <div key={k}>
-                          <dt>{answersText.display(k)}</dt>
-                          <dd>{answersText.display(v) || "—"}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </section>
-                </>
+            <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
+              <CandidateAI
+                name={c.name}
+                vacancy={vacancy}
+                onMessageSaved={() => {
+                  setOffer("");
+                  setInvite("");
+                  syncMessage((n) => n + 1);
+                }}
+                legacyMessage={!workspace}
+                onCompose={
+                  !workspace
+                    ? (text) => {
+                        setOffer(text);
+                        setCardTab("mail");
+                      }
+                    : undefined
+                }
+                key={c.id}
+                id={c.id}
+                active={cardTab === "ai"}
+              />
+            </div>
+            <div
+              id="hr-application-panel"
+              role="tabpanel"
+              hidden={cardTab !== "application"}
+            >
+              {workspace && flags}
+              <form id="hr-card-edit" onSubmit={save} className="form-grid">
+                {workspace && (
+                  <h3 className="span-all">
+                    {language === "ru"
+                      ? "Контактные данные"
+                      : "Contact details"}
+                  </h3>
+                )}
+                <Field label={language === "ru" ? "Имя" : "Name"}>
+                  <input
+                    required
+                    value={draft.name}
+                    maxLength={240}
+                    onChange={(e) =>
+                      setDraft({ ...draft, name: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label="Email">
+                  <input
+                    value={draft.email}
+                    maxLength={320}
+                    onChange={(e) =>
+                      setDraft({ ...draft, email: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label={language === "ru" ? "Телефон" : "Phone"}>
+                  <input
+                    value={draft.phone}
+                    maxLength={100}
+                    onChange={(e) =>
+                      setDraft({ ...draft, phone: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label="Telegram username" className="hr-telegram-field">
+                  <input
+                    name="telegram_username"
+                    maxLength={200}
+                    value={draft.telegram_username}
+                    onChange={(e) =>
+                      setDraft({ ...draft, telegram_username: e.target.value })
+                    }
+                    placeholder={t("@username or https://t.me/username")}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field label="HR notes" className="span-all">
+                  <textarea
+                    name="notes"
+                    ref={notesInput}
+                    rows={3}
+                    maxLength={20000}
+                    value={draft.notes}
+                    onChange={(e) =>
+                      setDraft({ ...draft, notes: e.target.value })
+                    }
+                  />
+                </Field>
+              </form>
+              {answersText.translating && (
+                <p role="status">{t("Translating HR content…")}</p>
               )}
-          </div>
-          <div hidden={cardTab !== "application" && cardTab !== "ai"}>
-            <CandidateFiles id={c.id} />
+              {language === "en" && answersText.isError && (
+                <ErrorNotice retry={() => void answersText.refetch()}>
+                  {t("Could not translate the HR content. Please try again.")}
+                </ErrorNotice>
+              )}
+              {!answersText.translating &&
+                !(language === "en" && answersText.isError) && (
+                  <>
+                    {(!workspace ||
+                      c.score !== null ||
+                      c.evidence.length > 0) && (
+                      <section className="hr-answers">
+                        <h3>
+                          {t("Professional match")}:{" "}
+                          {c.score === null
+                            ? t("Not scored")
+                            : `${c.score}/100`}
+                        </h3>
+                        <p className="hr-muted">
+                          {t(
+                            "Equal weight for available criteria: experience, English, US market and technical drawings. Self-reported answers; human review required.",
+                          )}
+                        </p>
+                        <dl>
+                          {c.evidence.map((e) => (
+                            <div key={e.criterion}>
+                              <dt>{answersText.display(e.question)}</dt>
+                              <dd>
+                                {answersText.display(e.answer) || "—"} ·{" "}
+                                {e.points}/{e.maximum}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
+                    )}
+                    {(!workspace || professional(c.answers).length > 0) && (
+                      <section className="hr-answers">
+                        <h3>{t("Application answers")}</h3>
+                        <dl>
+                          {professional(c.answers).map(([k, v]) => (
+                            <div key={k}>
+                              <dt>{answersText.display(k)}</dt>
+                              <dd>{answersText.display(v) || "—"}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
+                    )}
+                  </>
+                )}
+            </div>
+            <div hidden={cardTab !== "application" && cardTab !== "ai"}>
+              <CandidateFiles id={c.id} />
+            </div>
           </div>
           {error && <ErrorNotice>{t(error)}</ErrorNotice>}
         </div>

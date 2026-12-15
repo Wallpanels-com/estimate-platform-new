@@ -1,7 +1,7 @@
 {
-  "For Marianna": "Для Марьяны",
+  "HR department": "HR отдел",
   "For Marianna 2": "Для Марьяны 2",
-  "For employee": "Для сотрудника",
+  "My workspace": "Личный кабинет",
   "Preparing the agreement preview…": "Подготавливаем предпросмотр…",
   "Copy Telegram {0}": "Скопировать Telegram {0}",
   "Telegram copied": "Telegram скопирован",
@@ -875,7 +875,7 @@
   "Only the platform owner can manage employee accounts and access.": "Только владелец платформы может управлять аккаунтами и доступами.",
   "This employee account changed. Reopen access settings and try again.": "Аккаунт сотрудника изменился. Откройте настройки доступа заново и повторите попытку.",
   "The platform owner always retains access to all pages.": "Владелец платформы всегда сохраняет доступ ко всем страницам.",
-  "HR department": "HR-отдел",
+  "HR department old": "HR отдел old",
   "Add vacancy": "Добавить вакансию",
   "Import Excel": "Импорт Excel",
   "Vacancies": "Вакансии",

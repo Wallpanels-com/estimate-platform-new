@@ -47,7 +47,7 @@ export default function HRPreviewNavigation({
   );
   const pages = HR_PREVIEW_PAGES.filter((page) => canAccess(user, page.key));
   if (!pages.length) return null;
-  const title = language === "ru" ? "Для Марьяны" : "For Marianna";
+  const title = language === "ru" ? "HR отдел" : "HR department";
   return (
     <div
       ref={group}

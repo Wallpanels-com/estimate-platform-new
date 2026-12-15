@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { AlignLeft, Image as ImageIcon, X, RefreshCw } from "lucide-react";
 import { authorizedBlob } from "../lib/api";
-import type { EmployeeTask, TaskDetailsInput } from "../lib/employeePilot";
+import type {
+  EmployeeTask,
+  TaskDetailsInput,
+  TextRun,
+} from "../lib/employeePilot";
 import { Dialog } from "./EmployeeRequestDialog";
 import "./task-content.css";
 
@@ -138,44 +142,48 @@ export function TaskContent({ task }: { task: EmployeeTask }) {
   if (!description.length && !images.length) return null;
   return (
     <div className="task-content">
-      {description.length > 0 && (
-        <div className="task-copy">
-          {description.map((line, i) => (
-            <p key={i}>
-              {line.length === 0 ? (
-                <br />
-              ) : (
-                line.map((run, j) => {
-                  const span = (
-                    <span
-                      style={{
-                        fontWeight: run.bold ? 650 : undefined,
-                        fontStyle: run.italic ? "italic" : undefined,
-                        textDecoration: run.underline ? "underline" : undefined,
-                      }}
-                    >
-                      {run.text}
-                    </span>
-                  );
-                  return run.href && validLink(run.href) ? (
-                    <a
-                      key={j}
-                      href={run.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {span}
-                    </a>
-                  ) : (
-                    <span key={j}>{span}</span>
-                  );
-                })
-              )}
-            </p>
-          ))}
-        </div>
-      )}
+      {description.length > 0 && <RichText description={description} />}
       <Photos images={images.map((id) => ({ id }))} />
+    </div>
+  );
+}
+
+export function RichText({ description }: { description: TextRun[][] }) {
+  return (
+    <div className="task-copy">
+      {description.map((line, i) => (
+        <p key={i}>
+          {line.length === 0 ? (
+            <br />
+          ) : (
+            line.map((run, j) => {
+              const span = (
+                <span
+                  style={{
+                    fontWeight: run.bold ? 650 : undefined,
+                    fontStyle: run.italic ? "italic" : undefined,
+                    textDecoration: run.underline ? "underline" : undefined,
+                  }}
+                >
+                  {run.text}
+                </span>
+              );
+              return run.href && validLink(run.href) ? (
+                <a
+                  key={j}
+                  href={run.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {span}
+                </a>
+              ) : (
+                <span key={j}>{span}</span>
+              );
+            })
+          )}
+        </p>
+      ))}
     </div>
   );
 }

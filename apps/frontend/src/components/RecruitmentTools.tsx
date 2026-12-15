@@ -1,15 +1,32 @@
 import GmailConnect from "./GmailConnect";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Send, Check, Mail, FilePenLine } from "lucide-react";
-import { post, request, errorMessage } from "../lib/api";
+import { patch, post, request, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { Button, Field, Loading, ErrorNotice, useNotice } from "./ui";
 import { useHRStatuses, statusLabel } from "../lib/hrStatuses";
 import type { Candidate } from "../pages/HR";
 
-type Letter = { subject: string; body: string };
+import type { TextRun } from "../lib/employeePilot";
+import { RichText } from "./TaskContent";
+import { copyOutreach } from "../lib/outreachRich";
+import type { ReviewResult } from "../lib/hrReview";
+const RichTextEditor = lazy(() => import("./RichTextEditor"));
+type Letter = {
+  subject: string;
+  body: string;
+  formatting?: TextRun[][] | null;
+};
+const textOf = (lines: TextRun[][]) =>
+  lines.map((line) => line.map((run) => run.text).join("")).join("\n");
+const asLines = (body: string) =>
+  body
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((text) => (text ? [{ text }] : []));
+
 type Message = Letter & {
   id: string;
   recipient: string;
@@ -19,6 +36,9 @@ type Message = Letter & {
 };
 type Inbox = {
   personal?: string | null;
+  draft_revision: number;
+  personal_format?: TextRun[][] | null;
+  template_format?: TextRun[][] | null;
   sender: string;
   connected: boolean;
   can_reconnect: boolean;
@@ -125,19 +145,23 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
 }
 
 export function MailTab({
-  candidate: c,
+  legacy,
   composeId,
+  offer,
+  candidate: c,
+
   vacancy,
   invite,
   active,
-  offer,
 }: {
   candidate: Candidate;
+  legacy: boolean;
   composeId: number;
+  offer: string;
+
   vacancy: string;
   invite: string;
   active: boolean;
-  offer: string;
 }) {
   const { language } = useI18n(),
     ru = language === "ru";
@@ -171,6 +195,19 @@ export function MailTab({
       setCompose(true);
     }
   }, [composeId]);
+
+  const [linkOpen, setLinkOpen] = useState(false);
+  // Subscribe to the open card's result. The mail tab must never launch a review.
+  const review = useQuery<ReviewResult>({
+    queryKey: ["hr-ai", c.id],
+    enabled: false,
+  }).data?.review;
+  const fallback =
+    (!review?.stale &&
+      (ru
+        ? review?.message_draft
+        : review?.message_draft_en || review?.message_draft)) ||
+    "";
   useEffect(() => {
     if (!active) {
       setSecret("");
@@ -181,38 +218,51 @@ export function MailTab({
     subject: "",
     body: "",
   };
-  const saved = data?.template || empty;
+  const saved: Letter = {
+    ...(data?.template || empty),
+    formatting: data?.template_format,
+  };
+  const personal = data?.personal != null;
+  const formatted = personal ? data.personal_format : saved.formatting;
   const substitute = (s: string) =>
     s.replace(/\{(name|vacancy)\}/g, (_, field) =>
       field === "name" ? c.name : vacancy,
     );
-  const base = {
-    subject: substitute(saved.subject),
-    body: substitute(data?.personal ?? saved.body),
+  const body = data?.personal ?? (saved.body || (legacy ? "" : fallback));
+  const personalized = formatted?.map((line) =>
+    line
+      .map((run) => ({ ...run, text: substitute(run.text) }))
+      .filter((run) => run.text),
+  );
+  const base: Letter = {
+    subject: substitute(saved.subject) || (legacy ? "" : vacancy),
+    body: personalized ? textOf(personalized) : substitute(body),
+    formatting: personalized,
   };
   useEffect(() => {
     if (!active || !data || !invite || usedInvite.current === invite) return;
     usedInvite.current = invite;
     setEdit(false);
     setCompose(true);
+
     setDraft((prev) => {
       const l = prev ?? base;
       if (l.body.includes(invite)) return l;
-      return {
-        ...l,
-        subject: l.subject || vacancy,
-        body:
-          (l.body.trim() || (ru ? "Здравствуйте, " : "Hello ") + c.name + "!") +
-          "\n\n" +
-          (ru ? "Видеоинтервью" : "Video interview") +
-          "\n" +
-          invite,
-      };
+      const lines = l.body.trim()
+        ? (l.formatting ?? asLines(l.body))
+        : asLines((ru ? "Здравствуйте, " : "Hello ") + c.name + "!");
+      const formatting = [
+        ...lines,
+        [],
+        [{ text: ru ? "Видеоинтервью" : "Video interview" }],
+        [{ text: invite, href: invite }],
+      ];
+      return { ...l, body: textOf(formatting), formatting };
     });
   }, [invite, !!data, active]);
   useEffect(() => {
     if (offer && data) {
-      setDraft({ ...base, subject: base.subject || vacancy, body: offer });
+      setDraft({ subject: base.subject, body: offer });
       setCompose(true);
       setEdit(false);
     }
@@ -227,7 +277,12 @@ export function MailTab({
     );
   const letter = edit ? (template ?? saved) : (draft ?? base);
   const update = (changes: Partial<Letter>) => {
-    const l = { subject: letter.subject, body: letter.body, ...changes };
+    const l = {
+      subject: letter.subject,
+      body: letter.body,
+      formatting: letter.formatting,
+      ...changes,
+    };
     if (edit)
       setTemplate({
         ...l,
@@ -235,6 +290,15 @@ export function MailTab({
       });
     else setDraft(l);
   };
+  const unchanged =
+    letter.body === base.body &&
+    JSON.stringify(letter.formatting ?? null) ===
+      JSON.stringify(base.formatting ?? null);
+  const formatPayload = letter.formatting?.some((line) =>
+    line.some((r) => r.bold || r.italic || r.underline || r.href),
+  )
+    ? letter.formatting
+    : null;
   const normalize = (v: string) => v.trim().replace(/\s+/g, " ");
   const already = data.items.some(
     (m) =>
@@ -271,7 +335,7 @@ export function MailTab({
   const start =
     compose || edit || !data.items.some((x) => x.state !== "failed");
   return (
-    <section className="rc-mail">
+    <section className="rc-mail" aria-busy={busy}>
       <div className="rc-row">
         <span>
           <Mail size={16} />
@@ -302,6 +366,8 @@ export function MailTab({
           onClick={() => {
             setProblem("");
             setEdit(!edit);
+            if (!edit && !template)
+              setTemplate({ ...saved, revision: data.template?.revision ?? 0 });
           }}
         >
           <FilePenLine size={15} />
@@ -310,7 +376,7 @@ export function MailTab({
               ? "К письму"
               : "Compose"
             : ru
-              ? "Шаблон вакансии"
+              ? "Изменить шаблон вакансии"
               : "Job template"}
         </Button>
       </div>
@@ -406,33 +472,69 @@ export function MailTab({
             <input
               value={letter.subject}
               maxLength={240}
+              disabled={busy}
               onChange={(e) => update({ subject: e.target.value })}
             />
           </Field>
-          <Field
-            label={
-              edit
-                ? ru
-                  ? "Шаблон письма"
-                  : "Template"
-                : ru
-                  ? "Сообщение"
-                  : "Message"
-            }
-          >
-            <textarea
-              rows={7}
-              maxLength={15000}
-              value={letter.body}
-              onChange={(e) => update({ body: e.target.value })}
-            />
-          </Field>
+          {legacy ? (
+            <Field
+              label={
+                edit
+                  ? ru
+                    ? "Шаблон письма"
+                    : "Template"
+                  : ru
+                    ? "Сообщение"
+                    : "Message"
+              }
+            >
+              <textarea
+                rows={7}
+                maxLength={15000}
+                value={letter.body}
+                onChange={(e) =>
+                  update({ body: e.target.value, formatting: null })
+                }
+              />
+            </Field>
+          ) : (
+            <Suspense fallback={<Loading />}>
+              <RichTextEditor
+                mail
+                label={
+                  edit
+                    ? ru
+                      ? "Шаблон письма"
+                      : "Template"
+                    : ru
+                      ? "Сообщение"
+                      : "Message"
+                }
+                key={
+                  String(edit) +
+                  ":" +
+                  (edit
+                    ? (template?.revision ?? data.template?.revision)
+                    : data.template?.revision) +
+                  ":" +
+                  data.draft_revision
+                }
+                value={letter.formatting ?? asLines(letter.body)}
+                onChange={(formatting) =>
+                  update({ formatting, body: textOf(formatting) })
+                }
+                setLinkOpen={setLinkOpen}
+              />
+            </Suspense>
+          )}
           <div className="rc-row">
             {edit ? (
               <Button
                 variant="primary"
                 busy={busy}
-                disabled={!letter.subject.trim() || !letter.body.trim()}
+                disabled={
+                  linkOpen || !letter.subject.trim() || !letter.body.trim()
+                }
                 onClick={() =>
                   void run(async () => {
                     if (
@@ -446,6 +548,7 @@ export function MailTab({
                     await post(path + "/template/" + c.vacancy_id, {
                       subject: letter.subject,
                       body: letter.body,
+                      formatting: formatPayload,
                       revision:
                         template?.revision ?? data.template?.revision ?? 0,
                     });
@@ -455,6 +558,7 @@ export function MailTab({
                     void client.invalidateQueries({
                       queryKey: ["hr-vacancies"],
                     });
+                    await inbox.refetch();
                     setDraft(null);
                     setTemplate(null);
                     setEdit(false);
@@ -468,6 +572,54 @@ export function MailTab({
               </Button>
             ) : (
               <>
+                {!legacy && (
+                  <div className="rc-mail-tools">
+                    <Button
+                      disabled={busy || !letter.body.trim()}
+                      onClick={async () => {
+                        try {
+                          await copyOutreach(letter.body);
+                          notify(ru ? "Текст скопирован" : "Text copied");
+                        } catch {
+                          setProblem(
+                            ru ? "Не удалось скопировать" : "Could not copy",
+                          );
+                        }
+                      }}
+                    >
+                      {ru ? "Скопировать текст" : "Copy text"}
+                    </Button>
+                    <Button
+                      disabled={
+                        busy ||
+                        linkOpen ||
+                        !letter.body.trim() ||
+                        (personal && unchanged) ||
+                        !!letter.body.match(/\/interview#/i)
+                      }
+                      onClick={() =>
+                        void run(async () => {
+                          await patch(path + "/message/" + c.id, {
+                            scope: "candidate",
+                            body: letter.body,
+                            formatting: formatPayload,
+                            template_revision: data.template?.revision ?? 0,
+                            revision: data.draft_revision,
+                          });
+                          notify(
+                            ru
+                              ? "Текст сохранён для кандидата"
+                              : "Message saved for candidate",
+                          );
+                        })
+                      }
+                    >
+                      {ru
+                        ? "Сохранить текст для кандидата"
+                        : "Save text for candidate"}
+                    </Button>
+                  </div>
+                )}
                 <span className="rc-hint">
                   {already
                     ? ru
@@ -479,6 +631,7 @@ export function MailTab({
                   variant="primary"
                   busy={busy}
                   disabled={
+                    linkOpen ||
                     !data.connected ||
                     !c.email ||
                     already ||
@@ -491,6 +644,7 @@ export function MailTab({
                       await post(url, {
                         subject: letter.subject,
                         body: letter.body,
+                        formatting: formatPayload,
                         recipient: c.email,
                         version: c.version,
                       });
@@ -511,7 +665,7 @@ export function MailTab({
         <div>
           <Button
             onClick={() => {
-              setDraft({ ...base, body: already ? "" : base.body });
+              setDraft(already ? { subject: base.subject, body: "" } : base);
               setCompose(true);
             }}
           >
@@ -529,7 +683,11 @@ export function MailTab({
           <span className="rc-hint">
             {m.actor} → {m.recipient}
           </span>
-          <p>{m.body}</p>
+          {m.formatting ? (
+            <RichText description={m.formatting} />
+          ) : (
+            <p>{m.body}</p>
+          )}
         </details>
       ))}
     </section>

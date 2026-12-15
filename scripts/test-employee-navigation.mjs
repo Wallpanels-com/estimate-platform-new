@@ -99,7 +99,7 @@ try {
   await render(h(Navigation));
   assert.equal(
     document.querySelector(".employee-nav-trigger").textContent,
-    "Для сотрудника",
+    "Личный кабинет",
   );
   assert.deepEqual(
     [...document.querySelectorAll("#employee-navigation a")].map(

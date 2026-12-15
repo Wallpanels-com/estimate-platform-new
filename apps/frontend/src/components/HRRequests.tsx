@@ -22,7 +22,7 @@ import "./hr-requests.css";
 type Props = {
   basePath: "/hr-preview" | "/hr-design";
   section: "overview" | "leave";
-  historyControl?: { open: boolean; close: () => void };
+  historyView?: boolean;
   selection?: { id: string } | null;
 };
 
@@ -42,14 +42,14 @@ function Inbox({
   section,
   basePath,
   selection,
-  historyControl,
+  historyView,
   accountName,
 }: Props & { accountName: string }) {
   const { enabled, query, state, act, busy, error, setError, pendingCount } =
     useHRTeam();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showHistory, setHistory] = useState(false);
-  const historyVisible = historyControl?.open ?? showHistory;
+  const historyVisible = historyView ?? showHistory;
   const overview = section === "overview";
   useEffect(() => {
     if (!selection) return;
@@ -90,7 +90,7 @@ function Inbox({
           </button>
         </div>
       )}
-      {pendingCount > 0 && (
+      {pendingCount > 0 && !historyView && (
         <section
           className="hri-inbox hri-pending"
           aria-label="Заявки из Estimate"
@@ -109,43 +109,41 @@ function Inbox({
           />
         </section>
       )}
-      {!historyControl && history.length > 0 && (
+      {historyView === undefined && history.length > 0 && (
         <button
           type="button"
           className="hrp-button hri-toggle"
-          aria-haspopup="dialog"
-          onClick={() => setHistory(true)}
+          aria-expanded={showHistory}
+          onClick={() => setHistory(!showHistory)}
         >
           <History size={16} />
           История заявок
         </button>
       )}
-      {historyVisible && !selected && (
-        <Dialog
-          title="История заявок"
-          close={historyControl?.close ?? (() => setHistory(false))}
-          busy={false}
-          error=""
-        >
-          <section className="hri-inbox hri-archive">
-            {history.length ? (
-              <RequestRows
-                all
-                items={history}
-                applicant={applicant}
-                open={open}
-              />
-            ) : (
-              <p>
-                {query.isError
-                  ? "Не удалось получить историю"
-                  : query.isLoading
-                    ? "Загрузка…"
-                    : "Рассмотренных заявок пока нет"}
-              </p>
-            )}
-          </section>
-        </Dialog>
+      {historyVisible && (
+        <section className="hri-inbox hri-archive" aria-label="История заявок">
+          <header>
+            <h2>
+              История заявок<span>{history.length}</span>
+            </h2>
+          </header>
+          {history.length ? (
+            <RequestRows
+              all
+              items={history}
+              applicant={applicant}
+              open={open}
+            />
+          ) : (
+            <p>
+              {query.isError
+                ? "Не удалось получить историю"
+                : query.isLoading
+                  ? "Загрузка…"
+                  : "Рассмотренных заявок пока нет"}
+            </p>
+          )}
+        </section>
       )}
       {selected && (
         <Dialog
@@ -186,7 +184,7 @@ function RequestRows({
   const [limit, setLimit] = useState(all ? items.length : 3);
   return (
     <>
-      {items.slice(0, limit).map((item) => (
+      {items.slice(0, all ? undefined : limit).map((item) => (
         <button
           type="button"
           key={item.id}
@@ -217,7 +215,7 @@ function RequestRows({
           </span>
         </button>
       ))}
-      {!overview && items.length > limit && (
+      {!overview && !all && items.length > limit && (
         <button
           type="button"
           className="hri-more"

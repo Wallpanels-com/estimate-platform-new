@@ -17,10 +17,14 @@ export type Review = {
   stale: boolean;
 };
 export type ReviewResult = { enabled: boolean; review: Review | null };
-export async function loadCandidateReview(id: string): Promise<ReviewResult> {
+export async function loadCandidateReview(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ReviewResult> {
   const path = `/hr/candidates/${id}/ai`;
-  const saved = await request<ReviewResult>(path);
+  const saved = await request<ReviewResult>(path, { signal });
   if (!saved.enabled || (saved.review && !saved.review.stale)) return saved;
+  signal?.throwIfAborted();
   try {
     // The backend reuses an unchanged saved review and serializes concurrent requests.
     return await post<ReviewResult>(path, { refresh: false });
@@ -35,7 +39,7 @@ export async function loadCandidateReview(id: string): Promise<ReviewResult> {
     // never issue another generation request while that work is running.
     for (let i = 0; i < 26; i++) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      const result = await request<ReviewResult>(path);
+      const result = await request<ReviewResult>(path, { signal });
       if (result.review && !result.review.stale) return result;
     }
     throw error;

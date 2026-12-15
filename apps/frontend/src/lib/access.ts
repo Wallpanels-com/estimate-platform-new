@@ -61,13 +61,13 @@ export const PAGES = [
   { key: "quick_estimate", label: "Quick estimate", path: "/quick-estimate" },
   { key: "price_book", label: "Price book", path: "/price-book" },
   { key: "users", label: "Access", path: "/users" },
-  { key: "hr", label: "HR department", path: "/hr" },
+  { key: "hr", label: "HR department old", path: "/hr" },
   { key: "sales_control", label: "Sales Control", path: "/sales-control" },
   { key: "payments", label: "Payments", path: "/payments" },
   { key: "trash", label: "Trash", path: "/trash" },
-  { key: "hr_workspace", label: "For Marianna", path: "/hr-preview" },
+  { key: "hr_workspace", label: "HR department", path: "/hr-preview" },
   ...HR_PREVIEW_PAGES,
-  { key: "employee_pilot", label: "For employee", path: "/employee-pilot" },
+  { key: "employee_pilot", label: "My workspace", path: "/employee-pilot" },
   ...EMPLOYEE_GRANTS,
 ] as const;
 export type PageKey = (typeof PAGES)[number]["key"];

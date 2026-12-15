@@ -525,27 +525,29 @@
 .hrp-overview-stats {
   display: flex;
   gap: 0;
-  border-top: 1px solid var(--hp-line);
-  border-bottom: 1px solid var(--hp-line);
+  border: 1px solid #dfe5e1;
+  background: #f7f9f8;
+  border-radius: 10px;
   padding: 20px 0;
   margin-bottom: 32px;
 }
 .hrp-overview-stats > div {
-  padding: 0 28px;
-  border-right: 1px solid var(--hp-line);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 clamp(16px, 1.8vw, 32px);
+  border-right: 1px solid #e5e6e8;
   flex: 1;
-}
-.hrp-overview-stats > div:first-child {
-  padding-left: 0;
 }
 .hrp-overview-stats > div:last-child {
   border-right: 0;
 }
 .hrp-overview-stats strong {
   display: block;
-  font-size: 28px;
+  font-size: 26px;
   line-height: 32px;
-  font-weight: 500;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: #202124;
   margin-bottom: 4px;
@@ -554,7 +556,7 @@
   display: block;
   font-size: 13px;
   line-height: 20px;
-  color: #666970;
+  color: #48544f;
 }
 .hrp-overview-grid {
   display: grid;

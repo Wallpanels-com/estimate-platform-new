@@ -36,10 +36,18 @@ try {
    return new Response(JSON.stringify({enabled:true,review}),{headers:{'Content-Type':'application/json'}});
   };
   let client,root;
-  async function mount() {
+  async function mount(props={}) {
    client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});root=createRoot(document.getElementById('root'));
-   await act(async()=>root.render(h(LanguageProvider,null,h(QueryClientProvider,{client},h(NoticeProvider,null,h(CandidateAI,{id:'synthetic',name:'Example',vacancy:'Tester'}))))));await settle();
+   await act(async()=>root.render(h(LanguageProvider,null,h(QueryClientProvider,{client},h(NoticeProvider,null,h(CandidateAI,{id:'synthetic',name:'Example',vacancy:'Tester',...props}))))));await settle();
   }
+  await mount({active:false,legacyMessage:false});
+  assert.equal(writes.length,0,'Opening notes does not generate a review');
+  await act(async()=>root.unmount());client.clear();
+  await mount({legacyMessage:false});
+  assert.ok(document.querySelector('.rc-summary'));
+  assert.equal(document.querySelector('.hr-ai-message'),null,'The new review has no duplicate composer');
+  assert.equal(writes.length,1);
+  await act(async()=>root.unmount());client.clear();
   await mount();
   assert.equal(writes.length,1,'Opening an unsaved application automatically generates once');
   assert.ok(document.body.textContent.includes(lang==='en'?'Professional summary':'Професійний огляд'));if(lang==='en')assert.ok(!document.body.textContent.includes('Професійний огляд'));

@@ -10,14 +10,14 @@ import "./hr-preview-navigation.css";
 const groups = [
   {
     key: "hr_workspace",
-    ru: "Для Марьяны",
-    label: "For Marianna",
+    ru: "HR отдел",
+    label: "HR department",
     items: HR_PREVIEW_PAGES,
   },
   {
     key: "employee_pilot",
-    ru: "Для сотрудника",
-    label: "For employee",
+    ru: "Личный кабинет",
+    label: "My workspace",
     items: EMPLOYEE_GRANTS,
   },
 ] as const;
