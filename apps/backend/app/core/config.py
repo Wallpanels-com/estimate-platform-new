@@ -5,11 +5,11 @@ from uuid import UUID
 
 
 class Settings(BaseSettings):
-    DATABASE_URL: str
-    SECRET_KEY: str
+    DATABASE_URL: str = Field(repr=False)
+    SECRET_KEY: str = Field(repr=False)
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
-    OPENAI_API_KEY: str = ""
+    OPENAI_API_KEY: str = Field(default="", repr=False)
     GROQ_API_KEY: str = Field(default="", repr=False)
     MANUAL_IMPORT_GROQ_API_KEY: str = Field(default="", repr=False)
     MANUAL_IMPORT_AI_MODEL: str = "openai/gpt-oss-120b"
@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 20
     PDF_PHOTO_OPTIMIZATION_ENABLED: bool = True
     PRE_ESTIMATE_DESIGN: Literal["v1", "v2"] = "v2"
-    ALLOWED_ORIGINS: str = "*"
+    ALLOWED_ORIGINS: str = "http://localhost:5190,http://127.0.0.1:5190"
     ALLOW_SELF_REGISTRATION: bool = False
     PORTAL_AUTH_ENABLED: bool = False
     PORTAL_EMBED_ENABLED: bool = False
@@ -65,8 +65,8 @@ class Settings(BaseSettings):
     BACKUP_ENDPOINT: str = ""
     BACKUP_BUCKET: str = ""
     BACKUP_REGION: str = "auto"
-    BACKUP_ACCESS_KEY_ID: str = ""
-    BACKUP_SECRET_ACCESS_KEY: str = ""
+    BACKUP_ACCESS_KEY_ID: str = Field(default="", repr=False)
+    BACKUP_SECRET_ACCESS_KEY: str = Field(default="", repr=False)
     BACKUP_ADDRESSING_STYLE: str = "path"
 
     @field_validator("DATABASE_URL", mode="before")
@@ -80,6 +80,7 @@ class Settings(BaseSettings):
         return value
 
     class Config:
+        hide_input_in_errors = True
         env_file = ".env"
         extra = "ignore"
 

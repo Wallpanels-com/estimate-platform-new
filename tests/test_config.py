@@ -23,6 +23,12 @@ class SettingsTests(unittest.TestCase):
             "postgresql+asyncpg://user:pass@host.example/database",
         )
 
+    def test_secrets_are_omitted_from_diagnostic_repr(self):
+        settings = Settings(DATABASE_URL="postgresql://user:placeholder@localhost/db", SECRET_KEY="placeholder",
+                            BACKUP_ACCESS_KEY_ID="placeholder", BACKUP_SECRET_ACCESS_KEY="placeholder",
+                            OPENAI_API_KEY="placeholder")
+        self.assertNotIn("placeholder", repr(settings))
+
     def test_explicit_async_driver_is_unchanged(self):
         url = "postgresql+asyncpg://user:pass@localhost/database"
         settings = Settings(DATABASE_URL=url, SECRET_KEY="test-only")

@@ -1,5 +1,6 @@
 """Authenticated workflow audit in a disposable loopback schema and temporary files."""
 import asyncio
+from unittest.mock import patch
 from contextlib import asynccontextmanager
 from io import BytesIO
 import json
@@ -26,6 +27,8 @@ from app.core.database import Base,get_db
 from app.core.config import settings
 from app.core.security import get_password_hash
 from app.models.user import User
+from app.services import flattened_pdf
+from app.services.page_access import PAGES
 
 async def main():
     url=settings.DATABASE_URL
@@ -133,23 +136,29 @@ async def main():
                 assert before['pdf_layout']['proposal_brand']=='verona'
                 start=time.perf_counter();r=await call('GET',f'/pdf/{eid}/{mode}-estimate');timings[mode+'_pdf_seconds']=round(time.perf_counter()-start,3)
                 pdf=PdfReader(BytesIO(r.content));assert len(pdf.pages)>29
-                assert pdf.metadata['/WallPanelsCompanySlidesCount']=='29'
+                assert r.headers['x-pdf-page-mode'] == flattened_pdf.VERSION
+                assert all(not page.extract_text() and not page.get('/Annots') for page in pdf.pages)
+                if mode == 'final':
+                    assert r.headers['x-wallpanels-company-pages'] == '29'
                 assert r.headers['x-proposal-brand']=='verona'
                 assert 'Verona%20Home' in r.headers['content-disposition']
                 assert r.headers.get('content-type','').startswith('application/pdf')
                 # Attachment uses the same renderer and page order; no business data mutation.
                 attachment=await call('GET',f'/pdf/{eid}/{mode}-estimate?download=true');other=PdfReader(BytesIO(attachment.content))
                 assert len(other.pages)==len(pdf.pages)
-                assert [p.extract_text() for p in other.pages]==[p.extract_text() for p in pdf.pages]
+                assert attachment.content == r.content, "Delivered PDF preview/download mismatch"
                 start=time.perf_counter();xlsx=await call('GET',f'/pdf/{eid}/passport');timings[mode+'_xlsx_seconds']=round(time.perf_counter()-start,3)
                 workbook=load_workbook(BytesIO(xlsx.content));assert workbook.active['C3'].value=='Local fixture'
                 after=await refresh();assert after['subtotal']==before['subtotal']==total
             await refresh();await call('PATCH',path+'/proposal-brand',json={'brand':'wallpanels'})
             assert (await call('GET',f'/estimates/{pre_id}')).json()['pdf_layout']['proposal_brand']=='verona'
             from presentation_workflow_checks import check_presentation_options
-            await check_presentation_options(call,c,pre_id,eid,tokens)
             from tax_workflow_checks import check_tax
-            await check_tax(call,c,pre_id,eid,tokens)
+            # The delivered PDF above is image-only. Inspect prices, tax labels and
+            # appendix metadata at the composition stage, before rasterization.
+            with patch.object(flattened_pdf, 'prepare_pdf', side_effect=lambda path: path):
+                await check_presentation_options(call,c,pre_id,eid,tokens)
+                await check_tax(call,c,pre_id,eid,tokens)
             history=(await call('GET',path+'/history?limit=500')).json();assert history and len({row['actor_name'] for row in history})==2
             # Shared visibility and recovery through a fresh authenticated session.
             c.headers['Authorization']='Bearer '+tokens[0]
@@ -206,7 +215,7 @@ async def main():
             await call('GET',path,403,headers=staff_headers)
             await call('POST','/estimates',403,json={'type':'pre'},headers=staff_headers)
             await call('PATCH',f'/estimates/{quick['id']}',403,json={'type':'pre'},headers=staff_headers)
-            me=(await call('GET','/auth/me')).json();assert me['can_manage_access'] and len(me['page_access'])==6
+            me=(await call('GET','/auth/me')).json();assert me['can_manage_access'] and set(me['page_access'])==set(PAGES)
             own=(await call('GET',f'/users/{me['id']}/access')).json()
             await call('PUT',f'/users/{me['id']}/access',409,json={'pages':[],'expected_updated_at':own['updated_at']})
             events=(await call('GET','/audit')).json();assert any('page_access' in event['changes'] for event in events)

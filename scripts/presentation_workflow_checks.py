@@ -10,7 +10,7 @@ async def check_presentation_options(call, client, pre_id, final_id, tokens):
         numeric = {key: original[key] for key in ('subtotal', 'final_total', 'markup_pct', 'discount_pct', 'line_items', 'zones')}
         client.headers['If-Match'] = original['revision']
         saved = (await call('PATCH', path+'/presentation-options', json={'show_calculations':False})).json()
-        assert saved['pdf_layout']['presentation_options'] == {'show_grand_total':True,'show_calculations':False}
+        assert saved['pdf_layout']['presentation_options'] == {'show_prices':True,'show_grand_total':True,'show_calculations':False}
         await call('PATCH', path+'/presentation-options',409,json={'show_grand_total':False})
         client.headers['If-Match'] = saved['revision']
         for invalid in ({}, {'show_grand_total':'false'}, {'other':True}):
@@ -39,4 +39,4 @@ async def check_presentation_options(call, client, pre_id, final_id, tokens):
         # Each branch keeps its own preferences; changing Final never resets Pre.
         if mode == 'final':
             other = (await call('GET',f'/estimates/{pre_id}')).json()
-            assert other['pdf_layout']['presentation_options'] == {'show_grand_total':False,'show_calculations':False}
+            assert other['pdf_layout']['presentation_options'] == {'show_prices':True,'show_grand_total':False,'show_calculations':False}

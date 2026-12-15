@@ -5,6 +5,13 @@ export const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN || "").replace(
 );
 export const TOKEN_KEY = "wallpanels.token";
 const revisions = new Map<string, string>();
+export function clearRevisions() {
+  revisions.clear();
+}
+function checkSession(token: string | null) {
+  if (tokenStorage.getItem(TOKEN_KEY) !== token)
+    throw new DOMException("Session changed", "AbortError");
+}
 function rememberRevision(value: unknown) {
   if (value && typeof value === "object") {
     const item = value as { id?: string; revision?: string };
@@ -43,6 +50,7 @@ export async function request<T>(
   }
   if (options.body && !(options.body instanceof FormData))
     headers.set("Content-Type", "application/json");
+  checkSession(token);
   const response = await fetch(`${API_ORIGIN}/api/v1${path}`, {
     ...options,
     headers,
@@ -50,6 +58,7 @@ export async function request<T>(
       ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
       : AbortSignal.timeout(timeoutMs),
   });
+  checkSession(token);
   if (!response.ok) {
     let message = "The request could not be completed. Please try again.";
     try {
@@ -63,6 +72,7 @@ export async function request<T>(
     } catch {
       /* Non-JSON server error. */
     }
+    checkSession(token);
     if (response.status === 401 && !path.startsWith("/auth/login"))
       window.dispatchEvent(new Event("wallpanels:unauthorized"));
     if (response.status === 403)
@@ -74,6 +84,7 @@ export async function request<T>(
   if (savedId && savedRevision) revisions.set(savedId, savedRevision);
   if (response.status === 204) return undefined as T;
   const data = await response.json();
+  checkSession(token);
   rememberRevision(data);
   return data as T;
 }
@@ -87,14 +98,16 @@ export const patch = <T>(path: string, body: unknown) =>
 export const remove = (path: string) =>
   request<void>(path, { method: "DELETE" });
 export async function authorizedBlob(path: string, options: RequestInit = {}) {
+  const token = tokenStorage.getItem(TOKEN_KEY);
   const response = await fetch(`${API_ORIGIN}/api/v1${path}`, {
     ...options,
     headers: {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...Object.fromEntries(new Headers(options.headers)),
-      Authorization: `Bearer ${tokenStorage.getItem(TOKEN_KEY) || ""}`,
+      Authorization: `Bearer ${token || ""}`,
     },
   });
+  checkSession(token);
   if (!response.ok) {
     if (response.status === 401)
       window.dispatchEvent(new Event("wallpanels:unauthorized"));
@@ -103,7 +116,9 @@ export async function authorizedBlob(path: string, options: RequestInit = {}) {
       "The export could not be downloaded. Please try again.",
     );
   }
-  return response.blob();
+  const blob = await response.blob();
+  checkSession(token);
+  return blob;
 }
 export async function download(
   path: string,

@@ -6,7 +6,7 @@ from fastapi import Request
 # Convert postgres:// to postgresql+asyncpg://
 db_url = settings.DATABASE_URL.replace("postgres://", "postgresql+asyncpg://").replace("postgresql://", "postgresql+asyncpg://")
 
-engine = create_async_engine(db_url, echo=False, pool_pre_ping=True)
+engine = create_async_engine(db_url, echo=False, pool_pre_ping=True, hide_parameters=True)
 AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 

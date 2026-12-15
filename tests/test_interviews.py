@@ -80,6 +80,15 @@ class InterviewFlow(TestCase):
         self.assertEqual(self.client.get(self.staff+"/0").status_code, 403)
         self.assertEqual(self.update("invite", 0, questions=["Q"]).status_code, 403)
 
+    def test_recording_survives_uncertain_commit_acknowledgement(self):
+        headers = self.invite()
+        with patch.object(self.db, "commit", side_effect=ConnectionError("lost acknowledgement")):
+            with self.assertRaises(ConnectionError):
+                self.submit(headers)
+        answer, = self.db.row.answers
+        path = api.media_path(self.db.candidate.id, answer["id"])
+        self.assertEqual(path.stat().st_size, answer["size"])
+
     def test_caps_revoke_expiry_and_tamper(self):
         headers = self.invite()
         token = headers["X-Interview"]

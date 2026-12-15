@@ -37,3 +37,61 @@ class BackupSafety(unittest.TestCase):
             self.assertNotEqual(target, options["dbname"])
             self.assertNotIn("--clean", command.call_args.args)
             restored.close.assert_called_once()
+
+    def test_private_media_and_frozen_agreements_follow_committed_references(self):
+        import tempfile
+        from uuid import uuid4
+        person, attachment, answer, document = (uuid4() for _ in range(4))
+        cursor = MagicMock()
+        cursor.__iter__.side_effect = [
+            iter([(person, attachment, 4)]),
+            iter([(person, [{'id': str(answer), 'size': 5}])]),
+            iter([({'versions': [{'state': {'snapshot': {'id': str(document)}}}]},)]),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            refs = dict(backups.related_files(cursor, root))
+            self.assertEqual(len(refs), 4)
+            self.assertIn(root/'hr-files'/str(person)/str(attachment), refs)
+            self.assertIn(root/'hr-interviews'/str(person)/str(answer), refs)
+            self.assertIn(root/'agreements'/str(document)/'final.pdf', refs)
+            paths = {}
+            for path, size in refs.items():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'x' * (size or 7))
+            self.assertEqual(backups.add_related_files(paths, refs, root), 0)
+            self.assertEqual(len(paths), 4)
+            next(iter(refs)).write_bytes(b'')
+            paths = {}
+            self.assertEqual(backups.add_related_files(paths, refs, root), 1)
+            self.assertEqual(len(paths), 3)
+
+    def test_archive_verifier_requires_complete_manifest_and_bounded_reads(self):
+        import hashlib
+        import io
+        import json
+        import tarfile
+        import tempfile
+        payload = b'a' * (2 * 1024 * 1024 + 4)
+        manifest = {'files': {'database.dump': hashlib.sha256(payload).hexdigest()}}
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / 'test.tar.gz'
+            for content in [payload, payload[:-1], None]:
+                with tarfile.open(archive, 'w:gz') as out:
+                    for name, data in [('database.dump', content), ('manifest.json', json.dumps(manifest).encode())]:
+                        if data is not None:
+                            info = tarfile.TarInfo(name)
+                            info.size = len(data)
+                            out.addfile(info, io.BytesIO(data))
+                if content == payload:
+                    backups.verify_archive(archive, manifest)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        backups.verify_archive(archive, manifest)
+
+    def test_schedule_recovers_from_corrupt_or_future_timestamp(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        for stamp in (None, 'invalid', (now + timedelta(hours=2)).isoformat()):
+            self.assertTrue(backups.backup_due({'last_success_at': stamp}, now))
+        self.assertFalse(backups.backup_due({'last_success_at': now.isoformat()}, now))

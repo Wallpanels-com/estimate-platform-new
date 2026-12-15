@@ -38,8 +38,11 @@ async def transcribe(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Estimate not found")
 
-    content = await file.read()
-    if len(content) > settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024:
+    limit = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if file.size is not None and file.size > limit:
+        raise HTTPException(status_code=413, detail="File too large")
+    content = await file.read(limit + 1)
+    if len(content) > limit:
         raise HTTPException(status_code=413, detail="File too large")
 
     storage_dir = os.path.join(settings.STORAGE_PATH, "voice", str(estimate_id))

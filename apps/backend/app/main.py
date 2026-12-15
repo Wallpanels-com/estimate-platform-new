@@ -1,6 +1,8 @@
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from app.core.assets import BuildAssets
 from contextlib import asynccontextmanager
 from sqlalchemy import text
 import os
@@ -82,6 +84,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Estimate Platform API", version="1.0.0", lifespan=lifespan)
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # Preserve the UI error contract without echoing submitted fields or exception contexts.
+    detail = [{k: error[k] for k in ('type', 'loc', 'msg') if k in error} for error in exc.errors()]
+    return JSONResponse({'detail': detail}, status_code=422, headers={'Cache-Control': 'no-store'})
+
+
 # Only build artifacts with a content hash in the filename may be reused
 # across releases. API responses and the HTML entry keep their own policies.
 _VERSIONED_ASSET = re.compile(r'/assets/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css|woff2?|png|webp|svg|avif)')
@@ -95,6 +104,10 @@ async def frame_policy(request: Request, call_next):
             response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
         elif request.url.path in ('/favicon.svg', '/brand/wallpanels-verona-transparent.png', '/brand/wallpanels-verona.png'):
             response.headers['Cache-Control'] = 'public, max-age=86400'
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('Referrer-Policy', 'no-referrer')
+    if request.url.path.startswith('/api/'):
+        response.headers.setdefault('Cache-Control', 'private, no-store')
     if request.url.path.startswith('/api/v1/sales'):
         response.headers['Cache-Control'] = 'no-store'
     if settings.PORTAL_AUTH_ENABLED or settings.PORTAL_EMBED_ENABLED:
@@ -102,11 +115,13 @@ async def frame_policy(request: Request, call_next):
         parsed = urlsplit(settings.PORTAL_BASE_URL)
         origin = f'{parsed.scheme}://{parsed.netloc}'
         response.headers['Content-Security-Policy'] = f"frame-ancestors 'self' {origin}"
+    else:
+        response.headers.setdefault('Content-Security-Policy', "frame-ancestors 'self'")
     return response
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.ALLOWED_ORIGINS.split(","),
+    allow_origins=[o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip() and o.strip() != "*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -152,7 +167,7 @@ if settings.FRONTEND_DIST:
     from fastapi.responses import FileResponse
     frontend_dist = Path(settings.FRONTEND_DIST).resolve()
     if (frontend_dist / "assets").is_dir():
-        app.mount("/assets", StaticFiles(directory=frontend_dist / "assets"), name="frontend_assets")
+        app.mount("/assets", BuildAssets(directory=frontend_dist / "assets"), name="frontend_assets")
 
     @app.get("/{path:path}", include_in_schema=False)
     async def frontend(path: str):

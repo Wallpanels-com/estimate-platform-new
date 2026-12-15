@@ -231,11 +231,15 @@ async def submit(index: int, request: Request, response: Response, db: AsyncSess
                                           "at": datetime.now(timezone.utc).isoformat()}]
             row.revision += 1
             result = await public_status(db, row, role)
-            await db.commit()
-            return result
+            await db.flush()
+        except FileExistsError:
+            raise
         except TimeoutError:
             path.unlink(missing_ok=True)
             raise HTTPException(408, "Upload timed out.") from None
         except BaseException:
             path.unlink(missing_ok=True)
             raise
+        # A lost acknowledgement can follow a successful commit. Keep the recording.
+        await db.commit()
+        return result

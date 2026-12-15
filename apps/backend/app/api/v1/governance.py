@@ -101,10 +101,14 @@ async def issue_document(estimate_id: uuid.UUID, data: IssueDocument, db: AsyncS
         record = DocumentVersion(id=ident, estimate_id=est.id, version=version + 1, kind=data.kind,
             label=data.label, actor_name=user.name or user.email, file_path=str(target), sha256=digest, snapshot=snapshot)
         db.add(record)
-        await db.commit()
-    except Exception:
+        await db.flush()
+    except FileExistsError:
+        raise
+    except BaseException:
         target.unlink(missing_ok=True)
         raise
+    # Do not remove an issued version after the commit has started.
+    await db.commit()
     return document_row(record)
 
 

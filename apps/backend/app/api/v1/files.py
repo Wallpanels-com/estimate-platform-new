@@ -130,8 +130,11 @@ async def upload_image(
 
     await verify_zone(estimate_id, zone_id, current_user, db)
 
-    content = await file.read()
-    if len(content) > settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024:
+    limit = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if file.size is not None and file.size > limit:
+        raise HTTPException(status_code=413, detail="File too large")
+    content = await file.read(limit + 1)
+    if len(content) > limit:
         raise HTTPException(status_code=413, detail="File too large")
 
     existing = await db.execute(

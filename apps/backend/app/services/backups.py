@@ -8,6 +8,7 @@ from app.core.schema_version import current_revision
 import asyncio
 from datetime import datetime, timezone
 import hashlib
+import io
 import json
 import logging
 import os
@@ -21,6 +22,7 @@ import uuid
 import psycopg2
 from psycopg2 import sql
 from app.core.config import settings
+from app.services.hr_preview_refresh import atomic_json
 
 log = logging.getLogger(__name__)
 LOCK = 18724319
@@ -35,8 +37,11 @@ def connection_options():
 
 
 def pg_command(command, options, *arguments):
-    env = {**os.environ, "PGHOST": options["host"], "PGPORT": str(options["port"]),
-           "PGDATABASE": options["dbname"], "PGUSER": options["user"], "PGPASSWORD": options["password"]}
+    # The database tools do not need mail, application, HR or bucket secrets.
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "PGSSLMODE",
+                                     "PGSSLROOTCERT", "PGSSLCERT", "PGSSLKEY") if k in os.environ}
+    env.update({"PGHOST": options["host"], "PGPORT": str(options["port"]),
+           "PGDATABASE": options["dbname"], "PGUSER": options["user"], "PGPASSWORD": options["password"]})
     result = subprocess.run([command, *arguments], env=env, stdout=subprocess.DEVNULL,
                             stderr=subprocess.PIPE, timeout=300)
     if result.returncode:
@@ -57,12 +62,71 @@ def client():
                       connect_timeout=15, read_timeout=120, retries={"max_attempts": 3}))
 
 
-def checksum(path):
+def stream_checksum(stream):
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(block)
     return digest.hexdigest()
+
+
+def checksum(path):
+    with path.open("rb") as stream:
+        return stream_checksum(stream)
+
+
+def verify_archive(archive, manifest):
+    # One sequential pass. Avoid loading a database or an entire video into RAM.
+    remaining = dict(manifest["files"])
+    found = False
+    with tarfile.open(archive, "r|gz") as stored:
+        for member in stored:
+            if not member.isfile():
+                raise RuntimeError("Unexpected backup entry.")
+            with stored.extractfile(member) as stream:
+                if member.name == "manifest.json":
+                    if found or json.load(stream) != manifest:
+                        raise RuntimeError("Invalid backup manifest.")
+                    found = True
+                elif remaining.pop(member.name, None) != stream_checksum(stream):
+                    raise RuntimeError("Stored backup contains a damaged file.")
+    if not found or remaining:
+        raise RuntimeError("Incomplete backup archive.")
+
+
+def related_files(cursor, storage):
+    """Only committed references visible to pg_dump, never partial uploads."""
+    cursor.execute("SELECT candidate_id, id, size FROM hr_candidate_attachments")
+    for candidate, ident, size in cursor:
+        yield storage / "hr-files" / str(candidate) / str(ident), size
+    cursor.execute("SELECT candidate_id, answers FROM hr_interviews")
+    for candidate, answers in cursor:
+        for answer in answers or []:
+            yield storage / "hr-interviews" / str(candidate) / str(uuid.UUID(answer["id"])), answer.get("size")
+    # Frozen agreement pages are retained data, distinct from generated presentations.
+    cursor.execute("SELECT pdf_layout->'service_agreement_pilot' FROM estimates "
+                   "WHERE pdf_layout->'service_agreement_pilot' IS NOT NULL")
+    for (current,) in cursor:
+        if not isinstance(current, dict):
+            continue
+        states = [current, *(v.get("state", {}) for v in current.get("versions", []))]
+        for state in states:
+            snap = state.get("snapshot") or {}
+            if snap.get("id"):
+                for mode in ("pre", "final"):
+                    yield storage / "agreements" / str(uuid.UUID(snap["id"])) / (mode + ".pdf"), None
+
+
+def add_related_files(paths, references, storage):
+    missing = 0
+    for path, expected_size in references.items():
+        if path.resolve() != path or not path.is_relative_to(storage):
+            raise RuntimeError("Invalid backup source.")
+        if not path.is_file() or (expected_size is not None and path.stat().st_size != expected_size):
+            # Preserve the rest of the snapshot even if a legacy attachment is absent.
+            missing += 1
+            continue
+        paths["storage/" + path.relative_to(storage).as_posix()] = path
+    return missing
 
 
 def row_counts(cursor):
@@ -109,17 +173,24 @@ def status_path():
 
 def status():
     try:
-        return json.loads(status_path().read_text())
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {"enabled": settings.BACKUP_ENABLED, "backups": []}
+        value = json.loads(status_path().read_text())
+        if isinstance(value, dict) and isinstance(value.get("backups"), list):
+            return value
+    except (FileNotFoundError, ValueError):
+        pass
+    return {"enabled": settings.BACKUP_ENABLED, "backups": []}
 
 
 def save_status(value):
-    path = status_path()
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(value, indent=2))
-    temporary.chmod(0o600)
-    temporary.replace(path)
+    atomic_json(status_path(), value)
+
+
+def backup_due(previous, now):
+    try:
+        elapsed = (now - datetime.fromisoformat(previous.get("last_archive_at") or previous.get("last_success_at"))).total_seconds()
+        return elapsed < 0 or elapsed >= 86400
+    except (ValueError, TypeError):
+        return True
 
 
 def create_backup(verify=False):
@@ -148,22 +219,29 @@ def create_backup(verify=False):
                     condition = sql.SQL(" AND kind <> 'pdf'") if table == 'document_versions' else sql.SQL("")
                     cursor.execute(sql.SQL("SELECT file_path FROM {} WHERE file_path IS NOT NULL").format(sql.Identifier(table)) + condition)
                     references.update(row[0] for row in cursor.fetchall())
+                related = dict(related_files(cursor, storage))
                 pg_command("pg_dump", options, "-Fc", "--no-owner", "--no-acl", "--snapshot=" + snapshot, "-f", str(dump))
             connection.rollback()
             paths = {"database.dump": dump}
             phase = "file snapshot"
             for name in sorted(references):
-                path = Path(name).resolve()
+                path = Path(name)
                 if path.suffix.lower() == '.pdf':
                     continue
-                if not path.is_relative_to(storage) or not path.is_file():
-                    raise RuntimeError("A saved document or uploaded file is missing. Backup was not accepted.")
-                paths["storage/" + str(path.relative_to(storage))] = path
-            manifest = {"created_at": datetime.now(timezone.utc).isoformat(), "tables": counts,
+                if not path.is_absolute():
+                    path = storage / path
+                related[path] = None
+            index = storage / "hr-private" / "document-index.json"
+            if index.exists():
+                related[index] = None
+            missing = add_related_files(paths, related, storage)
+            if missing:
+                log.error("Backup has %s missing or incomplete attachments.", missing)
+            manifest = {"missing_attachments": missing, "created_at": datetime.now(timezone.utc).isoformat(), "tables": counts,
                         "commit": os.environ.get("RAILWAY_GIT_COMMIT_SHA", "local"), "files": {},
                         "pdf_presentations_excluded": True, "release_assets_in_git": True}
             archive = work / "backup.tar.gz"
-            with tarfile.open(archive, "w:gz") as output:
+            with tarfile.open(archive, "w:gz", compresslevel=1) as output:
                 for name, path in paths.items():
                     before = path.stat()
                     digest = checksum(path)
@@ -173,7 +251,6 @@ def create_backup(verify=False):
                         raise RuntimeError("A file changed during backup. Retry after the export completes.")
                     manifest["files"][name] = digest
                 data = json.dumps(manifest, indent=2).encode()
-                import io
                 info = tarfile.TarInfo("manifest.json"); info.size = len(data)
                 output.addfile(info, io.BytesIO(data))
             pg_command("pg_restore", options, "--list", str(dump))
@@ -184,9 +261,14 @@ def create_backup(verify=False):
             key = PREFIX + datetime.now(timezone.utc).strftime("%Y/%m/%d/") + ident + ".tar.gz"
             digest = checksum(archive)
             phase = "private bucket upload"
-            with archive.open("rb") as stream:
-                s3.put_object(Bucket=settings.BACKUP_BUCKET, Key=key, Body=stream,
-                              Metadata={"sha256": digest, "backup-id": ident, "pdf-presentations-excluded": "true"})
+            metadata = {"sha256": digest, "backup-id": ident, "pdf-presentations-excluded": "true"}
+            if archive.stat().st_size >= 128 * 1024 * 1024:
+                from boto3.s3.transfer import TransferConfig
+                s3.upload_file(str(archive), settings.BACKUP_BUCKET, key, ExtraArgs={"Metadata": metadata},
+                               Config=TransferConfig(max_concurrency=2, multipart_chunksize=16 * 1024 * 1024))
+            else:
+                with archive.open("rb") as stream:
+                    s3.put_object(Bucket=settings.BACKUP_BUCKET, Key=key, Body=stream, Metadata=metadata)
             remote = s3.head_object(Bucket=settings.BACKUP_BUCKET, Key=key)
             if remote["ContentLength"] != archive.stat().st_size or remote["Metadata"].get("sha256") != digest:
                 raise RuntimeError("Remote backup verification failed.")
@@ -196,17 +278,19 @@ def create_backup(verify=False):
             s3.download_file(settings.BACKUP_BUCKET, key, str(restored_archive))
             if checksum(restored_archive) != digest:
                 raise RuntimeError("Downloaded backup checksum does not match.")
-            with tarfile.open(restored_archive) as stored:
-                for name, expected in manifest["files"].items():
-                    if hashlib.sha256(stored.extractfile(name).read()).hexdigest() != expected:
-                        raise RuntimeError("Stored backup contains a damaged file.")
-            row = {"id": ident, "key": key, "created_at": manifest["created_at"], "sha256": digest,
+            verify_archive(restored_archive, manifest)
+            row = {"missing_attachments": missing, "id": ident, "key": key, "created_at": manifest["created_at"], "sha256": digest,
                    "bytes": archive.stat().st_size, "files": len(paths), "tables": counts,
                    "restore_tested": verify, "download_verified": True, "pdf_presentations_excluded": True}
             previous = status()
-            save_status({"enabled": True, "last_success_at": row["created_at"], "last_error": None,
+            warning = f"Missing or incomplete attachments: {missing}" if missing else None
+            # Never report an incomplete archive as the last successful backup.
+            row["complete"] = not missing
+            save_status({"enabled": True, "last_archive_at": row["created_at"], "last_error": warning,
+                         "last_success_at": previous.get("last_success_at") if missing else row["created_at"],
                          "backups": [row, *previous.get("backups", [])][:100]})
-            log.info("Private backup completed: %s; %s files; restore tested=%s", ident, len(paths), verify)
+            if not missing:
+                log.info("Private backup completed: %s; %s files; restore tested=%s", ident, len(paths), verify)
             return row
     except Exception as error:
         log.error("Private backup failed during %s (%s)", phase, type(error).__name__)
@@ -220,14 +304,16 @@ async def daily_backups():
     while True:
         try:
             previous = status()
-            last = previous.get("last_success_at")
-            due = not last or (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() >= 86400
-            if due:
+            if backup_due(previous, datetime.now(timezone.utc)):
                 await asyncio.to_thread(create_backup)
         except asyncio.CancelledError:
             raise
         except Exception as error:
             log.error("Private daily backup failed: %s", type(error).__name__)
-            previous = status(); previous["last_error"] = "Backup failed; inspect the backup service configuration and storage."
-            save_status(previous)
+            try:
+                previous = status()
+                previous["last_error"] = "Backup failed; inspect the backup service configuration and storage."
+                save_status(previous)
+            except OSError:
+                log.error("Cannot write backup status; the scheduler will retry.")
         await asyncio.sleep(3600)

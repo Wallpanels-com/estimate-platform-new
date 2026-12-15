@@ -130,11 +130,17 @@ async def upload_file(ident:uuid.UUID,file:UploadFile=File(...),db:AsyncSession=
         r=CandidateAttachment(id=fid,candidate_id=ident,name=name,size=size,created_by=user.name or user.email)
         db.add(r);await db.flush();await db.refresh(r)
         result={k:getattr(r,k) for k in ('id','name','size','created_by','created_at')}
+    except FileExistsError:
+        raise
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    else:
+        # Commit may have succeeded even if its acknowledgement was lost.
         await db.commit()
         return result
-    except Exception:
-        target.unlink(missing_ok=True);raise
-    finally:await file.close()
+    finally:
+        await file.close()
 
 @router.get('/candidate-files/{ident}')
 async def download_file(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):

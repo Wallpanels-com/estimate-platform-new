@@ -1,4 +1,5 @@
 """Shared account lifecycle. Every active employee has the same User role."""
+from starlette.concurrency import run_in_threadpool
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -28,7 +29,7 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), acto
     email = str(data.email).lower()
     if (await db.execute(select(User).where(User.email == email))).scalar_one_or_none():
         raise HTTPException(409, "Email already registered.")
-    user = User(email=email, name=data.name, role=data.role, page_access=list(data.page_access), password_hash=get_password_hash(data.password))
+    user = User(email=email, name=data.name, role=data.role, page_access=list(data.page_access), password_hash=await run_in_threadpool(get_password_hash, data.password))
     db.add(user)
     await db.commit()
     return user
@@ -63,7 +64,7 @@ async def reset_password(user_id: uuid.UUID, data: PasswordInput, db: AsyncSessi
     user = await db.get(User, user_id, populate_existing=True, with_for_update=True)
     if not user or getattr(user, "deleted_at", None):
         raise HTTPException(404, "User not found.")
-    user.password_hash = get_password_hash(data.password)
+    user.password_hash = await run_in_threadpool(get_password_hash, data.password)
     user.token_version += 1
     await db.commit()
 

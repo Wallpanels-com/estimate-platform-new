@@ -11,10 +11,25 @@ from app.schemas.auth import PasswordInput, ProfileUpdate
 from pydantic import BaseModel
 from pydantic import Field
 import time
-from collections import deque
+from collections import OrderedDict, deque
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-_attempts = {}
+_attempts = OrderedDict()
+
+
+def reserve_login(key):
+    """Bound in-flight and rejected attempts. Successful sign-in clears the window."""
+    now = time.monotonic()
+    attempts = _attempts.setdefault(key, deque(maxlen=10))
+    _attempts.move_to_end(key)
+    if len(_attempts) > 5000:
+        _attempts.popitem(last=False)
+    if len(attempts) == attempts.maxlen and now - attempts[0] < 300:
+        retry = max(1, int(300 - (now - attempts[0])) + 1)
+        raise HTTPException(429, 'Too many sign-in attempts. Try again in five minutes.',
+                            headers={'Retry-After': str(retry)})
+    attempts.append(now)
 
 
 @router.post("/register", response_model=TokenResponse, status_code=201)
@@ -29,7 +44,7 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
     user = User(
         email=str(data.email).lower(),
         name=data.name,
-        password_hash=get_password_hash(data.password),
+        password_hash=await run_in_threadpool(get_password_hash, data.password),
         role="user",
         page_access=[],  # Public sign-up never grants work pages without approval.
     )
@@ -41,25 +56,18 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login", response_model=TokenResponse)
 async def login(data: LoginRequest, db: AsyncSession = Depends(get_db), request: Request = None):
+    key = (request.client.host if request and request.client else '', data.email)
+    reserve_login(key)
     if settings.PORTAL_AUTH_ENABLED:
-        now = time.monotonic()
-        key = (request.client.host if request and request.client else '', data.email)
-        attempts = _attempts.setdefault(key, deque(maxlen=10))
-        if len(attempts) == 10 and now - attempts[0] < 300:
-            raise HTTPException(429, 'Too many sign-in attempts. Try again in five minutes.')
-        attempts.append(now)
-        if len(_attempts) > 5000:
-            for previous in list(_attempts):
-                if now - _attempts[previous][-1] > 300:
-                    _attempts.pop(previous, None)
         from app.services.portal_identity import portal_request, sign_in
         claims = await portal_request('authenticate', {'login': data.email, 'password': data.password})
         _attempts.pop(key, None)
         return TokenResponse(access_token=await sign_in(db, claims))
     result = await db.execute(select(User).where(User.email == str(data.email).lower()))
     user = result.scalar_one_or_none()
-    if not user or getattr(user, "deleted_at", None) or not user.is_active or not verify_password(data.password, user.password_hash):
+    if not user or getattr(user, "deleted_at", None) or not user.is_active or not await run_in_threadpool(verify_password, data.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    _attempts.pop(key, None)
     token = create_access_token({"sub": str(user.id), "ver": user.token_version})
     return TokenResponse(access_token=token)
 
@@ -147,8 +155,8 @@ class ChangePassword(PasswordInput):
 async def change_password(data: ChangePassword, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     if getattr(user, '_portal_profile', None) is not None:
         raise HTTPException(409, 'Change your password in WALLPANELS OS. It applies to both platforms.')
-    if not verify_password(data.current_password, user.password_hash):
+    if not await run_in_threadpool(verify_password, data.current_password, user.password_hash):
         raise HTTPException(400, "Current password is incorrect.")
-    user.password_hash = get_password_hash(data.password)
+    user.password_hash = await run_in_threadpool(get_password_hash, data.password)
     user.token_version += 1
     await db.commit()
