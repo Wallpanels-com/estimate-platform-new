@@ -167,8 +167,8 @@ async def assignment_photos(response: Response, user=Depends(get_current_user), 
     response.headers['Cache-Control'] = 'private, no-store'
     accounts = await db.scalars(select(User).options(load_only(
         User.id, User.email, User.name, User.page_access, User.is_active, User.deleted_at
-    )).where(
-        User.id != user.id, User.is_active.is_(True), User.deleted_at.is_(None)))
+    )).where(User.is_active.is_(True), User.deleted_at.is_(None)))
     eligible = [(u.id, u.email, u.name) for u in accounts if can_assign_tasks(u)]
     contacts = await run_in_threadpool(colleague_handles, eligible)
+    contacts.pop(str(user.id), None)
     return await colleague_photos(contacts)

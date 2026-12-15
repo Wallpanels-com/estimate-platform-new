@@ -35,6 +35,20 @@ class DirectoryTests(TestCase):
             read.return_value = {'rows': [dict(row, status='Inactive')]}
             self.assertEqual(directory.colleague_handles([user]), {})
 
+    def test_public_thumbnail_variants_do_not_change_identity(self):
+        from app.services import employee_directory as directory
+        row = dict(self.row, name='Example Ihor')
+        account = (self.uid, 'staff', 'Igor Example')
+        with patch.multiple(directory.settings, HR_PREVIEW_SYNC_ENABLED=True,
+                            ALLOW_SELF_REGISTRATION=False, EMPLOYEE_DIRECTORY_HANDLES='{}'), patch.object(
+                directory, 'get_section', return_value={'rows': [row]}) as read:
+            self.assertEqual(directory.colleague_handles([account]), self.links)
+            self.assertIsNone(directory.directory_entry(self.uid, 'staff'))
+            self.assertEqual(directory.colleague_handles([account, (uuid4(), 'alias', 'Ihor Example')]), {})
+            self.assertEqual(directory.colleague_handles([account, (uuid4(), self.row['email'], 'Another')]).get(str(self.uid)), None)
+            read.return_value = {'rows': [row, dict(row, name='Igor Example')]}
+            self.assertEqual(directory.colleague_handles([account]), {})
+
     def test_mixed_contact_and_limited_projection(self):
         self.assertEqual(self.resolve(), dict(display_name='Example', phone='+380000000000',
                           location='Украина', contact_email='Person@example.invalid', telegram='test_user',

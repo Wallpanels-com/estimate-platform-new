@@ -98,26 +98,38 @@ def colleague_handles(accounts):
     path = settings.HR_PREVIEW_SNAPSHOT_PATH or Path(settings.STORAGE_PATH) / 'hr-preview' / 'snapshot.json'
     rows = get_section(path, 'employees')['rows']
 
-    def full_name(name):
-        return ' '.join((name or '').casefold().split())
+    # The roster uses both first-last and last-first order. Match only two
+    # complete tokens, allowing known variants of the given name. No fuzzy
+    # surname, substring or single-token matching.
+    variants = {'igor': 'ihor', 'anthony': 'anton', 'yuriy': 'yurii',
+                'katherina': 'kateryna', 'kate': 'kateryna', 'mary': 'mariia'}
+
+    def portrait_name(name):
+        tokens = (name or '').casefold().split()
+        if len(tokens) != 2:
+            return None
+        return tuple(sorted(variants.get(t, t) for t in tokens))
 
     active = defaultdict(list)
+    emails = set()
     for row in rows:
-        if (row.get('source_id') == EMPLOYEES_ID and row.get('source_tab') == 'Main'
-                and _value(row, 'status').casefold() in ('active', 'paused')):
-            active[full_name(_value(row, 'name'))].append(contact_handle(row.get('phone')))
-    counts = Counter(full_name(name) for _, _, name in accounts)
-    result = {}
+        if row.get('source_id') != EMPLOYEES_ID or row.get('source_tab') != 'Main':
+            continue
+        emails.add(_value(row, 'email').casefold())
+        if _value(row, 'status').casefold() in ('active', 'paused'):
+            active[portrait_name(_value(row, 'name'))].append(contact_handle(row.get('phone')))
+    counts = Counter(portrait_name(name) for _, _, name in accounts)
+    result, candidates = {}, {}
     for user_id, login, name in accounts:
         entry = resolve_employee(rows, user_id, login, bindings, allow_email=not settings.ALLOW_SELF_REGISTRATION)
-        handle = entry and entry['telegram']
-        # For managed accounts with a login instead of an email, only show
-        # the public portrait on a unique, exact full-name match.
-        key = full_name(name)
-        if (not entry and not settings.ALLOW_SELF_REGISTRATION and str(user_id) not in bindings
-                and not _EMAIL.fullmatch(login or '') and len(key.split()) >= 2
-                and counts[key] == 1 and len(active[key]) == 1 and active[key][0] not in bindings.values()):
-            handle = active[key][0]
-        if handle:
-            result[str(user_id)] = handle
-    return result
+        if entry:
+            if entry['telegram']:
+                result[str(user_id)] = entry['telegram']
+            continue
+        key = portrait_name(name)
+        if (key and not settings.ALLOW_SELF_REGISTRATION and str(user_id) not in bindings
+                and (login or '').casefold() not in emails and counts[key] == 1 and len(active[key]) == 1):
+            candidates[str(user_id)] = active[key][0]
+    taken = set(result.values()) | {h for h in bindings.values() if isinstance(h, str)}
+    usage = Counter(candidates.values())
+    return {**result, **{uid: h for uid, h in candidates.items() if h and h not in taken and usage[h] == 1}}
