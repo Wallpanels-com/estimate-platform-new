@@ -14,6 +14,12 @@
     "@tanstack/react-query": "^5.83.0",
     "@xyflow/react": "^12.12.1",
     "lucide-react": "^0.468.0",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.44.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-router-dom": "^7.18.4"

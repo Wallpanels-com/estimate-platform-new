@@ -158,12 +158,6 @@ function Workspace({ section }: { section: EmployeeSection }) {
                 )}
               </div>
             )}
-          {section === "leave" &&
-            user.hr_preview_sections?.includes("leave") && (
-              <Link className="ep-inline-link" to="/hr-preview/leave">
-                Согласование в HR
-              </Link>
-            )}
           {section === "tasks" && (assignmentsOnly || state) && (
             <button
               className="ep-button ep-button--primary"
@@ -465,21 +459,6 @@ function Overview({
           </section>
         )}
       </div>
-      <section className="ep-activity">
-        <SectionHeading title="Последние действия" />
-        {state.activity.length ? (
-          <ol>
-            {state.activity.slice(0, 6).map((item) => (
-              <li key={item.id}>
-                <span>{item.title}</span>
-                <time>{previewDate(item.created_at, true)}</time>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="ep-empty-inline">Действий пока нет</p>
-        )}
-      </section>
     </>
   );
 }
@@ -575,7 +554,7 @@ function Leave({
   );
   return (
     <>
-      <div className="ep-metrics ep-metrics--small">
+      <div className="ep-metrics">
         <Metric
           label="На рассмотрении"
           value={state.requests.filter(needsReview).length}

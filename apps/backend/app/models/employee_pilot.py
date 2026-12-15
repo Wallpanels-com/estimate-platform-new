@@ -1,7 +1,7 @@
 """Private employee pilot state, separate from employee HR records and source sheets."""
 import uuid
 from datetime import date, datetime
-from sqlalchemy import Boolean, false, Date, String, DateTime, ForeignKey, Integer, JSON, func
+from sqlalchemy import LargeBinary, Boolean, false, Date, String, DateTime, ForeignKey, Integer, JSON, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -30,3 +30,14 @@ class EmployeeAssignment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     in_progress: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    details: Mapped[dict | None] = mapped_column(JSON)
+
+
+class EmployeeTaskImage(Base):
+    __tablename__ = 'employee_task_images'
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'))
+    task_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    shared: Mapped[bool] = mapped_column(Boolean)
+    body: Mapped[bytes] = mapped_column(LargeBinary)

@@ -162,6 +162,7 @@ async def authorize_request(user, db, request):
         if re.fullmatch(r'/employee-pilot/team/[0-9a-f-]{36}', path) and method == 'POST' and can_view_hr_preview(user, 'leave'):
             return
         if ((path == '/employee-pilot/assignments' and method in ('GET', 'POST'))
+                or (re.fullmatch(r'/employee-pilot/task-images/[0-9a-f-]{36}', path) and method == 'GET')
                 or (path == '/employee-pilot/assignments/photos' and method == 'GET')):
             if not can_assign_tasks(user):
                 raise HTTPException(403, 'Раздел задач недоступен.')

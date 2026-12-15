@@ -172,3 +172,11 @@ async def assignment_photos(response: Response, user=Depends(get_current_user), 
     contacts = await run_in_threadpool(colleague_handles, eligible)
     contacts.pop(str(user.id), None)
     return await colleague_photos(contacts)
+
+
+@router.get('/task-images/{image_id}')
+async def task_image(image_id: UUID, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.task_details import image_bytes
+    return Response(await image_bytes(db, user, image_id), media_type='image/webp',
+                    headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+                             'Cross-Origin-Resource-Policy': 'same-origin'})

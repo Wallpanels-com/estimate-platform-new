@@ -39,7 +39,20 @@ export type EmployeeRequest = {
   changes?: LeaveChange[];
 };
 export type TaskPriority = "urgent" | "normal" | "low";
+export type TextRun = {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  href?: string;
+};
+export type TaskDetails = { description: TextRun[][]; images: string[] };
+export type TaskDetailsInput = {
+  description: TextRun[][];
+  images: ({ id: string } | { data: string })[];
+};
 export type EmployeeTask = {
+  details?: TaskDetails | null;
   in_progress?: boolean;
   priority?: TaskPriority;
   id: string;
@@ -125,6 +138,7 @@ export type EmployeeAction =
       title: string;
       due_date: string | null;
       priority: TaskPriority;
+      details?: TaskDetailsInput;
     }
   | {
       action: "assignment_set";
@@ -145,6 +159,7 @@ export type EmployeeAction =
       title: string;
       due_date: string | null;
       priority: TaskPriority;
+      details?: TaskDetailsInput;
     })
   | { action: "avatar_update"; avatar_handle: string }
   | ({ action: "profile_update" } & Omit<EmployeeProfile, "avatar_handle">)

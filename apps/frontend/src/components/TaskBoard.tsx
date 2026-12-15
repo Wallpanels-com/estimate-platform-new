@@ -21,6 +21,7 @@ import {
   Pencil,
   UserRound,
 } from "lucide-react";
+import { TaskContent, TaskHint } from "./TaskContent";
 import { Dialog } from "./EmployeeRequestDialog";
 import { employeeToday, type EmployeeTask } from "../lib/employeePilot";
 import type { EmployeeAct } from "../lib/useEmployeePilot";
@@ -34,7 +35,7 @@ const columns = [
   { id: "done", title: "Готово", Icon: CheckCircle2 },
 ] as const;
 type Stage = (typeof columns)[number]["id"];
-type Card = EmployeeTask & { example?: boolean };
+type Card = EmployeeTask;
 const stage = (t: Card): Stage =>
   t.completed ? "done" : t.in_progress ? "doing" : "todo";
 function withStage(task: Card, to: Stage): Card {
@@ -47,38 +48,6 @@ function withStage(task: Card, to: Stage): Card {
 }
 const allowed = (task: Card, to: Stage) => !task.outgoing && stage(task) !== to;
 const days = () => planningDays(employeeToday());
-
-export function samples(outgoing: boolean): Card[] {
-  const { today, tomorrow, after } = days();
-  const rows: [string, Stage, Card["priority"], string, string?][] = outgoing
-    ? [
-        ["Собрать вопросы к интервью", "todo", "normal", tomorrow, "Анна"],
-        ["Подготовить график отпусков", "doing", "urgent", today, "Алексей"],
-        ["Обновить описание вакансии", "done", "low", today, "Анна"],
-      ]
-    : [
-        ["Проверить макет презентации", "todo", "urgent", today],
-        ["Подготовить план встречи", "todo", "normal", after],
-        ["Сверить список проектов", "doing", "normal", tomorrow],
-        ["Согласовать время встречи", "done", "low", today],
-      ];
-  return rows.map(([title, status, priority, due_date, peer], i) =>
-    withStage(
-      {
-        title,
-        id: "example-" + outgoing + "-" + i,
-        priority,
-        peer,
-        example: true,
-        outgoing,
-        completed: false,
-        category: outgoing ? "assignment" : "personal",
-        due_date,
-      },
-      status,
-    ),
-  );
-}
 
 function Face({ task }: { task: Card }) {
   const date = task.due_date;
@@ -101,11 +70,11 @@ function Face({ task }: { task: Card }) {
           <Flag size={13} />
           {priorityLabel[priority]}
         </span>
-        {task.example ? (
-          <span className="kb-demo">Пример</span>
-        ) : task.category === "onboarding" ? (
+        {task.category === "onboarding" ? (
           <span>Адаптация</span>
-        ) : null}
+        ) : (
+          <TaskHint task={task} />
+        )}
       </span>
       <strong>{task.title}</strong>
       {task.peer && (
@@ -236,8 +205,6 @@ export function TaskBoard({
   edit,
   busy,
   search,
-  removeExample,
-  onExample,
 }: {
   tasks: Card[];
   act: EmployeeAct;
@@ -245,9 +212,8 @@ export function TaskBoard({
   busy: boolean;
   outgoing: boolean;
   search: boolean;
-  removeExample: (id: string) => void;
-  onExample: (task: Card) => void;
 }) {
+  const [failure, fail] = useState("");
   const [confirm, ask] = useState(false);
   const [opened, setOpened] = useState<string>();
   const [drag, setDrag] = useState<string>();
@@ -260,32 +226,35 @@ export function TaskBoard({
     }),
   );
   const moving = tasks.find((t) => t.id === drag);
-  const selected = tasks.find((t) => t.id === opened);
+  const selected =
+    pending && pending.id === opened
+      ? pending
+      : tasks.find((t) => t.id === opened);
   useEffect(() => {
     if (!selected) setOpened(undefined);
   }, [selected]);
   const move = async (task: Card, to: Stage) => {
     if (!allowed(task, to) || lock.current || busy) return;
-    setOpened(undefined);
     const next = withStage(task, to);
-    if (task.example) {
-      onExample(next);
-      return;
-    }
     lock.current = true;
     setPending(next);
+    fail("");
     const status = {
       task_id: task.id,
       completed: next.completed,
       in_progress: next.in_progress,
     };
     try {
-      await act(
+      const done = await act(
         task.category === "assignment"
           ? { ...status, action: "assignment_set", revision: task.revision! }
           : { ...status, action: "task_set" },
         "",
       );
+      if (!done)
+        fail(
+          "Не удалось обновить статус. Проверьте задачу и повторите попытку.",
+        );
     } finally {
       lock.current = false;
       setPending(undefined);
@@ -293,25 +262,23 @@ export function TaskBoard({
   };
   const remove = async (t: Card) => {
     if (lock.current || busy) return;
-    if (t.example) removeExample(t.id);
-    else {
-      lock.current = true;
-      try {
-        await act(
-          t.outgoing
-            ? {
-                action: "assignment_delete",
-                task_id: t.id,
-                revision: t.revision!,
-              }
-            : { action: "task_delete", task_id: t.id },
-          "Задача удалена",
-        );
-      } finally {
-        lock.current = false;
-      }
+    lock.current = true;
+    try {
+      const saved = await act(
+        t.outgoing
+          ? {
+              action: "assignment_delete",
+              task_id: t.id,
+              revision: t.revision!,
+            }
+          : { action: "task_delete", task_id: t.id },
+        "Задача удалена",
+      );
+      if (saved) setOpened(undefined);
+      else fail("Не удалось удалить задачу. Повторите попытку.");
+    } finally {
+      lock.current = false;
     }
-    setOpened(undefined);
   };
   const ordered = tasks.map((t) => (pending?.id === t.id ? pending : t));
   const blocked = busy || !!pending;
@@ -346,6 +313,7 @@ export function TaskBoard({
               moving={moving}
               open={(id) => {
                 ask(false);
+                fail("");
                 setOpened(id);
               }}
               busy={blocked}
@@ -369,7 +337,7 @@ export function TaskBoard({
           title={selected.title}
           busy={blocked}
           close={() => setOpened(undefined)}
-          error=""
+          error={failure}
         >
           <div className="kb-details">
             {confirm ? (
@@ -460,15 +428,13 @@ export function TaskBoard({
                     ))}
                   </div>
                 )}
-                {selected.example && <span>Пример · виден только вам</span>}
-                {(selected.example ||
-                  selected.outgoing ||
+                <TaskContent task={selected} />
+                {(selected.outgoing ||
                   selected.category === "personal" ||
                   (!selected.completed &&
                     selected.category === "onboarding")) && (
                   <div className="kb-actions">
-                    {(selected.example ||
-                      selected.outgoing ||
+                    {(selected.outgoing ||
                       selected.category === "personal") && (
                       <button
                         type="button"
@@ -480,7 +446,7 @@ export function TaskBoard({
                         Удалить задачу
                       </button>
                     )}
-                    {!selected.example && !selected.completed && (
+                    {!selected.completed && (
                       <button
                         type="button"
                         className="ep-button"

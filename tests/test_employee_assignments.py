@@ -38,6 +38,12 @@ class AsyncAdapter:
     async def scalars(self, query):
         return self.session.scalars(query)
 
+    def add(self, row):
+        self.session.add(row)
+
+    async def execute(self, query):
+        return self.session.execute(query)
+
     async def delete(self, row):
         self.session.delete(row)
 
@@ -64,6 +70,11 @@ class EmployeeAssignments(TestCase):
                 progress = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(progress)
                 progress.upgrade()
+                spec = importlib.util.spec_from_file_location(
+                    'images', ROOT / 'apps/backend/alembic/versions/0032_task_images.py')
+                images = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(images)
+                images.upgrade()
         self.db = Session(engine, expire_on_commit=False)
         self.addCleanup(self.db.close)
         self.users = [User(name=name, email=f'{name}@example.invalid', password_hash='test',
@@ -105,6 +116,51 @@ class EmployeeAssignments(TestCase):
         self.assertEqual(self.mark(2, True).status_code, 403)
         self.actor = self.recipient
         self.assertFalse(self.mark(2, True).json()['tasks'][0]['in_progress'])
+
+    def test_task_description_and_private_images(self):
+        from io import BytesIO
+        import base64
+        from PIL import Image
+        image = BytesIO()
+        Image.new('RGB',(50,50),'green').save(image,'PNG')
+        photo = {'data':base64.b64encode(image.getvalue()).decode()}
+        description = [[{'text':'Bold ', 'bold':True},
+                        {'text':'link','href':'https://wallpanels.com','italic':True,'underline':True}]]
+        details = {'images':[photo]*5,'description':description}
+        self.assertEqual(self.save(details={'images':[photo]*6}).status_code,422)
+        self.assertEqual(self.save(details={'description':[[{'text':'bad','href':'javascript:alert(1)'}]]}).status_code,422)
+        self.assertEqual(self.save(details={'description':[[{'text':'bad','html':'tag'}]]}).status_code,422)
+        data = self.save(details=details)
+        self.assertEqual(data.status_code,200)
+        result = data.json()['tasks'][0]['details']
+        self.assertEqual(result['description'],description)
+        self.assertNotIn(photo['data'],data.text)
+        self.assertEqual(len(result['images']),5)
+        self.assertEqual(self.save(details=details).json()['tasks'][0]['details'],result)
+        path='/employee-pilot/task-images/'+result['images'][0]
+        self.assertEqual(self.client.get(path).status_code,200)
+        self.actor=self.recipient
+        download=self.client.get(path)
+        self.assertEqual(download.status_code,200)
+        self.assertEqual(download.headers['content-type'],'image/webp')
+        self.assertIn('no-store',download.headers['cache-control'])
+        self.assertEqual(Image.open(BytesIO(download.content)).size,(50,50))
+        self.assertEqual(self.mark(1,False).json()['tasks'][0]['details'],result)
+        self.actor=self.other
+        self.assertEqual(self.client.get(path).status_code,404)
+        self.actor=self.author
+        self.assertEqual(self.save(revision=1,details={'images':[{'id':str(uuid4())}]}).status_code,422)
+        self.assertEqual(self.save(revision=1,assignee_id=str(self.other.id),details={
+            'description':description,'images':[{'id':result['images'][0]}]}).status_code,200)
+        self.actor=self.recipient
+        self.assertEqual(self.client.get(path).status_code,404)
+        self.actor=self.other
+        self.assertEqual(self.client.get(path).status_code,200)
+        self.actor=self.author
+        self.assertEqual(self.client.get('/employee-pilot/task-images/'+result['images'][1]).status_code,404)
+        self.assertEqual(self.client.post(self.path,json=dict(action='assignment_delete',
+                         task_id=self.draft['task_id'],revision=2)).status_code,200)
+        self.assertEqual(self.client.get(path).status_code,404)
 
     def test_delegation_retries_revision_completion_and_reassignment(self):
         self.assertEqual(self.save().status_code, 200)

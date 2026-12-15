@@ -37,17 +37,6 @@
   font-size: 13px;
   gap: 6px;
 }
-.kb-tools .kb-sample {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: #52635b;
-  cursor: pointer;
-}
-.kb-sample input {
-  accent-color: #315e48;
-}
 .kb-board {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

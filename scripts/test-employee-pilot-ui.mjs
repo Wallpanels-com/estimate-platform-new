@@ -571,10 +571,8 @@ try {
   );
   await close();
 
-  assert.equal(
-    find('a[href="/hr-preview/leave"]').textContent,
-    "Согласование в HR",
-  );
+  assert.equal(document.querySelector('a[href="/hr-preview/leave"]'),null);
+  assert.equal(document.querySelectorAll('.ep-metrics .ep-metric').length,3);
   assert.equal(document.body.textContent.includes("Тест согласования"), false);
   await render("leave", preview);
   assert.equal(
@@ -774,11 +772,19 @@ try {
   await click(find(".kb-card"));
   await click(button("В работе",dialog()));
   assert.ok(find('[data-stage="doing"] .kb-card'));
+  assert.equal(button("В работе",dialog()).getAttribute("aria-pressed"),"true");
+  await click(button("Готово",dialog()));
+  assert.equal(button("Готово",dialog()).getAttribute("aria-pressed"),"true");
+  await click(button("К выполнению",dialog()));
+  await click(find('[aria-label="Закрыть"]',dialog()));
+  assert.ok(!document.body.textContent.includes("Примеры"));
   await click(button("Список"));
   await click(button("Новая задача"));
   assert.equal(button("Добавить", dialog()).disabled, true);
   await input(find('input:not([type="date"])', dialog()), hostile);
-  await input(find('input[type="date"]', dialog()), date(1, 20));
+  await click(find(".task-date-trigger",dialog()));
+  await click(find('[aria-label="Следующий месяц"]',dialog()));
+  await click(find('[data-date="'+date(1,20)+'"]',dialog()));
   await click(button("Срочный", dialog()));
   await submit();
   assert.equal(
@@ -797,6 +803,7 @@ try {
   await click(find('[data-group="urgent"] .ept-edit'));
   assert.ok(button("Сохранить", dialog()).disabled);
   await click(button("Низкий", dialog()));
+  await click(find(".task-date-trigger",dialog()));
   await click(button("Сегодня", dialog()));
   await submit();
   assert.equal(state.tasks.at(-1).priority, "low");
@@ -831,6 +838,7 @@ try {
     assignee.dispatchEvent(new Event("change", {bubbles:true}));
   });
   await click(button("Срочный", dialog()));
+  await click(find(".task-date-trigger",dialog()));
   await click(button("Завтра", dialog()));
   await click(button("Поручить", dialog()));
   assert.ok(find('.ept-edit').textContent.includes("Кому · Коллега"));
@@ -838,6 +846,7 @@ try {
   assert.equal(delegated.tasks[0].due_date, mod.planningDays(today).tomorrow);
   assert.equal(document.querySelector('.ep-task input[type="checkbox"]'),null);
   await click(find('.ept-edit'));
+  await click(find(".task-date-trigger",dialog()));
   await click(button("Сегодня",dialog()));
   await submit();
   assert.equal(delegated.tasks[0].due_date,today);
@@ -901,7 +910,7 @@ try {
     3,
   );
   await render("overview");
-  assert.ok(document.querySelector(".ep-activity li"));
+  assert.equal(document.querySelector(".ep-activity"), null);
   assert.equal(globalThis.employeeXss, undefined);
 
   const people = ["Анна", "Никита", "Иван"].map((name, i) => ({

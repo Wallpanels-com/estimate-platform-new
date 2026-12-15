@@ -215,7 +215,19 @@ async def apply_command(db, user_id, command):
         from app.services.hr_avatars import validate_avatar_handle
         if not await validate_avatar_handle(command.avatar_handle):
             raise HTTPException(422, 'Выберите сотрудника из реестра.')
-    row.data = transition(row.data, command)
+    next_data = transition(row.data, command)
+    if command.action in ('task_create', 'task_update', 'task_delete'):
+        from app.services.task_details import store_details
+        if command.action == 'task_delete':
+            old = find(row.data['tasks'], str(command.task_id), 'Задача')
+            if old.get('details'):
+                await store_details(db, user_id, old['id'], False, None, old['details'])
+        elif command.details is not None:
+            task = next_data['tasks'][0] if command.action == 'task_create' else find(next_data['tasks'], command.task_id, 'Задача')
+            if task['category'] != 'personal':
+                raise HTTPException(422, 'Описание доступно только для личных задач и поручений.')
+            task['details'] = await store_details(db, user_id, task['id'], False, command.details, task.get('details'))
+    row.data = next_data
     row.revision += 1
     await db.flush()
     return envelope(row)

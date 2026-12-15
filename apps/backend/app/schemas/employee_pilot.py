@@ -115,7 +115,56 @@ class TaskSet(TaskStatus):
 TaskPriority = Literal['urgent', 'normal', 'low']
 
 
+class TextRun(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    text: str = Field(min_length=1, max_length=5000, pattern=r'^[^\x00]+$')
+    bold: StrictBool = False
+    italic: StrictBool = False
+    underline: StrictBool = False
+    href: str | None = Field(default=None, max_length=2048)
+
+    @field_validator('href')
+    @classmethod
+    def validate_link(cls, value):
+        from urllib.parse import urlsplit
+        if value is not None:
+            url = urlsplit(value)
+            if (url.scheme not in ('https', 'http') or not url.hostname or url.username is not None
+                    or re.search(r'[\s\\\x00-\x1f]', value)):
+                raise ValueError('Ссылка должна начинаться с https:// или http://.')
+        return value
+
+
+class ImageInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: UUID | None = None
+    data: str | None = Field(default=None, min_length=1, max_length=4_000_000)
+
+    @model_validator(mode='after')
+    def one_source(self):
+        if bool(self.id) == bool(self.data):
+            raise ValueError('Выберите изображение.')
+        return self
+
+
+class TaskDetails(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    description: list[list[TextRun]] = Field(default_factory=list, max_length=250)
+    images: list[ImageInput] = Field(default_factory=list, max_length=5)
+
+    @field_validator('description')
+    @classmethod
+    def validate_description(cls, value):
+        runs = [run for para in value for run in para]
+        if len(runs) > 600 or sum(len(r.text) for r in runs) + max(0, len(value)-1) > 5000:
+            raise ValueError('Сократите описание до 5 000 символов.')
+        if sum(len(r.href or '') for r in runs) > 20000:
+            raise ValueError('Слишком много ссылок.')
+        return value
+
+
 class TaskFields(Command):
+    details: TaskDetails | None = None
     title: str = Field(min_length=1, max_length=200)
     due_date: str | None
     priority: TaskPriority

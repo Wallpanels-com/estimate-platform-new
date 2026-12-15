@@ -538,6 +538,7 @@ export function Dialog({
         <h2 id={labelId}>{title}</h2>
         <button
           ref={closeRef}
+          type="button"
           className="ep-icon-button"
           aria-label="Закрыть"
           disabled={busy}

@@ -232,13 +232,6 @@ a.ep-metric:focus-visible span {
   font-size: 13px;
   color: var(--ep-muted);
 }
-.ep-metrics--small {
-  border-top: 0;
-  padding-top: 0;
-}
-.ep-metrics--small .ep-metric strong {
-  font-size: 24px;
-}
 .ep-shortcuts {
   display: flex;
   gap: 12px;
@@ -269,13 +262,13 @@ a.ep-metric:focus-visible span {
   background: #f6f8f6;
   border-color: #aebdb3;
 }
-.ep-metrics:not(.ep-metrics--small) {
+.ep-metrics {
   border: 1px solid #dfe5e1;
   background: #f7f9f8;
   border-radius: 10px;
   margin-bottom: 32px;
 }
-.ep-metrics a.ep-metric {
+.ep-metrics .ep-metric {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -283,11 +276,11 @@ a.ep-metric:focus-visible span {
   flex: 1;
   min-width: 0;
 }
-.ep-metrics a.ep-metric strong {
+.ep-metrics .ep-metric strong {
   font-size: 26px;
   font-weight: 600;
 }
-.ep-metrics a.ep-metric span {
+.ep-metrics .ep-metric span {
   color: #48544f;
 }
 .ep-metric strong small {
@@ -679,29 +672,6 @@ a.ep-metric:focus-visible span {
   display: none;
 }
 
-.ep-activity {
-  margin-top: 40px;
-}
-.ep-activity ol {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.ep-activity li {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 12px 0;
-  align-items: center;
-  border-bottom: 1px solid #eeeef0;
-  color: var(--ep-secondary);
-}
-.ep-activity time {
-  margin-left: auto;
-  color: var(--ep-muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
 .ep-calendar {
   margin-top: 24px;
 }

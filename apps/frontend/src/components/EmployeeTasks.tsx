@@ -1,9 +1,12 @@
-import { TaskBoard, samples } from "./TaskBoard";
+import { TaskContent, TaskHint } from "./TaskContent";
+import TaskDate from "./TaskDate";
+
+import { TaskBoard } from "./TaskBoard";
 import { useAuth } from "../lib/auth";
 import { useQuery } from "@tanstack/react-query";
 import { request } from "../lib/api";
 import { Columns3, List, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import { CheckCircle2, Flag, Pencil, Search } from "lucide-react";
 import Select from "./Select";
 import { Field, Dialog } from "./EmployeeRequestDialog";
@@ -11,11 +14,11 @@ import {
   employeeToday,
   type EmployeeTask,
   type TaskPriority,
+  type TaskDetailsInput,
   type TaskAssignments,
 } from "../lib/employeePilot";
 import {
   groupedTasks,
-  planningDays,
   priorities,
   priorityLabel,
   type GroupBy,
@@ -23,6 +26,8 @@ import {
 import type { EmployeeAct as Act } from "../lib/useEmployeePilot";
 import { previewDate, previewInitials } from "../lib/hrPreview";
 import "./employee-tasks.css";
+
+const TaskEditor = lazy(() => import("./TaskEditor"));
 
 type Common = { act: Act; busy: boolean };
 type Edit = (task: EmployeeTask) => void;
@@ -61,44 +66,22 @@ export function Tasks({
   const [board, setBoard] = useState(
     () => localStorage.getItem(key) !== "list",
   );
-  const [demo, setDemo] = useState(
-    () =>
-      !!user?.can_manage_access &&
-      localStorage.getItem(key + ".examples") !== "off",
-  );
-  const [examples, setExamples] = useState(() =>
-    [...samples(false), ...samples(true)].map((t) => {
-      const saved = localStorage.getItem(key + "." + t.id);
-      return saved
-        ? {
-            ...t,
-            completed: saved === "done",
-            in_progress: saved === "doing",
-            completed_at: saved === "done" ? new Date().toISOString() : null,
-          }
-        : t;
-    }),
-  );
-  const visible =
-    demo && board
-      ? [
-          ...allTasks,
-          ...examples.filter(
-            (t) => localStorage.getItem(key + "." + t.id) !== "removed",
-          ),
-        ]
-      : allTasks;
-  const own = visible.filter((t) => !t.outgoing);
-  const sent = visible.filter((t) => t.outgoing);
+  const own = allTasks.filter((t) => !t.outgoing);
+  const sent = allTasks.filter((t) => t.outgoing);
   const tasks = outgoing ? sent : own;
   const [view, setView] = useState("open");
   const [search, setSearch] = useState("");
   const [groupBy, setGroupBy] = useState<GroupBy>("date");
   const needle = search.trim().toLocaleLowerCase();
   const matches = (task: EmployeeTask) =>
-    [task.title, task.peer].some((field) =>
-      field?.toLocaleLowerCase().includes(needle),
-    );
+    [
+      task.title,
+      task.peer,
+      task.details?.description
+        .flat()
+        .map((run) => run.text)
+        .join(""),
+    ].some((field) => field?.toLocaleLowerCase().includes(needle));
   const filtered = tasks.filter(
     (task) =>
       (view === "all" || (view === "done") === task.completed) && matches(task),
@@ -124,22 +107,6 @@ export function Tasks({
             <span>{sent.filter((t) => !t.completed).length}</span>
           </button>
         </div>
-        {board && user?.can_manage_access && (
-          <label className="kb-sample">
-            <input
-              type="checkbox"
-              checked={demo}
-              onChange={(e) => {
-                setDemo(e.target.checked);
-                localStorage.setItem(
-                  key + ".examples",
-                  e.target.checked ? "on" : "off",
-                );
-              }}
-            />
-            Примеры
-          </label>
-        )}
         <label className="ep-search">
           <Search size={15} />
           <input
@@ -181,19 +148,6 @@ export function Tasks({
           busy={busy}
           edit={edit}
           search={!!needle}
-          removeExample={(id) => {
-            localStorage.setItem(key + "." + id, "removed");
-            setExamples((prev) => prev.filter((t) => t.id !== id));
-          }}
-          onExample={(next) => {
-            setExamples((prev) =>
-              prev.map((item) => (item.id === next.id ? next : item)),
-            );
-            localStorage.setItem(
-              key + "." + next.id,
-              next.completed ? "done" : next.in_progress ? "doing" : "todo",
-            );
-          }}
         />
       ) : (
         <>
@@ -292,6 +246,10 @@ export function TaskRow({
   today = employeeToday(),
 }: Common & { task: EmployeeTask; edit?: Edit; today?: string }) {
   const [removing, confirm] = useState(false);
+  const [viewing, view] = useState(false);
+  const hasContent = !!(
+    task.details?.description.length || task.details?.images.length
+  );
   const overdue = !!task.due_date && task.due_date < today && !task.completed;
   const priority = task.priority ?? "normal";
   const shared = task.category === "assignment";
@@ -401,6 +359,28 @@ export function TaskRow({
           )}
         </>
       )}
+      {hasContent && (
+        <>
+          <button
+            type="button"
+            className="task-details-trigger"
+            aria-label={"Открыть описание задачи " + task.title}
+            onClick={() => view(true)}
+          >
+            <TaskHint task={task} />
+          </button>
+          {viewing && (
+            <Dialog
+              title={task.title}
+              close={() => view(false)}
+              busy={false}
+              error=""
+            >
+              <TaskContent task={task} />
+            </Dialog>
+          )}
+        </>
+      )}
       {edit && (task.outgoing || task.category === "personal") && (
         <>
           <button
@@ -484,23 +464,37 @@ export function TaskForm({
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? "normal",
   );
-  const days = planningDays(employeeToday());
-  const shortcuts = [
-    ["Сегодня", days.today],
-    ["Завтра", days.tomorrow],
-    ["Послезавтра", days.after],
-    ["Без срока", ""],
-  ];
+  const [details, setDetails] = useState<TaskDetailsInput>(() => ({
+    description: task?.details?.description ?? [],
+    images: task?.details?.images.map((id) => ({ id })) ?? [],
+  }));
+  const [processing, setProcessing] = useState(false);
+  const original = {
+    description: task?.details?.description ?? [],
+    images: task?.details?.images.map((id) => ({ id })) ?? [],
+  };
   const unchanged =
     task &&
     assignee === (task.assignee_id || "") &&
     title.trim() === task.title &&
     due === (task.due_date || "") &&
-    priority === (task.priority || "normal");
+    priority === (task.priority || "normal") &&
+    original.images.length === details.images.length &&
+    details.images.every(
+      (img, i) => "id" in img && img.id === original.images[i].id,
+    ) &&
+    JSON.stringify(original.description) ===
+      JSON.stringify(details.description);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || busy || unchanged || invalidAssignee) return;
-    const values = { title: title.trim(), due_date: due || null, priority };
+    if (!title.trim() || busy || processing || unchanged || invalidAssignee)
+      return;
+    const values = {
+      title: title.trim(),
+      due_date: due || null,
+      priority,
+      ...(task?.category === "onboarding" ? {} : { details }),
+    };
     const saved = await act(
       assignee
         ? {
@@ -525,7 +519,7 @@ export function TaskForm({
     }
   };
   return (
-    <form onSubmit={(e) => void submit(e)}>
+    <form className="task-form" onSubmit={(e) => void submit(e)}>
       {task?.category === "onboarding" ? (
         <p className="ept-step-name">{task.title}</p>
       ) : (
@@ -581,44 +575,41 @@ export function TaskForm({
           </Select>
         </Field>
       )}
-      <fieldset className="ept-priorities">
-        <legend>Приоритет</legend>
-        <div className="ept-segments">
-          {priorities.map((level) => (
-            <button
-              key={level}
-              type="button"
-              aria-pressed={priority === level}
-              data-priority={level}
-              onClick={() => setPriority(level)}
-            >
-              <Flag size={14} aria-hidden="true" />
-              {priorityLabel[level]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <Field label="Срок">
-        <input
-          type="date"
-          value={due}
-          min="1900-01-01"
-          max="2200-12-31"
-          onChange={(e) => setDue(e.target.value)}
-        />
-      </Field>
-      <div className="ept-shortcuts" role="group" aria-label="Выбрать срок">
-        {shortcuts.map(([label, date]) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={due === date}
-            onClick={() => setDue(date)}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="task-form-plan">
+        <fieldset className="ept-priorities">
+          <legend>Приоритет</legend>
+          <div className="ept-segments">
+            {priorities.map((level) => (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={priority === level}
+                data-priority={level}
+                onClick={() => setPriority(level)}
+              >
+                <Flag size={14} aria-hidden="true" />
+                {priorityLabel[level]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <TaskDate value={due} set={setDue} />
       </div>
+      {task?.category !== "onboarding" && (
+        <Suspense
+          fallback={
+            <div className="task-editor-wait" role="status">
+              Загрузка редактора…
+            </div>
+          }
+        >
+          <TaskEditor
+            details={details}
+            update={setDetails}
+            setProcessing={setProcessing}
+          />
+        </Suspense>
+      )}
       <div className="ep-form-footer">
         <button
           type="button"
@@ -631,7 +622,9 @@ export function TaskForm({
         <button
           type="submit"
           className="ep-button ep-button--primary"
-          disabled={busy || !title.trim() || unchanged || invalidAssignee}
+          disabled={
+            busy || processing || !title.trim() || unchanged || invalidAssignee
+          }
         >
           {busy
             ? "Сохранение…"
