@@ -8,6 +8,7 @@ import {
   ExperienceFields,
 } from "../components/IntakeControls";
 import { detailsFrom } from "../lib/candidateIntake";
+import PMRefresh from "../components/PMRefresh";
 import ReplyNotice from "../components/ReplyNotice";
 import VacancySource, {
   readySource,
@@ -715,6 +716,10 @@ function Board({
                     >
                       Google Sheets <ArrowUpRight size={14} />
                     </a>
+                    {user?.can_manage_access &&
+                      item.url.endsWith(
+                        "/1rxoOL44FEcMvhM3RCitYRTyZVoMQErSGdtcUGdXRXck/edit#gid=1370646579",
+                      ) && <PMRefresh refresh={refresh} />}
                     {item.connected && (
                       <small>
                         {paused

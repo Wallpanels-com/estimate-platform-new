@@ -12,7 +12,7 @@ import re
 
 from cryptography.fernet import Fernet, InvalidToken
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Response, Request
+from fastapi import APIRouter, Depends, HTTPException, Response, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from app.services import hr_gmail as gmail
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, EmailStr
@@ -383,3 +383,31 @@ async def reply_file(ident:UUID,mid:str,index:int,user=Depends(get_current_user)
     return Response(data,media_type='application/octet-stream',headers={
         'Content-Disposition':"attachment; filename*=UTF-8''"+quote(file['name'],safe=''),
         'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+
+
+@router.post('/pm-2026')
+async def reconcile_pm(file:UploadFile, confirm:bool=False,user=Depends(get_current_user),db=Depends(get_db)):
+    """Owner-only append for the private workbook when the server copy lags Drive."""
+    from app.services import hr_pm
+    require_manager(user)
+    job = await db.get(Vacancy,hr_pm.JOB)
+    if not job or job.archived:
+        raise HTTPException(409,'Вакансия ПМ · 2026 недоступна.')
+    try:
+        data=await file.read(5_000_001)
+        if not data or len(data)>5_000_000:
+            raise HTTPException(413,'Загрузите книгу ПМ до 5 МБ.')
+        rows=await run_in_threadpool(hr_pm.workbook_rows,data)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(422,'Проверьте файл Excel, лист «2026» и заголовки столбцов ПМ.') from None
+    finally:
+        await file.close()
+    fresh = await hr_pm.additions(db,rows)
+    if not rows or len(fresh)==len(rows):
+        raise HTTPException(409,'Нет совпадений с реестром ПМ. Проверьте файл.')
+    if not confirm:
+        return {'rows':len(rows),'added':len(fresh)}
+    count=await hr_pm.append_pm(db,fresh)
+    return {'rows':len(rows),'added':count}

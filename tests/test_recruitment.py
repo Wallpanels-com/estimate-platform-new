@@ -112,6 +112,46 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             await conn.execute(text('DROP SCHEMA '+self.schema+' CASCADE'))
         await self.admin.dispose()
 
+
+    async def test_fetch_sync(self):
+        from datetime import datetime,timezone
+        import httpx
+        from unittest.mock import AsyncMock
+        from app.services import hr_inbox as ib
+        job, applicant = uuid4(),uuid4()
+        now = datetime.now(timezone.utc)
+        async with self.db.begin() as db:
+            db.add(Vacancy(id=job,name='QA'))
+            await db.flush()
+            db.add(Candidate(id=applicant,vacancy_id=job,name='QA',fingerprint='abc',email='qa@example.org'))
+            await db.flush()
+            sent=Outgoing(candidate_id=applicant,digest='a',recipient='qa@example.org',subject='Test',body='Test',actor='QA',state='sent',message_id='<qa>',thread_id='th',created_at=now)
+            db.add(sent)
+        msg={'id':'mid','threadId':'th','internalDate':str(int(now.timestamp()*1000)+4000),
+             'payload':{'headers':[{'name':'From','value':'QA <qa@example.org>'},{'name':'In-Reply-To','value':'<qa>'},{'name':'Subject','value':'Re: Test'}],
+             'parts':[{'mimeType':'text/plain','body':{'data':'SGVsbG8='}},{'filename':'cv.pdf','body':{'size':3,'attachmentId':'file'}}]}}
+        def mock(req):
+            return httpx.Response(200,json={'messages':[{'id':'mid'}]} if req.url.path.endswith('/messages') else msg)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as client:
+            for _ in range(2):
+                async with self.db.begin() as db:
+                    await ib.fetch(client,db,[sent],0)
+        async with self.db.begin() as db:
+            from fastapi import Response, HTTPException
+            user=SimpleNamespace(id=uuid4())
+            data=await api.messages(applicant,Response(),user,db)
+            self.assertEqual(len(data['replies']),1)
+            self.assertEqual(data['replies'][0]['body'],'Hello')
+            self.assertEqual(data['replies'][0]['files'],[{'name':'cv.pdf','size':3}])
+            self.assertEqual(len(await api.unread(Response(),user,db)),1)
+            with self.assertRaises(HTTPException):
+                await api.reply_file(uuid4(),'mid',0,user,db)
+            with patch.object(ib,'attachment',AsyncMock(return_value=b'123')):
+                file=await api.reply_file(applicant,'mid',0,user,db)
+                self.assertEqual(file.body,b'123')
+            await api.mark_seen(applicant,'mid',user,db)
+            self.assertEqual(len(await api.unread(Response(),user,db)),0)
+
     async def test_resume_cache_invalidation(self):
         from app.api.v1 import hr_ai as ai
         from app.services import hr_resume

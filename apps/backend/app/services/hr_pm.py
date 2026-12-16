@@ -83,6 +83,9 @@ async def append_pm(db, items):
     if not job:
         db.add(Vacancy(id=JOB,name='ПМ · 2026'))
         await db.flush()
+    items = await additions(db,items)
+    if not items:
+        return 0
     await ensure_statuses(db)
     stage = await db.get(CandidateStatus,'sheet')
     if not stage:
@@ -113,3 +116,60 @@ async def watch_pm():
         except Exception as exc:
             logging.getLogger('uvicorn.error').warning('PM snapshot unavailable: %s',type(exc).__name__)
         await asyncio.sleep(120)
+
+
+def workbook_rows(data):
+    from io import BytesIO
+    from zipfile import ZipFile
+    from openpyxl import load_workbook
+    with ZipFile(BytesIO(data)) as archive:
+        if len(archive.infolist())>1000 or sum(v.file_size for v in archive.infolist())>32000000:
+            raise ValueError('Workbook too large')
+    workbook=load_workbook(BytesIO(data),read_only=True,data_only=True,keep_links=False)
+    try:
+        sheet=workbook['2026']
+        if not sheet.max_row or sheet.max_row>10000:
+            raise ValueError('Check worksheet size')
+        rows = []
+        for row in sheet.iter_rows(values_only=True,max_col=7):
+            row=list(row)
+            if isinstance(row[0],datetime):
+                row[0]=row[0].strftime('%d.%m.%Y')
+            if any(len(str(v))>20000 for v in row):
+                raise ValueError('Cell too large')
+            rows.append(row)
+        return parse_pm(rows)
+    finally:
+        workbook.close()
+
+
+def row_key(name, fields):
+    day = str(fields.get('Дата') or '').strip()
+    for fmt in ('%d.%m.%Y','%Y-%m-%d','%d.%m.%y','%m/%d/%Y'):
+        try:
+            day=datetime.strptime(day,fmt).date().isoformat()
+            break
+        except ValueError:
+            pass
+    def normalized(text):
+        return re.sub(r'[\s()\-+]','',str(text or '')).casefold()
+    return (day,normalized(name) if not name.startswith('Без имени · ПМ ') else '',
+            normalized(fields.get('Контакт')),normalized(fields.get('Telegram / email')))
+
+
+async def additions(db,items):
+    records=await db.execute(select(Candidate.fingerprint,Candidate.name,Candidate.answers)
+        .where(Candidate.vacancy_id==JOB,Candidate.source.startswith(URL+'&range=')))
+    seen=set()
+    keys=set()
+    for fingerprint,name,fields in records:
+        seen.add(fingerprint)
+        keys.add(row_key(name,fields))
+    pending=[]
+    for item in items:
+        key=row_key(item['name'],item['answers'])
+        if item['fingerprint'] not in seen and key not in keys:
+            pending.append(item)
+            seen.add(item['fingerprint'])
+            keys.add(key)
+    return pending
