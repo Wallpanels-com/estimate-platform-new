@@ -185,6 +185,23 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn('qa@example.org',str(fake.call_args))
                 self.assertIn('Architect',str(fake.call_args))
 
+    async def test_pm_partial_row_completed_without_duplicate(self):
+        from app.services import hr_pm
+        header=['дата','источник','Столбец 2','Столбец 3','Столбец 4','статус']
+        initial=hr_pm.parse_pm([header,['','','Example One']])
+        current=hr_pm.parse_pm([header,['15.12.2026','телеграм','Example One','','','Ответ'],
+            ['15.12.2026','ворк','Example Two','qa@example.org']])
+        async with self.db.begin() as db:
+            self.assertEqual(await hr_pm.append_pm(db,initial),1)
+            original=await db.scalar(select(Candidate))
+            self.assertEqual(len(await hr_pm.additions(db,current)),1)
+            self.assertEqual(await hr_pm.append_pm(db,current),1)
+            self.assertEqual(await hr_pm.append_pm(db,initial),0)
+            self.assertEqual(await hr_pm.append_pm(db,current),0)
+            self.assertEqual(original.channel,'telegram')
+            self.assertEqual(original.status,'sheet')
+            self.assertEqual(original.answers['Статус в таблице'],'Ответ')
+
     async def test_private_tab_and_manual_profile(self):
         from app.services import hr_pm
         from app.api.v1 import hr_tools, hr

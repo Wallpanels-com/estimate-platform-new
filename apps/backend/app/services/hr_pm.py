@@ -83,6 +83,7 @@ async def append_pm(db, items):
     if not job:
         db.add(Vacancy(id=JOB,name='ПМ · 2026'))
         await db.flush()
+    await complete_placeholders(db, items)
     items = await additions(db,items)
     if not items:
         return 0
@@ -187,7 +188,8 @@ def compare(items,records):
             prior = by_url[url][0]
             contact = any(a and len(a)>=4 and a==b for a,b in zip(key[2:],prior[2:]))
             same_name = key[1] and key[1]==prior[1]
-            if (key[0] and key[0]==prior[0] and (same_name or contact)) or (contact and same_name):
+            if (same_name and not any(prior[2:]+key[2:]) and (not key[0] or not prior[0])) or (
+                    key[0] and key[0]==prior[0] and (same_name or contact)) or (contact and same_name):
                 changed.append(int(url.rsplit('=A',1)[1]))
                 continue
         additions.append(item)
@@ -199,3 +201,27 @@ async def additions(db,items,*,preview=False):
         .where(Candidate.vacancy_id==JOB,Candidate.source.startswith(URL+'&range=')))
     fresh,changed=compare(items,records)
     return (fresh,changed) if preview else fresh
+
+async def complete_placeholders(db,items):
+    # Private snapshot may have captured a row mid-entry. A name alone is
+    # insufficient: require the same cell URL, untouched row and no contacts.
+    existing = await db.scalars(select(Candidate).where(
+        Candidate.vacancy_id==JOB, Candidate.source.startswith(URL+'&range='),
+        Candidate.updated_by=='Google Sheets', Candidate.version==1,
+        Candidate.channel=='other', Candidate.notes=='',
+        Candidate.phone=='', Candidate.email=='', Candidate.telegram_username.is_(None)
+    ).with_for_update())
+    by_url={item['source']:item for item in items}
+    for c in existing:
+        incoming=by_url.get(c.source)
+        if (not incoming or not incoming.get('created_at') or incoming['name']!=c.name
+                or not c.name.strip() or c.name.startswith('Без имени · ПМ ')
+                or any(c.answers.values()) or incoming['phone'] or incoming['email']
+                or incoming['telegram_username'] or c.status!='sheet' or c.hidden or c.priority):
+            continue
+        c.answers={**c.answers,**incoming['answers']}
+        c.channel=incoming['channel']
+        c.created_at=incoming['created_at']
+        c.notes=incoming['notes']
+        c.version+=1
+    await db.flush()

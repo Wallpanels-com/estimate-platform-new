@@ -28,7 +28,7 @@ export default function PMRefresh({ refresh }: { refresh: () => void }) {
       const preview = await submit(false);
       const kept = preview.changed.length
         ? (ru
-            ? " Сохранены карточки с отличиями в строках "
+            ? " Уже есть в реестре, отличаются данные в строках "
             : " Existing profiles preserved for changed rows ") +
           preview.changed.join(", ")
         : "";
@@ -46,12 +46,12 @@ export default function PMRefresh({ refresh }: { refresh: () => void }) {
                 preview.rows +
                 " записей. Добавить " +
                 preview.added +
-                " новых без изменения существующих? Строки " +
+                " новых и дополнить пустые строки из таблицы? Новые строки " +
                 preview.numbers.slice(0, 20).join(", ") +
                 kept
             : "PM 2026. Append " +
                 preview.added +
-                " new records without editing existing ones?",
+                " new records and complete blank source entries?",
         )
       )
         return;
