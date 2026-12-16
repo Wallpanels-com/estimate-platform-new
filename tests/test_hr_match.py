@@ -34,6 +34,17 @@ class MatchTests(unittest.TestCase):
         self.assertEqual((facts[0]["months"],facts[0]["answer"]),(36,"3–5 лет"))
         self.assertNotIn("unscored",match_profile({},rubric,include_columns=True))
 
+    def test_free_text_english_column_preserves_answers_without_changing_scores(self):
+        disabled = DEFAULT | {"english":0, "drawings":50}
+        for answer in ("Понимаю английский, но не говорю свободно", "Читаю со словарём", "B2+"):
+            form = {"Какой у вас уровень английского?":answer}
+            for rubric in [DEFAULT,disabled]:
+                base = match_profile(form,rubric)
+                shown = match_profile(form,rubric,include_columns=True)
+                self.assertEqual((base["score"],base["coverage"]),(shown["score"],shown["coverage"]))
+                items = shown["evidence"] + shown.get("unscored",[])
+                self.assertEqual([e["answer"] for e in items if e["criterion"]=="english"],[answer])
+
     def test_month_union_and_roles(self):
         dates = work_periods("Work experience\nArchitect\nJan 2021 – Dec 2021\n"
             "Project manager\n07/2021 - 06/2022\nSales\n01.2016 - 12.2020\n"

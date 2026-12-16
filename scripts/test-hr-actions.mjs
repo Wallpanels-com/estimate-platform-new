@@ -218,6 +218,10 @@ try {
         {criterion:"experience",short:"dates",months:20},
       ]},
       {score:null,evidence:[{criterion:"drawings",short:"practice",points:12}]},
+      {score:30,evidence:[{criterion:"english",short:"—",points:0,answer:"Понимаю_английский,_но_не_говорю_свободно"}]},
+      {score:null,evidence:[{criterion:"english",short:"",points:null,answer:"Читаю со словарём"}]},
+      {score:null,evidence:[],unscored:[{criterion:"english",short:"Advanced",answer:"Свободное владение"}]},
+      {score:50,evidence:[{criterion:"english",short:"B2+",answer:"Общаюсь с клиентами (B2+)"}]},
     ];
     await act(async () => root.render(
       h(LanguageProvider, null,
@@ -233,7 +237,11 @@ try {
       [...tr.cells].map(cell=>cell.textContent)),[
       ["89/100","B1",language==="ru"?"3–5 лет":"3–5 yr"],
       ["0/100","B2+",language==="ru"?"1 год 8 мес.":"1 yr 8 mo"],
-      ["—","—","—"]
+      ["—","—","—"],
+      ["30/100","Понимаю английский, но не говорю свободно","—"],
+      ["—","Читаю со словарём","—"],
+      ["—","Свободное владение","—"],
+      ["50/100","B2+","—"]
     ]);
     const thread=[...document.querySelectorAll(".rc-thread summary")];
     assert.deepEqual(thread.map(el=>el.textContent.split(" · ").at(-1)),["first","second","third"]);

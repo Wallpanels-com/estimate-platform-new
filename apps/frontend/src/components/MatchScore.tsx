@@ -219,13 +219,25 @@ function coverageTitle(c: Candidate, ru: boolean) {
     : undefined;
 }
 
+function englishColumn(item: DisplayFact) {
+  const answer = (item.answer ?? "")
+    .replace(/[_\s]+/g, " ")
+    .replace(/\s+([,.!?])/g, "$1")
+    .trim();
+  // Only a stated CEFR level should replace the candidate's own words.
+  if (item.short && /^[ABC][12]\+?$/.test(item.short)) return item.short;
+  return answer || item.short || "—";
+}
+
 export function ScoreCells({ candidate: c }: { candidate: Candidate }) {
   const ru = useI18n().language === "ru";
   const value = (key: "experience" | "english") => {
     const item =
       c.evidence.find((e) => e.criterion === key) ??
       c.unscored?.find((e) => e.criterion === key);
-    return (item && fact(item, ru)) || "—";
+    if (!item) return "—";
+    if (key === "english") return englishColumn(item);
+    return fact(item, ru) || "—";
   };
   return (
     <>

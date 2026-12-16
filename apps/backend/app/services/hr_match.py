@@ -245,11 +245,17 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
             if ratio is None and practice:
                 origin,question,value = practice
                 short,ratio = 'practice',12/25
+        # A free-form English answer can be displayed even without a scored level.
+        if include_columns and key=='english' and not value:
+            for label,q,a,_ in sources:
+                if a:
+                    origin,question,value = label,q,a
+                    break
         # Keep display-only facts out of the score, evidence and coverage.
         if not weight:
-            if short:
+            if short or (key=='english' and value):
                 unscored.append(dict(criterion=key, short=short, months=months,
-                                     answer=value if short=='range' else ''))
+                                     answer=value if key=='english' or short=='range' else ''))
             continue
         points = None if ratio is None else int(weight*ratio+0.5)
         if points is not None:
