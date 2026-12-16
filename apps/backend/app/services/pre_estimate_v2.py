@@ -32,7 +32,7 @@ from .pre_estimate_v1 import (
 )
 from .pdf_optimization import contained as _contain
 from .proposal_style import fonts as _fonts, background as slide_background, pre_title, brand as slide_brand
-from .proposal_display import display_options, item_caption, without_calculations
+from .proposal_display import display_options, fixed_description, item_caption, without_calculations
 from .zone_ranges import price_label
 
 W, H, M = 1152, 648, 64
@@ -383,7 +383,7 @@ def zone_pages(zone, factor, media):
                 (s, "Medium", name_size, name_leading, INK)
                 for s in _wrap(item_caption(item), name_width, name_size, "WP-Medium")
             ]
-            detail = _item_detail(item, factor)
+            detail = fixed_description(item) or _item_detail(item, factor)
             if getattr(item, "is_tbd", False):
                 # Preserve known scope and quantity without repeating the price
                 # status in the description, item amount and zone investment.

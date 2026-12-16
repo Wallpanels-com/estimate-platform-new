@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from test_estimate_branches import AsyncSessionAdapter
 from test_final_layout import estimate, zone, item
 from app.core.database import Base
-from app.models.estimate import Estimate, LineItem
+from app.models.estimate import Estimate, EstimateImage, EstimateZone, LineItem
+from app.models.user import User
 from app.schemas.estimate import LineItemCreate, LineItemUpdate, LineItemOut
 from app.services.proposal_display import presentation_view, select_display_options
 from app.services.proposal_brands import select_brand, profile
@@ -40,7 +41,9 @@ class PresentationNames(TestCase):
 
     def test_persistence_branch_inheritance_and_explicit_clear(self):
         engine = create_engine('sqlite://')
-        Base.metadata.create_all(engine)
+        Base.metadata.create_all(engine, tables=[
+            model.__table__ for model in (User, Estimate, EstimateZone, LineItem, EstimateImage)
+        ])
         self.addCleanup(engine.dispose)
         db = Session(engine, expire_on_commit=False)
         self.addCleanup(db.close)

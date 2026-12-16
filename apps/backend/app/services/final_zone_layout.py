@@ -17,7 +17,7 @@ from .pre_estimate_v1 import _wrap
 from .proposal_style import fonts as _fonts, background as slide_background, brand as slide_brand
 from .final_pricing import key
 from .final_zone_photos import PHOTO_REQUIRED
-from .proposal_display import item_caption, calculation_detail, without_calculations
+from .proposal_display import item_caption, calculation_detail, fixed_description, without_calculations
 
 W, H = 1440, 810
 X = 82
@@ -209,6 +209,10 @@ def detail_text(item, amount, show_calculations, show_descriptions):
     if getattr(item, '_hide_prices', False):
         from .proposal_display import price_free_detail
         return price_free_detail(item, show_descriptions)
+    if show_descriptions and show_calculations:
+        manual = fixed_description(item)
+        if manual:
+            return manual
     description = without_calculations(getattr(item, 'description', None)) if show_descriptions else ''
     calculation = calculation_detail(item, amount) if show_calculations else ''
     return ' · '.join(value for value in (description, calculation) if value)

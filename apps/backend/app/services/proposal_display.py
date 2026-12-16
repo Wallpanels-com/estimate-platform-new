@@ -30,10 +30,15 @@ def select_display_options(estimate, changes):
 _NUMBER = r'\d[\d,]*(?:\.\d+)?'
 _UNIT = r'(?:square\s*(?:feet|foot)|sq\.?\s*ft\.?|linear(?:\s*(?:feet|foot))?|lin\.?\s*ft\.?|SF|LF|SQFT|ft²|feet|foot|ft|ea|pcs?|units?)'
 _RATE = rf'\$?\s*{_NUMBER}(?:\s*/\s*{_UNIT})?'
+_ADD_ON = rf'\s*(?:\+|plus)\s*\$?\s*{_NUMBER}(?!\w|\.\d|\s*{_UNIT}\b)'
 _FORMULA = re.compile(
-    rf'(?<![\w.])(?:{_NUMBER}\s*{_UNIT}|{_UNIT}\s*{_NUMBER})\s*[×x*]\s*{_RATE}(?![\w.])'
-    rf'|(?<![\w.]){_NUMBER}\s*[×x*]\s*\$\s*{_NUMBER}(?![\w.])', re.I)
+    rf'(?<![\w.])(?:(?:{_NUMBER}\s*{_UNIT}|{_UNIT}\s*{_NUMBER})\s*[×x*]\s*{_RATE}'
+    rf'|{_NUMBER}\s*[×x*]\s*\$\s*{_NUMBER})(?!\w|\.\d)'
+    rf'(?:{_ADD_ON})*(?:\s*=\s*\$?\s*{_NUMBER})?', re.I)
 _UNIT_PRICE = re.compile(rf'(?<!\w){_NUMBER}\s*{_UNIT}\s*\|\s*Unit price:\s*{_RATE}', re.I)
+_MONEY = r'(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?'
+_FIXED_BREAKDOWN = re.compile(
+    rf'(?<![\w.])({_NUMBER}\s*{_UNIT})\s*[×x*]\s*\$?\s*({_MONEY})\s*(?:\+|plus)\s*\$?\s*({_MONEY})$', re.I)
 
 
 def without_calculations(value):
@@ -57,9 +62,8 @@ def without_prices(value):
         tail = value[match.end():]
         if re.match(rf'\s*{_UNIT}\b', tail, re.I):
             return match.group()  # 2 ft x 8 ft is a dimension.
-        return re.split(r'[×x*]', match.group(), maxsplit=1)[0].strip()
-    formula = re.compile(rf'(?:{_FORMULA.pattern})(?:\s*=\s*\$?\s*{_NUMBER})?', re.I)
-    cleaned = formula.sub(quantity, value)
+        return re.split(r'[×xX*]', match.group(), maxsplit=1)[0].strip()
+    cleaned = _FORMULA.sub(quantity, value)
     cleaned = re.sub(rf'(?:\bat\s+|\bunit price:\s*)?[$€£]\s*{_NUMBER}(?:\s*(?:per|/)\s*{_UNIT})?(?:\s+(?:total|each|apiece)\b)?', '', cleaned, flags=re.I)
     cleaned = re.sub(rf'{_NUMBER}\s*(?:USD|EUR|GBP)\b', '', cleaned, flags=re.I)
     cleaned = re.sub(r'\(\s*\)', '', cleaned)
@@ -96,6 +100,43 @@ def item_caption(item):
     return without_calculations(item.name) or str(item.name or 'Scope item')
 
 
+def _fixed_amount(item):
+    kind = str(getattr(item, 'calc_type', '') or '').lower()
+    if kind != 'manual':
+        return kind == 'fixed'
+    unit = str(getattr(item, 'unit', None) or '').strip()
+    qty = getattr(item, 'quantity', None)
+    if qty is None and getattr(item, 'unit_price', None) is None:
+        return True
+    return qty in (None, 1) and unit in ('', 'ea')
+
+
+def fixed_description(item):
+    """A fixed price has no generated equation to replace the author's breakdown."""
+    if (not _fixed_amount(item) or getattr(item, 'is_tbd', False)
+            or getattr(item, '_hide_prices', False) or getattr(item, '_hide_calculations', False)):
+        return ''
+    text = str(getattr(item, 'description', None) or '').strip()
+    # Some estimates put the complete calculation after the name instead.
+    # Keep a non-empty description authoritative and never print it twice.
+    if text:
+        match = _FIXED_BREAKDOWN.fullmatch(text)
+        if not match:
+            # Ordinary notes retain the usual fixed amount label.
+            return text if _FORMULA.search(text) or _UNIT_PRICE.search(text) else ''
+    else:
+        match = _FIXED_BREAKDOWN.search(str(item.name).strip())
+        if not match or not match.start():
+            return ''
+    # Format only standalone expressions. Never evaluate them or change saved totals.
+    measured, rate, extra = match.groups()
+
+    def dollars(value):
+        return '$' + format(Decimal(value.replace(',', '')), ',f')
+
+    return f'{measured} × {dollars(rate)} + {dollars(extra)}'
+
+
 def calculation_detail(item, displayed_amount):
     """A truthful, display-only quantity/rate annotation for Pre and Final.
 
@@ -121,8 +162,7 @@ def calculation_detail(item, displayed_amount):
     amount = decimal(displayed_amount)
     unit = str(getattr(item, 'unit', None) or '').strip()
     # Plain fixed amounts need no artificial "1 × price" equation.
-    kind = str(getattr(item, 'calc_type', '') or '').lower()
-    if kind == 'fixed' or (kind == 'manual' and qty in (None, Decimal(1)) and unit in ('', 'ea')):
+    if _fixed_amount(item):
         return '' if getattr(item, 'is_tbd', False) else 'Fixed amount'
     if qty is None or qty <= 0:
         return '' if getattr(item, 'is_tbd', False) else 'Agreed amount'

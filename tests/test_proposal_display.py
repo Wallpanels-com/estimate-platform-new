@@ -12,12 +12,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'apps/backend'), str(ROOT / 'tests')]
 from pydantic import ValidationError
 from pypdf import PdfReader
-from test_final_layout import estimate, zone
-from app.services.proposal_display import display_options, select_display_options, presentation_view, without_calculations, calculation_detail
+from test_final_layout import estimate, zone, item
+from app.services.proposal_display import (
+    calculation_detail, display_options, presentation_view, select_display_options,
+    without_calculations, without_prices,
+)
 from app.services.proposal_brands import select_brand, initial_layout, profile
 from app.services.final_pricing import quote
 from app.services.final_estimate_service import generate_final_estimate, load_company_slides, page_signature
 from app.services.pre_estimate_service import generate_pre_estimate
+from app.services import final_estimate_layout, pre_estimate_v2
+from app.services.final_zone_layout import detail_text
 from app.api.v1 import estimates
 
 
@@ -57,8 +62,63 @@ class DisplayOptions(TestCase):
         ):
             self.assertEqual(without_calculations(source), expected, source)
 
+    def test_manual_breakdown_in_pre_and_final_respects_visibility(self):
+        wall = zone('TV wall', count=0)
+        mirror = item(name='Mirror 23 sq ft x 80', description='23 sq ft x 80 + 1000',
+                      calc_type='fixed', quantity=None, unit_price=None, unit=None,
+                      total_price=Decimal('2840'), zone_id=wall.id)
+        wall.line_items = [mirror]
+        foyer = zone('Foyer', count=0)
+        foyer.sort_order = 1
+        foyer.line_items = [item(name='Mirror 46 sq ft x 80 +1000', description=None,
+                                 calc_type='manual', quantity=None, unit_price=None, unit='ea',
+                                 total_price=Decimal('4680'), zone_id=foyer.id)]
+        est = estimate([wall, foyer])
+        est._presentation_notes_enabled = True
+        est.prepared_by = 'Local review'
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'Mirror.pdf'
+            for render in (pre_estimate_v2.generate_pre_estimate, final_estimate_layout.generate_final_client):
+                for prices, calculations in [(True, True), (True, False), (False, True)]:
+                    with self.subTest(render=render.__name__, prices=prices, calculations=calculations):
+                        select_display_options(est, dict(show_prices=prices, show_calculations=calculations))
+                        before = deepcopy(est)
+                        render(presentation_view(est), path)
+                        text = '\n'.join(p.extract_text() for p in PdfReader(path).pages)
+                        self.assertEqual(text.count('Mirror'), 2)
+                        self.assertNotIn('Fixed amount', text)
+                        if prices and calculations:
+                            self.assertIn('Mirror\n23 sq ft × $80 + $1,000', text)
+                            self.assertIn('Mirror\n46 sq ft × $80 + $1,000', text)
+                            self.assertEqual(text.count('23 sq ft'), 1)
+                            self.assertEqual(text.count('46 sq ft'), 1)
+                        else:
+                            for part in ('1000', '1,000', 'x 80', '$80'):
+                                self.assertNotIn(part, text)
+                        if prices:
+                            cents = '.00' if render is final_estimate_layout.generate_final_client else ''
+                            for amount in ('$2,840', '$4,680', '$7,520'):
+                                self.assertIn(amount + cents + '\n', text)
+                        else:
+                            self.assertNotIn('$', text)
+                        self.assertEqual(est, before)
+
+    def test_fixed_text_and_automatic_rates_are_distinct(self):
+        mirror = item(calc_type='manual', quantity=None, unit_price=None, description='23 Squarefeet X 80 plus 1000')
+        self.assertEqual(detail_text(mirror, 2840, True, True), '23 Squarefeet × $80 + $1,000')
+        self.assertEqual(detail_text(mirror, 2840, True, False), 'Fixed amount')
+        self.assertEqual(detail_text(mirror, 2840, False, True), '')
+        self.assertEqual(without_prices(mirror.description), '23 Squarefeet')
+        mirror.description = 'Custom mirror — 23 sq ft x 80 + 1000 including installation'
+        self.assertEqual(detail_text(mirror, 2840, True, True), mirror.description)
+        mirror.description = 'Installation included'
+        self.assertEqual(detail_text(mirror, 2840, True, True), 'Installation included · Fixed amount')
+        mirror.description = ''
+        self.assertEqual(detail_text(mirror, 2840, True, True), 'Fixed amount')
+        panels = item(calc_type='sf', description='Oak 12 SF x 70')
+        self.assertEqual(detail_text(panels, 900, True, True), 'Oak · 12 SF × $75.00')
+
     def test_generated_calculations_reconcile_with_adjusted_cents_and_handle_manual_scope(self):
-        from test_final_layout import item
         wall = item(name='Flat panels', quantity=Decimal(140), unit='SF', unit_price=Decimal(70), total_price=Decimal(9800), calc_type='sf')
         self.assertEqual(calculation_detail(wall, Decimal(9800)), '140 SF × $70.00')
         wall.quantity = Decimal('2.5'); wall.unit_price = Decimal('19.95'); wall.total_price = Decimal('49.875')
