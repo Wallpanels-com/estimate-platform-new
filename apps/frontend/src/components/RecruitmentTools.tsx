@@ -1,7 +1,7 @@
 import { useStudio } from "./studioContext";
 import GmailConnect from "./GmailConnect";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Send, Check, Mail, FilePenLine } from "lucide-react";
 import { patch, post, request, errorMessage, download } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -222,6 +222,7 @@ export function MailTab({
   // Subscribe to the open card's result. The mail tab must never launch a review.
   const review = useQuery<ReviewResult>({
     queryKey: ["hr-ai", c.id],
+    queryFn: skipToken,
     enabled: false,
   }).data?.review;
   const fallback =

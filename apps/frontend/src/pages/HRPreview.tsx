@@ -1919,6 +1919,7 @@ function LeaveCalendar({
               <button
                 className={`hrp-day ${!value.startsWith(prefix) ? "hrp-day--outside" : ""} ${value === today ? "hrp-day--today" : ""} ${value === day ? "hrp-day--selected" : ""}`}
                 key={value}
+                data-events={events.length || undefined}
                 aria-label={`${previewDate(value)}, ${events.length} записей`}
                 aria-pressed={day === value}
                 onClick={() => setDay(day === value ? null : value)}

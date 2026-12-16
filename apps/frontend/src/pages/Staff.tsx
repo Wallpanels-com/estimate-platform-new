@@ -284,8 +284,13 @@ function Directory() {
                       </span>
                     </button>
                   </td>
-                  <td>{p.department || "—"}</td>
-                  <td className="staff-table-contact">
+                  <td data-label={L("Department", "Отдел")}>
+                    {p.department || "—"}
+                  </td>
+                  <td
+                    className="staff-table-contact"
+                    data-label={L("Contact", "Контакт")}
+                  >
                     <div className="staff-table-contacts">
                       {primaryContacts(p.fields.F || "").telegram.map(
                         (value) => (
@@ -318,7 +323,9 @@ function Directory() {
                       {statusName(p.status)}
                     </span>
                   </td>
-                  <td>{all.find((m) => m.id === p.manager_id)?.name || "—"}</td>
+                  <td data-label={L("Manager", "Руководитель")}>
+                    {all.find((m) => m.id === p.manager_id)?.name || "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>

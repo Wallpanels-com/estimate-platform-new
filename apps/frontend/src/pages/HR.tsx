@@ -83,7 +83,7 @@ import {
 import Select from "../components/Select";
 import HRPagination from "../components/HRPagination";
 import CopyContact from "../components/CopyContact";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { Filter } from "../components/crm/Filter";
 import VacancyList from "../components/VacancyList";
@@ -178,7 +178,21 @@ const professional = (answers: Record<string, string>) =>
       !k.match(/имя|адрес|номер|email|name|phone/i),
   );
 export default function HR({ workspace = false }: { workspace?: boolean }) {
+  const studio = useStudio();
+  const { user } = useAuth();
+  if (studio && !workspace && canAccess(user, "hr_preview_recruitment")) {
+    return <StudioRecruitmentRedirect />;
+  }
   return workspace ? <Workspace /> : <Board workspace={false} />;
+}
+function StudioRecruitmentRedirect() {
+  const [params] = useSearchParams();
+  return (
+    <Navigate
+      replace
+      to={{ pathname: "/hr-preview/recruitment", search: params.toString() }}
+    />
+  );
 }
 type JobSource = {
   vacancy_id: string;
@@ -1841,6 +1855,12 @@ function CandidateCard({
   });
   const [origin, setOrigin] = useState(c.channel);
   const [details, setDetails] = useState(() => detailsFrom(c.answers));
+  const experience = (
+    <ExperienceFields
+      values={details}
+      edit={(key, v) => setDetails((old) => ({ ...old, [key]: v }))}
+    />
+  );
   function syncProfile(person: Candidate) {
     if (person.id !== c.id || person.version <= c.version) return;
     setDetails((old) =>
@@ -2290,14 +2310,20 @@ function CandidateCard({
                     autoComplete="off"
                   />
                 </Field>
-                {workspace && c.source === "Manual" && (
-                  <ExperienceFields
-                    values={details}
-                    edit={(key, v) =>
-                      setDetails((old) => ({ ...old, [key]: v }))
-                    }
-                  />
-                )}
+                {workspace &&
+                  c.source === "Manual" &&
+                  (studio ? (
+                    <section className="studio-experience-fields span-all">
+                      <h3 className="span-all">
+                        {language === "ru"
+                          ? "Опыт и навыки"
+                          : "Experience and skills"}
+                      </h3>
+                      {experience}
+                    </section>
+                  ) : (
+                    experience
+                  ))}
                 <Field label="HR notes" className="span-all">
                   <textarea
                     name="notes"

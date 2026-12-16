@@ -34,8 +34,13 @@ export function WorkspaceLinks({
   const { user } = useAuth();
   const { pathname } = useLocation();
   return canAccess(user, "hr_workspace") ? (
-    <NavLink to="/hr-preview">
-      {pathname.startsWith("/hr-preview") && <Active />}
+    <NavLink
+      to="/hr-preview"
+      className={pathname === "/hr/staff" ? "active" : undefined}
+    >
+      {(pathname.startsWith("/hr-preview") || pathname === "/hr/staff") && (
+        <Active />
+      )}
       <BriefcaseIcon size={19} />
       <Pair ru="HR отдел" en="HR team" />
       {pendingCount > 0 && <b className="studio-count">{pendingCount}</b>}
@@ -55,6 +60,12 @@ export function DesignHeader({
   const { pathname } = useLocation();
   const ru = language === "ru";
 
+  const estimateChild = [
+    "/trash",
+    "/price-book",
+    "/quick-estimate",
+    "/pricing-config",
+  ].includes(pathname);
   const entries = [
     [canAccess(user, "estimates"), "/", t("Estimates"), FilesIcon],
     [
@@ -95,11 +106,17 @@ export function DesignHeader({
               <NavLink
                 key={path}
                 end
+                className={path === "/" && estimateChild ? "active" : undefined}
+                aria-current={
+                  path === "/" && estimateChild ? "location" : "page"
+                }
                 to={path}
                 onPointerEnter={path === "/payments" ? warmPayments : undefined}
                 onFocus={path === "/payments" ? warmPayments : undefined}
               >
-                {pathname === path && <Active />}
+                {(pathname === path || (path === "/" && estimateChild)) && (
+                  <Active />
+                )}
                 <Icon size={19} />
                 {path === "/" ? (
                   <StableLabel text="Estimates" />

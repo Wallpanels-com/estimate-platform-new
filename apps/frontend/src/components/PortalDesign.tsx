@@ -21,7 +21,7 @@ export function useRevealCurrent() {
   const { language } = useI18n();
   useLayoutEffect(() => {
     const nav = ref.current,
-      active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      active = nav?.querySelector<HTMLElement>("a.active");
     if (!nav || !active) return;
     const reveal = () => {
       const a = active.getBoundingClientRect(),

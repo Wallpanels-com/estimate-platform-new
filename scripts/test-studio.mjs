@@ -76,6 +76,30 @@ try {
           page_access: ["estimates"],
           onboarding_completed: true,
         });
+      if (path === "/estimates") {
+        const names = [
+          "Alex Vega",
+          "Dana Lee",
+          "Kim Park",
+          "Paul Hill",
+          "Jane May",
+          "Ann Ray",
+          "Chris Allen",
+          "John King",
+        ];
+        return respond(
+          [...names, names[0], null].map((name, i) => ({
+            id: "e" + i,
+            created_by: name,
+            updated_by: names[1 - i] ?? "Editor Only",
+            title: "Project " + i,
+            client_name: "Customer",
+            type: i === names.length ? "pre" : "final",
+            updated_at: person.updated_at,
+            final_total: "1200",
+          })),
+        );
+      }
       if (path === "/hr/vacancies") return respond(jobs);
       if (path.endsWith("/candidates"))
         return respond({
@@ -124,6 +148,47 @@ try {
     const go = () => page.goto(origin.origin + "/hr-preview/recruitment");
     const el = (s) => page.locator(s).first();
     const key = (k) => page.keyboard.press(k);
+    // Two authors edit each other's estimates. Editors and anonymous rows
+    // must not inflate the count or appear as authors in Studio.
+    await page.goto(origin.origin + "/?page=2");
+    const authors = async (count) => {
+      await page.waitForFunction(
+        (n) => document.querySelectorAll(".estimate-row").length === n,
+        count,
+      );
+      return page.locator(".estimate-row .studio-author").allTextContents();
+    };
+    const avatar = (name) => page.getByRole("button", { name, exact: true });
+    await avatar("Alex Vega").waitFor();
+    assert.equal(await avatar("Alex Vega").locator("small").innerText(), "2");
+    assert.equal(await avatar("Dana Lee").locator("small").innerText(), "1");
+    assert.equal(await page.locator(".studio-all-people option").count(), 9);
+    await avatar("Alex Vega").click();
+    assert.deepEqual(await authors(2), ["Alex Vega", "Alex Vega"]);
+    assert.ok(!new URL(page.url()).searchParams.has("page"));
+    await el(".estimate-pulse button:nth-child(2)").click();
+    assert.deepEqual(await authors(1), ["Alex Vega"]);
+    assert.equal(await avatar("Alex Vega").locator("small").innerText(), "1");
+    await el(".estimate-pulse button:first-child").click();
+    await authors(2);
+    await avatar("Dana Lee").click();
+    assert.deepEqual(await authors(1), ["Dana Lee"]);
+    await el(".people-reset").click();
+    assert.equal((await authors(10)).length, 10);
+    const more = el(".studio-all-people .choice-trigger");
+    await more.click();
+    const box = el(".studio-all-people .studio-choice-search");
+    await box.fill("king");
+    await box.press("Escape");
+    assert.ok(
+      await more.evaluate((button) => document.activeElement === button),
+    );
+    await more.click();
+    await box.fill("king");
+    await box.press("Enter");
+    assert.deepEqual(await authors(1), ["John King"]);
+    await avatar("John King").click();
+    await authors(10);
     await go();
     await el(".studio-reply").waitFor();
     assert.equal(await el(".studio-reply").innerText(), "1");

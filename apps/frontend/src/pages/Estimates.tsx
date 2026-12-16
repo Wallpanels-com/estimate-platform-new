@@ -83,8 +83,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
         signal,
       }),
   });
-  const scoped = useMemo(() => {
-    const author = params.get("author") || "";
+  const matches = useMemo(() => {
     const from = params.get("from") || "";
     const to = params.get("to") || "";
     const minimum = params.get("min");
@@ -95,7 +94,6 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
         [e.title, e.client_name, e.created_by].some((v) =>
           v?.toLowerCase().includes(searchTerm),
         ) &&
-        (!author || e.created_by === author || e.updated_by === author) &&
         (!from || e.updated_at.slice(0, 10) >= from) &&
         (!to || e.updated_at.slice(0, 10) <= to) &&
         (!minimum || Number(displayTotal(e)) >= Number(minimum)) &&
@@ -113,6 +111,14 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               : b.updated_at.localeCompare(a.updated_at),
     );
   }, [data.data, searchTerm, params]);
+  // In Studio the avatar, count and Author column all refer to the creator.
+  // The original interface retains its existing participant filter.
+  const scoped = authorKey
+    ? matches.filter(
+        (e) =>
+          e.created_by === authorKey || (!studio && e.updated_by === authorKey),
+      )
+    : matches;
   const rows = type === "all" ? scoped : scoped.filter((e) => e.type === type);
   const pageSize = 50;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -126,15 +132,31 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
     ["q", "author", "from", "to", "min", "max"].some(
       (key) => !!params.get(key),
     );
-  const authors = [
-    ...new Set(
-      (data.data || [])
-        .flatMap((e) => [e.created_by, e.updated_by])
-        .filter((v): v is string => !!v),
-    ),
-  ];
+  const authors = useMemo(() => {
+    const names = new Set<string>();
+    for (const e of data.data ?? []) {
+      if (e.created_by) names.add(e.created_by);
+      if (!studio && e.updated_by) names.add(e.updated_by);
+    }
+    return [...names];
+  }, [data.data, studio]);
+  const authorCounts = new Map<string, number>();
+  if (studio && !trash) {
+    for (const e of matches) {
+      if (e.created_by && (type === "all" || type === e.type)) {
+        authorCounts.set(
+          e.created_by,
+          (authorCounts.get(e.created_by) ?? 0) + 1,
+        );
+      }
+    }
+  }
   const shownAuthors = authors.slice(0, authors.length > 6 ? 5 : 6);
-  if (authorKey && !shownAuthors.includes(authorKey))
+  if (
+    authorKey &&
+    authors.includes(authorKey) &&
+    !shownAuthors.includes(authorKey)
+  )
     shownAuthors.splice(shownAuthors.length - 1, 1, authorKey);
   function filter(key: string, value: string) {
     setParams(
@@ -310,15 +332,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                           .map((v) => v[0])
                           .join("")}
                       </b>
-                      <small>
-                        {
-                          data.data?.filter(
-                            (e) =>
-                              e.created_by === author ||
-                              e.updated_by === author,
-                          ).length
-                        }
-                      </small>
+                      <small>{authorCounts.get(author) ?? 0}</small>
                     </button>
                   ))}
                   {authors.length > 6 && (

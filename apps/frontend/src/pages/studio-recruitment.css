@@ -1,5 +1,6 @@
 body[data-portal-design="studio"] {
   .rc-channel {
+    font-family: var(--font-ui);
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1251,6 +1252,7 @@ body[data-portal-design="studio"] {
     margin: 0;
   }
   .studio-recruit .rc-unread {
+    color: var(--bronze-dark);
     position: relative;
     padding: 0;
     gap: 0;

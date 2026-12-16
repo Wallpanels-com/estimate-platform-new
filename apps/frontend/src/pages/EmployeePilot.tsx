@@ -594,7 +594,7 @@ function RequestsTable({
   if (!items.length) return <p className="ep-empty-inline">Заявок пока нет</p>;
   return (
     <div className="ep-table-scroll">
-      <table className="ep-table">
+      <table className="ep-table ep-requests-table">
         <thead>
           <tr>
             <th>Тип</th>
