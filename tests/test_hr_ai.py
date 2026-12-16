@@ -24,7 +24,7 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
         for pages in (['not-a-page'],['hr','hr']):
             with self.assertRaises(ValidationError):UserCreate(**base,page_access=pages)
     async def test_bad_evidence_and_provider_errors_are_safe(self):
-        source={'vacancy':'PM','requirements':'English','answers':{'English level':'B2'}}
+        source={'vacancy':'PM','requirements':'English','answers':{'English level':'B2','Skills':'Excel'}}
         response={'summary':'Summary','experience':'Experience','strengths':[{'text':'Invented claim','question':'English level','answer':'C2'}],'gaps':[],'interview_questions':[],'message_uk':'Message'}
         fake=SimpleNamespace(status_code=200,is_success=True,json=lambda:{'choices':[{'message':{'content':json.dumps(response)}}]})
         with patch('app.services.hr_ai.settings.GROQ_API_KEY','test-secret'),patch('httpx.AsyncClient.post',new=AsyncMock(return_value=fake)):
@@ -69,6 +69,28 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
                 review_content(dict(data,summary=[dict(text=bad,refs=['Q1'])],strengths=[]),refs)
         data['summary'].append(dict(text='Уровень C1.',refs=['Q1']))
         self.assertEqual(review_content(data,refs)['summary'],sentence)
+
+    async def test_only_language_level_does_not_need_an_ai_call(self):
+        with patch('app.services.hr_ai.settings.GROQ_API_KEY','test'),patch('httpx.AsyncClient.post') as post:
+            result=await generate_review({'answers':{'Какой у вас уровень английского?':'В2+'}})
+            post.assert_not_called()
+            self.assertIn('B2+',result['summary'])
+            self.assertNotIn('?',result['summary'])
+            self.assertFalse(result['gaps'])
+
+    def test_neutral_experience_range_is_not_a_limitation(self):
+        from app.services.hr_ai import review_content
+        refs={'Q1':('Опыт управления проектами','от 1 до 3 лет'),
+              'Q2':('English level','Понимаю, но не говорю свободно'),
+              'Q3':('US market','Нет')}
+        limited=dict(text='Не говорит свободно на английском.',refs=['Q2'])
+        result=review_content(dict(
+            summary=[dict(text='Есть опыт управления проектами.',refs=['Q1'])],
+            experience=[],strengths=[dict(text='Работает с рынком США.',refs=['Q3'])],
+            gaps=[dict(text='Стаж ограничен диапазоном от 1 до 3 лет.',refs=['Q1']),
+                  limited,dict(text='Нет опыта на рынке США.',refs=['Q3'])]),refs)
+        self.assertEqual([g['answer'] for g in result['gaps']],[refs['Q2'][1],'Нет'])
+        self.assertEqual(result['strengths'],[])
 
     def test_sparse_review_omits_duplicate_role_and_handles_empty_answers(self):
         from app.services.hr_ai import review_content

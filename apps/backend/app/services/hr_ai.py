@@ -6,7 +6,7 @@ import httpx
 from pydantic import BaseModel, Field, ConfigDict
 from app.core.config import settings
 
-PROMPT_VERSION = 'hr-narrative-v5'
+PROMPT_VERSION = 'hr-narrative-v6'
 class EvidencePoint(BaseModel):
     model_config = ConfigDict(extra='forbid')
     text: str = Field(max_length=1200)
@@ -121,13 +121,17 @@ Read professional answers, pasted application fragments and CV together. Use the
 focus to choose what matters, never as evidence. Only state facts supported by the cited answers.
 summary: always provide 1–2 complete sentences with active verbs, one per item. Synthesize the relevant work,
 responsibilities and scope for this role, starting with the most concrete project or task.
-Connect related facts across sources. Where relevant, include an explicit limit on that experience.
+Describe actual duties. Keep roles separate. Never attach one role's duration to another.
+When duties are known, omit dates and durations from summary. Work history is shown separately.
+Translate role and project terms into idiomatic Russian. Prefer gender-neutral phrasing.
 For a single answer, report just that answer in context (e.g. for an English level alone:
 "Кандидат указывает уровень английского <уровень>." using the exact level from the answer).
 If no professional fact is supported, return empty arrays. Write in third person without guessing gender.
 experience: only add previous roles or duties NOT mentioned in the summary, up to 2 details, else [].
 strengths: up to 3 distinct demonstrated skills with what the person did, one ID per item.
-gaps: up to 2 explicit job-related limitations stated by the applicant, one ID per item.
+gaps: up to 2 explicit statements of inability or lack of experience, one ID per item.
+Years, ranges, languages and skill levels are neutral facts. Never label them limitations.
+Only report an inability when the answer explicitly says so. No extrapolation from a level.
 Every item has text (one sentence under 200 characters) and refs (only its supporting IDs).
 Use [] for unsupported sections. No headings, labels, ID codes in prose, question wording,
 interview prompts, semicolons, lists of nouns or repetition. Do not turn drafting into 3D modeling. Never infer missing facts, dates, total tenure,
@@ -146,6 +150,9 @@ SECTIONS = ('summary', 'experience', 'strengths', 'gaps')
 DETAIL = re.compile(
     r'\b(?:[abc][12](?!\w)[+−-]?|\d+(?:[.,]\d+)?[%+]?|autocad|archicad|revit|'
     r'sketchup|solidworks|excel|photoshop|bluebeam|navisworks|salesforce|b2b|b2c|bim)\b[+%]?', re.I)
+EXPLICIT_LIMIT = re.compile(
+    r"\b(?:нет|ні|не|немає|нема|никогда|ніколи|без|отсутств\w*|відсут\w*|"
+    r"no|not|never|cannot|can't|don't|without|unable)\b", re.I)
 UNSUITABLE = re.compile(
     r'[?？@]|https?://|\bQ\d+\b|\b(?:у вас|вы (?:работали|владеете)|балл\w*|'
     r'рекомендую|рекомендуется|пригласить|отклонить|отказат\w*)\b|/100\b',re.I)
@@ -183,6 +190,10 @@ def review_content(selection, refs):
                 continue
             cited = [refs[i] for i in dict.fromkeys(item['refs'])]
             answers = ' '.join(a for _,a in cited)
+            if key=='gaps' and (len(cited)!=1 or not EXPLICIT_LIMIT.search(answers)):
+                continue
+            if key=='strengths' and all(a.strip(' .').casefold() in ('нет','ні','no') for _,a in cited):
+                continue
             if not details_in(text) <= details_in(answers):
                 continue
             if any(len(q)>14 and q.rstrip(' ?').casefold() in text.casefold() for q,_ in cited):
@@ -226,6 +237,13 @@ async def generate_review(source):
     answers = [(q,a) for q,a in source['answers'].items() if informative(a)]
     if not answers:
         raise AIUnavailable('No professional answers available for AI review. Import an application with experience or skills answers first.',422)
+    # An isolated CEFR label is already a complete fact, with nothing else to synthesize.
+    if len(answers)==1:
+        q,a = answers[0]
+        if re.search('англій|англий|english',q,re.I) and re.fullmatch(r'[abcавс][12][+-]?',a,re.I):
+            level = a.upper().translate(str.maketrans('АВС','ABC'))
+            return Review(summary=f'Указан уровень английского {level}. В доступных ответах опыт работы не описан.',
+                          experience='', strengths=[], gaps=[], message_uk=DEFAULT_MESSAGE).model_dump()
     refs = {f'Q{i}':(q,a) for i,(q,a) in enumerate(answers,1)}
     payload = {'vacancy':source['vacancy'],'requirements':source['requirements'],
                'focus':source.get('focus',[]),'answers':refs}
