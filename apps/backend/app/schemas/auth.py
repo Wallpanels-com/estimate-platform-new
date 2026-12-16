@@ -30,6 +30,7 @@ class TokenResponse(BaseModel):
 
 
 class UserOut(BaseModel):
+    estimate_mode: Literal["create", "view"] | None = None
     id: uuid.UUID
     email: str
     name: str | None
@@ -80,6 +81,7 @@ PageKey = Literal["estimates", "quick_estimate", "price_book", "users", "trash",
 
 
 class UserCreate(PasswordInput):
+    estimate_mode: Literal["create", "view"] | None = None
     page_access: list[PageKey] = Field(default_factory=list, max_length=25)
 
     @field_validator("page_access")
@@ -114,6 +116,7 @@ class ProfileUpdate(BaseModel):
 
 
 class UserAccessUpdate(BaseModel):
+    estimate_mode: Literal["create", "view"] | None = None
     pages: list[PageKey] = Field(max_length=25)
     expected_updated_at: datetime
 
@@ -126,6 +129,8 @@ class UserAccessUpdate(BaseModel):
 
 
 class UserAccessOut(BaseModel):
+    studio_enabled: bool = False
+    estimate_mode: Literal["create", "view"] | None = None
     pages: list[PageKey]
     updated_at: datetime
     protected_owner: bool

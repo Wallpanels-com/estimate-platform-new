@@ -224,7 +224,7 @@ try {
     await act(async () => buttons(access)[0].click());
     for (let i = 0; i < 10 && !document.querySelector(".access-options"); i++)
       await act(async () => new Promise((r) => setTimeout(r, 10)));
-    const boxes = [...document.querySelectorAll(".access-options input")];
+    const boxes = [...document.querySelectorAll(".access-options input[type=checkbox]")];
     assert.equal(document.querySelector('.access-body > div'), null, 'Redundant identity block removed');
     assert.equal(document.querySelector('.access-body > .form-hint'), null, 'Redundant instructions removed');
     assert.equal(boxes.length, PAGES.length);
@@ -237,6 +237,10 @@ try {
     assert.ok(box("hr_workspace").indeterminate && !box("hr_preview_leave").checked);
     await act(async()=>box("hr_workspace").click());
     assert.ok(boxes.every(b=>b.checked));
+    const modes = [...document.querySelectorAll(".estimate-grants input[type=radio]")];
+    assert.ok(modes[1].checked);
+    await act(async()=>modes[0].click());
+    assert.ok(modes[0].checked && !modes[1].checked && !box("quick_estimate").checked && box("quick_estimate").disabled);
     await act(async () => boxes[2].click());
     assert.equal(boxes[2].checked, false);
     fail = true;
@@ -249,8 +253,8 @@ try {
     );
     assert.ok(document.querySelector("dialog"));
     assert.equal(
-      document.querySelectorAll(".access-options input:checked").length,
-      PAGES.length - 1,
+      document.querySelectorAll(".access-options input[type=checkbox]:checked").length,
+      PAGES.length - 2,
     );
     fail = false;
     await act(async () =>
@@ -261,6 +265,7 @@ try {
         ),
     );
     assert.equal(puts.length, 2);
+    assert.equal(puts.at(-1).estimate_mode, "view");
     assert.ok(!puts.at(-1).pages.includes("price_book"));
     assert.ok(puts.at(-1).pages.includes("sales_control"));
     assert.ok(puts.at(-1).pages.includes("payments"));
@@ -276,6 +281,7 @@ try {
     document.querySelector('input[name=email]').value = 'example.employee';
     document.querySelector('input[name=password]').value = 'SyntheticPassword123';
     await act(async () => document.querySelector('dialog form').dispatchEvent(new Event('submit', {bubbles:true,cancelable:true})));
+    assert.equal(creates.at(-1).estimate_mode,"view");
     assert.deepEqual(creates.at(-1).page_access, ['estimates','hr','hr_workspace','hr_preview_leave','employee_pilot','employee_pilot_tasks']);
     const remove = lang === 'ru' ? 'Удалить' : 'Delete';
     const cancel = lang === 'ru' ? 'Отмена' : 'Cancel';

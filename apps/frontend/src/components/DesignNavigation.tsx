@@ -33,14 +33,15 @@ export function WorkspaceLinks({
 }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
-  return canAccess(user, "hr_workspace") ? (
+  const workspace = canAccess(user, "hr_workspace");
+  return workspace || canAccess(user, "hr") ? (
     <NavLink
-      to="/hr-preview"
+      to={workspace ? "/hr-preview" : "/hr"}
       className={pathname === "/hr/staff" ? "active" : undefined}
     >
-      {(pathname.startsWith("/hr-preview") || pathname === "/hr/staff") && (
-        <Active />
-      )}
+      {(pathname.startsWith("/hr-preview") ||
+        pathname === "/hr/staff" ||
+        pathname === "/hr") && <Active />}
       <BriefcaseIcon size={19} />
       <Pair ru="HR отдел" en="HR team" />
       {pendingCount > 0 && <b className="studio-count">{pendingCount}</b>}

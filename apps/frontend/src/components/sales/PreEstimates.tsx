@@ -1,3 +1,4 @@
+import { useAuth } from "../../lib/auth";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -65,6 +66,7 @@ export function ImportNoteButton({
     onSuccess: () =>
       cache.invalidateQueries({ queryKey: ["sales", "preestimates"] }),
   });
+  if (useAuth().user?.estimate_mode === "view") return null;
   return (
     <div className="sales-import-action">
       <Button
@@ -188,6 +190,7 @@ function ImportCard({
   busy: boolean;
 }) {
   const s = useSalesText();
+  const viewer = useAuth().user?.estimate_mode === "view";
   const labels: Record<string, string> = {
     queued: s("В очереди", "Queued"),
     ready: s("Готов к проверке", "Ready for review"),
@@ -269,7 +272,7 @@ function ImportCard({
         {item.deleted && (
           <span>{s("Смета в корзине", "Estimate is in Trash")}</span>
         )}
-        {item.status === "error" && (
+        {!viewer && item.status === "error" && (
           <Button variant="secondary" disabled={busy} onClick={retry}>
             {s("Повторить", "Retry")}
           </Button>

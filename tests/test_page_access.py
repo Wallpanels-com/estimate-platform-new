@@ -105,6 +105,71 @@ class PageAccess(IsolatedAsyncioTestCase):
             with self.assertRaises(ValidationError): UserAccessUpdate(pages=pages,expected_updated_at=owner.updated_at)
 
 
+class EstimateRoles(IsolatedAsyncioTestCase):
+    async def test_viewer_reads_but_cannot_write_or_generate_exports(self):
+        person = user(['estimates', 'quick_estimate', 'trash', 'sales_control'])
+        person.estimate_mode = 'view'
+        person.studio_pilot = True
+        self.assertNotIn('quick_estimate', access.profile_pages(person))
+        db = O(execute=AsyncMock(return_value=O(first=lambda: O(type="pre", deleted_at=None))))
+        item = '/estimates/' + str(uuid.uuid4())
+        for path in ('/estimates', item, '/estimates/trash', '/estimates/managers',
+                     '/estimates/managers/photos', '/media/' + str(uuid.uuid4())):
+            await access.authorize_request(person, db, request(path))
+        for path, method in [
+            ('/estimates', 'POST'), (item, 'PATCH'), (item, 'DELETE'), (item+'/mode', 'POST'),
+            (item+'/restore', 'POST'), (item+'/duplicate', 'POST'), (item+'/permanent', 'DELETE'),
+            (item+'/line-items', 'POST'), (item+'/presentation-tax', 'GET'),
+            ('/pdf/'+str(uuid.uuid4())+'/download', 'GET'), ('/sales/preestimates/source', 'POST'),
+            ('/sales/preestimates/'+'a'*64+'/retry', 'POST'), ('/voice/parse', 'POST'),
+            ('/crm-reports', 'GET'), ('/users', 'GET')
+        ]:
+            with self.subTest(path=path), self.assertRaises(HTTPException) as denied:
+                await access.authorize_request(person, db, request(path, method, {'type': 'quick'}))
+            self.assertEqual(denied.exception.status_code, 403)
+
+    async def test_viewing_final_does_not_synchronize_or_save(self):
+        from app.api.v1 import estimates
+        person = user(['estimates'])
+        person.estimate_mode = 'view'
+        final = O(id=uuid.uuid4(), source_estimate_id=uuid.uuid4())
+        db = O(commit=AsyncMock())
+        with patch.object(estimates, 'load_estimate', AsyncMock(return_value=final)), \
+             patch.object(estimates, 'synchronize', AsyncMock()) as sync:
+            self.assertIs(await estimates.get_estimate(final.id, db, person), final)
+            sync.assert_not_awaited()
+            db.commit.assert_not_awaited()
+
+    async def test_studio_is_not_an_owner_grant_and_does_not_follow_names(self):
+        employee = user(['estimates'])
+        employee.studio_pilot = True
+        self.assertTrue(access.studio_enabled(employee))
+        self.assertFalse(access.can_use_owner_preview(employee))
+        self.assertFalse(access.is_access_manager(employee))
+        other = user(['estimates'])
+        other.name = employee.name
+        self.assertFalse(access.studio_enabled(other))
+        with self.assertRaises(HTTPException):
+            await access.authorize_request(other, None, request('/estimates/managers'))
+        employee.is_active = False
+        self.assertFalse(access.studio_enabled(employee))
+        employee.is_active = True
+        employee.deleted_at = datetime.now(timezone.utc)
+        self.assertFalse(access.studio_enabled(employee))
+
+    async def test_mode_only_changes_and_older_clients(self):
+        owner, person = user([]), user(['estimates'])
+        person.estimate_mode = 'create'
+        person.updated_at = datetime.now(timezone.utc)
+        db = O(execute=AsyncMock(return_value=O(scalar_one_or_none=lambda: person)), commit=AsyncMock())
+        with patch.object(access.settings, 'ACCESS_MANAGER_USER_ID', owner.id):
+            for value, expected in [('view','view'), (None,'view'), ('create','create')]:
+                data = UserAccessUpdate(pages=['estimates'], estimate_mode=value, expected_updated_at=person.updated_at)
+                saved = await users.update_user_access(person.id, data, db, owner)
+                self.assertEqual(saved['estimate_mode'], expected)
+                self.assertEqual(saved['pages'], ['estimates'])
+
+
 class ForeignZoneBoundary(IsolatedAsyncioTestCase):
     async def test_foreign_zone_cannot_be_written_through_an_allowed_estimate(self):
         from app.api.v1 import estimates

@@ -37,7 +37,8 @@ try {
   for (const width of [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 920 } });
     page.setDefaultTimeout(5200);
-    let owner = true,
+    let pilot = false,
+      owner = true,
       seen = false;
     const errors = [],
       writes = [],
@@ -70,11 +71,42 @@ try {
           role: "admin",
           name: "Person",
           workspace_preview_enabled: true,
-          studio_enabled: owner,
-          can_manage_access: true,
+          studio_enabled: owner || pilot,
+          estimate_mode: pilot ? "view" : "create",
+          can_manage_access: owner,
           hr_preview_sections: ["overview", "recruitment"],
           page_access: ["estimates"],
           onboarding_completed: true,
+        });
+      if (path === "/estimates/managers")
+        return respond(
+          [
+            "Alex Vega",
+            "Dana Lee",
+            "Paul Hill",
+            "Jane May",
+            "John King",
+            "New Manager",
+          ].map((name, i) => ({ id: String(i), name })),
+        );
+      if (path === "/estimates/managers/photos") return respond({});
+      if (path === "/estimates/e0")
+        return respond({
+          id: "e0",
+          title: "Project 0",
+          type: "final",
+          updated_at: person.updated_at,
+          final_total: "1200",
+          zones: [
+            {
+              id: "z",
+              label: "Kitchen",
+              subtotal: "1200",
+              line_items: [],
+              images: [],
+            },
+          ],
+          line_items: [],
         });
       if (path === "/estimates") {
         const names = [
@@ -162,7 +194,15 @@ try {
     await avatar("Alex Vega").waitFor();
     assert.equal(await avatar("Alex Vega").locator("small").innerText(), "2");
     assert.equal(await avatar("Dana Lee").locator("small").innerText(), "1");
-    assert.equal(await page.locator(".studio-all-people option").count(), 9);
+    assert.equal(await page.locator(".studio-all-people").count(), 0);
+    assert.equal(await page.locator(".person-filter").count(), 6);
+    assert.equal(await avatar("New Manager").locator("small").innerText(), "0");
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+      0,
+    );
     await avatar("Alex Vega").click();
     assert.deepEqual(await authors(2), ["Alex Vega", "Alex Vega"]);
     assert.ok(!new URL(page.url()).searchParams.has("page"));
@@ -175,17 +215,7 @@ try {
     assert.deepEqual(await authors(1), ["Dana Lee"]);
     await el(".people-reset").click();
     assert.equal((await authors(10)).length, 10);
-    const more = el(".studio-all-people .choice-trigger");
-    await more.click();
-    const box = el(".studio-all-people .studio-choice-search");
-    await box.fill("king");
-    await box.press("Escape");
-    assert.ok(
-      await more.evaluate((button) => document.activeElement === button),
-    );
-    await more.click();
-    await box.fill("king");
-    await box.press("Enter");
+    await avatar("John King").click();
     assert.deepEqual(await authors(1), ["John King"]);
     await avatar("John King").click();
     await authors(10);
@@ -259,6 +289,35 @@ try {
       0,
     );
     assert.ok(!requests.includes("/hr/recruitment/reply-counts"));
+    pilot = true;
+    await page.goto(origin.origin);
+    await avatar("Alex Vega").waitFor();
+    assert.equal(
+      await page
+        .locator(
+          ".row-actions button,.studio-head a[href='/users'], .studio-head a[href='/crm-reports']",
+        )
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.getByText("Новая смета", { exact: true }).count(),
+      0,
+    );
+    await el('a[href="/estimates/e0"]').click();
+    await el(".estimate-viewer section").waitFor();
+    assert.equal(
+      await page
+        .locator(".estimate-viewer input,.estimate-viewer button")
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+      0,
+    );
     assert.equal(writes.length, 1);
     assert.deepEqual(errors, []);
     console.log(

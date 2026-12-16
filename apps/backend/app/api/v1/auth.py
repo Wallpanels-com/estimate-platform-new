@@ -85,8 +85,8 @@ async def portal_exchange(data: PortalCode, db: AsyncSession = Depends(get_db)):
 
 def user_profile(user: User) -> UserOut:
     profile = UserOut.model_validate(user)
-    from app.services.page_access import allowed_pages, is_access_manager
-    profile.page_access = allowed_pages(user)
+    from app.services.page_access import profile_pages, is_access_manager, studio_enabled, estimate_mode
+    profile.page_access = profile_pages(user)
     profile.can_manage_access = is_access_manager(user)
     # Compatibility field for the released interface; not an authorization grant.
     profile.workspace_preview_enabled = bool(user.is_active and not getattr(user, "deleted_at", None))
@@ -96,7 +96,8 @@ def user_profile(user: User) -> UserOut:
     owner = can_use_owner_preview(user) and not getattr(user, "deleted_at", None)
     profile.crm_reports_enabled = owner
     # UI rollout only. Never use this field to authorize data access.
-    profile.studio_enabled = owner
+    profile.studio_enabled = studio_enabled(user)
+    profile.estimate_mode = estimate_mode(user)
     from app.services.page_access import can_view_hr_preview, HR_PREVIEW_SECTIONS
     profile.hr_preview_sections = [section for section in HR_PREVIEW_SECTIONS if can_view_hr_preview(user, section)]
     profile.hr_preview_team_enabled = settings.HR_PREVIEW_TEAM_ENABLED

@@ -10,7 +10,7 @@ from app.core.security import get_password_hash
 from app.models.user import User
 from app.schemas.auth import UserOut, UserCreate, UserUpdate, PasswordInput, UserAccessUpdate, UserAccessOut
 
-from app.services.page_access import require_manager, allowed_pages, is_access_manager, PAGES
+from app.services.page_access import require_manager, profile_pages, is_access_manager, PAGES, estimate_mode, studio_enabled
 
 router = APIRouter(prefix="/users", tags=["users"], dependencies=[Depends(get_current_user)])
 
@@ -30,6 +30,10 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), acto
     if (await db.execute(select(User).where(User.email == email))).scalar_one_or_none():
         raise HTTPException(409, "Email already registered.")
     user = User(email=email, name=data.name, role=data.role, page_access=list(data.page_access), password_hash=await run_in_threadpool(get_password_hash, data.password))
+    if 'estimates' in data.page_access:
+        user.estimate_mode = data.estimate_mode or 'view'
+    if user.estimate_mode == 'view':
+        user.page_access = [p for p in user.page_access if p != 'quick_estimate']
     db.add(user)
     await db.commit()
     return user
@@ -69,13 +73,19 @@ async def reset_password(user_id: uuid.UUID, data: PasswordInput, db: AsyncSessi
     await db.commit()
 
 
+def access_summary(user):
+    return {"pages": profile_pages(user), "estimate_mode": estimate_mode(user),
+            "studio_enabled": studio_enabled(user), "updated_at": user.updated_at,
+            "protected_owner": is_access_manager(user)}
+
+
 @router.get("/{user_id}/access", response_model=UserAccessOut)
 async def get_user_access(user_id: uuid.UUID, db: AsyncSession = Depends(get_db), actor: User = Depends(get_current_user)):
     require_manager(actor)
     user = await db.get(User, user_id, populate_existing=True, with_for_update=True)
     if not user or getattr(user, "deleted_at", None):
         raise HTTPException(404, "User not found.")
-    return {"pages": allowed_pages(user), "updated_at": user.updated_at, "protected_owner": is_access_manager(user)}
+    return access_summary(user)
 
 
 @router.put("/{user_id}/access", response_model=UserAccessOut)
@@ -88,11 +98,15 @@ async def update_user_access(user_id: uuid.UUID, data: UserAccessUpdate, db: Asy
         raise HTTPException(409, "This employee account changed. Reopen access settings and try again.")
     if is_access_manager(user) and set(data.pages) != set(PAGES):
         raise HTTPException(409, "The platform owner always retains access to all pages.")
-    user.page_access = list(data.pages)
+    if is_access_manager(user) and data.estimate_mode == 'view':
+        raise HTTPException(409, 'The platform owner retains full estimate access.')
+    # A client editing unrelated grants must never upgrade an existing viewer.
+    user.estimate_mode = (data.estimate_mode or estimate_mode(user) or 'view') if 'estimates' in data.pages else None
+    user.page_access = [p for p in data.pages if p != 'quick_estimate' or user.estimate_mode != 'view']
     from datetime import datetime, timezone
     user.updated_at = datetime.now(timezone.utc)
     await db.commit()
-    return {"pages": allowed_pages(user), "updated_at": user.updated_at, "protected_owner": is_access_manager(user)}
+    return access_summary(user)
 
 
 @router.delete("/{user_id}", status_code=204)

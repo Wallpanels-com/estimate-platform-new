@@ -290,3 +290,6 @@
 .access-options .hr2-access-children .access-option:hover {
   background: #f1f4f1;
 }
+
+.estimate-grants input[type=radio] {accent-color:var(--ink); width:16px; height:16px}
+.access-studio {display:block; width:fit-content;padding:4px 10px;border-radius:9px;background:#f8e8da;color:#874221}

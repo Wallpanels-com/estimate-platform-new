@@ -117,7 +117,7 @@ def colleague_handles(accounts):
             continue
         emails.add(_value(row, 'email').casefold())
         if _value(row, 'status').casefold() in ('active', 'paused'):
-            active[portrait_name(_value(row, 'name'))].append(contact_handle(row.get('phone')))
+            active[portrait_name(_value(row, 'name'))].append(contact_handle(row.get('telegram') or row.get('phone')))
     counts = Counter(portrait_name(name) for _, _, name in accounts)
     result, candidates = {}, {}
     for user_id, login, name in accounts:

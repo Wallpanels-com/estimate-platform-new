@@ -47,6 +47,11 @@ const code = {
 };
 const Onboarding = lazy(code.Onboarding);
 const Builder = lazy(code.Builder);
+const EstimateViewer = lazy(() => import("./pages/EstimateViewer"));
+function EstimateRoute() {
+  const { user } = useAuth();
+  return user?.estimate_mode === "view" ? <EstimateViewer /> : <Builder />;
+}
 const PriceBook = lazy(code.PriceBook);
 const QuickEstimate = lazy(code.QuickEstimate);
 const Staff = lazy(code.Staff);
@@ -221,7 +226,7 @@ function App() {
               }
             />
           </Route>
-          <Route path="estimates/:id" element={<Builder />} />
+          <Route path="estimates/:id" element={<EstimateRoute />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

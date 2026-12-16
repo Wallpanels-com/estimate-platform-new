@@ -35,6 +35,7 @@ export default function Users() {
   const [deleteError, setDeleteError] = useState("");
   const deleteLock = useRef(false);
   const [passwordUser, setPasswordUser] = useState<User | null>(null);
+  const [mode, setMode] = useState<"create" | "view">("view");
   const [newPages, setNewPages] = useState<PageKey[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -59,6 +60,7 @@ export default function Users() {
         await post("/users", {
           ...Object.fromEntries(form),
           page_access: newPages,
+          ...(newPages.includes("estimates") ? { estimate_mode: mode } : {}),
         });
       else if (editing)
         await patch(`/users/${editing.id}`, {
@@ -81,6 +83,7 @@ export default function Users() {
         return;
       }
       await client.invalidateQueries({ queryKey: ["me"] });
+      await client.invalidateQueries({ queryKey: ["estimate-managers"] });
       await client.invalidateQueries({ queryKey: ["team-users"] });
       setEditing(null);
       setPasswordUser(null);
@@ -126,6 +129,7 @@ export default function Users() {
           <Button
             variant="primary"
             onClick={() => {
+              setMode("view");
               setNewPages([]);
               setEditing("new");
             }}
@@ -250,6 +254,9 @@ export default function Users() {
                 client.setQueryData<User[]>(["team-users"], (rows) =>
                   rows?.filter((row) => row.id !== deletingUser.id),
                 );
+                await client.invalidateQueries({
+                  queryKey: ["estimate-managers"],
+                });
                 await client.invalidateQueries({ queryKey: ["team-users"] });
                 setDeletingUser(null);
               } catch (err) {
@@ -361,15 +368,15 @@ export default function Users() {
                   <section className="span-all access-create">
                     <h3>{t("Page access")}</h3>
                     <PageAccessOptions
+                      mode={mode}
+                      onMode={setMode}
                       pages={newPages}
                       onChange={setNewPages}
                       disabled={busy}
                     />
                     {!newPages.length && (
                       <p className="form-hint">
-                        {t(
-                          "Only shared tasks will be available.",
-                        )}
+                        {t("Only shared tasks will be available.")}
                       </p>
                     )}
                   </section>

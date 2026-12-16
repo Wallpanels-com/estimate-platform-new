@@ -32,16 +32,26 @@ export default function PageAccessOptions({
   pages,
   onChange,
   disabled = false,
+  mode,
+  onMode,
 }: {
   pages: PageKey[];
   onChange: (pages: PageKey[]) => void;
   disabled?: boolean;
+  mode: "create" | "view";
+  onMode: (mode: "create" | "view") => void;
 }) {
   const { t, language } = useI18n();
   const ru = language === "ru";
   function update(keys: PageKey[], checked: boolean) {
     const selected = new Set(pages);
     for (const key of keys) checked ? selected.add(key) : selected.delete(key);
+    if (keys.includes("estimates") && !checked) {
+      selected.delete("quick_estimate");
+      onMode("view");
+    }
+    if (selected.has("estimates") && mode === "view")
+      selected.delete("quick_estimate");
     for (const group of groups) {
       if (group.items.some((page) => selected.has(page.key)))
         selected.add(group.key);
@@ -52,10 +62,54 @@ export default function PageAccessOptions({
   return (
     <fieldset className="access-options" disabled={disabled}>
       <legend className="sr-only">{t("Available pages")}</legend>
-      {PAGES.filter((page) => !grouped.has(page.key)).map((page) => (
+      <div className="hr2-access-group estimate-grants">
+        <label className="access-option">
+          <input
+            type="checkbox"
+            checked={pages.includes("estimates")}
+            onChange={(e) => update(["estimates"], e.target.checked)}
+          />
+          <strong>{t("Estimates")}</strong>
+        </label>
+        {pages.includes("estimates") && (
+          <div className="hr2-access-children">
+            {(["view", "create"] as const).map((value) => (
+              <label key={value} className="access-option">
+                <input
+                  type="radio"
+                  name="estimate-mode"
+                  checked={mode === value}
+                  onChange={() => {
+                    onMode(value);
+                    if (value === "view")
+                      onChange(pages.filter((p) => p !== "quick_estimate"));
+                  }}
+                />
+                <span>
+                  {value === "view"
+                    ? ru
+                      ? "Только обзор"
+                      : "View only"
+                    : ru
+                      ? "Создавать сметы"
+                      : "Create estimates"}
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+      {PAGES.filter(
+        (page) => page.key !== "estimates" && !grouped.has(page.key),
+      ).map((page) => (
         <label className="access-option" key={page.key}>
           <input
             type="checkbox"
+            disabled={
+              page.key === "quick_estimate" &&
+              pages.includes("estimates") &&
+              mode === "view"
+            }
             checked={pages.includes(page.key)}
             onChange={(e) => update([page.key], e.target.checked)}
           />

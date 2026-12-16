@@ -12,6 +12,8 @@ type Access = {
   pages: PageKey[];
   updated_at: string;
   protected_owner: boolean;
+  estimate_mode?: "create" | "view" | null;
+  studio_enabled?: boolean;
 };
 export default function UserAccess({
   user,
@@ -69,13 +71,18 @@ function AccessForm({
   reload: () => void;
   onSaving: (busy: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const notify = useNotice();
   const client = useQueryClient();
+  const initialMode =
+    access.estimate_mode ??
+    (access.pages.includes("estimates") ? "create" : "view");
+  const [mode, setMode] = useState(initialMode);
   const [pages, setPages] = useState<PageKey[]>(access.pages);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const changed =
+    (pages.includes("estimates") && mode !== initialMode) ||
     pages.length !== access.pages.length ||
     pages.some((page) => !access.pages.includes(page));
   return (
@@ -90,9 +97,11 @@ function AccessForm({
             method: "PUT",
             body: JSON.stringify({
               pages,
+              ...(pages.includes("estimates") ? { estimate_mode: mode } : {}),
               expected_updated_at: access.updated_at,
             }),
           });
+          await client.invalidateQueries({ queryKey: ["estimate-managers"] });
           await client.invalidateQueries({ queryKey: ["team-users"] });
           await client.invalidateQueries({ queryKey: ["me"] });
           notify("Page access saved");
@@ -108,19 +117,24 @@ function AccessForm({
       <div className="modal-body access-body" aria-busy={busy}>
         {error ? <ErrorNotice retry={reload}>{error}</ErrorNotice> : null}
         <PageAccessOptions
+          mode={mode}
+          onMode={setMode}
           pages={pages}
           onChange={setPages}
           disabled={busy || access.protected_owner}
         />
+        {access.studio_enabled && (
+          <small className="access-studio">
+            {language === "ru" ? "Интерфейс Studio" : "Studio interface"}
+          </small>
+        )}
         {access.protected_owner ? (
           <p className="form-hint">
             {t("Your account always has access to all pages.")}
           </p>
         ) : !pages.length ? (
           <p className="form-hint">
-            {t(
-              "Only shared tasks will be available.",
-            )}
+            {t("Only shared tasks will be available.")}
           </p>
         ) : null}
       </div>

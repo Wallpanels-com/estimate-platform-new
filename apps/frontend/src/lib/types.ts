@@ -22,6 +22,7 @@ export interface User {
   agentation_enabled?: boolean;
   workspace_preview_enabled?: boolean;
   studio_enabled?: boolean;
+  estimate_mode?: "view" | "create" | null;
   page_access?: import("./access").PageKey[] | null;
   can_manage_access?: boolean;
 }

@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
 from app.models.recruitment import Mailbox, MailTemplate, Outgoing, CandidateMessage, Incoming
-from app.services.page_access import require_manager, is_access_manager, can_use_owner_preview
+from app.services.page_access import require_manager, is_access_manager
 from app.services.hr_mail_format import MailBody
 from app.services.hr_messages import check_shared, vacancy_letter, save_shared
 from app.services.recruitment import LINK, VACANCY, health, wait_for_feed, feeds
@@ -341,7 +341,8 @@ async def check_mail_transport():
 
 @router.get('/reply-counts')
 async def unread_counts(response: Response, user=Depends(get_current_user), db=Depends(get_db)):
-    if not can_use_owner_preview(user) or getattr(user, 'deleted_at', None):
+    from app.services.page_access import can_view_hr_preview, studio_enabled
+    if not can_view_hr_preview(user, 'recruitment') or not studio_enabled(user):
         raise HTTPException(403, 'Access denied')
     response.headers['Cache-Control'] = 'private, no-store'
     rows = await db.execute(

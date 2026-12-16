@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Response, APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete as sa_delete, func
 from sqlalchemy.orm import selectinload
@@ -15,6 +15,7 @@ from app.schemas.estimate import (
 )
 from app.api.deps import get_current_user
 from app.core.config import settings
+from app.services.page_access import estimate_mode, is_access_manager
 from app.services.estimate_branches import switch_mode, synchronize
 from pydantic import BaseModel, Field, StrictBool, ConfigDict, model_validator
 from app.services.final_zone_photos import select_photo
@@ -187,6 +188,42 @@ async def create_estimate(
     return await load_estimate(est.id, current_user, db)
 
 
+async def manager_accounts(db):
+    from sqlalchemy.orm import load_only
+    accounts = await db.scalars(select(User).options(load_only(
+        User.id, User.email, User.name, User.is_active, User.deleted_at, User.page_access,
+        User.estimate_mode, User.estimate_slot
+    )).where(User.is_active.is_(True), User.deleted_at.is_(None)))
+    creators = [u for u in accounts if u.name and estimate_mode(u) == 'create']
+    return sorted(creators, key=lambda u: (6 if is_access_manager(u) else u.estimate_slot or 7,
+                                           u.name.casefold(), str(u.id)))
+
+
+@router.get("/managers")
+async def estimate_managers(response: Response, db: AsyncSession = Depends(get_db),
+                            current_user: User = Depends(get_current_user)):
+    response.headers['Cache-Control'] = 'private, no-store'
+    return [{'id': str(u.id), 'name': u.name} for u in await manager_accounts(db)]
+
+
+@router.get("/managers/photos")
+async def manager_photos(response: Response, db: AsyncSession = Depends(get_db),
+                         current_user: User = Depends(get_current_user)):
+    from starlette.concurrency import run_in_threadpool
+    from app.services.employee_directory import colleague_handles
+    from app.services.hr_avatars import colleague_photos
+
+    response.headers['Cache-Control'] = 'private, no-store'
+    # Display aliases only. Never use a portrait match to grant access.
+    aliases = {1: 'Anna Volunets', 2: 'Daniela Kuts', 3: 'Giorgobiani Irakli',
+               5: 'Anton Kosariev'}
+    managers = await manager_accounts(db)
+    contacts = [(u.id, u.email, 'Dmytro Vorobiov' if is_access_manager(u) else aliases.get(u.estimate_slot, u.name))
+                for u in managers if u.estimate_slot != 4]  # initials only by request
+    handles = await run_in_threadpool(colleague_handles, contacts)
+    return await colleague_photos(handles)
+
+
 @router.get("/{estimate_id}", response_model=EstimateOut)
 async def get_estimate(
     estimate_id: uuid.UUID,
@@ -194,7 +231,7 @@ async def get_estimate(
     current_user: User = Depends(get_current_user),
 ):
     est = await load_estimate(estimate_id, current_user, db)
-    if est.source_estimate_id:
+    if est.source_estimate_id and estimate_mode(current_user) != "view":
         est = await synchronize(db, est)
         await db.commit()
         est = await load_estimate(est.id, current_user, db)

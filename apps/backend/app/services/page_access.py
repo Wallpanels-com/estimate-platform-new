@@ -125,6 +125,29 @@ def allowed_pages(user):
     return list(LEGACY_PAGES) if configured is None else effective_pages(configured)
 
 
+def estimate_mode(user):
+    if 'estimates' not in allowed_pages(user):
+        return None
+    if is_access_manager(user):
+        return 'create'
+    return getattr(user, 'estimate_mode', None) or 'create'  # legacy grants
+
+
+def profile_pages(user):
+    pages = allowed_pages(user)
+    if estimate_mode(user) == 'view':
+        return [p for p in pages if p != 'quick_estimate']
+    return pages
+
+
+def studio_enabled(user):
+    if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
+        return False
+    return can_use_owner_preview(user) or (
+        getattr(user, 'studio_pilot', False) is True and getattr(user, '_portal_profile', None) is None
+    )
+
+
 def require_manager(user):
     if not is_access_manager(user):
         raise HTTPException(403, 'Only the platform owner can manage employee accounts and access.')
@@ -146,6 +169,18 @@ async def authorize_request(user, db, request):
     """One boundary for every authenticated API, including media and exports."""
     path = request.url.path.removeprefix('/api/v1').rstrip('/')
     method = request.method
+    if path in ('/estimates/managers', '/estimates/managers/photos'):
+        require_any(user, 'estimates')
+        if not studio_enabled(user) or method != 'GET':
+            raise HTTPException(403, 'Manager filters are unavailable.')
+        return
+    if re.match(r'^/(estimates|pdf|documents|media|voice|sales/preestimates)(/|$)', path):
+        if estimate_mode(user) == 'view':
+            # Some export GETs create document versions. Only allow pure reads.
+            if method not in ('GET', 'HEAD') or not re.fullmatch(
+                r'/(estimates(/(trash|[0-9a-fA-F-]{36}))?|media/[0-9a-fA-F-]{36}|sales/preestimates(/.*)?)', path
+            ):
+                raise HTTPException(403, 'Your estimate access is view only.')
     if path == '/staff-office' or path.startswith('/staff-office/'):
         if not can_view_hr_preview(user, 'employees'):
             raise HTTPException(403, 'Нет доступа к сотрудникам.')

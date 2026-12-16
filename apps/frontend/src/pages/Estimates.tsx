@@ -14,7 +14,7 @@ import { useAuth } from "../lib/auth";
 import { canAccess } from "../lib/access";
 import Select from "../components/Select";
 import { useI18n } from "../lib/i18n";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useEffect, useDeferredValue, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -70,7 +70,46 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
     : !trash && ["pre", "final"].includes(params.get("type") || "")
       ? params.get("type")!
       : "all";
-  const authorKey = params.get("author") || "";
+  const viewer = user?.estimate_mode === "view";
+  const showManagers = studio && !trash;
+  const managers = useQuery({
+    queryKey: ["estimate-managers", user?.id],
+    queryFn: ({ signal }) =>
+      request<{ id: string; name: string }[]>("/estimates/managers", {
+        signal,
+      }),
+    enabled: showManagers,
+    staleTime: 15000,
+    refetchInterval: 60000,
+  });
+  const photos = useQuery({
+    queryKey: [
+      "estimate-managers",
+      user?.id,
+      "photos",
+      managers.data?.map((m) => m.id),
+    ],
+    queryFn: ({ signal }) =>
+      request<Record<string, string>>("/estimates/managers/photos", { signal }),
+    enabled: showManagers && !!managers.data?.length,
+    staleTime: 600000,
+    retry: false,
+  });
+  const selected = params.get("author") || "";
+  const authorKey =
+    studio &&
+    (!showManagers ||
+      (managers.data && !managers.data.some((m) => m.name === selected)))
+      ? ""
+      : selected;
+  useEffect(() => {
+    if (selected && !authorKey) {
+      const next = new URLSearchParams(params);
+      next.delete("author");
+      next.delete("page");
+      setParams(next, { replace: true });
+    }
+  }, [selected, authorKey, params, setParams]);
   const allManagers = language === "ru" ? "Все менеджеры" : "All managers";
   const searchTerm = useDeferredValue(search.trim().toLowerCase());
   const [create, setCreate] = useState<NewEstimateType | null>(null);
@@ -151,13 +190,6 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
       }
     }
   }
-  const shownAuthors = authors.slice(0, authors.length > 6 ? 5 : 6);
-  if (
-    authorKey &&
-    authors.includes(authorKey) &&
-    !shownAuthors.includes(authorKey)
-  )
-    shownAuthors.splice(shownAuthors.length - 1, 1, authorKey);
   function filter(key: string, value: string) {
     setParams(
       (p) => {
@@ -243,7 +275,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                   ) : null}
                 </>
               )}
-              <NewEstimateButton onSelect={setCreate} />
+              {!viewer && <NewEstimateButton onSelect={setCreate} />}
             </>
           ) : studio ? (
             <Link className="button secondary" to="/">
@@ -291,9 +323,13 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
           {studio ? (
             <>
               {" "}
-              {!trash && authors.length > 0 && (
+              {showManagers && !!managers.data?.length && (
                 <div
-                  className="register-people"
+                  className={
+                    managers.data.length > 6
+                      ? "register-people many-managers"
+                      : "register-people"
+                  }
                   role="group"
                   aria-label={t("Filter by author")}
                 >
@@ -312,11 +348,11 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                       </span>
                     </span>
                   </button>
-                  {shownAuthors.map((author) => (
+                  {managers.data.map(({ name: author, id }) => (
                     <button
                       className="person-filter"
                       data-tooltip={author}
-                      key={author}
+                      key={id}
                       type="button"
                       aria-label={author}
                       aria-pressed={authorKey === author}
@@ -324,34 +360,23 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                         filter("author", authorKey === author ? "" : author)
                       }
                     >
-                      <b>
-                        {author
-                          .trim()
-                          .split(/\s+/)
-                          .slice(0, 2)
-                          .map((v) => v[0])
-                          .join("")}
-                      </b>
+                      {photos.data?.[id]?.startsWith(
+                        "data:image/jpeg;base64,",
+                      ) ? (
+                        <img src={photos.data[id]} alt="" />
+                      ) : (
+                        <b>
+                          {author
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((v) => v[0])
+                            .join("")}
+                        </b>
+                      )}
                       <small>{authorCounts.get(author) ?? 0}</small>
                     </button>
                   ))}
-                  {authors.length > 6 && (
-                    <Select
-                      className="studio-all-people"
-                      aria-label={allManagers}
-                      value=""
-                      onChange={(e) => filter("author", e.target.value)}
-                    >
-                      <option value="">
-                        +{authors.length - shownAuthors.length}
-                      </option>
-                      {authors.map((name) => (
-                        <option value={name} key={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
                 </div>
               )}
             </>
@@ -476,9 +501,13 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
             </PopupDetails>
           )}
         </div>
+        {showManagers && managers.isError && (
+          <ErrorNotice retry={() => void managers.refetch()}>
+            {errorMessage(managers.error)}
+          </ErrorNotice>
+        )}
         {studio ? (
           <>
-            {" "}
             {filtered && (
               <div className="active-estimate-filters">
                 <span aria-live="polite">
@@ -524,7 +553,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                 <Button onClick={() => setParams(new URLSearchParams())}>
                   {t("Clear filters")}
                 </Button>
-              ) : !trash && !filtered ? (
+              ) : !viewer && !trash && !filtered ? (
                 <NewEstimateButton onSelect={setCreate} />
               ) : undefined
             }
@@ -533,9 +562,11 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               ? t("Try another client name or clear the filters.")
               : trash
                 ? t("Deleted estimates will appear here.")
-                : t(
-                    "Create an estimate, define your zones, and build the scope.",
-                  )}
+                : viewer
+                  ? null
+                  : t(
+                      "Create an estimate, define your zones, and build the scope.",
+                    )}
           </EmptyState>
         ) : (
           <div className="register-table">
@@ -559,7 +590,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               <span className="numeric">
                 {t(preview ? "Amount" : "Base total")}
               </span>
-              <span>{t("Actions")}</span>
+              <span>{!viewer && t("Actions")}</span>
             </div>
             {pageRows.map((e) => (
               <article className="estimate-row" key={e.id}>
@@ -662,7 +693,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                     : money(e.final_total)}
                 </strong>
                 <div className="row-actions">
-                  {trash ? (
+                  {viewer ? null : trash ? (
                     <>
                       <Button
                         variant="ghost"
@@ -749,7 +780,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
         </footer>
       </section>
       <ModalPresence>
-        {create ? (
+        {!viewer && create ? (
           <EstimateForm
             initialType={create}
             onClose={() => setCreate(null)}
@@ -762,7 +793,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
         ) : null}
       </ModalPresence>
       <ModalPresence>
-        {deleting ? (
+        {!viewer && deleting ? (
           <Confirm
             title={
               trash
