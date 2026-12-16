@@ -1328,6 +1328,7 @@ function Board({
                         {query.data.items.map((c, index) => (
                           <tr
                             key={c.id}
+                            data-has-reply={unreadById.has(c.id) || undefined}
                             className={c.priority ? "hr-priority" : ""}
                             onClick={(event) => {
                               if (
@@ -2010,13 +2011,17 @@ function CandidateCard({
               <>
                 {c.email && (
                   <span className="rc-identity">
-                    <Mail size={15} />
+                    <span className="contact-symbol mail">
+                      <Mail size={16} aria-hidden />
+                    </span>
                     <CopyContact value={c.email} kind="email" />
                   </span>
                 )}
                 {c.phone && (
                   <span className="rc-identity">
-                    <Phone size={15} />
+                    <span className="contact-symbol phone">
+                      <Phone size={15} fill="currentColor" aria-hidden />
+                    </span>
                     <CopyContact value={c.phone} kind="phone" />
                   </span>
                 )}
@@ -2418,23 +2423,34 @@ function CandidateCard({
 function CandidateContacts({ c }: { c: Candidate }) {
   return (
     <>
-      {" "}
-      <CopyContact
-        value={c.email}
-        kind="email"
-        className={
-          c.contact_flags.includes("email_ru") ? "hr-contact-review" : ""
-        }
-      />
-      <div className="hr-phone-row">
-        <CopyContact
-          value={c.phone}
-          kind="phone"
-          className={
-            c.contact_flags.includes("phone_plus7") ? "hr-contact-review" : ""
-          }
-        />
-      </div>
+      {c.email && (
+        <div className="candidate-contact-line">
+          <span className="contact-symbol mail">
+            <Mail size={13} aria-hidden />
+          </span>
+          <CopyContact
+            value={c.email}
+            kind="email"
+            className={
+              c.contact_flags.includes("email_ru") ? "hr-contact-review" : ""
+            }
+          />
+        </div>
+      )}
+      {c.phone && (
+        <div className="candidate-contact-line hr-phone-row">
+          <span className="contact-symbol phone">
+            <Phone size={12} fill="currentColor" aria-hidden />
+          </span>
+          <CopyContact
+            value={c.phone}
+            kind="phone"
+            className={
+              c.contact_flags.includes("phone_plus7") ? "hr-contact-review" : ""
+            }
+          />
+        </div>
+      )}
     </>
   );
 }

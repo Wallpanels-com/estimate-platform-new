@@ -1,8 +1,18 @@
-import { useStudio } from "./studioContext";
 import GmailConnect from "./GmailConnect";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Send, Check, Mail, FilePenLine } from "lucide-react";
+import {
+  ArrowUpRight,
+  Send,
+  Check,
+  Mail,
+  FilePenLine,
+  Paperclip,
+  X,
+  Download,
+  CheckCheck,
+  RefreshCw,
+} from "lucide-react";
 import { patch, post, request, errorMessage, download } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
@@ -163,6 +173,126 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
   );
 }
 
+function Conversation({
+  messages,
+  active,
+  ru,
+  sender,
+  name,
+  states,
+  read,
+  saveFile,
+}: {
+  messages: Message[];
+  active: boolean;
+  ru: boolean;
+  sender: string;
+  name: string;
+  states: Record<string, string>;
+  read: (id: string) => Promise<void>;
+  saveFile: (id: string, index: number, name: string) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [marking, setMarking] = useState<string | null>(null);
+  const last = messages.at(-1);
+  useEffect(() => {
+    const node = list.current;
+    if (!node || !active) return;
+    const firstUnread = node.querySelector<HTMLElement>('[data-unread="true"]');
+    node.scrollTop = firstUnread
+      ? firstUnread.offsetTop - 12
+      : node.scrollHeight;
+  }, [active, last?.id]);
+  if (!last) return null;
+  return (
+    <div
+      className="mail-conversation"
+      ref={list}
+      tabIndex={0}
+      role="region"
+      aria-label={ru ? "Переписка" : "Conversation"}
+    >
+      {messages.map((m) => {
+        const received = m.state === "received";
+        const unread = received && !m.seen;
+        const date = new Date(m.created_at);
+        return (
+          <article
+            key={(received ? "in" : "out") + m.id}
+            className="mail-entry"
+            data-direction={received ? "in" : "out"}
+            data-unread={unread}
+          >
+            <header>
+              <strong>{received ? name : m.actor || sender}</strong>
+              <time dateTime={m.created_at}>
+                {date.toLocaleString(ru ? "ru-RU" : "en-US", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+            </header>
+            <div className="mail-subject">
+              {m.subject || (ru ? "Без темы" : "No subject")}
+            </div>
+            {m.formatting?.length ? (
+              <RichText description={m.formatting} />
+            ) : (
+              <p dir="auto">{m.body}</p>
+            )}
+            {m.attachments?.map((f, i) => (
+              <span className="mail-file" key={i}>
+                <Paperclip size={15} />
+                {f.name} ({Math.ceil(f.size / 1024)} KB)
+              </span>
+            ))}
+            {m.files?.map((f, i) => (
+              <button
+                className="mail-file"
+                type="button"
+                key={i}
+                disabled={f.size > 20 * 1024 * 1024}
+                onClick={() => saveFile(m.id, i, f.name)}
+              >
+                <Download size={15} />
+                {f.name} ({Math.ceil(f.size / 1024)} KB)
+              </button>
+            ))}
+            {unread ? (
+              <button
+                type="button"
+                className="mail-read"
+                disabled={marking !== null}
+                onClick={async () => {
+                  setMarking(m.id);
+                  try {
+                    await read(m.id);
+                  } finally {
+                    setMarking(null);
+                  }
+                }}
+              >
+                <CheckCheck size={16} />
+                {ru ? "Отметить прочитанным" : "Mark as read"}
+              </button>
+            ) : (
+              !received && (
+                <footer data-state={m.state}>
+                  {m.state === "sent" && <Check size={14} />}
+                  {states[m.state]}
+                </footer>
+              )
+            )}
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
 export function MailTab({
   legacy,
   composeId,
@@ -187,7 +317,7 @@ export function MailTab({
   const { user } = useAuth(),
     notify = useNotice();
   const client = useQueryClient();
-  const studio = useStudio();
+
   const url = path + "/mail/" + c.id;
   const inbox = useQuery({
     queryKey: ["hr-mail", user?.id, c.id],
@@ -206,15 +336,14 @@ export function MailTab({
   const [busy, setBusy] = useState(false),
     [reconnect, setReconnect] = useState(false),
     [problem, setProblem] = useState(""),
-    [secret, setSecret] = useState(""),
-    [compose, setCompose] = useState(false);
+    [secret, setSecret] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
   const data = inbox.data;
   const [files, setFiles] = useState<File[]>([]);
   const usedInvite = useRef("");
   useEffect(() => {
     if (composeId) {
       setEdit(false);
-      setCompose(true);
     }
   }, [composeId]);
 
@@ -251,22 +380,50 @@ export function MailTab({
     s.replace(/\{(name|vacancy)\}/g, (_, field) =>
       field === "name" ? c.name : vacancy,
     );
+  const messages = [...(data?.items ?? []), ...(data?.replies ?? [])].sort(
+    (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at),
+  );
+  const previous = messages
+    .filter((m) => m.state === "sent" || m.state === "received")
+    .at(-1);
+  const replySubject = previous?.subject
+    ?.trim()
+    .replace(/^(?:(?:re|ответ|відповідь)\s*:\s*)+/i, "")
+    .trim();
   const body = data?.personal ?? (saved.body || (legacy ? "" : fallback));
   const personalized = formatted?.map((line) =>
     line
       .map((run) => ({ ...run, text: substitute(run.text) }))
       .filter((run) => run.text),
   );
-  const base: Letter = {
-    subject: substitute(saved.subject) || (legacy ? "" : vacancy),
-    body: personalized ? textOf(personalized) : substitute(body),
-    formatting: personalized,
-  };
+  const normalize = (v: string) => v.trim().replace(/\s+/g, " ");
+  const pendingText =
+    personal &&
+    !data.items.some(
+      (m) =>
+        m.state !== "failed" &&
+        normalize(m.body) === normalize(substitute(body)),
+    );
+  const base: Letter =
+    previous && !pendingText
+      ? {
+          subject: replySubject
+            ? ("Re: " + replySubject).slice(0, 240)
+            : vacancy,
+          body: "",
+        }
+      : {
+          subject:
+            previous && replySubject
+              ? ("Re: " + replySubject).slice(0, 240)
+              : substitute(saved.subject) || (legacy ? "" : vacancy),
+          body: personalized ? textOf(personalized) : substitute(body),
+          formatting: personalized,
+        };
   useEffect(() => {
     if (!active || !data || !invite || usedInvite.current === invite) return;
     usedInvite.current = invite;
     setEdit(false);
-    setCompose(true);
 
     setDraft((prev) => {
       const l = prev ?? base;
@@ -286,7 +443,6 @@ export function MailTab({
   useEffect(() => {
     if (offer && data) {
       setDraft({ subject: base.subject, body: offer });
-      setCompose(true);
       setEdit(false);
     }
   }, [offer, !!data]);
@@ -322,11 +478,10 @@ export function MailTab({
   )
     ? letter.formatting
     : null;
-  const normalize = (v: string) => v.trim().replace(/\s+/g, " ");
   const already = data.items.some(
     (m) =>
       m.state !== "failed" &&
-      m.recipient.toLowerCase() === c.email.toLowerCase() &&
+      m.recipient?.toLowerCase() === c.email.toLowerCase() &&
       normalize(m.body) === normalize(letter.body),
   );
   const states: Record<string, string> = ru
@@ -357,43 +512,37 @@ export function MailTab({
       setBusy(false);
     }
   }
-  const start =
-    compose ||
-    edit ||
-    (studio && (!!draft || files.length > 0)) ||
-    ((!studio || !data.replies?.length) &&
-      !data.items.some((x) => x.state !== "failed"));
   return (
     <section className="rc-mail" aria-busy={busy}>
-      {studio && (
-        <div className="studio-mail-status">
-          <strong>{ru ? "Переписка" : "Conversation"}</strong>
-          <span>
-            {data.inbox
-              ? ru
-                ? "Приём подключён"
-                : "Inbox connected"
-              : ru
-                ? "Приём не подключён"
-                : "Inbox disconnected"}
+      <div className="mail-toolbar">
+        <div className="mail-sender">
+          <span className="contact-symbol mail">
+            <Mail size={17} />
           </span>
+          <div>
+            <strong>{data.sender}</strong>
+            <small>
+              {data.inbox
+                ? ru
+                  ? "Приём подключён"
+                  : "Inbox connected"
+                : ru
+                  ? "Приём не подключён"
+                  : "Inbox disconnected"}
+            </small>
+          </div>
         </div>
-      )}
-      <div className="rc-row">
-        <span>
-          <Mail size={16} />
-          {data.sender} → {c.email || (ru ? "Нет адреса" : "Missing email")}
+        <div className="mail-controls">
           {data.connected && data.can_reconnect && (
-            <button
-              type="button"
-              className="rc-feed"
-              aria-expanded={reconnect}
+            <Button
               disabled={busy}
+              aria-expanded={reconnect}
               onClick={() => {
                 setSecret("");
                 setReconnect(!reconnect);
               }}
             >
+              <RefreshCw size={15} />
               {reconnect
                 ? ru
                   ? "Отмена"
@@ -401,27 +550,30 @@ export function MailTab({
                 : ru
                   ? "Переподключить Gmail"
                   : "Reconnect Gmail"}
-            </button>
+            </Button>
           )}
-        </span>
-        <Button
-          disabled={busy}
-          onClick={() => {
-            setProblem("");
-            setEdit(!edit);
-            if (!edit && !template)
-              setTemplate({ ...saved, revision: data.template?.revision ?? 0 });
-          }}
-        >
-          <FilePenLine size={15} />
-          {edit
-            ? ru
-              ? "К письму"
-              : "Compose"
-            : ru
-              ? "Изменить шаблон вакансии"
-              : "Job template"}
-        </Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setProblem("");
+              setEdit(!edit);
+              if (!edit && !template)
+                setTemplate({
+                  ...saved,
+                  revision: data.template?.revision ?? 0,
+                });
+            }}
+          >
+            <FilePenLine size={15} />
+            {edit
+              ? ru
+                ? "К письму"
+                : "Compose"
+              : ru
+                ? "Шаблон вакансии"
+                : "Job template"}
+          </Button>
+        </div>
       </div>
       {(!data.connected || reconnect) && (
         <details
@@ -502,25 +654,84 @@ export function MailTab({
           </div>
         </details>
       )}
-      {start ? (
-        <>
-          {edit && (
-            <span className="rc-hint">
-              {ru
-                ? "Для всех кандидатов этой вакансии. {name} — имя, {vacancy} — вакансия."
-                : "For this vacancy. Use {name} and {vacancy}."}
-            </span>
-          )}
-          <Field label={ru ? "Тема" : "Subject"}>
-            <input
-              value={letter.subject}
-              maxLength={240}
-              disabled={busy}
-              onChange={(e) => update({ subject: e.target.value })}
+      {!edit && (
+        <Conversation
+          messages={messages}
+          active={active}
+          ru={ru}
+          sender={data.sender}
+          name={c.name}
+          states={states}
+          read={async (id) => {
+            try {
+              await post(url + "/seen/" + id);
+              await Promise.all([
+                client.invalidateQueries({ queryKey: ["hr-replies"] }),
+                inbox.refetch(),
+              ]);
+            } catch (err) {
+              setProblem(errorMessage(err));
+            }
+          }}
+          saveFile={(id, i, name) =>
+            void download(url + "/files/" + id + "/" + i, name).catch((e) =>
+              setProblem(errorMessage(e)),
+            )
+          }
+        />
+      )}
+      <div
+        className="mail-compose"
+        ref={(node) => {
+          if (node) node.inert = busy;
+        }}
+      >
+        {!edit && (
+          <div className="mail-to">
+            <span>{ru ? "Кому" : "To"}</span>
+            <strong>{c.email || (ru ? "Нет адреса" : "Missing email")}</strong>
+          </div>
+        )}
+        {edit && (
+          <span className="rc-hint">
+            {ru
+              ? "Для всех кандидатов этой вакансии. {name} — имя, {vacancy} — вакансия."
+              : "For this vacancy. Use {name} and {vacancy}."}
+          </span>
+        )}
+        <Field label={ru ? "Тема" : "Subject"}>
+          <input
+            value={letter.subject}
+            maxLength={240}
+            disabled={busy}
+            onChange={(e) => update({ subject: e.target.value })}
+          />
+        </Field>
+        {legacy ? (
+          <Field
+            label={
+              edit
+                ? ru
+                  ? "Шаблон письма"
+                  : "Template"
+                : ru
+                  ? "Сообщение"
+                  : "Message"
+            }
+          >
+            <textarea
+              rows={7}
+              maxLength={15000}
+              value={letter.body}
+              onChange={(e) =>
+                update({ body: e.target.value, formatting: null })
+              }
             />
           </Field>
-          {legacy ? (
-            <Field
+        ) : (
+          <Suspense fallback={<Loading />}>
+            <RichTextEditor
+              mail
               label={
                 edit
                   ? ru
@@ -530,316 +741,218 @@ export function MailTab({
                     ? "Сообщение"
                     : "Message"
               }
-            >
-              <textarea
-                rows={7}
-                maxLength={15000}
-                value={letter.body}
-                onChange={(e) =>
-                  update({ body: e.target.value, formatting: null })
+              key={
+                String(edit) +
+                ":" +
+                (edit
+                  ? (template?.revision ?? data.template?.revision)
+                  : data.template?.revision) +
+                ":" +
+                data.draft_revision
+              }
+              value={letter.formatting ?? asLines(letter.body)}
+              onChange={(formatting) =>
+                update({ formatting, body: textOf(formatting) })
+              }
+              setLinkOpen={setLinkOpen}
+            />
+          </Suspense>
+        )}
+        {!edit && (
+          <div className="mail-attachments">
+            <input
+              type="file"
+              multiple
+              hidden
+              ref={fileInput}
+              disabled={busy}
+              onChange={(e) => {
+                const selected = [
+                  ...files,
+                  ...Array.from(e.target.files ?? []),
+                ];
+                e.target.value = "";
+                if (
+                  selected.length > 5 ||
+                  selected.some((f) => !f.size || f.name.length > 180) ||
+                  selected.reduce((size, f) => size + f.size, 0) >
+                    8 * 1024 * 1024
+                ) {
+                  setProblem(
+                    ru
+                      ? "До 5 непустых файлов, всего до 8 МБ. Проверьте размер и имя."
+                      : "Choose up to 5 non-empty files, 8 MB total. Check file names.",
+                  );
+                  return;
                 }
-              />
-            </Field>
-          ) : (
-            <Suspense fallback={<Loading />}>
-              <RichTextEditor
-                mail
-                label={
-                  edit
-                    ? ru
-                      ? "Шаблон письма"
-                      : "Template"
-                    : ru
-                      ? "Сообщение"
-                      : "Message"
-                }
-                key={
-                  String(edit) +
-                  ":" +
-                  (edit
-                    ? (template?.revision ?? data.template?.revision)
-                    : data.template?.revision) +
-                  ":" +
-                  data.draft_revision
-                }
-                value={letter.formatting ?? asLines(letter.body)}
-                onChange={(formatting) =>
-                  update({ formatting, body: textOf(formatting) })
-                }
-                setLinkOpen={setLinkOpen}
-              />
-            </Suspense>
-          )}
-          {!edit && (
-            <Field
-              label={
-                ru
-                  ? "Вложения · до 5 файлов, всего 8 МБ"
-                  : "Attachments · up to 5 files, 8 MB total"
+                setFiles(selected);
+                setProblem("");
+              }}
+            />
+            <Button disabled={busy} onClick={() => fileInput.current?.click()}>
+              <Paperclip size={16} />
+              {ru ? "Прикрепить файл" : "Attach file"}
+            </Button>
+            <small>
+              {ru ? "До 5 файлов, всего 8 МБ" : "Up to 5 files, 8 MB total"}
+            </small>
+            {files.map((file, i) => (
+              <button
+                type="button"
+                key={i}
+                className="mail-file"
+                disabled={busy}
+                aria-label={(ru ? "Убрать " : "Remove ") + file.name}
+                onClick={() => {
+                  setFiles(files.filter((_, index) => index !== i));
+                  setProblem("");
+                }}
+              >
+                {file.name}
+                <X size={15} />
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="rc-row mail-actions">
+          {edit ? (
+            <Button
+              variant="primary"
+              busy={busy}
+              disabled={
+                linkOpen || !letter.subject.trim() || !letter.body.trim()
+              }
+              onClick={() =>
+                void run(async () => {
+                  if (
+                    !window.confirm(
+                      ru
+                        ? "Заменить сообщение для всех кандидатов этой вакансии, включая личные варианты? Письма не отправятся."
+                        : "Replace all messages for this vacancy, including personal drafts? No emails will be sent.",
+                    )
+                  )
+                    return;
+                  await post(path + "/template/" + c.vacancy_id, {
+                    subject: letter.subject,
+                    body: letter.body,
+                    formatting: formatPayload,
+                    revision:
+                      template?.revision ?? data.template?.revision ?? 0,
+                  });
+                  void client.invalidateQueries({
+                    queryKey: ["hr-outreach"],
+                  });
+                  void client.invalidateQueries({
+                    queryKey: ["hr-vacancies"],
+                  });
+                  await inbox.refetch();
+                  if (!previous) setDraft(null);
+                  setTemplate(null);
+                  setEdit(false);
+                  notify(ru ? "Шаблон сохранён" : "Template saved");
+                })
               }
             >
-              <input
-                type="file"
-                multiple
-                disabled={busy}
-                onChange={(e) => {
-                  const selected = Array.from(e.target.files || []);
-                  if (
-                    selected.length > 5 ||
-                    selected.some((f) => !f.size || f.name.length > 180) ||
-                    selected.reduce((size, f) => size + f.size, 0) >
-                      8 * 1024 * 1024
-                  ) {
-                    e.target.value = "";
-                    setFiles([]);
-                    setProblem(
-                      ru
-                        ? "Проверьте размер и количество файлов."
-                        : "Check file count and size.",
-                    );
-                  } else {
-                    setFiles(selected);
-                    setProblem("");
-                  }
-                }}
-              />
-            </Field>
-          )}
-          {!edit && files.length > 0 && (
-            <div className="rc-hint">
-              {files.map((f) => f.name).join(" · ")}
-            </div>
-          )}
-          <div className="rc-row">
-            {edit ? (
+              {ru
+                ? "Сохранить для всех по вакансии"
+                : "Save for all candidates in this vacancy"}
+            </Button>
+          ) : (
+            <>
+              {!legacy && (
+                <div className="rc-mail-tools">
+                  <Button
+                    disabled={busy || !letter.body.trim()}
+                    onClick={async () => {
+                      try {
+                        await copyOutreach(letter.body);
+                        notify(ru ? "Текст скопирован" : "Text copied");
+                      } catch {
+                        setProblem(
+                          ru ? "Не удалось скопировать" : "Could not copy",
+                        );
+                      }
+                    }}
+                  >
+                    {ru ? "Скопировать текст" : "Copy text"}
+                  </Button>
+                  <Button
+                    disabled={
+                      busy ||
+                      linkOpen ||
+                      !letter.body.trim() ||
+                      (personal && unchanged) ||
+                      !!letter.body.match(/\/interview#/i)
+                    }
+                    onClick={() =>
+                      void run(async () => {
+                        await patch(path + "/message/" + c.id, {
+                          scope: "candidate",
+                          body: letter.body,
+                          formatting: formatPayload,
+                          template_revision: data.template?.revision ?? 0,
+                          revision: data.draft_revision,
+                        });
+                        notify(
+                          ru
+                            ? "Текст сохранён для кандидата"
+                            : "Message saved for candidate",
+                        );
+                      })
+                    }
+                  >
+                    {ru ? "Сохранить текст" : "Save text"}
+                  </Button>
+                </div>
+              )}
+              <span className="rc-hint">
+                {already
+                  ? ru
+                    ? "Это письмо уже есть в истории"
+                    : "Already in history"
+                  : null}
+              </span>
               <Button
                 variant="primary"
                 busy={busy}
                 disabled={
-                  linkOpen || !letter.subject.trim() || !letter.body.trim()
+                  linkOpen ||
+                  !data.connected ||
+                  !c.email ||
+                  already ||
+                  !letter.subject.trim() ||
+                  !letter.body.trim() ||
+                  normalize(letter.body) === normalize(substitute(empty.body))
                 }
                 onClick={() =>
                   void run(async () => {
-                    if (
-                      !window.confirm(
-                        ru
-                          ? "Заменить сообщение для всех кандидатов этой вакансии, включая личные варианты? Письма не отправятся."
-                          : "Replace all messages for this vacancy, including personal drafts? No emails will be sent.",
-                      )
-                    )
-                      return;
-                    await post(path + "/template/" + c.vacancy_id, {
+                    await post(url, {
                       subject: letter.subject,
                       body: letter.body,
                       formatting: formatPayload,
-                      revision:
-                        template?.revision ?? data.template?.revision ?? 0,
+                      recipient: c.email,
+                      attachments: await Promise.all(files.map(encoded)),
+                      version: c.version,
                     });
-                    void client.invalidateQueries({
-                      queryKey: ["hr-outreach"],
+                    setFiles([]);
+                    setDraft({
+                      subject: letter.subject.match(/^re:/i)
+                        ? letter.subject
+                        : ("Re: " + letter.subject).slice(0, 240),
+                      body: "",
                     });
-                    void client.invalidateQueries({
-                      queryKey: ["hr-vacancies"],
-                    });
-                    await inbox.refetch();
-                    setDraft(null);
-                    setTemplate(null);
-                    setEdit(false);
-                    notify(ru ? "Шаблон сохранён" : "Template saved");
+                    notify(ru ? "Письмо отправлено" : "Sent");
                   })
                 }
               >
-                {ru
-                  ? "Сохранить для всех по вакансии"
-                  : "Save for all candidates in this vacancy"}
+                <Send size={15} />
+                {ru ? "Отправить" : "Send"}
               </Button>
-            ) : (
-              <>
-                {!legacy && (
-                  <div className="rc-mail-tools">
-                    <Button
-                      disabled={busy || !letter.body.trim()}
-                      onClick={async () => {
-                        try {
-                          await copyOutreach(letter.body);
-                          notify(ru ? "Текст скопирован" : "Text copied");
-                        } catch {
-                          setProblem(
-                            ru ? "Не удалось скопировать" : "Could not copy",
-                          );
-                        }
-                      }}
-                    >
-                      {ru ? "Скопировать текст" : "Copy text"}
-                    </Button>
-                    <Button
-                      disabled={
-                        busy ||
-                        linkOpen ||
-                        !letter.body.trim() ||
-                        (personal && unchanged) ||
-                        !!letter.body.match(/\/interview#/i)
-                      }
-                      onClick={() =>
-                        void run(async () => {
-                          await patch(path + "/message/" + c.id, {
-                            scope: "candidate",
-                            body: letter.body,
-                            formatting: formatPayload,
-                            template_revision: data.template?.revision ?? 0,
-                            revision: data.draft_revision,
-                          });
-                          notify(
-                            ru
-                              ? "Текст сохранён для кандидата"
-                              : "Message saved for candidate",
-                          );
-                        })
-                      }
-                    >
-                      {ru
-                        ? "Сохранить текст для кандидата"
-                        : "Save text for candidate"}
-                    </Button>
-                  </div>
-                )}
-                <span className="rc-hint">
-                  {already
-                    ? ru
-                      ? "Это письмо уже есть в истории"
-                      : "Already in history"
-                    : null}
-                </span>
-                <Button
-                  variant="primary"
-                  busy={busy}
-                  disabled={
-                    linkOpen ||
-                    !data.connected ||
-                    !c.email ||
-                    already ||
-                    !letter.subject.trim() ||
-                    !letter.body.trim() ||
-                    normalize(letter.body) === normalize(substitute(empty.body))
-                  }
-                  onClick={() =>
-                    void run(async () => {
-                      await post(url, {
-                        subject: letter.subject,
-                        body: letter.body,
-                        formatting: formatPayload,
-                        recipient: c.email,
-                        attachments: await Promise.all(files.map(encoded)),
-                        version: c.version,
-                      });
-                      setFiles([]);
-                      setCompose(false);
-                      setDraft(null);
-                      notify(ru ? "Письмо отправлено" : "Sent");
-                    })
-                  }
-                >
-                  <Send size={15} />
-                  {ru ? "Отправить" : "Send"}
-                </Button>
-              </>
-            )}
-          </div>
-        </>
-      ) : (
-        <div>
-          <Button
-            onClick={() => {
-              setDraft(already ? { subject: base.subject, body: "" } : base);
-              setCompose(true);
-            }}
-          >
-            {ru ? "Новое письмо" : "New message"}
-          </Button>
+            </>
+          )}
         </div>
-      )}
-      {problem && <ErrorNotice>{problem}</ErrorNotice>}
-      {studio && !data.items.length && !data.replies?.length && (
-        <p className="rc-hint">
-          {ru ? "История писем пока пуста" : "No messages yet"}
-        </p>
-      )}
-      <div className="rc-thread">
-        {[...data.items, ...(data.replies || [])]
-          .sort(
-            (a, b) =>
-              (studio ? -1 : 1) *
-              (Date.parse(a.created_at) - Date.parse(b.created_at)),
-          )
-          .map((m) => (
-            <details
-              key={m.id}
-              className={m.state === "received" ? "rc-received" : "rc-sent"}
-              onToggle={(e) => {
-                if (e.currentTarget.open && m.state === "received" && !m.seen)
-                  void post(url + "/seen/" + m.id)
-                    .then(() => {
-                      void client.invalidateQueries({
-                        queryKey: ["hr-replies"],
-                      });
-                      void inbox.refetch();
-                    })
-                    .catch((err) => setProblem(errorMessage(err)));
-              }}
-            >
-              {studio ? (
-                <summary className="studio-envelope">
-                  <span data-direction={m.state}>
-                    {m.state === "received" && !m.seen
-                      ? ru
-                        ? "Новое"
-                        : "New"
-                      : states[m.state]}
-                  </span>
-                  <strong>
-                    {m.subject || (ru ? "Без темы" : "No subject")}
-                  </strong>
-                  <time dateTime={m.created_at}>{when(m.created_at)}</time>
-                </summary>
-              ) : (
-                <summary>
-                  {m.state === "received" && !m.seen && (
-                    <b>{ru ? "Новое · " : "New · "}</b>
-                  )}
-                  {m.state === "sent" && <Check size={14} />} {states[m.state]}{" "}
-                  · {when(m.created_at)} · {m.subject}
-                </summary>
-              )}
-              <span className="rc-hint">
-                {m.actor} → {m.recipient}
-              </span>
-              {m.formatting ? (
-                <RichText description={m.formatting} />
-              ) : (
-                <p>{m.body}</p>
-              )}
-              {m.attachments?.map((f, i) => (
-                <span key={i} className="rc-hint">
-                  {f.name} · {Math.ceil(f.size / 1024)} KB
-                </span>
-              ))}
-              {m.files?.map((file, i) => (
-                <Button
-                  key={i}
-                  disabled={file.size > 20 * 1024 * 1024}
-                  onClick={() =>
-                    void download(
-                      url + "/files/" + m.id + "/" + i,
-                      file.name,
-                    ).catch((e) => setProblem(errorMessage(e)))
-                  }
-                >
-                  {file.name} · {Math.ceil(file.size / 1024)} KB
-                </Button>
-              ))}
-            </details>
-          ))}
       </div>
+      {problem && <ErrorNotice>{problem}</ErrorNotice>}
     </section>
   );
 }

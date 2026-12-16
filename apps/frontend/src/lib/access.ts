@@ -63,6 +63,7 @@ export const PAGES = [
   { key: "users", label: "Access", path: "/users" },
   { key: "hr", label: "HR department old", path: "/hr" },
   { key: "sales_control", label: "Sales Control", path: "/sales-control" },
+  { key: "crm_reports", label: "CRM reports", path: "/crm-reports" },
   { key: "payments", label: "Payments", path: "/payments" },
   { key: "trash", label: "Trash", path: "/trash" },
   { key: "hr_workspace", label: "HR department", path: "/hr-preview" },
@@ -72,6 +73,7 @@ export const PAGES = [
 ] as const;
 export type PageKey = (typeof PAGES)[number]["key"];
 type Grants = {
+  crm_reports_enabled?: boolean;
   page_access?: readonly string[] | null;
   can_manage_access?: boolean;
   hr_preview_sections?: readonly string[];
@@ -87,6 +89,7 @@ export function employeeAllowed(user: Grants | undefined, section?: string) {
   return section ? sections.includes(section) : sections.length > 0;
 }
 export function canAccess(user: Grants | undefined, page: PageKey) {
+  if (page === "crm_reports") return user?.crm_reports_enabled === true;
   if (page === "employee_pilot") return employeeAllowed(user);
   if (page.startsWith("employee_pilot_"))
     return employeeAllowed(user, page.slice("employee_pilot_".length));

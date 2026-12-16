@@ -11,7 +11,7 @@ HR_PREVIEW_SECTIONS = ('overview', 'recruitment', 'employees', 'leave', 'documen
 HR_PREVIEW_PAGES = ('hr_workspace', *(f'hr_preview_{section}' for section in HR_PREVIEW_SECTIONS))
 EMPLOYEE_SECTIONS = ('overview', 'leave', 'tasks', 'documents', 'onboarding', 'profile')
 EMPLOYEE_PAGES = ('employee_pilot', *(f'employee_pilot_{s}' for s in EMPLOYEE_SECTIONS))
-PAGES = (*LEGACY_PAGES, 'hr', 'sales_control', 'payments', *HR_PREVIEW_PAGES, *EMPLOYEE_PAGES)
+PAGES = (*LEGACY_PAGES, 'hr', 'sales_control', 'crm_reports', 'payments', *HR_PREVIEW_PAGES, *EMPLOYEE_PAGES)
 
 
 def effective_pages(grants):
@@ -141,11 +141,19 @@ def profile_pages(user):
 
 
 def studio_enabled(user):
+    """Appearance only. Page and owner permissions remain independent."""
+    return bool(getattr(user, 'is_active', False) and not getattr(user, 'deleted_at', None))
+
+
+def can_view_crm_reports(user):
     if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
         return False
-    return can_use_owner_preview(user) or (
-        getattr(user, 'studio_pilot', False) is True and getattr(user, '_portal_profile', None) is None
-    )
+    if can_use_owner_preview(user):
+        return True
+    identity = getattr(user, '_portal_profile', None)
+    if identity is not None:
+        return identity.get('module') in (None, 'estimating') and 'crm_reports' in effective_pages(identity.get('pages'))
+    return 'crm_reports' in effective_pages(getattr(user, 'page_access', None))
 
 
 def require_manager(user):
@@ -171,7 +179,7 @@ async def authorize_request(user, db, request):
     method = request.method
     if path in ('/estimates/managers', '/estimates/managers/photos'):
         require_any(user, 'estimates')
-        if not studio_enabled(user) or method != 'GET':
+        if method != 'GET':
             raise HTTPException(403, 'Manager filters are unavailable.')
         return
     if re.match(r'^/(estimates|pdf|documents|media|voice|sales/preestimates)(/|$)', path):
@@ -238,7 +246,7 @@ async def authorize_request(user, db, request):
             raise HTTPException(405, 'Payments is read-only.')
         return
     if path == '/crm-reports' or path.startswith('/crm-reports/'):
-        if not can_use_owner_preview(user) or getattr(user, 'deleted_at', None):
+        if not can_view_crm_reports(user):
             raise HTTPException(403, 'Private CRM reports.')
         if method not in ('GET', 'HEAD'):
             raise HTTPException(405, 'Read only.')

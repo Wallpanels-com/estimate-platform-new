@@ -135,7 +135,8 @@ Only report an inability when the answer explicitly says so. No extrapolation fr
 Every item has text (one sentence under 200 characters) and refs (only its supporting IDs).
 Use [] for unsupported sections. No headings, labels, ID codes in prose, question wording,
 interview prompts, semicolons, lists of nouns or repetition. Do not turn drafting into 3D modeling. Never infer missing facts, dates, total tenure,
-levels or tools. Preserve negation, ranges and qualifiers. Absent evidence is not a limitation.
+levels or tools. Preserve negation, ranges and qualifiers. A tool mentioned only in a question
+or job description is not a skill. Separate tools actually used from tools explicitly not used. Absent evidence is not a limitation.
 Do not include contact or personal details, scores, recommendations or hiring decisions."""
 
 # The editable vacancy and candidate templates live separately from the review.
@@ -148,11 +149,14 @@ DEFAULT_MESSAGE = ('Вітаю!\nМене звати {{recruiter_name}}, я ре
 SECTIONS = ('summary', 'experience', 'strengths', 'gaps')
 # Keep numerical qualifications and specific tools tied to the cited answers.
 DETAIL = re.compile(
-    r'\b(?:[abc][12](?!\w)[+−-]?|\d+(?:[.,]\d+)?[%+]?|autocad|archicad|revit|'
-    r'sketchup|solidworks|excel|photoshop|bluebeam|navisworks|salesforce|b2b|b2c|bim)\b[+%]?', re.I)
+    r'\b(?:[abc][12]\b[+−-]?|\d+(?:[.,]\d+)?\b[%+]?|(?:autocad|archicad|revit|'
+    r'sketchup|solidworks|excel|photoshop|bluebeam|navisworks|salesforce|b2b|b2c|bim|'
+    r'crm|figma|blender|3ds\s*max|jira|python|hubspot|rhino|illustrator|indesign)\b)', re.I)
 EXPLICIT_LIMIT = re.compile(
     r"\b(?:нет|ні|не|немає|нема|никогда|ніколи|без|отсутств\w*|відсут\w*|"
-    r"no|not|never|cannot|can't|don't|without|unable)\b", re.I)
+    r"no|not|never|cannot|can't|don't|without|unable)\b"
+    r"(?!\s+(?:менее|меньше|менше|более|больше|більше|только|лише|тільки|only|less|more)\b)", re.I)
+CLAUSE = re.compile(r'[;!?\n]|(?<!\d)[.,]|\b(?:но|але|однако|but|however|а)\b', re.I)
 UNSUITABLE = re.compile(
     r'[?？@]|https?://|\bQ\d+\b|\b(?:у вас|вы (?:работали|владеете)|балл\w*|'
     r'рекомендую|рекомендуется|пригласить|отклонить|отказат\w*)\b|/100\b',re.I)
@@ -167,8 +171,28 @@ def review_schema(refs):
 
 
 def details_in(text):
-    normalized = text.casefold().translate(str.maketrans('авс','abc')).replace(',','.')
-    return {m[0] for m in DETAIL.finditer(normalized)}
+    normalized = re.sub(r'\b[авс](?=[12]\b)', lambda m: m[0].translate(str.maketrans('авс','abc')), text.casefold())
+    return {m[0].replace(',','.').replace(' ','') for m in DETAIL.finditer(normalized)}
+
+
+def supported_point(key, text, answers):
+    # Check each explicit tool/level in its own clause. "Excel, but not Revit"
+    # cannot substantiate a strength in Revit or a gap in Excel.
+    clauses = [part.strip() for answer in answers for part in CLAUSE.split(answer) if part.strip()]
+    positive, negative = set(), set()
+    for clause in clauses:
+        (negative if EXPLICIT_LIMIT.search(clause) else positive).update(details_in(clause))
+    if key == 'gaps' and (len(answers) != 1 or not EXPLICIT_LIMIT.search(answers[0]) or not EXPLICIT_LIMIT.search(text)):
+        return False
+    if key == 'strengths' and (EXPLICIT_LIMIT.search(text) or len(answers) != 1):
+        return False
+    if not EXPLICIT_LIMIT.search(text) and all(EXPLICIT_LIMIT.search(c) for c in clauses):
+        return False
+    for clause in CLAUSE.split(text):
+        evidence = negative if EXPLICIT_LIMIT.search(clause) else positive
+        if not details_in(clause) <= evidence:
+            return False
+    return True
 
 
 def review_content(selection, refs):
@@ -189,12 +213,7 @@ def review_content(selection, refs):
                     or SENSITIVE.search(text) or BLOCK.search(text) or not informative(text)):
                 continue
             cited = [refs[i] for i in dict.fromkeys(item['refs'])]
-            answers = ' '.join(a for _,a in cited)
-            if key=='gaps' and (len(cited)!=1 or not EXPLICIT_LIMIT.search(answers)):
-                continue
-            if key=='strengths' and all(a.strip(' .').casefold() in ('нет','ні','no') for _,a in cited):
-                continue
-            if not details_in(text) <= details_in(answers):
+            if not supported_point(key, text, [a for _,a in cited]):
                 continue
             if any(len(q)>14 and q.rstrip(' ?').casefold() in text.casefold() for q,_ in cited):
                 continue
@@ -231,10 +250,27 @@ def review_content(selection, refs):
                   strengths=strengths,gaps=gaps,message_uk=DEFAULT_MESSAGE).model_dump()
 
 
+def compact_answers(answers):
+    """Preserve original citations and distinct questions with identical short answers."""
+    seen, facts, result = set(), set(), []
+    for question, answer in answers.items():
+        if not informative(answer):
+            continue
+        q = ' '.join(question.casefold().split()).rstrip(' ?.:')
+        a = ' '.join(answer.casefold().split()).rstrip(' .;')
+        extracted = re.fullmatch(r'(?:анкета|cv) · \d+', q)
+        if (q, a) in seen or (extracted and a in facts):
+            continue
+        seen.add((q, a))
+        facts.add(a)
+        result.append((question, answer))
+    return result
+
+
 async def generate_review(source):
     if not settings.GROQ_API_KEY:
         raise AIUnavailable('HR AI is not configured. Contact Dmitry.')
-    answers = [(q,a) for q,a in source['answers'].items() if informative(a)]
+    answers = compact_answers(source['answers'])
     if not answers:
         raise AIUnavailable('No professional answers available for AI review. Import an application with experience or skills answers first.',422)
     # An isolated CEFR label is already a complete fact, with nothing else to synthesize.
@@ -245,14 +281,14 @@ async def generate_review(source):
             return Review(summary=f'Указан уровень английского {level}. В доступных ответах опыт работы не описан.',
                           experience='', strengths=[], gaps=[], message_uk=DEFAULT_MESSAGE).model_dump()
     refs = {f'Q{i}':(q,a) for i,(q,a) in enumerate(answers,1)}
-    payload = {'vacancy':source['vacancy'],'requirements':source['requirements'],
+    payload = {'vacancy':source['vacancy'],'requirements':' '.join(source['requirements'].split()),
                'focus':source.get('focus',[]),'answers':refs}
     schema = review_schema(refs)
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(24,connect=5),follow_redirects=False) as client:
             r = await client.post('https://api.groq.com/openai/v1/chat/completions',
                 headers={'Authorization':'Bearer '+settings.GROQ_API_KEY},json={
-                'model':settings.HR_AI_MODEL,'temperature':0,'max_completion_tokens':1900,'reasoning_effort':'low',
+                'model':settings.HR_AI_MODEL,'temperature':0,'max_completion_tokens':1200 if len(answers)<=3 and sum(len(a) for _,a in answers)<500 else 1750,'reasoning_effort':'low',
                 'messages':[{'role':'system','content':SYSTEM},{'role':'user','content':json.dumps(payload,ensure_ascii=False,separators=(',',':'))}],
                 'response_format':{'type':'json_schema','json_schema':{'name':'hr_review','strict':True,'schema':schema}}
             })
@@ -294,7 +330,10 @@ def present_review(content, candidate, job):
         content['experience'] = ' · '.join([duration,*roles[:3]])
 
     strengths = [item for item in content.get('strengths',[])
-                 if informative(item['answer']) and informative(item['text'])]
+                 if informative(item['answer']) and informative(item['text'])
+                 and supported_point('strengths', item['text'], [item['answer']])]
+    content['gaps'] = [item for item in content.get('gaps', [])
+                       if supported_point('gaps', item['text'], [item['answer']])]
     drawings = evidence.get('drawings',{})
     if drawings.get('short')=='practice':
         from app.services.hr_evidence import drawing_evidence

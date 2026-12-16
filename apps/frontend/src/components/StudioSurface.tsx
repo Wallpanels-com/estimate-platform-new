@@ -10,7 +10,9 @@ import base from "../portal-design.css?inline";
 import theme from "../studio.css?inline";
 import recruitment from "../pages/studio-recruitment.css?inline";
 
-const styles = [base, theme, recruitment, calendar].join("\n");
+import mail from "../pages/studio-mail.css?inline";
+
+const styles = [base, theme, recruitment, calendar, mail].join("\n");
 // The style node belongs to this authenticated route tree only. Even global
 // dialog and popover rules disappear on sign-out or an account change.
 export default function StudioSurface() {

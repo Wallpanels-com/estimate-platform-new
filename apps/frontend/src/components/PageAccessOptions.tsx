@@ -100,20 +100,23 @@ export default function PageAccessOptions({
         )}
       </div>
       {PAGES.filter(
-        (page) => page.key !== "estimates" && !grouped.has(page.key),
+        (page) =>
+          !["estimates", "quick_estimate", "hr"].includes(page.key) &&
+          !grouped.has(page.key),
       ).map((page) => (
         <label className="access-option" key={page.key}>
           <input
             type="checkbox"
-            disabled={
-              page.key === "quick_estimate" &&
-              pages.includes("estimates") &&
-              mode === "view"
-            }
             checked={pages.includes(page.key)}
             onChange={(e) => update([page.key], e.target.checked)}
           />
-          <span>{t(page.label)}</span>
+          <span>
+            {page.key === "crm_reports"
+              ? ru
+                ? "Отчёты CRM"
+                : "CRM reports"
+              : t(page.label)}
+          </span>
         </label>
       ))}
       {groups.map((group) => {

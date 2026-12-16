@@ -224,14 +224,15 @@ try {
     await act(async () => buttons(access)[0].click());
     for (let i = 0; i < 10 && !document.querySelector(".access-options"); i++)
       await act(async () => new Promise((r) => setTimeout(r, 10)));
+    const visiblePages = PAGES.filter(p=>!["quick_estimate","hr"].includes(p.key));
     const boxes = [...document.querySelectorAll(".access-options input[type=checkbox]")];
     assert.equal(document.querySelector('.access-body > div'), null, 'Redundant identity block removed');
     assert.equal(document.querySelector('.access-body > .form-hint'), null, 'Redundant instructions removed');
-    assert.equal(boxes.length, PAGES.length);
+    assert.equal(boxes.length, visiblePages.length);
     assert.ok(boxes.every((b) => b.checked));
-    const box = key => boxes[PAGES.findIndex(p=>p.key===key)];
+    const box = key => boxes[visiblePages.findIndex(p=>p.key===key)];
     await act(async()=>box("hr_workspace").click());
-    assert.ok(!box("hr_preview_leave").checked && box("hr").checked);
+    assert.ok(!box("hr_preview_leave").checked && box("crm_reports").checked);
     assert.ok(box("employee_pilot").checked && box("employee_pilot_leave").checked);
     await act(async()=>box("hr_preview_overview").click());
     assert.ok(box("hr_workspace").indeterminate && !box("hr_preview_leave").checked);
@@ -240,9 +241,9 @@ try {
     const modes = [...document.querySelectorAll(".estimate-grants input[type=radio]")];
     assert.ok(modes[1].checked);
     await act(async()=>modes[0].click());
-    assert.ok(modes[0].checked && !modes[1].checked && !box("quick_estimate").checked && box("quick_estimate").disabled);
-    await act(async () => boxes[2].click());
-    assert.equal(boxes[2].checked, false);
+    assert.ok(modes[0].checked && !modes[1].checked && !box("quick_estimate") && !box("hr"));
+    await act(async () => box("price_book").click());
+    assert.equal(box("price_book").checked, false);
     fail = true;
     await act(async () =>
       document
@@ -254,7 +255,7 @@ try {
     assert.ok(document.querySelector("dialog"));
     assert.equal(
       document.querySelectorAll(".access-options input[type=checkbox]:checked").length,
-      PAGES.length - 2,
+      visiblePages.length - 1,
     );
     fail = false;
     await act(async () =>
@@ -269,20 +270,23 @@ try {
     assert.ok(!puts.at(-1).pages.includes("price_book"));
     assert.ok(puts.at(-1).pages.includes("sales_control"));
     assert.ok(puts.at(-1).pages.includes("payments"));
+    assert.ok(puts.at(-1).pages.includes("hr"));
+    assert.ok(puts.at(-1).pages.includes("crm_reports"));
+    assert.ok(!puts.at(-1).pages.includes("quick_estimate"));
     assert.equal(puts.at(-1).expected_updated_at, "v1");
     await act(async () => buttons(lang === "ru" ? "Добавить сотрудника" : "Add employee")[0].click());
     const creationBoxes = [...document.querySelectorAll(".access-create input[type=checkbox]")];
-    assert.equal(creationBoxes.length, PAGES.length);
+    assert.equal(creationBoxes.length, visiblePages.length);
     assert.ok(creationBoxes.every(b => !b.checked));
-    await act(async () => { creationBoxes[0].click(); creationBoxes[PAGES.findIndex(p => p.key === 'hr')].click(); });
-    await act(async()=>creationBoxes[PAGES.findIndex(p=>p.key==='employee_pilot_tasks')].click());
-    await act(async()=>creationBoxes[PAGES.findIndex(p=>p.key==='hr_preview_leave')].click());
+    await act(async () => { creationBoxes[0].click(); creationBoxes[visiblePages.findIndex(p => p.key === 'crm_reports')].click(); });
+    await act(async()=>creationBoxes[visiblePages.findIndex(p=>p.key==='employee_pilot_tasks')].click());
+    await act(async()=>creationBoxes[visiblePages.findIndex(p=>p.key==='hr_preview_leave')].click());
     document.querySelector('input[name=name]').value = 'Example Employee';
     document.querySelector('input[name=email]').value = 'example.employee';
     document.querySelector('input[name=password]').value = 'SyntheticPassword123';
     await act(async () => document.querySelector('dialog form').dispatchEvent(new Event('submit', {bubbles:true,cancelable:true})));
     assert.equal(creates.at(-1).estimate_mode,"view");
-    assert.deepEqual(creates.at(-1).page_access, ['estimates','hr','hr_workspace','hr_preview_leave','employee_pilot','employee_pilot_tasks']);
+    assert.deepEqual(creates.at(-1).page_access, ['estimates','crm_reports','hr_workspace','hr_preview_leave','employee_pilot','employee_pilot_tasks']);
     const remove = lang === 'ru' ? 'Удалить' : 'Delete';
     const cancel = lang === 'ru' ? 'Отмена' : 'Cancel';
     await act(async () => buttons(remove)[0].click());

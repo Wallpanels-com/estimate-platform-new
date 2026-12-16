@@ -12,7 +12,7 @@ const person = {
   id: "applicant",
   name: "Morgan Fields",
   email: "candidate@example.test",
-  phone: "",
+  phone: "+1 212 555 0158",
   vacancy_id: "v0",
   answers: {},
   channel: "manual",
@@ -34,7 +34,7 @@ const jobs = Array.from({ length: 11 }, (_, i) => ({
   updated_at: person.updated_at,
 }));
 try {
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 1280, 1024, 768, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 920 } });
     page.setDefaultTimeout(5200);
     let pilot = false,
@@ -71,7 +71,7 @@ try {
           role: "admin",
           name: "Person",
           workspace_preview_enabled: true,
-          studio_enabled: owner || pilot,
+          studio_enabled: true,
           estimate_mode: pilot ? "view" : "create",
           can_manage_access: owner,
           hr_preview_sections: ["overview", "recruitment"],
@@ -144,6 +144,12 @@ try {
           limit: 50,
         });
       if (path.endsWith("/feed")) return respond({ cursor: "", feeds: {} });
+      if (path.endsWith("/recruitment/google"))
+        return respond({
+          oauth_ready: true,
+          google_connected: true,
+          inbox: true,
+        });
       if (path.endsWith("/reply-counts"))
         return respond(
           seen
@@ -151,7 +157,7 @@ try {
             : [
                 {
                   candidate: person.id,
-                  name: person.name,
+                  name: person.name + " | Дизайн інтер’єру Київ",
                   vacancy: "v0",
                   count: 1,
                 },
@@ -163,7 +169,18 @@ try {
           sender: "hr@example.test",
           inbox: true,
           connected: true,
-          items: [],
+          can_reconnect: true,
+          items: [
+            {
+              id: "sent",
+              state: "sent",
+              body: "Welcome",
+              subject: "Invitation",
+              created_at: "2020-01-01T00:00:00Z",
+              actor: "HR",
+              recipient: person.email,
+            },
+          ],
           replies: [
             {
               id: "m1",
@@ -202,8 +219,8 @@ try {
       await avatar("Anthony Philipson").locator("b").innerText(),
       "AP",
     );
-    for (const viewport of width === 1440
-      ? [1100, 1321, 1440]
+    for (const viewport of width >= 768
+      ? [1100, 1321, width]
       : [320, 601, 768, 390]) {
       await page.setViewportSize({ width: viewport, height: 920 });
       const overlapping = await page.evaluate(() => {
@@ -269,6 +286,58 @@ try {
     await go();
     await el(".studio-reply").waitFor();
     assert.equal(await el(".studio-reply").innerText(), "1");
+    const capture = async (name) => {
+      await page.waitForFunction(() => document.fonts.status === "loaded");
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+        0,
+        name,
+      );
+      if (process.env.STUDIO_SHOTS)
+        await page.screenshot({
+          animations: "disabled",
+          path: "/tmp/qa" + name + width + ".png",
+        });
+    };
+    await el("tr[data-has-reply] .studio-reply").waitFor();
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(
+          document.querySelector("tr[data-has-reply] td:nth-child(2)"),
+        ).backgroundColor === "rgb(239, 250, 244)",
+    );
+    const badges =
+      '.studio-head a[href="/hr-preview"] .studio-count,.design-tabs a[href="/hr-preview/recruitment"] .studio-count';
+    assert.deepEqual(await page.locator(badges).allTextContents(), ["1", "1"]);
+    const notice = el(".rc-unread .choice-trigger");
+    await notice.press("ArrowDown");
+    await el(".studio-notifications .choice-menu:popover-open").waitFor();
+    assert.equal(
+      await page.locator(".studio-notifications [role=option]").count(),
+      1,
+    );
+    assert.equal(
+      await page.locator(".candidate-contact-line .contact-symbol").count(),
+      2,
+    );
+    await capture("menu");
+    const option = el(".studio-notifications [role=option]");
+    assert.ok(
+      await option.evaluate(
+        (e) =>
+          e.scrollWidth <= e.clientWidth &&
+          e.getBoundingClientRect().right <= innerWidth,
+      ),
+    );
+
+    await key("Escape");
+    assert.ok(await notice.evaluate((e) => document.activeElement === e));
+    await page.getByRole("button", { name: "Почта HR" }).click();
+    await el(".mailbox-grid").waitFor();
+    await capture("settings");
+    await key("Escape");
     const vacancy = el(".rc-vacancies .choice-trigger");
     await vacancy.press("ArrowDown");
     await el(".studio-choice-search").fill("Architect");
@@ -299,15 +368,38 @@ try {
       await el(".rc-unread .choice-trigger").click();
       await page.getByRole("option", { name: /Morgan/ }).click();
     } else await el(".studio-reply").click();
-    await el(".studio-envelope").waitFor();
+    await el(".mail-read").waitFor();
+    assert.deepEqual(await page.locator(".mail-subject").allTextContents(), [
+      "Invitation",
+      "Reply",
+    ]);
+    assert.equal(
+      await el(".mail-compose input:not([type=file])").inputValue(),
+      "Re: Reply",
+    );
+    await el(".rc-mail .ProseMirror").waitFor();
+    await capture("conversation");
+    assert.ok(
+      await el(".mail-conversation").evaluate(
+        (e) => e.scrollWidth <= e.clientWidth,
+      ),
+    );
+    await el(".mail-attachments .button").scrollIntoViewIfNeeded();
+    await capture("compose");
     assert.deepEqual(writes, []);
-    await el(".studio-envelope").click();
+    await el(".mail-read").click();
     await el(".studio-reply").waitFor({ state: "detached" });
     assert.deepEqual(writes, [
       ["POST", "/hr/recruitment/mail/applicant/seen/m1"],
     ]);
-    await page.getByRole("button", { name: "Новое письмо" }).click();
-    await el(".rc-mail input[type=file]").waitFor();
+    assert.equal(await page.locator(badges).count(), 0);
+    await el(".rc-mail input[type=file]").setInputFiles({
+      name: "test.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("test"),
+    });
+    await el(".mail-attachments .mail-file").click();
+    assert.equal(await page.locator(".mail-attachments .mail-file").count(), 0);
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,
@@ -327,15 +419,17 @@ try {
         new StorageEvent("storage", { key: "wallpanels.token" }),
       );
     });
-    await el(".app-nav").waitFor();
+    await el(".studio-head").waitFor();
     await el(".hr-name").waitFor();
+    await page.waitForFunction(
+      () => !document.querySelector(".studio-head a[href='/users']"),
+    );
+    assert.equal(await page.locator(".studio-reply").count(), 0);
+    assert.ok(requests.includes("/hr/recruitment/reply-counts"));
     assert.equal(
-      await page
-        .locator("[data-portal-design],.studio-head,.studio-reply")
-        .count(),
+      await page.getByRole("button", { name: "Почта HR" }).count(),
       0,
     );
-    assert.ok(!requests.includes("/hr/recruitment/reply-counts"));
     pilot = true;
     await page.goto(origin.origin);
     await avatar("Alex Vega").waitFor();

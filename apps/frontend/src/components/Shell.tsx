@@ -1,5 +1,6 @@
 import { useStudio } from "./studioContext";
 import { DesignHeader } from "./DesignNavigation";
+import { HRCounts, useReplyCounts } from "./ReplyNotice";
 import { useHRTeam } from "../lib/useHRTeam";
 import { useEmployeePilot } from "../lib/useEmployeePilot";
 import { useQueryClient } from "@tanstack/react-query";
@@ -54,6 +55,12 @@ export default function Shell() {
   const client = useQueryClient();
   useEmployeePilot({ watch: true });
   const { pendingCount } = useHRTeam(true);
+  const replies = useReplyCounts(
+    studio && canAccess(user, "hr_preview_recruitment") ? user?.id : undefined,
+    true,
+  );
+  const mail =
+    replies.data?.reduce((total, item) => total + item.count, 0) ?? 0;
   const warmPayments = () => {
     if (!user?.workspace_preview_enabled || !canAccess(user, "payments"))
       return;
@@ -174,7 +181,10 @@ export default function Shell() {
         {t("Skip to content")}
       </a>
       {studio ? (
-        <DesignHeader pendingCount={pendingCount} warmPayments={warmPayments} />
+        <DesignHeader
+          pendingCount={pendingCount + mail}
+          warmPayments={warmPayments}
+        />
       ) : (
         <aside className="app-nav">
           <div className="nav-brand">
@@ -342,9 +352,11 @@ export default function Shell() {
         </aside>
       )}
       <main id="main-content" className="main-page">
-        <Suspense fallback={<Loading />}>
-          <Outlet />
-        </Suspense>
+        <HRCounts.Provider value={{ mail, leave: pendingCount }}>
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
+        </HRCounts.Provider>
       </main>
     </div>
   );

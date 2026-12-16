@@ -1,0 +1,398 @@
+body[data-portal-design="studio"] {
+  .choice-menu [role="option"] {
+    min-height: 38px;
+    padding: 9px 12px;
+    gap: 12px;
+    line-height: 1.4;
+    border-radius: 10px;
+    & + [role="option"] {
+      margin-block-start: 4px;
+    }
+    > span:first-child {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    > svg {
+      flex: none;
+    }
+  }
+  .rc-board .choice .choice-menu .rc-count {
+    flex: none;
+    width: auto;
+    min-width: 25px;
+    height: 24px;
+    padding: 2px 7px;
+    border-radius: 12px;
+    background: #f3ece5;
+    color: #754127;
+  }
+  .rc-board .studio-notifications .choice-menu {
+    padding: 8px;
+    [role="option"] {
+      padding: 12px 14px;
+    }
+    [role="option"][data-active="true"] {
+      background: #faf6f2;
+    }
+    .reply-person {
+      display: grid;
+      gap: 4px;
+      text-align: left;
+    }
+    .reply-person strong {
+      font-weight: 550;
+      color: var(--ink);
+    }
+    .reply-person small {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .rc-count {
+      background: #d9f3e6;
+      color: #185b42;
+    }
+  }
+  .design-tabs a:has(.studio-count) {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .design-tabs .studio-count {
+    position: static;
+    min-width: 19px;
+    width: auto;
+    padding-inline: 5px;
+  }
+  .main-page
+    .rc-board.hrp-workspace
+    .hr-board
+    .hr-table
+    tbody
+    tr[data-has-reply] {
+    --unread: #effaf4;
+    &:hover {
+      --unread: #e4f6ec;
+    }
+    background: var(--unread);
+    > td:nth-child(n) {
+      background: var(--unread);
+    }
+    @container (width >= 1020px) {
+      > td:first-child {
+        box-shadow: inset 3px 0 #3a936a;
+      }
+    }
+    @container (width < 1020px) {
+      border-radius: 12px;
+      padding-inline: 10px;
+    }
+  }
+  .rc-board .hr-table .studio-reply {
+    background: #d1efdf;
+    color: #12563c;
+  }
+  .rc-board .hr-table .studio-reply:hover {
+    background: #bee6d1;
+  }
+  .hr-table .candidate-contact-line {
+    display: grid;
+    grid-template-columns: 19px minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+    .contact-symbol {
+      width: 19px;
+      height: 19px;
+      border-radius: 6px;
+    }
+    .hr-copy-contact {
+      justify-self: start;
+      text-align: left;
+      min-width: 0;
+    }
+    & + .candidate-contact-line {
+      margin-top: 5px;
+    }
+  }
+  .contact-symbol {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    color: white;
+    background: linear-gradient(#449ef9, #1468d8);
+    &.phone {
+      background: linear-gradient(#39ca76, #199c50);
+    }
+    svg {
+      color: white;
+      stroke: currentColor;
+    }
+    &.phone svg {
+      fill: currentColor;
+    }
+  }
+  .mail-sender,
+  .mail-toolbar,
+  .mail-controls,
+  .mail-attachments,
+  .mail-to,
+  .mail-file,
+  .mail-read {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mail-sender {
+    overflow-wrap: anywhere;
+  }
+  .mail-sender .contact-symbol {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
+  .mail-sender small {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+  }
+  dialog.modal.rc-google-dialog {
+    width: min(530px, calc(100vw - 24px));
+    .modal-body {
+      padding: 0;
+    }
+    .rc-google {
+      padding: 16px clamp(16px, 4vw, 26px) 24px;
+    }
+  }
+  .rc-google {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    .mail-sender strong {
+      font-size: 17px;
+      font-weight: 600;
+    }
+    p {
+      font-size: 13px;
+      line-height: 1.5;
+      margin: 0;
+    }
+    .mailbox-grid {
+      display: grid;
+      gap: 14px;
+      background: #f8f6f4;
+      padding: 16px;
+      border-radius: 16px;
+    }
+    .mailbox-grid div,
+    .mailbox-grid span {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .mailbox-grid div {
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .mailbox-grid span {
+      font-size: 14px;
+    }
+    .mailbox-grid svg {
+      flex: none;
+    }
+    .mailbox-grid [data-on] {
+      font-size: 13px;
+      font-weight: 550;
+      color: #94481e;
+    }
+    .mailbox-grid [data-on="true"] {
+      color: #196348;
+    }
+    .mailbox-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .mailbox-actions .button {
+      padding-inline: 10px;
+      min-height: 42px;
+      font-size: 13px;
+      white-space: normal;
+    }
+    .mailbox-actions .button.primary {
+      background: var(--ink);
+      color: white;
+    }
+  }
+  dialog.modal.rc-profile .rc-mail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    .mail-toolbar {
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .mail-controls,
+    .mail-attachments,
+    .mail-actions {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .mail-controls .button,
+    .mail-attachments .button {
+      font-size: 13px;
+      min-height: 36px;
+      padding: 7px 12px;
+    }
+    .mail-conversation {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+      max-height: clamp(220px, 35vh, 400px);
+      overflow: auto;
+      overscroll-behavior: contain;
+      background: #f7f5f2;
+      border-radius: 18px;
+      padding: 16px;
+    }
+    .mail-entry {
+      flex: none;
+      align-self: flex-start;
+      max-width: 86%;
+      width: fit-content;
+      min-width: 0;
+      background: white;
+      padding: 13px 16px;
+      border-radius: 16px 16px 16px 4px;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      line-height: 1.5;
+      &[data-direction="out"] {
+        align-self: flex-end;
+        border-radius: 16px 16px 4px;
+        background: #fce6d5;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        gap: 4px 20px;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      header strong {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      time,
+      footer {
+        font-size: 12px;
+        color: #706052;
+      }
+      .mail-subject {
+        font-weight: 600;
+        margin-top: 8px;
+      }
+      p {
+        white-space: pre-wrap;
+        margin: 4px 0 0;
+        color: var(--ink);
+      }
+      footer {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        justify-content: flex-end;
+        margin-top: 6px;
+      }
+      footer[data-state="failed"] {
+        color: #942e21;
+      }
+      .mail-file {
+        margin-top: 6px;
+      }
+    }
+    .mail-read,
+    .mail-file {
+      font: 500 13px/1.4 var(--font-ui);
+      border: 0;
+      max-width: 100%;
+      text-align: left;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: #ffffffad;
+      color: #553c2e;
+      overflow-wrap: anywhere;
+      svg {
+        flex: none;
+      }
+    }
+    button:is(.mail-read, .mail-file) {
+      cursor: pointer;
+    }
+    button:is(.mail-read, .mail-file):hover {
+      text-decoration: underline;
+    }
+    .mail-read {
+      background: #eaf7f0;
+      color: #176042;
+      margin-top: 10px;
+    }
+    .mail-compose {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    .mail-to,
+    .mail-attachments small {
+      font-size: 13px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .mail-to strong {
+      font-weight: 500;
+    }
+    .mail-attachments input[hidden] {
+      display: none;
+    }
+    .mail-attachments .mail-file {
+      background: #f7f4f1;
+    }
+    .task-writing .ProseMirror {
+      min-height: 88px;
+      max-height: 240px;
+      overflow: auto;
+    }
+  }
+  @media (max-width: 600px) {
+    .rc-google .mailbox-actions {
+      grid-template-columns: 1fr;
+    }
+    .rc-google .mailbox-grid {
+      padding: 12px;
+    }
+    .rc-google .mailbox-grid span {
+      font-size: 12px;
+      gap: 5px;
+    }
+    dialog.modal.rc-profile .rc-mail {
+      .mail-entry {
+        max-width: 96%;
+        padding: 10px 12px;
+      }
+      .mail-conversation {
+        padding: 10px;
+      }
+      .mail-controls .button,
+      .mail-actions .button {
+        white-space: normal;
+        height: auto;
+        max-width: 100%;
+      }
+    }
+  }
+}

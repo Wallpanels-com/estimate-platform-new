@@ -17,6 +17,25 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('English level',source['answers']);self.assertIn('Опыт работы',source['answers'])
         old=fingerprint(source);c.notes='Changed note';c.phone='changed';self.assertEqual(old,fingerprint(source_data(c,v)))
         v.description='New requirements';self.assertNotEqual(old,fingerprint(source_data(c,v)))
+    def test_duplicate_cv_and_form_are_compacted_without_merging_questions(self):
+        from app.services.hr_ai import compact_answers
+        answers = {'Tools': 'Excel and CRM', 'Tools?':'Excel and CRM.', 'CV · 1':'Excel and CRM.',
+                   'US market':'Нет', 'Drawings':'Нет', 'Анкета · 3':'Revit'}
+        self.assertEqual([q for q,_ in compact_answers(answers)], ['Tools','US market','Drawings','Анкета · 3'])
+
+    def test_tool_claims_respect_negation_and_neutral_ranges(self):
+        from app.services.hr_ai import supported_point
+        evidence = ['Работаю в Excel, но не использую Revit.']
+        self.assertTrue(supported_point('strengths','Использует Excel.',evidence))
+        self.assertTrue(supported_point('gaps','Не использует Revit.',evidence))
+        for claim in ('Знает Revit.', 'Работает в CRM.', 'Использует Figma.'):
+            self.assertFalse(supported_point('summary',claim,evidence))
+        self.assertFalse(supported_point('gaps','Нет опыта с Excel.',evidence))
+        self.assertFalse(supported_point('gaps','Нет опыта.', ['Не менее 5 лет опыта']))
+        self.assertFalse(supported_point('strengths','Знает Python.', ['Python не знаю']))
+        self.assertFalse(supported_point('summary','Уровень B2.', ['В2-']))
+        self.assertTrue(supported_point('summary','Уровень B2.', ['В2']))
+
     def test_creation_access_validation(self):
         base=dict(email='example.user',name='Example',password='ExamplePassword123')
         self.assertEqual(UserCreate(**base,page_access=['hr','estimates']).page_access,['hr','estimates'])
@@ -40,7 +59,7 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
             request=transport.call_args.kwargs['json']
             self.assertNotIn('maxItems',json.dumps(request['response_format']))
             self.assertNotIn('interview_questions',json.dumps(request['response_format']))
-            self.assertLess(request['max_completion_tokens'],2000)
+            self.assertEqual(request['max_completion_tokens'],1200)
             for bad in (['Q1'],[dict(fact,refs=['Q9'])],[dict(fact,refs=[])],[{'question':'Q1','text':'Advanced English'}]):
                 response['strengths']=bad
                 with self.assertRaises(AIUnavailable):

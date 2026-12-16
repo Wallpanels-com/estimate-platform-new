@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { HRCounts } from "./ReplyNotice";
 import { NavLink, useLocation } from "react-router-dom";
 import { canAccess, HR_PREVIEW_PAGES, EMPLOYEE_GRANTS } from "../lib/access";
 import { useI18n } from "../lib/i18n";
@@ -13,6 +15,7 @@ export function WorkspaceTabs() {
 }
 function ActiveTabs() {
   const { user } = useAuth();
+  const counts = useContext(HRCounts);
   const { language } = useI18n();
   const { pathname } = useLocation();
   const client = useQueryClient();
@@ -53,6 +56,12 @@ function ActiveTabs() {
             <span data-en={p.label} data-ru={p.ru}>
               {ru ? p.ru : p.label}
             </span>
+            {hr && p.section === "recruitment" && counts.mail > 0 && (
+              <b className="studio-count">{counts.mail}</b>
+            )}
+            {hr && p.section === "leave" && counts.leave > 0 && (
+              <b className="studio-count">{counts.leave}</b>
+            )}
             {pathname === p.path && <TabLine />}
           </NavLink>
         ))}

@@ -72,7 +72,7 @@ class PasswordInput(BaseModel):
         return password
 
 
-PageKey = Literal["estimates", "quick_estimate", "price_book", "users", "trash", "hr", "sales_control", "payments",
+PageKey = Literal["estimates", "quick_estimate", "price_book", "users", "trash", "hr", "sales_control", "crm_reports", "payments",
                   "hr_workspace", "hr_preview_overview", "hr_preview_recruitment", "hr_preview_employees",
                   "hr_preview_leave", "hr_preview_documents", "hr_preview_onboarding",
                   "hr_preview_compensation", "hr_preview_analytics", "hr_preview_settings",

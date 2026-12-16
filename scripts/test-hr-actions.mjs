@@ -243,9 +243,9 @@ try {
       ["—","Свободное владение","—"],
       ["50/100","B2+","—"]
     ]);
-    const thread=[...document.querySelectorAll(".rc-thread summary")];
-    assert.deepEqual(thread.map(el=>el.textContent.split(" · ").at(-1)),["first","second","third"]);
-    assert.ok(thread[1].querySelector("b"), "Incoming message stays unread");
+    const thread=[...document.querySelectorAll(".mail-entry .mail-subject")];
+    assert.deepEqual(thread.map(el=>el.textContent),["first","second","third"]);
+    assert.ok(thread[1].closest(".mail-entry").querySelector(".mail-read"), "Incoming message stays unread");
     assert.ok(requests.every(r=>!r.options.method || r.options.method==="GET"));
     await act(async () =>
       root.render(

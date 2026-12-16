@@ -1164,59 +1164,9 @@ body[data-portal-design="studio"] {
     min-width: 0;
     flex-wrap: wrap;
   }
-  .rc-profile .rc-mail .rc-thread {
-    gap: 10px;
-  }
-  .rc-profile .rc-thread details {
-    background: #fff;
-    border: 1px solid #e9e4df;
-    border-radius: 16px;
-    padding: 14px 18px;
-    width: 100%;
-    max-width: 100%;
-    color: var(--ink);
-  }
-  .rc-profile .rc-thread .rc-sent {
-    background: #faf9f7;
-  }
-  .rc-profile .rc-thread .studio-envelope {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 12px;
-    list-style: none;
-    cursor: pointer;
-    font-size: 14px;
-    color: var(--ink);
-    font-weight: 450;
-  }
-  .rc-profile .rc-thread .studio-envelope::-webkit-details-marker {
-    display: none;
-  }
-  .studio-envelope span {
-    border-radius: 8px;
-    padding: 4px 9px;
-    background: #eeebe6;
-    font-size: 13px;
-  }
-  .studio-envelope [data-direction="received"] {
-    background: #ffeadb;
-    color: #833b11;
-  }
-  .studio-envelope [data-direction="failed"] {
-    background: #fde5e5;
-    color: #892322;
-  }
-  .studio-envelope time,
   .rc-profile .rc-mail .rc-hint {
     color: var(--muted);
     font-size: 13px;
-  }
-  .rc-profile .rc-thread details[open] summary {
-    margin-bottom: 12px;
-  }
-  .rc-profile .rc-thread details:hover {
-    border-color: #cabeae;
   }
   @media (max-width: 740px) {
     .rc-profile .hr-card-tabs .tab-short {
@@ -1224,13 +1174,6 @@ body[data-portal-design="studio"] {
     }
     .rc-profile .hr-card-tabs .tab-full {
       display: none;
-    }
-    .rc-profile .rc-thread .studio-envelope {
-      grid-template-columns: auto 1fr;
-      gap: 8px;
-    }
-    .studio-envelope time {
-      grid-column: 1/-1;
     }
   }
 }
@@ -1297,16 +1240,6 @@ body[data-portal-design="studio"] {
     height: 18px;
     padding: 0 4px;
     border-radius: 10px;
-  }
-  .rc-profile .rc-mail input[type="file"]::file-selector-button {
-    border: none;
-    border-radius: 18px;
-    padding: 7px 13px;
-    font: inherit;
-    background: #ede9e5;
-    color: var(--ink);
-    cursor: pointer;
-    margin-right: 10px;
   }
   .rc-profile .rc-mail details.rc-gmail {
     background: #faf8f5;

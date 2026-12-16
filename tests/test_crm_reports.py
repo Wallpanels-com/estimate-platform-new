@@ -33,7 +33,20 @@ END = START + timedelta(days=1)
 
 
 class Boundary(IsolatedAsyncioTestCase):
-    async def test_owner_only(self):
+    async def test_independent_read_grant(self):
+        user = SimpleNamespace(id=uuid.uuid4(), is_active=True, page_access=["crm_reports"])
+        for suffix in ("", "/items", "/export", "/transcript", "/recording"):
+            req = Request(dict(type="http", path="/api/v1/crm-reports"+suffix,method="GET", headers=[],query_string=b""))
+            await authorize_request(user,None,req)
+            await owner(user)
+            with self.assertRaises(HTTPException):
+                await authorize_request(user,None,Request({**req.scope, "method":"POST"}))
+        for change in (dict(is_active=False),dict(deleted_at=START),dict(page_access=[]),
+                       dict(_portal_profile={"module":"hr","pages":["crm_reports"]})):
+            with self.assertRaises(HTTPException):
+                await owner(SimpleNamespace(**{**vars(user), **change}))
+
+    async def test_no_grant_requires_owner(self):
         uid = uuid.uuid4()
         user = SimpleNamespace(
             id=uid, is_active=True, page_access=["sales_control"], role="admin"

@@ -290,6 +290,11 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data['replies'][0]['body'],'Hello')
             self.assertEqual(data['replies'][0]['files'],[{'name':'cv.pdf','size':3}])
             self.assertEqual(len(await api.unread(Response(),user,db)),1)
+            recruiter=SimpleNamespace(id=uuid4(), is_active=True, page_access=['hr_workspace','hr_preview_recruitment'])
+            self.assertEqual(await api.unread_counts(Response(),recruiter,db),
+                             [dict(candidate=applicant, name='QA', vacancy=job, count=1)])
+            with self.assertRaises(HTTPException):
+                await api.unread_counts(Response(),SimpleNamespace(id=uuid4(),is_active=True,page_access=['crm_reports']),db)
             with self.assertRaises(HTTPException):
                 await api.reply_file(uuid4(),'mid',0,user,db)
             with patch.object(ib,'attachment',AsyncMock(return_value=b'123')):
@@ -297,6 +302,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(file.body,b'123')
             await api.mark_seen(applicant,'mid',user,db)
             self.assertEqual(len(await api.unread(Response(),user,db)),0)
+            self.assertEqual(await api.unread_counts(Response(),recruiter,db), [])
 
     async def test_resume_cache_invalidation(self):
         from app.api.v1 import hr_ai as ai

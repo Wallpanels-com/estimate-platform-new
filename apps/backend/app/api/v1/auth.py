@@ -92,9 +92,8 @@ def user_profile(user: User) -> UserOut:
     profile.workspace_preview_enabled = bool(user.is_active and not getattr(user, "deleted_at", None))
     from app.services.page_access import can_view_sales
     profile.sales_control_enabled = can_view_sales(user)
-    from app.services.page_access import can_use_owner_preview
-    owner = can_use_owner_preview(user) and not getattr(user, "deleted_at", None)
-    profile.crm_reports_enabled = owner
+    from app.services.page_access import can_view_crm_reports
+    profile.crm_reports_enabled = can_view_crm_reports(user)
     # UI rollout only. Never use this field to authorize data access.
     profile.studio_enabled = studio_enabled(user)
     profile.estimate_mode = estimate_mode(user)

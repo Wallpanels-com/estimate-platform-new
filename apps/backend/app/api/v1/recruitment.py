@@ -341,8 +341,8 @@ async def check_mail_transport():
 
 @router.get('/reply-counts')
 async def unread_counts(response: Response, user=Depends(get_current_user), db=Depends(get_db)):
-    from app.services.page_access import can_view_hr_preview, studio_enabled
-    if not can_view_hr_preview(user, 'recruitment') or not studio_enabled(user):
+    from app.services.page_access import can_view_hr_preview
+    if not can_view_hr_preview(user, 'recruitment') or getattr(user, 'deleted_at', None):
         raise HTTPException(403, 'Access denied')
     response.headers['Cache-Control'] = 'private, no-store'
     rows = await db.execute(

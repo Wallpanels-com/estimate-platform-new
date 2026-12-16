@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  Mail,
+  Inbox,
+  Send,
+  CircleAlert,
+} from "lucide-react";
 import { errorMessage, post, request } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
@@ -110,25 +118,51 @@ function Connect() {
   }
   return (
     <div className="rc-google">
-      <div className="rc-row">
+      <div className="mail-sender">
+        <span className="contact-symbol mail">
+          <Mail size={20} />
+        </span>
         <strong>hr@wallpanels.com</strong>
-        {linked && (
-          <span>
-            <Check size={16} />
-            {ru ? "Подключено" : "Connected"}
-          </span>
-        )}
       </div>
-      <p>
-        {data.inbox
-          ? ru
-            ? "Отправка и ответы кандидатов подключены."
-            : "Sending and replies enabled."
-          : ru
-            ? "Для получения ответов разрешите Google доступ на чтение почты. В карточку попадут только ответы на письма из Estimate."
+      <div className="mailbox-grid">
+        {[
+          {
+            Icon: Send,
+            label: ru ? "Отправка писем" : "Sending mail",
+            ok: linked,
+          },
+          {
+            Icon: Inbox,
+            label: ru ? "Ответы кандидатов" : "Candidate replies",
+            ok: linked && data.inbox,
+          },
+        ].map(({ Icon, label, ok }) => (
+          <div key={label}>
+            <span>
+              <Icon size={17} />
+              {label}
+            </span>
+            <span data-on={ok}>
+              {ok ? <Check size={16} /> : <CircleAlert size={16} />}
+              {ok
+                ? ru
+                  ? "Подключено"
+                  : "Connected"
+                : ru
+                  ? "Отключено"
+                  : "Off"}
+            </span>
+          </div>
+        ))}
+      </div>
+      {!data.inbox && (
+        <p>
+          {ru
+            ? "Для получения ответов разрешите чтение почты в Google. В карточку попадут только ответы на письма из Estimate."
             : "Allow Gmail read access to sync candidate replies to Estimate emails."}
-      </p>
-      <div className="rc-row">
+        </p>
+      )}
+      <div className="mailbox-actions">
         <Button
           variant="primary"
           disabled={busy}
@@ -139,19 +173,26 @@ function Connect() {
               ? data.inbox
                 ? "Переподключить Google"
                 : "Подключить ответы"
-              : "Reconnect Google"
+              : data.inbox
+                ? "Reconnect Google"
+                : "Enable replies"
             : ru
-              ? "Подключить через Google"
-              : "Connect with Google"}
+              ? "Подключить Google"
+              : "Connect Google"}
           <ArrowUpRight size={15} />
         </Button>
         <Button disabled={busy} onClick={() => void connect(true)}>
           <Copy size={15} />
-          {ru
-            ? "Скопировать ссылку для подключения в другом профиле Chrome"
-            : "Copy link for another profile"}
+          {ru ? "Скопировать ссылку" : "Copy link"}
         </Button>
       </div>
+      {!pending && (
+        <p>
+          {ru
+            ? "Для подключения из другого профиля браузера скопируйте ссылку и откройте её в этом профиле."
+            : "To connect from another browser profile, copy the link and open it there."}
+        </p>
+      )}
       {pending && (
         <p role="status">
           {pending.copied
@@ -182,7 +223,7 @@ export default function GmailConnect({ inline = false }: { inline?: boolean }) {
         className="hrp-text-button"
         onClick={() => setOpen(true)}
       >
-        {ru ? "Почта HR" : "HR email"}
+        <Mail size={16} /> {ru ? "Почта HR" : "HR email"}
       </button>
       {open && (
         <Modal

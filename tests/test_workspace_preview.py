@@ -79,15 +79,15 @@ class WorkspacePreview(unittest.TestCase):
             self.assertFalse(user_profile(deleted).studio_enabled)
             admin=user(uuid.uuid4())
             admin.role="admin"
-            self.assertFalse(user_profile(admin).studio_enabled)
+            self.assertTrue(user_profile(admin).studio_enabled)
             for module in [None, 'estimating']:
                 self.assertTrue(can_use_owner_preview(user(portal={'owner':True,'module':module})))
             for claims in [{'owner':False,'module':'estimating'}, {'owner':True,'module':'hr'}]:
                 self.assertFalse(can_use_owner_preview(user(portal=claims)))
-                self.assertFalse(user_profile(user(portal=claims)).studio_enabled)
+                self.assertTrue(user_profile(user(portal=claims)).studio_enabled)
         with patch.object(settings, 'ACCESS_MANAGER_USER_ID', None), patch.object(settings, 'AGENTATION_USER_ID', None):
             self.assertFalse(can_use_owner_preview(user()))
-            self.assertFalse(user_profile(user()).studio_enabled)
+            self.assertTrue(user_profile(user()).studio_enabled)
         with patch.object(settings, 'ACCESS_MANAGER_USER_ID', None), patch.object(settings, 'AGENTATION_USER_ID', owner):
             self.assertTrue(can_use_owner_preview(user()))
 
@@ -102,10 +102,18 @@ class WorkspacePreview(unittest.TestCase):
                     employee._portal_profile = dict(login='employee', name='Employee', pages=['estimates'], **portal)
                 profile = user_profile(employee)
                 self.assertTrue(profile.workspace_preview_enabled)
-                self.assertFalse(profile.studio_enabled)
+                self.assertTrue(profile.studio_enabled)
+                self.assertFalse(profile.crm_reports_enabled)
                 self.assertFalse(profile.can_manage_access)
                 self.assertFalse(profile.agentation_enabled)
                 self.assertFalse(can_use_owner_preview(employee))
                 self.assertEqual(profile.page_access, ['estimates'])
+                employee.page_access = ['crm_reports']
+                if portal is not None:
+                    employee._portal_profile['pages'] = ['crm_reports']
+                granted = user_profile(employee)
+                self.assertEqual(granted.crm_reports_enabled, portal is None or portal['module']=='estimating')
+                self.assertFalse(granted.can_manage_access)
+                self.assertFalse(granted.sales_control_enabled)
                 employee.is_active = False
                 self.assertFalse(user_profile(employee).workspace_preview_enabled)

@@ -25,6 +25,7 @@ import { useI18n } from "../lib/i18n";
 
 export type Choice = {
   icon?: ReactNode;
+  content?: ReactNode;
   value: string;
   label: string;
   disabled?: boolean;
@@ -68,7 +69,7 @@ export function useChoices(
   items: Choice[],
   selected: string,
   choose: (value: string) => void,
-  { minWidth = 200, maxHeight = 300 } = {},
+  { minWidth = 240, maxHeight = 340 } = {},
 ) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement | HTMLInputElement>(null);
@@ -299,7 +300,7 @@ export function ChoiceMenu({
             <span>
               {item.create ? <Plus size={15} aria-hidden="true" /> : null}
               {item.icon}
-              {item.label}
+              {item.content ?? item.label}
             </span>
             {item.count !== undefined && (
               <span className="rc-count">{item.count}</span>
@@ -353,8 +354,14 @@ export default function Select({
   children,
   className = "",
   renderIcon,
+  renderOption,
+  actionLabel,
+  menuWidth,
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement> & {
+  actionLabel?: string;
+  menuWidth?: number;
+  renderOption?: (value: string) => ReactNode;
   renderIcon?: (value: string, label: string) => ReactNode;
 }) {
   const field = useContext(FieldContext);
@@ -362,11 +369,14 @@ export default function Select({
   const native = useRef<HTMLSelectElement>(null);
   const items = useMemo(
     () =>
-      choices(children).map((item) => ({
-        ...item,
-        icon: renderIcon?.(item.value, item.label),
-      })),
-    [children, renderIcon],
+      choices(children)
+        .filter((item) => !actionLabel || item.value !== "")
+        .map((item) => ({
+          content: renderOption?.(item.value),
+          ...item,
+          icon: renderIcon?.(item.value, item.label),
+        })),
+    [children, renderIcon, renderOption, actionLabel],
   );
   const [current, setCurrent] = useState(
     String(props.value ?? props.defaultValue ?? items[0]?.value ?? ""),
@@ -385,11 +395,16 @@ export default function Select({
             .includes(query.trim().toLocaleLowerCase()),
         )
       : items;
-  const c = useChoices(shown, selected, (value) => {
-    const node = native.current!;
-    node.value = value;
-    node.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  const c = useChoices(
+    shown,
+    selected,
+    (value) => {
+      const node = native.current!;
+      node.value = value;
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    { minWidth: menuWidth },
+  );
   useLayoutEffect(() => {
     if (c.open && searchable) searchBox.current?.focus({ preventScroll: true });
     else setQuery("");
@@ -432,7 +447,7 @@ export default function Select({
       >
         <span>
           {selectedItem?.icon}
-          {selectedItem?.label || "—"}
+          {actionLabel ?? (selectedItem?.label || "—")}
         </span>
         {selectedItem?.count !== undefined && (
           <span className="rc-count">{selectedItem.count}</span>

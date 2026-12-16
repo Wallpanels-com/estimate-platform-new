@@ -932,47 +932,17 @@ dialog.modal.rc-profile[open] {
   background: #f7f9f8;
   border-radius: 8px;
 }
-.rc-original summary,
-.rc-thread summary {
+.rc-original summary {
   cursor: pointer;
   font-weight: 600;
 }
-.rc-original p,
-.rc-thread p {
+.rc-original p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.6;
 }
 .rc-unread {
   color: #185e49;
-}
-.rc-thread {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.rc-thread details {
-  width: min(92%, 680px);
-  border: 1px solid #d7e4dd;
-  padding: 14px 17px;
-  border-radius: 14px 14px 14px 3px;
-  overflow-wrap: anywhere;
-}
-.rc-thread .rc-sent {
-  align-self: flex-end;
-  background: #f1f6f3;
-  border-radius: 14px 14px 3px 14px;
-}
-.rc-thread .rc-received {
-  background: #fff;
-}
-.rc-thread summary b {
-  color: #146c46;
-}
-.rc-thread button {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .hr-candidate-files .hr-section-heading {
   flex-wrap: wrap;

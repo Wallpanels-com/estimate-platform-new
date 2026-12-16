@@ -1,4 +1,4 @@
-"""Private reporting for the configured owner. Transcripts and recordings load on demand."""
+"""Reporting with explicit read access. Transcripts and recordings load on demand."""
 
 from datetime import date
 
@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.services.page_access import can_use_owner_preview
+from app.services.page_access import can_view_crm_reports
 from app.services.sales import report_transcript
 from app.services.sales.report_data import snapshot
 from app.services.sales.report_engine import ZONE
@@ -17,7 +17,7 @@ from app.services.sales.store import loc, now
 
 
 async def owner(user=Depends(get_current_user)):
-    if not can_use_owner_preview(user) or getattr(user, "deleted_at", None):
+    if not can_view_crm_reports(user):
         raise HTTPException(403, "Private CRM reports.")
 
 

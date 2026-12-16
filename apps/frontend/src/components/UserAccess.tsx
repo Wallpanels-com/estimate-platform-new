@@ -71,7 +71,7 @@ function AccessForm({
   reload: () => void;
   onSaving: (busy: boolean) => void;
 }) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const notify = useNotice();
   const client = useQueryClient();
   const initialMode =
@@ -123,11 +123,6 @@ function AccessForm({
           onChange={setPages}
           disabled={busy || access.protected_owner}
         />
-        {access.studio_enabled && (
-          <small className="access-studio">
-            {language === "ru" ? "Интерфейс Studio" : "Studio interface"}
-          </small>
-        )}
         {access.protected_owner ? (
           <p className="form-hint">
             {t("Your account always has access to all pages.")}

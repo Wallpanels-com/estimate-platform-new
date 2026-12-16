@@ -1,3 +1,4 @@
+import { createContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Mail } from "lucide-react";
 import { request, errorMessage } from "../lib/api";
@@ -12,13 +13,15 @@ type Counts = {
   vacancy: string;
   count: number;
 }[];
-export function useReplyCounts(owner?: string) {
+export const HRCounts = createContext({ mail: 0, leave: 0 });
+export function useReplyCounts(owner?: string, poll = false) {
   return useQuery({
     queryKey: ["hr-replies", "counts", owner],
     queryFn: ({ signal }) =>
       request<Counts>("/hr/recruitment/reply-counts", { signal }),
     enabled: !!owner,
-    refetchInterval: 30000,
+    refetchInterval: poll ? 30000 : false,
+    staleTime: 15000,
     gcTime: 0,
   });
 }
@@ -47,13 +50,26 @@ export default function ReplyNotice({
   const data = counts ?? messages;
   const total = counts?.reduce((sum, c) => sum + c.count, 0) ?? messages.length;
   const label =
-    (language === "ru" ? "Новые ответы" : "New replies") + " · " + total;
+    (language === "ru" ? "Новые ответы" : "New replies") + " (" + total + ")";
   if (!data.length) return null;
   return (
     <div className="rc-unread">
       {counts ? <BellRingingIcon aria-hidden size={18} /> : <Mail size={16} />}
       <Select
         className={counts ? "studio-notifications" : undefined}
+        actionLabel={label}
+        menuWidth={390}
+        renderOption={(value) => {
+          const item = data.find((entry) => entry.candidate === value);
+          return (
+            item && (
+              <span className="reply-person">
+                <strong>{item.name}</strong>
+                <small>{jobNames.get(item.vacancy)}</small>
+              </span>
+            )
+          );
+        }}
         value=""
         aria-label={label}
         onChange={(e) => {

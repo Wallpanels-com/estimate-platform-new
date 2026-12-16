@@ -9,6 +9,8 @@ import {
   ChartBarIcon,
   ReceiptIcon,
   FilesIcon,
+  BookOpenIcon,
+  TrashIcon,
   UsersThreeIcon,
   ChatCircleIcon,
 } from "@phosphor-icons/react";
@@ -69,6 +71,19 @@ export function DesignHeader({
   ].includes(pathname);
   const entries = [
     [canAccess(user, "estimates"), "/", t("Estimates"), FilesIcon],
+    // Price book and trash normally live in Estimates. Keep standalone grants reachable.
+    [
+      !canAccess(user, "estimates") && canAccess(user, "price_book"),
+      "/price-book",
+      t("Price book"),
+      BookOpenIcon,
+    ],
+    [
+      !canAccess(user, "estimates") && canAccess(user, "trash"),
+      "/trash",
+      t("Trash"),
+      TrashIcon,
+    ],
     [
       user?.sales_control_enabled,
       "/sales-control",

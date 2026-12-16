@@ -154,7 +154,7 @@ class EstimateRoles(IsolatedAsyncioTestCase):
             sync.assert_not_awaited()
             db.commit.assert_not_awaited()
 
-    async def test_studio_is_not_an_owner_grant_and_does_not_follow_names(self):
+    async def test_studio_does_not_grant_unassigned_pages(self):
         employee = user(['estimates'])
         employee.studio_pilot = True
         self.assertTrue(access.studio_enabled(employee))
@@ -162,7 +162,9 @@ class EstimateRoles(IsolatedAsyncioTestCase):
         self.assertFalse(access.is_access_manager(employee))
         other = user(['estimates'])
         other.name = employee.name
-        self.assertFalse(access.studio_enabled(other))
+        self.assertTrue(access.studio_enabled(other))
+        await access.authorize_request(other, None, request('/estimates/managers'))
+        other.page_access = []
         with self.assertRaises(HTTPException):
             await access.authorize_request(other, None, request('/estimates/managers'))
         employee.is_active = False
