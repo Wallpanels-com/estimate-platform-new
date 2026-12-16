@@ -165,6 +165,12 @@ async def connect(data: Account, user=Depends(get_current_user), db=Depends(get_
     return {'connected':True}
 
 
+def outgoing_message(row):
+    return {k: getattr(row, k) for k in (
+        'id', 'actor', 'subject', 'body', 'formatting', 'created_at', 'state', 'recipient', 'attachments'
+    )}
+
+
 @router.get('/mail/{ident}')
 async def messages(ident:UUID,response:Response,user=Depends(get_current_user),db=Depends(get_db)):
     response.headers['Cache-Control']='private, no-store'
@@ -188,7 +194,7 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
             'personal_format':draft.formatting if personal else None,
             'template_format':template.formatting if template else None,
             'draft_revision':draft.revision if draft else 0,
-            'items':[{'attachments':row.attachments} | {k:getattr(row,k) for k in ('id','actor','subject','body','formatting','created_at','state','recipient')} for row in items]}
+            'items':[outgoing_message(row) for row in items]}
 
 
 @router.post('/template/{vid}')
@@ -321,7 +327,7 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
     await db.commit()
     if item.state!='sent':
         raise HTTPException(502,'Письмо не принято сервером.' if item.state=='failed' else 'Проверьте «Отправленные» в почте перед повторной отправкой.')
-    return {'id':item.id,'state':'sent'}
+    return outgoing_message(item)
 
 
 async def check_mail_transport():

@@ -4,10 +4,21 @@ import sys
 from zipfile import ZipFile
 from xml.etree import ElementTree
 
+class TooLong(ValueError):
+    pass
+
+
 def extract(path, suffix):
+    text = _read(path,suffix)
+    if len(text)>60000:
+        raise TooLong
+    return text
+
+
+def _read(path, suffix):
     if suffix == '.txt':
         with path.open('rb') as f:
-            return f.read(60000).decode('utf-8-sig', errors='replace')
+            return f.read(240004).decode('utf-8-sig')
     if suffix == '.docx':
         with ZipFile(path) as doc:
             with doc.open('word/document.xml') as stream:
@@ -22,18 +33,23 @@ def extract(path, suffix):
     import pypdfium2 as pdf
     with pdf.PdfDocument(str(path)) as doc:
         pages = []
-        for i in range(min(len(doc),10)):
+        if len(doc)>40:
+            raise TooLong
+        for i in range(len(doc)):
             page = doc[i]
             try:
                 text = page.get_textpage()
                 try:
-                    pages.append(text.get_text_range(0,min(8000,text.count_chars())) if text.count_chars() else '')
+                    if text.count_chars()+sum(map(len,pages))>60000:
+                        raise TooLong
+                    content = text.get_text_range() if text.count_chars() else ''
+                    if not content.strip():
+                        raise ValueError('Missing text layer')
+                    pages.append(content)
                 finally:
                     text.close()
             finally:
                 page.close()
-            if sum(map(len,pages)) > 20000:
-                break
         return '\n'.join(pages)
 
 
@@ -43,4 +59,7 @@ if __name__ == '__main__':
         import resource
         resource.setrlimit(resource.RLIMIT_CPU,(6,6))
         resource.setrlimit(resource.RLIMIT_AS,(512*1024**2,512*1024**2))
-    print(extract(Path(sys.argv[1]),sys.argv[2])[:60000])
+    try:
+        print(extract(Path(sys.argv[1]),sys.argv[2]))
+    except TooLong:
+        sys.exit(3)

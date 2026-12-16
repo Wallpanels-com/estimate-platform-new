@@ -122,10 +122,25 @@ def team_projection(user, records):
 
 
 @router.get('/team')
-async def team(response: Response, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def team(response: Response, user=Depends(get_current_user), db: AsyncSession = Depends(get_db),
+               pending_only: bool = False):
     if not can_read_team(user):
         raise HTTPException(403, 'Нет доступа к данным команды.')
     response.headers['Cache-Control'] = 'private, no-store'
+    if pending_only:
+        if not can_view_hr_preview(user,'leave'):
+            raise HTTPException(403, 'Нет доступа к заявкам.')
+        # Navigation badges need no names, attachments, employee profiles or task lists.
+        query = select(EmployeePilotState.data['requests']).join(
+            User, User.id == EmployeePilotState.user_id
+        ).where(User.is_active.is_(True), User.deleted_at.is_(None))
+        if not can_use_owner_preview(user):
+            query = query.where(User.id != user.id)
+        groups = await db.scalars(query)
+        count = sum(1 for group in groups for item in (group or [])
+                    if item.get('status') == 'pending'
+                    or (item.get('changes') or [{}])[0].get('status') == 'pending')
+        return {'pending_count': count}
     rows = await db.execute(select(User, EmployeePilotState).outerjoin(
         EmployeePilotState, EmployeePilotState.user_id == User.id
     ).where(User.is_active.is_(True), User.deleted_at.is_(None)).order_by(User.name, User.id))

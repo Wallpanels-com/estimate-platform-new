@@ -279,3 +279,7 @@
 .hs-expanded .hs-tools label {
   width: clamp(170px, 18vw, 280px);
 }
+
+.hrp-asof:has(.hs-reason) {min-width:0;white-space:normal;}
+.hrp-asof .hs-reason {display:grid;gap:2px;line-height:1.35;font-size:12px;}
+.hrp-asof .hs-reason > span:last-child {color:var(--hp-muted, #66615b);font-weight:400;}

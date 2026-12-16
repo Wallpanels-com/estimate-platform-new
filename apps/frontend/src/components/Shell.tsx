@@ -2,7 +2,6 @@ import { useStudio } from "./studioContext";
 import { DesignHeader } from "./DesignNavigation";
 import { HRCounts, useReplyCounts } from "./ReplyNotice";
 import { useHRTeam } from "../lib/useHRTeam";
-import { useEmployeePilot } from "../lib/useEmployeePilot";
 import { useQueryClient } from "@tanstack/react-query";
 import { paymentsQuery } from "../lib/paymentQuery";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -53,8 +52,8 @@ export default function Shell() {
   const { user, signOut } = useAuth();
   const { pathname } = useLocation();
   const client = useQueryClient();
-  useEmployeePilot({ watch: true });
-  const { pendingCount } = useHRTeam(true);
+
+  const { pendingCount } = useHRTeam(true, !pathname.startsWith("/hr-preview"));
   const replies = useReplyCounts(
     studio && canAccess(user, "hr_preview_recruitment") ? user?.id : undefined,
     true,
@@ -68,27 +67,9 @@ export default function Shell() {
     void client.prefetchQuery(paymentsQuery(user.id));
   };
   useEffect(() => {
-    if (!user?.workspace_preview_enabled || !canAccess(user, "payments"))
-      return;
-    const timer = window.setTimeout(warmPayments, 500);
-    return () => window.clearTimeout(timer);
-  }, [user?.id, user?.workspace_preview_enabled, user?.page_access, client]);
-  useEffect(() => {
     if (!user?.hr_preview_sections?.length) return;
     const page = HR_PREVIEW_PAGES.find((p) => p.path === pathname);
     if (page) warmSection(client, user, page.section);
-    // Prioritize the current screen. Warm the directory only inside the
-    // private workspace, never on unrelated pages or for other accounts.
-    if (
-      (page && page.section !== "employees") ||
-      pathname.startsWith("/employee-pilot/")
-    ) {
-      const timer = window.setTimeout(
-        () => warmSection(client, user, "employees"),
-        250,
-      );
-      return () => window.clearTimeout(timer);
-    }
   }, [client, user, pathname]);
   const navigation = useRef<HTMLElement>(null);
   useEffect(() => {

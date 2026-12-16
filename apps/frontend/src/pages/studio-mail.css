@@ -17,7 +17,7 @@ body[data-portal-design="studio"] {
       flex: none;
     }
   }
-  .rc-board .choice .choice-menu .rc-count {
+  .rc-board .studio-notifications .choice-menu .rc-count {
     flex: none;
     width: auto;
     min-width: 25px;
@@ -395,4 +395,14 @@ body[data-portal-design="studio"] {
       }
     }
   }
+}
+
+body[data-portal-design="studio"] dialog.modal.rc-profile .rc-mail .mail-entry[data-direction="out"] {
+  background: #ffe5cf;
+  color: #3c291e;
+  footer[data-state="sent"] {color:#894219; font-weight:550;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .mail-entry[data-just-sent] {animation: mail-confirmed .2s ease-out;}
+  @keyframes mail-confirmed {from {opacity:.5;transform:translateY(5px);}}
 }

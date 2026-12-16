@@ -221,6 +221,47 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(custom,other.rubric)
                 self.assertIn('координатор бригад',job.rubric['roles'])
 
+    async def test_late_cv_keeps_target_form_and_previous_review_on_failure(self):
+        from app.api.v1 import hr_tools, hr_ai as ai
+        from tempfile import TemporaryDirectory
+        from io import BytesIO
+        from fastapi import UploadFile
+        from unittest.mock import AsyncMock
+        actor = SimpleNamespace(name='QA')
+        form = {'English level':'B2'}
+        fake = AsyncMock(side_effect=[dict(summary='B2',message_uk='Keep this'),
+                                      dict(summary='Architect',message_uk='Replacement')])
+        with TemporaryDirectory() as root, patch.object(settings,'STORAGE_PATH',root),patch.object(ai.hr_ai,'generate_review',fake):
+            async with self.db.begin() as db:
+                job=Vacancy(name='Designer')
+                db.add(job)
+                await db.flush()
+                person=Candidate(name='QA',vacancy_id=job.id,source='Meta',fingerprint='meta-qa',answers=form)
+                db.add(person)
+                await db.flush()
+                ident=person.id
+                initial=await ai.generate(ident,ai.GenerateInput(),db,actor)
+            async with self.db() as db:
+                file=UploadFile(BytesIO(b'Interior architect\nExperience: 5 years\nDrawings in AutoCAD'),filename='cv.txt')
+                cv=await hr_tools.upload_file(ident,file,db,actor)
+            async with self.db.begin() as db:
+                result=await ai.generate(ident,ai.GenerateInput(resume_id=cv['id']),db,actor)
+                self.assertIn('AutoCAD',str(fake.await_args.args[0]['answers']))
+                self.assertEqual(result['profile']['answers'],form)
+                self.assertEqual(result['review']['message_draft'],initial['review']['message_draft'])
+                self.assertTrue(result['review']['resume'])
+            async with self.db() as db:
+                bad=await hr_tools.upload_file(ident,UploadFile(BytesIO(b'not PDF'),filename='bad.pdf'),db,actor)
+            async with self.db.begin() as db:
+                with self.assertRaises(HTTPException) as err:
+                    await ai.generate(ident,ai.GenerateInput(resume_id=bad['id']),db,actor)
+                self.assertEqual(err.exception.status_code,422)
+            async with self.db.begin() as db:
+                cached=await ai.generate(ident,ai.GenerateInput(),db,actor)
+                self.assertEqual(cached['review']['content']['summary'],'Architect')
+                self.assertFalse(cached['review']['stale'])
+                self.assertEqual(fake.await_count,2)
+
     async def test_choose_existing_resume_only_from_same_profile(self):
         from app.api.v1 import hr_ai as ai
         from tempfile import TemporaryDirectory
@@ -633,7 +674,10 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
         send=api.Send(subject='Hello',body='Interview',recipient='qa@example.org',version=1)
         with patch.object(settings,'HR_SMTP_PASSWORD','synthetic'),patch.object(api,'transport') as smtp:
             async with self.db() as db:
-                await api.send(ident,send,user,db)
+                sent=await api.send(ident,send,user,db)
+                self.assertEqual(sent['body'],send.body)
+                self.assertEqual(sent['state'],'sent')
+                self.assertIsNotNone(sent['created_at'])
             async with self.db() as db:
                 with self.assertRaises(HTTPException) as error:
                     await api.send(ident,send,user,db)

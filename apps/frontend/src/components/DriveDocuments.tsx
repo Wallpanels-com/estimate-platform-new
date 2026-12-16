@@ -254,7 +254,7 @@ export function StaffDocuments({
     );
   const match = query.data?.rows.find(
     (r) =>
-      r.staff_key === employee.staff_key ||
+      (!!employee.staff_key && r.staff_key === employee.staff_key) ||
       (!miami &&
         !query.data?.can_view_staff_files &&
         !r.staff_key &&

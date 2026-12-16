@@ -1,10 +1,11 @@
 import type { Candidate } from "../pages/HR";
-import { ApiError, request, post } from "./api";
+import { ApiError, request } from "./api";
 export type Evidence = { text: string; question: string; answer: string };
 export type Review = {
   resume?: boolean;
   content: {
     summary: string;
+    summary_sources?: Evidence[];
     experience: string;
     strengths: Evidence[];
     gaps: Evidence[];
@@ -32,7 +33,11 @@ export async function loadCandidateReview(
   signal?.throwIfAborted();
   try {
     // The backend reuses an unchanged saved review and serializes concurrent requests.
-    return await post<ReviewResult>(path, { refresh: false });
+    return await request<ReviewResult>(
+      path,
+      { method: "POST", body: JSON.stringify({ refresh: false }) },
+      45000,
+    );
   } catch (error) {
     if (
       !(error instanceof ApiError) ||

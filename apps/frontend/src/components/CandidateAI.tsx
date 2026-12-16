@@ -83,6 +83,7 @@ export default function CandidateAI({
     review
       ? [
           review.content.summary,
+          ...(review.content.summary_sources ?? []).map((s) => s.text),
           review.content.experience,
           ...[...review.content.strengths, ...review.content.gaps].flatMap(
             (p) => [p.text, p.question, p.answer],
@@ -162,7 +163,7 @@ export default function CandidateAI({
         </p>
       ) : query.isError ? (
         <ErrorNotice retry={() => void query.refetch()}>
-          {errorMessage(query.error)}
+          {t(errorMessage(query.error))}
         </ErrorNotice>
       ) : !query.data?.enabled ? (
         <p className="hr-muted">
@@ -215,6 +216,20 @@ export default function CandidateAI({
                           : "AI application review"}
                     </h4>
                     <p>{tr(review.content.summary)}</p>
+                    {!!review.content.summary_sources?.length && (
+                      <details className="cv-evidence">
+                        <summary>
+                          {ru ? "На чём основан разбор" : "Review sources"}
+                        </summary>
+                        {review.content.summary_sources.map((item, i) => (
+                          <div key={i}>
+                            <strong>{tr(item.text)}</strong>
+                            <small>{item.question}</small>
+                            <blockquote>{item.answer}</blockquote>
+                          </div>
+                        ))}
+                      </details>
+                    )}
                   </section>
                   {review.content.experience && (
                     <section className="rc-experience">

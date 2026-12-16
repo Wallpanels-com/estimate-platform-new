@@ -56,6 +56,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
+  ContactRound,
+  BriefcaseBusiness,
+  NotebookText,
   Download,
   FileText,
   Info,
@@ -87,6 +90,7 @@ import {
 import { useAuth } from "../lib/auth";
 import Select from "../components/Select";
 import "./hr-preview.css";
+import "./staff-sheet.css";
 
 const loadMap = () => import("../components/DepartmentMap");
 const DepartmentMap = lazy(loadMap);
@@ -1641,6 +1645,9 @@ function DetailDrawer({
   section: HRPreviewSection;
   close: () => void;
 }) {
+  const person = useStudio() && section === "employees";
+  const { language } = useLocale();
+  const ru = language === "ru";
   const extraLabels: Record<string, string> = {
     raw_status: "Статус источника",
     location: "Местоположение",
@@ -1698,7 +1705,7 @@ function DetailDrawer({
   return (
     <dialog
       ref={dialogRef}
-      className="hrp-drawer"
+      className={person ? "hrp-drawer staff-sheet" : "hrp-drawer"}
       aria-labelledby="hrp-detail-title"
       onCancel={(event) => {
         event.preventDefault();
@@ -1727,10 +1734,32 @@ function DetailDrawer({
       <header>
         <h2 className="hr-person-title" id="hrp-detail-title">
           {section === "employees" && (
-            <EmployeeAvatar row={row} className="hrp-avatar" />
+            <EmployeeAvatar
+              row={row}
+              size={person ? 58 : undefined}
+              className="hrp-avatar"
+            />
           )}
-          {name}
+          {person ? (
+            <span className="staff-identity">
+              <span>{name}</span>
+              {previewText(row.title) && (
+                <small>{previewText(row.title)}</small>
+              )}
+            </span>
+          ) : (
+            name
+          )}
         </h2>
+        {person && previewText(row.status) && (
+          <div className="staff-badge">
+            <Cell
+              row={row}
+              column={{ key: "status", label: "Статус" }}
+              employee
+            />
+          </div>
+        )}
         {section === "documents" && <FolderLink row={row} />}
         {edit && (
           <button
@@ -1738,8 +1767,8 @@ function DetailDrawer({
             style={{ marginLeft: "auto" }}
             onClick={edit}
           >
-            <Pencil size={14} />
-            Изменить
+            <Pencil size={15} />
+            {!person || ru ? "Изменить" : "Edit"}
           </button>
         )}
         <button
@@ -1759,33 +1788,121 @@ function DetailDrawer({
             {section === "leave" && (
               <RequestCalendar start={row.start_date} end={row.end_date} />
             )}
-            <dl className="hrp-detail-fields">
-              {detailColumns
-                .filter(
-                  (c) =>
-                    !(
-                      ["name", "candidate_name", "employee_name"].includes(
-                        c.key,
-                      ) && previewText(row[c.key]) === name
-                    ) && !!previewText(row[c.key]),
-                )
-                .map((column) => (
-                  <div key={column.key}>
-                    <dt>
-                      {section === "employees" && column.key === "phone"
-                        ? telegramLabel(row.phone)
-                        : column.label}
-                    </dt>
-                    <dd>
-                      <Cell
-                        row={row}
-                        column={column}
-                        employee={section === "employees"}
-                      />
-                    </dd>
-                  </div>
-                ))}
-            </dl>
+            {person ? (
+              <div className="staff-sections">
+                {[
+                  {
+                    title: ru ? "Работа" : "Work",
+                    Icon: BriefcaseBusiness,
+                    keys: [
+                      "department",
+                      "team",
+                      "position",
+                      "employment",
+                      "manager",
+                      "start_date",
+                      "end_date",
+                      "working_hours",
+                      "hire_date",
+                      "schedule",
+                    ],
+                  },
+                  {
+                    title: ru ? "Контакты" : "Contact details",
+                    Icon: ContactRound,
+                    keys: [
+                      "phone",
+                      "email",
+                      "work_email",
+                      "personal_email",
+                      "telegram",
+                      "location",
+                      "city",
+                      "country",
+                      "address",
+                    ],
+                  },
+                  {
+                    title: ru ? "Дополнительно" : "More details",
+                    Icon: NotebookText,
+                    keys: [],
+                  },
+                ].map(({ title, Icon, keys }, index, groups) => {
+                  const fields = detailColumns.filter(
+                    (col) =>
+                      previewText(row[col.key]) &&
+                      ![
+                        "name",
+                        "employee_name",
+                        "candidate_name",
+                        "title",
+                        "status",
+                      ].includes(col.key) &&
+                      (keys.length
+                        ? keys.includes(col.key)
+                        : !groups.some((g) => g.keys.includes(col.key))),
+                  );
+                  if (!fields.length) return null;
+                  return (
+                    <section className="staff-block" key={index}>
+                      <h3>
+                        <Icon size={18} aria-hidden />
+                        {title}
+                      </h3>
+                      <dl>
+                        {fields.map((col) => (
+                          <div
+                            key={col.key}
+                            className={
+                              previewText(row[col.key]).length > 68
+                                ? "wide"
+                                : undefined
+                            }
+                          >
+                            <dt>
+                              {col.key === "phone"
+                                ? telegramLabel(row.phone)
+                                : col.label}
+                            </dt>
+                            <dd>
+                              <Cell row={row} column={col} employee />
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+              <dl className="hrp-detail-fields">
+                {detailColumns
+                  .filter(
+                    (c) =>
+                      !(
+                        ["name", "candidate_name", "employee_name"].includes(
+                          c.key,
+                        ) && previewText(row[c.key]) === name
+                      ) && !!previewText(row[c.key]),
+                  )
+                  .map((column) => (
+                    <div key={column.key}>
+                      <dt>
+                        {section === "employees" && column.key === "phone"
+                          ? telegramLabel(row.phone)
+                          : column.label}
+                      </dt>
+                      <dd>
+                        <Cell
+                          row={row}
+                          column={column}
+                          employee={section === "employees"}
+                        />
+                      </dd>
+                    </div>
+                  ))}
+              </dl>
+            )}
             {sourceFields.length > 0 && (
               <section className="hrp-questionnaire">
                 <h3>Ответы и заметки из источника</h3>

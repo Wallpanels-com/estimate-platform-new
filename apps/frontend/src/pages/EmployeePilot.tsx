@@ -104,6 +104,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
     assignmentError,
     retryAssignments,
   } = useEmployeePilot({
+    watch: true,
     includeAssignments: section === "tasks" || section === "overview",
   });
   const [outgoing, setOutgoing] = useState(false);

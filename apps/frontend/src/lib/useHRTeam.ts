@@ -23,20 +23,31 @@ export type TeamState = {
   active_count: number;
 };
 
-export function useHRTeam(watch = false) {
+export function useHRTeam(watch = false, badgeOnly = false) {
   const { user } = useAuth();
   const client = useQueryClient();
   const sections = user?.hr_preview_sections || [];
   const allowed =
     !!user?.id &&
-    sections.some((s) =>
-      ["leave", "documents", "onboarding", "analytics"].includes(s),
-    );
+    (badgeOnly
+      ? sections.includes("leave")
+      : sections.some((s) => ["leave", "documents", "onboarding"].includes(s)));
   const id = user?.id;
   const query = useQuery({
-    queryKey: ["hr-team", id, sections],
-    queryFn: ({ signal }) =>
-      request<TeamState>("/employee-pilot/team", { signal }),
+    queryKey: badgeOnly
+      ? ["hr-team", id, sections, "badge"]
+      : ["hr-team", id, sections],
+    queryFn: async ({
+      signal,
+    }): Promise<TeamState & { pending_count?: number }> => {
+      if (!badgeOnly)
+        return request<TeamState>("/employee-pilot/team", { signal });
+      const { pending_count } = await request<{ pending_count: number }>(
+        "/employee-pilot/team?pending_only=true",
+        { signal },
+      );
+      return { pending_count, requests: [], people: [], active_count: 0 };
+    },
     enabled: allowed,
     staleTime: 10_000,
     refetchInterval: watch ? 20_000 : false,
@@ -100,8 +111,10 @@ export function useHRTeam(watch = false) {
     query,
     state,
     pendingCount:
+      state?.pending_count ??
       state?.requests.filter((r) => needsReview(r) && r.can_review !== false)
-        .length ?? 0,
+        .length ??
+      0,
     act,
     busy,
     error,

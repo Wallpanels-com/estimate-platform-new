@@ -29,7 +29,7 @@ const person = {
 const jobs = Array.from({ length: 11 }, (_, i) => ({
   id: "v" + i,
   name: i ? "Position " + i : "Interior Architect",
-  count: i ? 0 : 1,
+  count: [1, 38, 1420][i] ?? 0,
   archived: false,
   updated_at: person.updated_at,
 }));
@@ -37,6 +37,37 @@ try {
   for (const width of [1440, 1280, 1024, 768, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 920 } });
     page.setDefaultTimeout(5200);
+    let first = false,
+      sent = null,
+      cv = null,
+      updated = false;
+    const review = () => ({
+      enabled: true,
+      review: {
+        resume: updated,
+        content: {
+          summary: updated ? "Чертежи в AutoCAD." : "Уровень B2.",
+          summary_sources: updated
+            ? [
+                {
+                  text: "Чертежи в AutoCAD.",
+                  question: "CV · 1",
+                  answer: "Interior architect working with AutoCAD.",
+                },
+              ]
+            : [],
+          strengths: [],
+          experience: "",
+          gaps: [],
+          message_uk: "Hello",
+        },
+        message_draft: "Hello",
+        created_at: person.updated_at,
+        updated_at: person.updated_at,
+        created_by: "QA",
+        stale: false,
+      },
+    });
     let pilot = false,
       owner = true,
       seen = false;
@@ -57,6 +88,35 @@ try {
       requests.push(path);
       const respond = (json) => route.fulfill({ json });
       if (req.method() !== "GET") {
+        if (first && req.method() === "POST") {
+          if (path === "/hr/recruitment/mail/applicant") {
+            sent = {
+              ...req.postDataJSON(),
+              state: "sent",
+              created_at: new Date().toISOString(),
+              id: "first",
+              actor: "QA",
+            };
+            return respond(sent);
+          }
+          if (path === "/hr/candidates/applicant/files") {
+            cv = { id: "file-one", name: "Test.txt", size: 44, resume: false };
+            return respond(cv);
+          }
+          if (
+            path === "/hr/candidates/applicant/ai" &&
+            cv &&
+            req.postDataJSON().resume_id === cv.id
+          ) {
+            cv.resume = updated = true;
+            return respond(review());
+          }
+        }
+        if (
+          path === "/operations/hr-preview-check" &&
+          req.postDataJSON().section === "employees"
+        )
+          return respond({ running: false });
         writes.push([req.method(), path]);
         if (path === "/hr/recruitment/mail/applicant/seen/m1") {
           seen = true;
@@ -74,7 +134,9 @@ try {
           studio_enabled: true,
           estimate_mode: pilot ? "view" : "create",
           can_manage_access: owner,
-          hr_preview_sections: ["overview", "recruitment"],
+          hr_preview_sections: ["overview", "recruitment", "employees"],
+          employee_pilot_enabled: true,
+          employee_sections: ["tasks"],
           page_access: ["estimates"],
           onboarding_completed: true,
         });
@@ -134,6 +196,69 @@ try {
           })),
         );
       }
+      if (path === "/hr-preview/employees")
+        return respond({
+          section: "employees",
+          schema_version: 1,
+          mode: "snapshot",
+          summary: "Test",
+          captured_at: person.updated_at,
+          as_of: person.updated_at,
+          state: "ready",
+          notices: [],
+          metrics: [],
+          sources: [
+            {
+              id: "src",
+              title: "Employees",
+              url: "https://docs.google.com/spreadsheets/d/synthetic/edit",
+              tabs: [],
+              state: "stale",
+              error_code: "access",
+              error: "Google требует входа",
+              last_success_at: "2026-12-11T11:00:00Z",
+            },
+          ],
+          columns: [
+            "name",
+            "title",
+            "department",
+            "status",
+            "phone",
+            "email",
+            "location",
+            "start_date",
+          ].map((key) => ({ key, label: key, type: "text" })),
+          rows: [
+            {
+              id: "staff-one",
+              staff_key: "test",
+              name: "Test Person",
+              title: "Architect",
+              department: "Design",
+              status: "active",
+              email: "staff@example.test",
+              phone: person.phone,
+              location: "New York",
+              start_date: "2023-05-05",
+              source_id: "src",
+              source_tab: "Roster",
+              source_row: 2,
+            },
+          ],
+        });
+      if (path === "/hr/candidates/applicant/ai") return respond(review());
+      if (path === "/hr/candidates/applicant/files")
+        return respond(cv ? [cv] : []);
+      if (first && path.endsWith("/mail/applicant"))
+        return respond({
+          sender: "hr@example.test",
+          inbox: true,
+          connected: true,
+          items: sent ? [sent] : [],
+          replies: [],
+          template: { revision: 1, body: "Welcome", subject: "Invitation" },
+        });
       if (path === "/hr/vacancies") return respond(jobs);
       if (path.endsWith("/candidates"))
         return respond({
@@ -283,6 +408,11 @@ try {
     assert.deepEqual(await authors(1), ["John King"]);
     await avatar("John King").click();
     await authors(10);
+    assert.equal(
+      await el(".studio-sections a").getAttribute("href"),
+      "/employee-pilot",
+    );
+    assert.ok(!requests.includes("/employee-pilot"));
     await go();
     await el(".studio-reply").waitFor();
     assert.equal(await el(".studio-reply").innerText(), "1");
@@ -340,6 +470,22 @@ try {
     await key("Escape");
     const vacancy = el(".rc-vacancies .choice-trigger");
     await vacancy.press("ArrowDown");
+    await el(".studio-choice-search").waitFor();
+    await capture("vacancies");
+    const countGrid = await page
+      .locator(".choice-menu:popover-open [role=option] .rc-count")
+      .evaluateAll((nodes) =>
+        nodes.slice(0, 3).map((n) => {
+          const { width, height, x } = n.getBoundingClientRect();
+          return [width, height, x];
+        }),
+      );
+    assert.equal(countGrid.length, 3);
+    assert.equal(
+      new Set(countGrid.map((row) => JSON.stringify(row))).size,
+      1,
+      JSON.stringify(countGrid),
+    );
     await el(".studio-choice-search").fill("Architect");
     assert.equal(
       await page.locator(".choice-menu:popover-open [role=option]").count(),
@@ -410,6 +556,47 @@ try {
     await page.reload();
     await el(".hr-name").waitFor();
     assert.equal(await page.locator(".studio-reply").count(), 0);
+    if (width === 1440 || width === 768) {
+      first = true;
+      await el(".hr-name").click();
+      await page.getByRole("tab", { name: /Разбор/ }).click();
+      await el(".rc-summary").waitFor();
+      await el(".cv-controls input").setInputFiles({
+        name: "Test.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Interior architect working with AutoCAD."),
+      });
+      await page
+        .getByText("Чертежи в AutoCAD.", { exact: true })
+        .first()
+        .waitFor();
+      await el(".cv-evidence summary").click();
+      await el(".cv-evidence blockquote").waitFor();
+      await capture("cv");
+      await page.getByRole("tab", { name: /Почта/ }).click();
+      await page
+        .getByRole("button", { name: "Отправить", exact: true })
+        .click();
+      await el("[data-just-sent]").waitFor();
+      await page.waitForFunction(
+        () =>
+          document.querySelector(".mail-compose input")?.value ===
+          "Re: Invitation",
+      );
+      await capture("first");
+      assert.equal(await page.locator(".mail-entry").count(), 1);
+      assert.equal(sent.body, "Welcome");
+      await key("Escape");
+      first = false;
+    }
+    await page.goto(origin.origin + "/hr-preview/employees");
+    await page.getByText("Нет доступа к таблице Google").waitFor();
+    await page.getByText("Test Person", { exact: true }).first().click();
+    await el(".staff-sheet[open]").waitFor();
+    await capture("staff");
+    await key("Escape");
+    await go();
+    await el(".hr-name").waitFor();
     owner = false;
     requests.length = 0;
     // Switch the session in-place, like a sign-in in another tab.
@@ -459,7 +646,9 @@ try {
       ),
       0,
     );
-    assert.equal(writes.length, 1);
+    assert.deepEqual(writes, [
+      ["POST", "/hr/recruitment/mail/applicant/seen/m1"],
+    ]);
     assert.deepEqual(errors, []);
     console.log(
       "Studio scope, vacancy, keyboard, inbox and composer passed",

@@ -67,11 +67,30 @@ export function SourceStatus({
   checkedAt?: string | null;
 }) {
   if (!data?.sources.length) return null;
-  const failures = data.sources.filter(needsAttention).length;
-  if (failures)
+  const failures = data.sources.filter(needsAttention);
+  if (failures.length === 1) {
+    const source = failures[0];
+    const reason =
+      source.error_code === "access"
+        ? "Нет доступа к таблице Google"
+        : sourceStatus(source, null);
+    const stamp = source.last_success_at;
+    return (
+      <span className="hs-warning hs-reason" title={source.title}>
+        <span>{reason}</span>
+        <span>
+          {stamp
+            ? "Данные от " + previewDate(stamp, true)
+            : "Нет подтверждённой даты загрузки"}
+        </span>
+      </span>
+    );
+  }
+  if (failures.length)
     return (
       <span className="hs-warning">
-        Не обновлено {failures} из {data.sources.length}
+        Не удалось обновить источники ({failures.length} из{" "}
+        {data.sources.length})
       </span>
     );
   const manual = data.sources.filter((s) => s.sync_mode === "manual").length;

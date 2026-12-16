@@ -928,6 +928,7 @@ function Board({
                 {!!current && (
                   <Select
                     className="rc-vacancies"
+                    menuWidth={390}
                     aria-label={ru ? "Вакансия" : "Vacancy"}
                     value={ident || ""}
                     onChange={(e) => {
@@ -2233,6 +2234,15 @@ function CandidateCard({
                 <HistoryTab candidate={c} />
               </div>
             )}
+            <div hidden={cardTab !== "application" && cardTab !== "ai"}>
+              <CandidateFiles
+                reviewMode={cardTab === "ai"}
+                active={cardTab === "ai" || cardTab === "application"}
+                id={c.id}
+                indexed={onSaved}
+                reviewed={() => setCardTab("ai")}
+              />
+            </div>
             <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
               {studio && workspace && <ProfileFacts candidate={c} />}
               <CandidateAI
@@ -2384,16 +2394,6 @@ function CandidateCard({
                     </>
                   )}
               </div>
-            </div>
-            <div hidden={cardTab !== "application" && cardTab !== "ai"}>
-              <CandidateFiles
-                id={c.id}
-                indexed={onSaved}
-                reviewed={(p) => {
-                  if (p) syncProfile(p);
-                  setCardTab("ai");
-                }}
-              />
             </div>
           </div>
           {error && <ErrorNotice>{t(error)}</ErrorNotice>}

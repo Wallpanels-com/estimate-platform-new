@@ -843,6 +843,11 @@ body[data-portal-design="studio"] {
       .rc-profile-main .hr-card-tabs button.button[role="tab"] {
         padding: 0 2px;
         min-width: 0;
+        height: 52px;
+        flex-direction: column;
+        gap: 4px;
+        border-radius: 14px;
+        font-size: 12px;
       }
       .hr-card-tabs .tab-full {
         display: none;
@@ -1179,9 +1184,29 @@ body[data-portal-design="studio"] {
 }
 
 body[data-portal-design="studio"] {
-  .rc-board .hr-vacancy-bar .choice .rc-count {
-    background: #f3eee9;
-    color: #4e443e;
+  .rc-board .hr-vacancy-bar .choice.rc-vacancies {
+    --count-size: 52px;
+    .choice-trigger, .choice-menu [role="option"] {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) var(--count-size) 16px;
+      align-items:center;
+      gap:10px;
+      text-align:left;
+      padding-inline:14px;
+    }
+    .choice-trigger > span:first-child, .choice-menu [role="option"] > span:first-child {
+      white-space:normal; overflow-wrap:anywhere; line-height:1.4;
+    }
+    .choice-trigger { height:auto; padding-block:7px; }
+    .choice-menu [role="option"] { min-height:44px; }
+    .choice-menu [aria-selected=true] {background:#f8f4f0; color:var(--ink);}
+    .choice-menu [data-active=true] {background:#f5f3f1; color:var(--ink);}
+    .rc-count {
+      width:var(--count-size);height:24px;box-sizing:border-box;
+      border-radius:12px; font:600 12px/1 var(--font-ui);
+      font-variant-numeric:tabular-nums; background:#ffeadb;color:#85401b;
+      padding:0; margin:0;
+    }
   }
   .studio-candidate-heading {
     display: flex;
@@ -1336,4 +1361,29 @@ body[data-portal-design="studio"] dialog.modal.rc-profile {
   .rc-mail .rc-mail-tools {
     min-width: 0;
   }
+}
+
+body[data-portal-design="studio"] dialog.modal.rc-profile {
+  .hr-candidate-files.cv-review {display:grid;gap:10px;border:0;margin:0 0 14px;padding:16px 20px;background:white;border-radius:18px;}
+  .cv-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
+  .cv-controls > div {flex:1 1 190px;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere;}
+  .cv-controls small {font-size:12px;color:var(--muted);}
+  .cv-controls .button {border-radius:20px;font-size:13px;min-height:38px;}
+  .cv-controls .button.primary {background:var(--ink);color:white;}
+  .cv-review input[hidden],.cv-review [hidden],.cv-review .hr-file-list:empty {display:none;}
+  .cv-review .hr-file-list>div {border:0;padding:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .cv-review .hr-file-list>div>span {flex:1 1 160px;overflow-wrap:anywhere;}
+}
+
+body[data-portal-design="studio"] dialog.rc-profile .hr-ai .rc-summary details.cv-evidence {
+  background:transparent;
+  border:0;
+  padding:0;
+  margin-top:12px;
+  font-size:13px;
+  overflow-wrap:anywhere;
+  summary {color:#8b4621;cursor:pointer;font-weight:550;}
+  > div {display:grid;gap:5px;margin:16px 0 0;}
+  small {color:var(--muted);white-space:pre-line;font-size:12px;}
+  blockquote {margin:0;padding-left:12px;border-left:2px solid #e7b89b;white-space:pre-line;}
 }

@@ -116,6 +116,13 @@ export function DesignHeader({
         ref={ref}
         aria-label={t("Main navigation")}
       >
+        {canAccess(user, "employee_pilot") && (
+          <NavLink to="/employee-pilot">
+            {pathname.startsWith("/employee-pilot") && <Active />}
+            <UserCircleIcon size={19} />
+            <Pair ru="Личный кабинет" en="My workspace" />
+          </NavLink>
+        )}
         {entries.map(
           ([ok, path, label, Icon]) =>
             ok && (
@@ -145,13 +152,6 @@ export function DesignHeader({
             ),
         )}
         <WorkspaceLinks pendingCount={pendingCount} />
-        {canAccess(user, "employee_pilot") && (
-          <NavLink to="/employee-pilot">
-            {pathname.startsWith("/employee-pilot") && <Active />}
-            <UserCircleIcon size={19} />
-            <Pair ru="Личный кабинет" en="My workspace" />
-          </NavLink>
-        )}
         {canAccess(user, "users") && (
           <NavLink className="studio-access" to="/users">
             {pathname === "/users" && <Active />}

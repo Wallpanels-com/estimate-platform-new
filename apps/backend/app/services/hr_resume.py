@@ -46,11 +46,15 @@ async def source(db, c, v, *, read=False, selected=None, extracted=None, facts=N
                 if proc.returncode is None:
                     proc.kill()
                     await proc.wait()
+            if proc.returncode==3:
+                raise hr_ai.AIUnavailable('Резюме превышает лимит 40 страниц PDF или 60 000 символов. Загрузите сокращённый файл.',422)
             content = clean(raw.decode(),c.name)
             if proc.returncode or len(content)<30:
                 raise ValueError
+        except hr_ai.AIUnavailable:
+            raise
         except Exception:
-            raise hr_ai.AIUnavailable('Не удалось прочитать резюме. Загрузите PDF с текстом, DOCX или TXT.',422) from None
+            raise hr_ai.AIUnavailable('Не удалось прочитать резюме. Загрузите PDF с текстом на каждой странице, DOCX или TXT в UTF-8.',422) from None
         fields = extract_fields(raw.decode())
         if extracted is not None:
             extracted.update(fields)
@@ -59,12 +63,16 @@ async def source(db, c, v, *, read=False, selected=None, extracted=None, facts=N
             if periods:
                 fields['Years of experience'] = periods
             facts.update(version=INDEX_VERSION,id=str(file.id),date=file.created_at.date().isoformat(),fields=fields)
-        hr_ai.append_extract(data['answers'],raw.decode(),c.name,'CV')
+        cv = {}
+        hr_ai.append_extract(cv,raw.decode(),c.name,'CV')
+        data['answers'].update(cv)
         for key,value in fields.items():
             if value and value not in data['answers'].values() and len(value)<=1200:
                 snippets=list(hr_ai.professional_text(value,c.name,structured=True))
                 if snippets:
                     data['answers'][f'CV · {key}']=' '.join(snippets)[:1200]
+        if extracted is not None and not any(q.startswith('CV · ') for q in data['answers']):
+            raise hr_ai.AIUnavailable('В резюме не удалось выделить профессиональные сведения. Проверьте текст файла.',422)
     return data
 
 

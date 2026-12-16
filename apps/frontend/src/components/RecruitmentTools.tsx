@@ -174,6 +174,7 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
 }
 
 function Conversation({
+  sentId,
   messages,
   active,
   ru,
@@ -183,6 +184,7 @@ function Conversation({
   read,
   saveFile,
 }: {
+  sentId: string;
   messages: Message[];
   active: boolean;
   ru: boolean;
@@ -198,11 +200,16 @@ function Conversation({
   useEffect(() => {
     const node = list.current;
     if (!node || !active) return;
+    const sent = node.querySelector<HTMLElement>("[data-just-sent]");
+    if (sent && sentId === last?.id) {
+      sent.querySelector("footer")?.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
     const firstUnread = node.querySelector<HTMLElement>('[data-unread="true"]');
     node.scrollTop = firstUnread
       ? firstUnread.offsetTop - 12
       : node.scrollHeight;
-  }, [active, last?.id]);
+  }, [active, last?.id, sentId]);
   if (!last) return null;
   return (
     <div
@@ -220,6 +227,7 @@ function Conversation({
           <article
             key={(received ? "in" : "out") + m.id}
             className="mail-entry"
+            data-just-sent={sentId === m.id || undefined}
             data-direction={received ? "in" : "out"}
             data-unread={unread}
           >
@@ -337,6 +345,7 @@ export function MailTab({
     [reconnect, setReconnect] = useState(false),
     [problem, setProblem] = useState(""),
     [secret, setSecret] = useState("");
+  const [sentId, setSentId] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const data = inbox.data;
   const [files, setFiles] = useState<File[]>([]);
@@ -656,6 +665,7 @@ export function MailTab({
       )}
       {!edit && (
         <Conversation
+          sentId={sentId}
           messages={messages}
           active={active}
           ru={ru}
@@ -926,7 +936,7 @@ export function MailTab({
                 }
                 onClick={() =>
                   void run(async () => {
-                    await post(url, {
+                    const sent = await post<Message>(url, {
                       subject: letter.subject,
                       body: letter.body,
                       formatting: formatPayload,
@@ -934,6 +944,22 @@ export function MailTab({
                       attachments: await Promise.all(files.map(encoded)),
                       version: c.version,
                     });
+                    if (sent?.state === "sent" && sent.created_at) {
+                      setSentId(sent.id);
+                      client.setQueryData<Inbox>(
+                        ["hr-mail", user?.id, c.id],
+                        (prev) =>
+                          prev && {
+                            ...prev,
+                            items: [
+                              sent,
+                              ...prev.items.filter(
+                                (item) => item.id !== sent.id,
+                              ),
+                            ],
+                          },
+                      );
+                    }
                     setFiles([]);
                     setDraft({
                       subject: letter.subject.match(/^re:/i)

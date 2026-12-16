@@ -459,6 +459,9 @@ class EmployeePilotPostgresTests(IsolatedAsyncioTestCase):
             hr = await db.get(User, self.owner)
             employee = await db.get(User, self.other)
             inbox = await api.team(Response(), hr, db)
+            self.assertEqual(await api.team(Response(),hr,db,pending_only=True),{'pending_count':1})
+            with self.assertRaises(HTTPException):
+                await api.team(Response(),employee,db,pending_only=True)
             self.assertEqual(inbox['requests'][0]['person']['id'], str(employee.id))
             decision = adapter.validate_python(dict(action='request_review',request_id=request_id,
                                                     revision=1,decision='approved'))
@@ -470,6 +473,7 @@ class EmployeePilotPostgresTests(IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException):
                 await api.act(decision, Response(), employee, db)
             await api.review(employee.id, decision, hr, db)
+            self.assertEqual(await api.team(Response(),hr,db,pending_only=True),{'pending_count':0})
             hr.page_access = []
             with self.assertRaises(HTTPException):
                 await api.team(Response(), hr, db)
