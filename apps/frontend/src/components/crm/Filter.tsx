@@ -105,7 +105,11 @@ export function Filter({
           }
         }}
       >
-        <span>{title}</span>
+        <span>
+          {(values.length === 1 || statusEdit) &&
+            options.find((o) => o.value === values[0])?.icon}
+          {title}
+        </span>
         {values.length > 1 && <b>{values.length}</b>}
         <ChevronDown size={16} aria-hidden="true" />
       </button>

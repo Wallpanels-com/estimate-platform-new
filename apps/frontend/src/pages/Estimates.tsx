@@ -1,3 +1,12 @@
+import { useStudio } from "../components/studioContext";
+import StableLabel from "../components/StableLabel";
+import {
+  FilesIcon,
+  NotePencilIcon,
+  SealCheckIcon,
+} from "@phosphor-icons/react";
+import { BookOpen } from "lucide-react";
+import { UsersRound } from "../components/StudioIcons";
 import { PopupDetails } from "../components/Popup";
 import { estimateHeading, estimateSubtitle } from "../lib/estimateHeading";
 import { zoneTotalLabel } from "../components/ZonePrices";
@@ -46,7 +55,7 @@ const displayTotal = (e: EstimateSummary) =>
     ? e.zone_price_presentation.lower
     : e.final_total;
 export default function Estimates({ trash = false }: { trash?: boolean }) {
-  const { t, n } = useI18n();
+  const { t, n, language } = useI18n();
 
   const { user } = useAuth();
   const preview = !!user?.workspace_preview_enabled;
@@ -55,7 +64,14 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
   const notify = useNotice();
   const [params, setParams] = useSearchParams();
   const search = params.get("q") || "";
-  const type = params.get("type") || "all";
+  const studio = useStudio();
+  const type = !studio
+    ? params.get("type") || "all"
+    : !trash && ["pre", "final"].includes(params.get("type") || "")
+      ? params.get("type")!
+      : "all";
+  const authorKey = params.get("author") || "";
+  const allManagers = language === "ru" ? "Все менеджеры" : "All managers";
   const searchTerm = useDeferredValue(search.trim().toLowerCase());
   const [create, setCreate] = useState<NewEstimateType | null>(null);
   const [deleting, setDeleting] = useState<EstimateSummary | null>(null);
@@ -67,7 +83,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
         signal,
       }),
   });
-  const rows = useMemo(() => {
+  const scoped = useMemo(() => {
     const author = params.get("author") || "";
     const from = params.get("from") || "";
     const to = params.get("to") || "";
@@ -76,7 +92,6 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
     const sort = params.get("sort") || "updated_desc";
     const result = (data.data || []).filter(
       (e) =>
-        (type === "all" || e.type === type) &&
         [e.title, e.client_name, e.created_by].some((v) =>
           v?.toLowerCase().includes(searchTerm),
         ) &&
@@ -97,7 +112,8 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               ? a.updated_at.localeCompare(b.updated_at)
               : b.updated_at.localeCompare(a.updated_at),
     );
-  }, [data.data, type, searchTerm, params]);
+  }, [data.data, searchTerm, params]);
+  const rows = type === "all" ? scoped : scoped.filter((e) => e.type === type);
   const pageSize = 50;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const page = Math.max(
@@ -117,6 +133,9 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
         .filter((v): v is string => !!v),
     ),
   ];
+  const shownAuthors = authors.slice(0, authors.length > 6 ? 5 : 6);
+  if (authorKey && !shownAuthors.includes(authorKey))
+    shownAuthors.splice(shownAuthors.length - 1, 1, authorKey);
   function filter(key: string, value: string) {
     setParams(
       (p) => {
@@ -168,128 +187,304 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
         actions={
           !trash ? (
             <>
-              {canAccess(user, "quick_estimate") ? (
-                <Link className="button secondary" to="/quick-estimate">
-                  <WandSparkles size={16} />
-                  {t("Quick estimate")}
-                </Link>
-              ) : null}
+              {studio ? (
+                <>
+                  {" "}
+                  {canAccess(user, "trash") && (
+                    <Link
+                      className="button secondary studio-bin"
+                      to="/trash"
+                      aria-label={t("Trash")}
+                      data-tooltip={t("Trash")}
+                    >
+                      <Trash2 size={18} aria-hidden />
+                    </Link>
+                  )}
+                  {canAccess(user, "price_book") && (
+                    <Link
+                      className="button secondary studio-prices"
+                      to="/price-book"
+                    >
+                      <BookOpen size={17} aria-hidden />
+                      <StableLabel text="Price book" />
+                    </Link>
+                  )}
+                </>
+              ) : (
+                <>
+                  {" "}
+                  {canAccess(user, "quick_estimate") ? (
+                    <Link className="button secondary" to="/quick-estimate">
+                      <WandSparkles size={16} />
+                      {t("Quick estimate")}
+                    </Link>
+                  ) : null}
+                </>
+              )}
               <NewEstimateButton onSelect={setCreate} />
             </>
+          ) : studio ? (
+            <Link className="button secondary" to="/">
+              {t("All estimates")}
+            </Link>
           ) : undefined
         }
       />
+      {studio ? (
+        <>
+          {" "}
+          {!trash && data.data && (
+            <div className="estimate-pulse">
+              {["all", "pre", "final"].map((v, i) => (
+                <button
+                  type="button"
+                  key={v}
+                  aria-pressed={type === v}
+                  onClick={() => filter("type", v === "all" ? "" : v)}
+                >
+                  {[FilesIcon, NotePencilIcon, SealCheckIcon].map((Icon, j) =>
+                    i === j ? (
+                      <Icon key={j} size={32} weight="duotone" />
+                    ) : null,
+                  )}
+                  <span>
+                    {t(["All estimates", "Pre-estimate", "Final"][i])}
+                  </span>
+                  <strong>
+                    {scoped.filter((e) => !i || e.type === v).length}
+                  </strong>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <></>
+      )}
       <section
         className={`estimate-register ${trash ? "trash-register" : ""}`}
         aria-label={trash ? t("Deleted estimates") : t("Estimate register")}
       >
         <div className="register-toolbar">
-          <div className="segments" aria-label={t("Filter estimate type")}>
-            {[
-              ["all", t("All estimates")],
-              ["pre", t("Pre-estimate")],
-              ["final", t("Final")],
-              ["quick", t("Quick")],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                aria-pressed={type === value}
-                onClick={() => filter("type", value === "all" ? "" : value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {studio ? (
+            <>
+              {" "}
+              {!trash && authors.length > 0 && (
+                <div
+                  className="register-people"
+                  role="group"
+                  aria-label={t("Filter by author")}
+                >
+                  <button
+                    className="people-reset"
+                    type="button"
+                    aria-pressed={!authorKey}
+                    aria-label={allManagers}
+                    onClick={() => filter("author", "")}
+                  >
+                    <UsersRound size={16} aria-hidden />
+                    <span>
+                      {language === "ru" ? "Все" : "All"}
+                      <span className="people-long">
+                        {language === "ru" ? " менеджеры" : " managers"}
+                      </span>
+                    </span>
+                  </button>
+                  {shownAuthors.map((author) => (
+                    <button
+                      className="person-filter"
+                      data-tooltip={author}
+                      key={author}
+                      type="button"
+                      aria-label={author}
+                      aria-pressed={authorKey === author}
+                      onClick={() =>
+                        filter("author", authorKey === author ? "" : author)
+                      }
+                    >
+                      <b>
+                        {author
+                          .trim()
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((v) => v[0])
+                          .join("")}
+                      </b>
+                      <small>
+                        {
+                          data.data?.filter(
+                            (e) =>
+                              e.created_by === author ||
+                              e.updated_by === author,
+                          ).length
+                        }
+                      </small>
+                    </button>
+                  ))}
+                  {authors.length > 6 && (
+                    <Select
+                      className="studio-all-people"
+                      aria-label={allManagers}
+                      value=""
+                      onChange={(e) => filter("author", e.target.value)}
+                    >
+                      <option value="">
+                        +{authors.length - shownAuthors.length}
+                      </option>
+                      {authors.map((name) => (
+                        <option value={name} key={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {" "}
+              <div className="segments" aria-label={t("Filter estimate type")}>
+                {[
+                  ["all", t("All estimates")],
+                  ["pre", t("Pre-estimate")],
+                  ["final", t("Final")],
+                  ["quick", t("Quick")],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    aria-pressed={type === value}
+                    onClick={() => filter("type", value === "all" ? "" : value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <label className="search-field">
             <Search size={17} aria-hidden="true" />
             <input
               aria-label={t("Search estimates")}
-              placeholder={t("Search client or estimate…")}
+              placeholder={
+                studio
+                  ? language === "ru"
+                    ? "Поиск смет"
+                    : "Find estimates"
+                  : t("Search client or estimate…")
+              }
               value={search}
               onChange={(e) => filter("q", e.target.value)}
               autoComplete="off"
             />
           </label>
-          <PopupDetails className="register-filters">
-            <summary>
-              <SlidersHorizontal size={16} />
-              {t("Filters")}
-            </summary>
-            <div className="filter-fields">
-              <Field label={t("Author")}>
-                <Select
-                  aria-label={t("Filter by author")}
-                  value={params.get("author") || ""}
-                  onChange={(e) => filter("author", e.target.value)}
-                >
-                  <option value="">{t("All authors")}</option>
-                  {authors.map((author) => (
-                    <option key={author} value={author}>
-                      {author}
+          {!studio && (
+            <PopupDetails className="register-filters">
+              <summary>
+                <SlidersHorizontal size={16} />
+                {t("Filters")}
+              </summary>
+              <div className="filter-fields">
+                <Field label={t("Author")}>
+                  <Select
+                    aria-label={t("Filter by author")}
+                    value={params.get("author") || ""}
+                    onChange={(e) => filter("author", e.target.value)}
+                  >
+                    <option value="">{t("All authors")}</option>
+                    {authors.map((author) => (
+                      <option key={author} value={author}>
+                        {author}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <label>
+                  {t("Updated from")}
+                  <input
+                    aria-label={t("Updated from")}
+                    type="date"
+                    value={params.get("from") || ""}
+                    onChange={(e) => filter("from", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("Updated to")}
+                  <input
+                    aria-label={t("Updated to")}
+                    type="date"
+                    value={params.get("to") || ""}
+                    onChange={(e) => filter("to", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("Minimum total ($)")}
+                  <input
+                    aria-label={t("Minimum total")}
+                    type="number"
+                    min="0"
+                    value={params.get("min") || ""}
+                    onChange={(e) => filter("min", e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("Maximum total ($)")}
+                  <input
+                    aria-label={t("Maximum total")}
+                    type="number"
+                    min="0"
+                    value={params.get("max") || ""}
+                    onChange={(e) => filter("max", e.target.value)}
+                  />
+                </label>
+                <Field label={t("Sort by")}>
+                  <Select
+                    aria-label={t("Sort estimates")}
+                    value={params.get("sort") || "updated_desc"}
+                    onChange={(e) => filter("sort", e.target.value)}
+                  >
+                    <option value="updated_desc">
+                      {t("Recently updated")}
                     </option>
-                  ))}
-                </Select>
-              </Field>
-              <label>
-                {t("Updated from")}
-                <input
-                  aria-label={t("Updated from")}
-                  type="date"
-                  value={params.get("from") || ""}
-                  onChange={(e) => filter("from", e.target.value)}
-                />
-              </label>
-              <label>
-                {t("Updated to")}
-                <input
-                  aria-label={t("Updated to")}
-                  type="date"
-                  value={params.get("to") || ""}
-                  onChange={(e) => filter("to", e.target.value)}
-                />
-              </label>
-              <label>
-                {t("Minimum total ($)")}
-                <input
-                  aria-label={t("Minimum total")}
-                  type="number"
-                  min="0"
-                  value={params.get("min") || ""}
-                  onChange={(e) => filter("min", e.target.value)}
-                />
-              </label>
-              <label>
-                {t("Maximum total ($)")}
-                <input
-                  aria-label={t("Maximum total")}
-                  type="number"
-                  min="0"
-                  value={params.get("max") || ""}
-                  onChange={(e) => filter("max", e.target.value)}
-                />
-              </label>
-              <Field label={t("Sort by")}>
-                <Select
-                  aria-label={t("Sort estimates")}
-                  value={params.get("sort") || "updated_desc"}
-                  onChange={(e) => filter("sort", e.target.value)}
+                    <option value="updated_asc">{t("Oldest update")}</option>
+                    <option value="total_desc">{t("Highest total")}</option>
+                    <option value="total_asc">{t("Lowest total")}</option>
+                    <option value="title">{t("Title")}</option>
+                  </Select>
+                </Field>
+                <Button
+                  variant="ghost"
+                  onClick={() => setParams(new URLSearchParams())}
                 >
-                  <option value="updated_desc">{t("Recently updated")}</option>
-                  <option value="updated_asc">{t("Oldest update")}</option>
-                  <option value="total_desc">{t("Highest total")}</option>
-                  <option value="total_asc">{t("Lowest total")}</option>
-                  <option value="title">{t("Title")}</option>
-                </Select>
-              </Field>
-              <Button
-                variant="ghost"
-                onClick={() => setParams(new URLSearchParams())}
-              >
-                {t("Clear filters")}
-              </Button>
-            </div>
-          </PopupDetails>
+                  {t("Clear filters")}
+                </Button>
+              </div>
+            </PopupDetails>
+          )}
         </div>
+        {studio ? (
+          <>
+            {" "}
+            {filtered && (
+              <div className="active-estimate-filters">
+                <span aria-live="polite">
+                  {authorKey && <strong>{authorKey}</strong>}{" "}
+                  {n(rows.length, "estimates")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setParams(new URLSearchParams(), { replace: true })
+                  }
+                >
+                  {language === "ru" ? "Сбросить выбор" : "Reset selection"}
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <></>
+        )}
         {data.error && data.data ? (
           <ErrorNotice retry={() => data.refetch()}>
             {t("Unable to refresh. Showing the last loaded version.")}
@@ -311,11 +506,11 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                   : t("Start with your next project")
             }
             action={
-              filtered ? (
+              filtered && !studio ? (
                 <Button onClick={() => setParams(new URLSearchParams())}>
                   {t("Clear filters")}
                 </Button>
-              ) : !trash ? (
+              ) : !trash && !filtered ? (
                 <NewEstimateButton onSelect={setCreate} />
               ) : undefined
             }
@@ -332,7 +527,20 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
           <div className="register-table">
             <div className="register-table-head">
               <span>{t("Project / client")}</span>
-              <span>{t("Type")}</span>
+              {studio ? (
+                <>
+                  {" "}
+                  <span className="studio-author">
+                    {language === "ru" ? "Автор" : "Author"}
+                  </span>
+                  <span>{t("Type")}</span>
+                </>
+              ) : (
+                <>
+                  {" "}
+                  <span>{t("Type")}</span>
+                </>
+              )}
               <span>{t("Updated")}</span>
               <span className="numeric">
                 {t(preview ? "Amount" : "Base total")}
@@ -342,11 +550,33 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
             {pageRows.map((e) => (
               <article className="estimate-row" key={e.id}>
                 <div className="estimate-name">
-                  <Link to={`/estimates/${e.id}`} title={e.title || undefined}>
-                    {(preview ? estimateHeading(e.title) : e.title) ||
-                      t("Untitled estimate")}
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                  </Link>
+                  {studio ? (
+                    <>
+                      {" "}
+                      {trash ? (
+                        <strong className="trash-name">
+                          {estimateHeading(e.title) || t("Untitled estimate")}
+                        </strong>
+                      ) : (
+                        <Link to={`/estimates/${e.id}`}>
+                          {estimateHeading(e.title) || t("Untitled estimate")}
+                          <ArrowUpRight size={16} aria-hidden="true" />
+                        </Link>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {" "}
+                      <Link
+                        to={`/estimates/${e.id}`}
+                        title={e.title || undefined}
+                      >
+                        {(preview ? estimateHeading(e.title) : e.title) ||
+                          t("Untitled estimate")}
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                      </Link>
+                    </>
+                  )}
                   <span>
                     {preview
                       ? estimateSubtitle(
@@ -368,6 +598,14 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                     ) : null}
                   </span>
                 </div>
+                {studio ? (
+                  <>
+                    {" "}
+                    <span className="studio-author">{e.created_by || "—"}</span>
+                  </>
+                ) : (
+                  <></>
+                )}
                 <span className={`badge ${e.type}`}>
                   {e.type === "pre"
                     ? t("Pre-estimate")
@@ -376,8 +614,31 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                       : t("Quick")}
                 </span>
                 <div className="estimate-date">
-                  <time dateTime={e.updated_at}>{dateLabel(e.updated_at)}</time>
-                  <small>{t(e.status)}</small>
+                  {studio ? (
+                    <>
+                      {" "}
+                      <time dateTime={e.updated_at}>
+                        {language === "ru"
+                          ? new Date(e.updated_at).toLocaleDateString("ru-RU", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : dateLabel(e.updated_at)}
+                      </time>
+                      {e.status && e.status !== "draft" && (
+                        <small>{t(e.status)}</small>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {" "}
+                      <time dateTime={e.updated_at}>
+                        {dateLabel(e.updated_at)}
+                      </time>
+                      <small>{t(e.status)}</small>
+                    </>
+                  )}
                 </div>
                 <strong className="numeric register-amount">
                   {e.zone_price_presentation

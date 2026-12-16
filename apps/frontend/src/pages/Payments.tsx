@@ -1,3 +1,7 @@
+import { useStudio } from "../components/studioContext";
+import AmountInput from "../components/AmountInput";
+import { StudioInput } from "../components/StudioDate";
+import { Pair } from "../components/StableLabel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
@@ -43,6 +47,7 @@ export default function Payments() {
 }
 function PaymentsView({ userId }: { userId: string }) {
   const { language } = useI18n();
+  const studio = useStudio();
   const { user } = useAuth();
   const s = (ru: string, en: string) => (language === "ru" ? ru : en);
   const tableRef = useRef<HTMLDivElement>(null);
@@ -190,7 +195,14 @@ function PaymentsView({ userId }: { userId: string }) {
               rel="noreferrer"
             >
               <ExternalLink size={16} />
-              {s("Открыть источник", "Open source")}
+              {studio ? (
+                <>
+                  {" "}
+                  <Pair ru="Открыть источник" en="Open source" />
+                </>
+              ) : (
+                <> {s("Открыть источник", "Open source")}</>
+              )}
             </a>
           )}
           <button
@@ -226,12 +238,33 @@ function PaymentsView({ userId }: { userId: string }) {
           ).map(([key, label, type]) => (
             <label key={key}>
               <span className="payment-filter-label">{label}</span>
-              <input
-                type={type}
-                step={type === "number" ? "0.01" : undefined}
-                value={draft[key]}
-                onChange={(e) => change(key, e.target.value)}
-              />
+              {studio ? (
+                <>
+                  {" "}
+                  {type === "number" ? (
+                    <AmountInput
+                      value={draft[key]}
+                      onChange={(v) => change(key, v)}
+                    />
+                  ) : (
+                    <StudioInput
+                      type="date"
+                      value={draft[key]}
+                      onChange={(e) => change(key, e.target.value)}
+                    />
+                  )}
+                </>
+              ) : (
+                <>
+                  {" "}
+                  <input
+                    type={type}
+                    step={type === "number" ? "0.01" : undefined}
+                    value={draft[key]}
+                    onChange={(e) => change(key, e.target.value)}
+                  />
+                </>
+              )}
             </label>
           ))}
           {multipleKeys.map((key) => (

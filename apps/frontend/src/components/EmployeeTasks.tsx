@@ -1,3 +1,5 @@
+import { useStudio } from "../components/studioContext";
+import { useI18n } from "../lib/i18n";
 import { TaskContent, TaskHint } from "./TaskContent";
 import TaskDate from "./TaskDate";
 
@@ -452,6 +454,8 @@ export function TaskForm({
   people?: TaskAssignments["people"];
   onCreate: (sent: boolean) => void;
 }) {
+  const studio = useStudio();
+  const { language } = useI18n();
   const { user } = useAuth();
   const photos = useColleaguePhotos(!!user && (!task || !!task.outgoing));
   const [assignee, setAssignee] = useState(task?.assignee_id ?? "");
@@ -576,23 +580,59 @@ export function TaskForm({
         </Field>
       )}
       <div className="task-form-plan">
-        <fieldset className="ept-priorities">
-          <legend>Приоритет</legend>
-          <div className="ept-segments">
-            {priorities.map((level) => (
-              <button
-                key={level}
-                type="button"
-                aria-pressed={priority === level}
-                data-priority={level}
-                onClick={() => setPriority(level)}
-              >
-                <Flag size={14} aria-hidden="true" />
-                {priorityLabel[level]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        {studio ? (
+          <>
+            {" "}
+            <div
+              className="ept-priorities"
+              role="group"
+              aria-labelledby="task-priority"
+            >
+              <span id="task-priority">
+                {language === "ru" ? "Приоритет" : "Priority"}
+              </span>
+              <div className="ept-segments">
+                {priorities.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={priority === level}
+                    data-priority={level}
+                    onClick={() => setPriority(level)}
+                  >
+                    <Flag size={14} aria-hidden="true" />
+                    {language === "ru"
+                      ? priorityLabel[level]
+                      : { urgent: "Urgent", normal: "Normal", low: "Low" }[
+                          level
+                        ]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            {" "}
+            <fieldset className="ept-priorities">
+              <legend>Приоритет</legend>
+              <div className="ept-segments">
+                {priorities.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={priority === level}
+                    data-priority={level}
+                    onClick={() => setPriority(level)}
+                  >
+                    <Flag size={14} aria-hidden="true" />
+                    {priorityLabel[level]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          </>
+        )}
         <TaskDate value={due} set={setDue} />
       </div>
       {task?.category !== "onboarding" && (

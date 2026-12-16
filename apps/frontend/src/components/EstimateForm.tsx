@@ -1,3 +1,4 @@
+import { StudioInput } from "../components/StudioDate";
 import Select from "./Select";
 import { useI18n } from "../lib/i18n";
 import { useState, type FormEvent } from "react";
@@ -60,6 +61,7 @@ export default function EstimateForm({
   }
   return (
     <Modal
+      className="estimate-form"
       title={
         estimate
           ? t("Estimate details")
@@ -105,7 +107,7 @@ export default function EstimateForm({
             />
           </Field>
           <Field label={t("Estimate date")}>
-            <input
+            <StudioInput
               type="date"
               name="estimate_date"
               defaultValue={

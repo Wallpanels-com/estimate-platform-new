@@ -1,6 +1,8 @@
+import MetricIcon from "../MetricIcon";
 import { useMemo, useState } from "react";
 import { Filter } from "./Filter";
-import { ArrowDown, ArrowUp, ChartColumn, Clock3 } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock3 } from "../StudioIcons";
+import { ChartColumn } from "lucide-react";
 import {
   fields,
   label,
@@ -19,6 +21,7 @@ export function Strip({ r, open, s, keys }: { keys: string[] } & PanelProps) {
       {keys.map((k) => {
         return (
           <button key={k} onClick={() => open(k)}>
+            <MetricIcon metric={k} />
             <span>{label(k, s, r)}</span>
             <strong>{num(t[k])}</strong>
           </button>
@@ -56,13 +59,13 @@ function timeline(r: PanelProps["r"], first: string, last: string) {
 }
 // Keep a metric's color stable as the user adds or removes other series.
 const palette: Record<string, string> = {
-  calls: "#262920",
-  reached: "#b2ca59",
-  qualified: "#6598a3",
-  connections: "#bd8552",
+  calls: "#282622",
+  reached: "#D1804F",
+  qualified: "#597BA4",
+  connections: "#AD8942",
   messages: "#8172a1",
   booked: "#d99791",
-  leads: "#99a49b",
+  leads: "#9C9590",
 };
 const measures = Object.keys(palette);
 type ChartProps = PanelProps & {
@@ -70,13 +73,6 @@ type ChartProps = PanelProps & {
   first: string;
   last: string;
 };
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("");
-}
 
 function Ranking({ r, s, open, metrics: keys }: ChartProps) {
   const rows = r.team
@@ -157,9 +153,6 @@ function Ranking({ r, s, open, metrics: keys }: ChartProps) {
             }}
           >
             <div className="cr-rep-bars">{bars}</div>
-            <i className="cr-avatar">
-              {id === "unknown" ? "?" : initials(name)}
-            </i>
             <span className="cr-name" title={name}>
               {nickname}
             </span>
@@ -520,9 +513,6 @@ export function Team({
                     <th scope="row">
                       {id ? (
                         <button className="cr-user" onClick={() => choose(id)}>
-                          <i className="cr-avatar">
-                            {id === "unknown" ? "?" : initials(name)}
-                          </i>
                           {name}
                         </button>
                       ) : (
@@ -535,6 +525,15 @@ export function Team({
                           <button
                             disabled={!m.reached}
                             className="cr-rate"
+                            style={{
+                              backgroundSize:
+                                (m.reached
+                                  ? Math.min(
+                                      100,
+                                      (100 * m.converted) / m.reached,
+                                    )
+                                  : 0) + "% 3px,100% 3px",
+                            }}
                             onClick={() => open("converted", id || undefined)}
                           >
                             {pct(m.converted, m.reached)}

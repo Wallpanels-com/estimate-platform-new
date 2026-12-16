@@ -1,3 +1,14 @@
+import { useStudio } from "../components/studioContext";
+import {
+  Phone,
+  Eye as ReviewApplication,
+  CalendarClock,
+  CircleCheck as ApprovedMark,
+  Archive as ArchivedMark,
+  CircleX as RejectedMark,
+  MailCheck,
+  Inbox as NewInbox,
+} from "./StudioIcons";
 import { Settings2 } from "lucide-react";
 import Select from "./Select";
 import { Button } from "./ui";
@@ -18,11 +29,18 @@ export default function HRStatusSelect({
   disabled?: boolean;
   all?: boolean;
 }) {
+  const studio = useStudio();
   const { t, language } = useI18n();
   const { data = defaultStatuses } = useHRStatuses();
   return (
     <div className="hr-status-picker">
       <Select
+        renderIcon={
+          studio
+            ? (status) =>
+                status ? <CandidateStatusMark status={status} /> : null
+            : undefined
+        }
         disabled={disabled}
         id={id}
         aria-label={t("Candidate status")}
@@ -48,5 +66,29 @@ export default function HRStatusSelect({
         <Settings2 size={17} />
       </Button>
     </div>
+  );
+}
+
+export function CandidateStatusMark({ status }: { status: string }) {
+  const Icon =
+    (
+      {
+        new: NewInbox,
+        contacted: Phone,
+        interview: CalendarClock,
+        review: ReviewApplication,
+        hired: ApprovedMark,
+        offer: MailCheck,
+        rejected: RejectedMark,
+        archived: ArchivedMark,
+      } as Record<string, typeof NewInbox>
+    )[status] || NewInbox;
+  return (
+    <Icon
+      className={"status-glyph glyph-" + status}
+      aria-hidden
+      size={15}
+      strokeWidth={1.8}
+    />
   );
 }

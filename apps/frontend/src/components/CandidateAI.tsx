@@ -1,3 +1,5 @@
+import { useStudio } from "../components/studioContext";
+import { ChevronDown } from "./StudioIcons";
 import type { Candidate } from "../pages/HR";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,6 +45,7 @@ export default function CandidateAI({
   legacyMessage?: boolean;
   onCompose?: (text: string) => void;
 }) {
+  const studio = useStudio();
   const { t, language } = useI18n();
   const notify = useNotice();
   const client = useQueryClient();
@@ -248,11 +251,32 @@ export default function CandidateAI({
                       {points.map((point, i) => (
                         <li key={i}>
                           <p>{tr(point.text)}</p>
-                          <details>
-                            <summary>{t("Source excerpt")}</summary>
-                            <p className="hr-muted">{tr(point.question)}</p>
-                            <blockquote>{tr(point.answer)}</blockquote>
-                          </details>
+                          {studio ? (
+                            <>
+                              {" "}
+                              {point.answer && (
+                                <details className="candidate-answer">
+                                  <summary>
+                                    {t("Application evidence")}
+                                    <ChevronDown size={14} aria-hidden="true" />
+                                  </summary>
+                                  {point.question && (
+                                    <p>{tr(point.question)}</p>
+                                  )}
+                                  <blockquote>{tr(point.answer)}</blockquote>
+                                </details>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {" "}
+                              <details>
+                                <summary>{t("Source excerpt")}</summary>
+                                <p className="hr-muted">{tr(point.question)}</p>
+                                <blockquote>{tr(point.answer)}</blockquote>
+                              </details>
+                            </>
+                          )}
                         </li>
                       ))}
                     </ul>

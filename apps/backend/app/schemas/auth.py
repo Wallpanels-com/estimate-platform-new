@@ -38,6 +38,7 @@ class UserOut(BaseModel):
     onboarding_completed: bool
     agentation_enabled: bool = False
     workspace_preview_enabled: bool = False
+    studio_enabled: bool = False
     page_access: list[str] | None = None
     can_manage_access: bool = False
     presentation_notes_enabled: bool = False

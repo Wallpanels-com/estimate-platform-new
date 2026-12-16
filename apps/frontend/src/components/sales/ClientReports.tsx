@@ -1,3 +1,4 @@
+import {StudioInput} from "../StudioDate";
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -64,8 +65,8 @@ export default function ClientReports() {
       </div>
     </div>
     <div className="client-report-filters">
-      <label>{s('С','From')}<input type="date" value={from} onChange={e=>change('from_date',e.target.value)} /></label>
-      <label>{s('По','Through')}<input type="date" value={to} onChange={e=>change('to_date',e.target.value)} /></label>
+      <label>{s('С','From')}<StudioInput type="date" value={from} onChange={e=>change('from_date',e.target.value)} /></label>
+      <label>{s('По','Through')}<StudioInput type="date" value={to} onChange={e=>change('to_date',e.target.value)} /></label>
       <label>{s('Клиент / ID','Client / ID')}<input type="search" value={value('q')} onChange={e=>change('q',e.target.value)} placeholder={s('Найти клиента','Find a client')}/></label>
       <div className="client-report-filter"><label htmlFor="report-person">{s('Участник','Team member')}</label><Select id="report-person" aria-label={s('Участник','Team member')} value={value('person')} onChange={e=>change('person',e.target.value)}><option value="">{s('Все участники','All team members')}</option>{d?.people.map(n=><option key={n}>{n}</option>)}</Select></div>
       <div className="client-report-filter"><label htmlFor="report-kind">{s('Покупка','Purchase')}</label><Select id="report-kind" aria-label={s('Покупка','Purchase')} value={value('kind')} onChange={e=>change('kind',e.target.value)}><option value="">{s('Дизайн и проекты','Design & projects')}</option><option value="design">{s('Дизайн','Design')}</option><option value="project">{s('Проект','Project')}</option></Select></div>

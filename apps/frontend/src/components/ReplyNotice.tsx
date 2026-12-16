@@ -5,15 +5,37 @@ import { useI18n } from "../lib/i18n";
 import { useNotice } from "./ui";
 import Select from "./Select";
 import type { Candidate } from "../pages/HR";
+import { BellRingingIcon } from "@phosphor-icons/react";
+type Counts = {
+  candidate: string;
+  name: string;
+  vacancy: string;
+  count: number;
+}[];
+export function useReplyCounts(owner?: string) {
+  return useQuery({
+    queryKey: ["hr-replies", "counts", owner],
+    queryFn: ({ signal }) =>
+      request<Counts>("/hr/recruitment/reply-counts", { signal }),
+    enabled: !!owner,
+    refetchInterval: 30000,
+    gcTime: 0,
+  });
+}
 export default function ReplyNotice({
+  counts,
+  vacancies,
   open,
 }: {
+  counts?: Counts;
+  vacancies: { id: string; name: string }[];
   open: (c: Candidate) => void;
 }) {
   const { language } = useI18n();
   const notice = useNotice();
-  const { data = [] } = useQuery({
+  const { data: messages = [] } = useQuery({
     queryKey: ["hr-replies"],
+    enabled: !counts,
     queryFn: () =>
       request<
         { candidate: string; id: string; name: string; vacancy: string }[]
@@ -21,13 +43,17 @@ export default function ReplyNotice({
     refetchInterval: 30000,
     gcTime: 0,
   });
+  const jobNames = new Map(vacancies.map((v) => [v.id, v.name]));
+  const data = counts ?? messages;
+  const total = counts?.reduce((sum, c) => sum + c.count, 0) ?? messages.length;
   const label =
-    (language === "ru" ? "Новые ответы" : "New replies") + " · " + data.length;
+    (language === "ru" ? "Новые ответы" : "New replies") + " · " + total;
   if (!data.length) return null;
   return (
     <div className="rc-unread">
-      <Mail size={16} />
+      {counts ? <BellRingingIcon aria-hidden size={18} /> : <Mail size={16} />}
       <Select
+        className={counts ? "studio-notifications" : undefined}
         value=""
         aria-label={label}
         onChange={(e) => {
@@ -39,11 +65,22 @@ export default function ReplyNotice({
         }}
       >
         <option value="">{label}</option>
-        {Array.from(new Set(data.map((x) => x.candidate))).map((key) => (
-          <option key={key} value={key}>
-            {data.find((x) => x.candidate === key)?.name}
-          </option>
-        ))}
+        {counts
+          ? counts.map((c) => (
+              <option
+                key={c.candidate}
+                value={c.candidate}
+                data-count={c.count}
+              >
+                {c.name}
+                {jobNames.has(c.vacancy) ? " — " + jobNames.get(c.vacancy) : ""}
+              </option>
+            ))
+          : Array.from(new Set(data.map((x) => x.candidate))).map((key) => (
+              <option key={key} value={key}>
+                {data.find((x) => x.candidate === key)?.name}
+              </option>
+            ))}
       </Select>
     </div>
   );

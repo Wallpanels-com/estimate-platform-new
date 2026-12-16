@@ -1,3 +1,13 @@
+import { useStudio } from "../components/studioContext";
+import { Pair } from "../components/StableLabel";
+import { PopupDetails } from "../components/Popup";
+import { ChevronDown, Mail, MessageCircle, MessageSquare } from "lucide-react";
+import {
+  KanbanIcon,
+  ChatsIcon,
+  NoteIcon,
+  PhoneIcon,
+} from "@phosphor-icons/react";
 import { useState, useDeferredValue } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams, Navigate } from "react-router-dom";
@@ -50,6 +60,7 @@ export default function SalesControl() {
   );
 }
 function SalesWorkspace() {
+  const studio = useStudio();
   const s = useSalesText();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") || "activity";
@@ -154,6 +165,16 @@ function SalesWorkspace() {
     ["crmreports", s("Статистика CRM", "CRM statistics"), BarChart3],
     ["numbers", s("Номера", "Numbers"), Phone],
   ] as const;
+  const studioTabs = [
+    ["activity", <Pair ru="Диалоги" en="Conversations" />],
+    ["deals", <Pair ru="Сделки" en="Deals" />],
+    ["reviews", <Pair ru="Разборы ИИ" en="AI reviews" />],
+    ["preestimates", <Pair ru="Сметы из заметок" en="AI estimates" />],
+    ["leads", <Pair ru="Потери" en="Lost deals" />],
+    ["reports", <Pair ru="Отчёты" en="Reports" />],
+    ["crmreports", <Pair ru="Статистика CRM" en="CRM statistics" />],
+    ["numbers", <Pair ru="Номера" en="Numbers" />],
+  ] as const;
   const state = health.data;
   const opportunitySync = state?.resources.find(
     (r) => r.name === "opportunities",
@@ -195,91 +216,231 @@ function SalesWorkspace() {
   }
   return (
     <section className="sales-workspace">
-      <header className="sales-header">
-        <div>
-          {tab !== "reports" && <div className="sales-eyebrow">WALL PANELS / ESTIMATOR</div>}
-          <h1>Sales Control</h1>
-          {tab !== "reports" && <p>
-            {s(
-              "Работа с клиентами, качество разговоров и состояние сделок",
-              "Client activity, conversation quality and opportunity oversight",
-            )}
-          </p>}
-        </div>
-        <span className="sales-owner">
-          <ShieldCheck size={16} />
-          {s("CRM · только чтение", "CRM · read-only")}
-        </span>
-      </header>
-      {tab !== "reports" && <div className="sales-metrics">
-        <article>
-          <span>{s("Opportunities в базе", "Synced opportunities")}</span>
-          <strong>{(state?.counts.opportunities || 0).toLocaleString()}</strong>
-          <small>{s("Все доступные статусы", "All available statuses")}</small>
-        </article>
-        <article>
-          <span>{s("Диалоги", "Conversations")}</span>
-          <strong>{(state?.counts.conversations || 0).toLocaleString()}</strong>
-          <small>
-            {s("История загружается постепенно", "History loads progressively")}
-          </small>
-        </article>
-        <article>
-          <span>{s("Разборы Groq", "Groq reviews")}</span>
-          <strong>{(state?.analyses || 0).toLocaleString()}</strong>
-          <small>{s("Сохранено за всё время", "Saved across all dates")}</small>
-        </article>
-        <article>
-          <span>{s("Номера компании", "Company numbers")}</span>
-          <strong>{state?.counts.numbers || 0}</strong>
-          <small>{s("Назначения из GHL", "Assignments from GHL")}</small>
-        </article>
-      </div>}
-      {tab !== "reports" && <div className="sales-sync-line">
-        <span className={"sales-dot " + (latest?.error ? "error" : "")} />
-        <span>
-          {s("Последняя загрузка", "Last fetched")}:{" "}
-          {when(latest?.last_success)}
-        </span>
-        <details>
-          <summary>{s("Состояние подключения", "Connection status")}</summary>
-          <div className="sales-sync-details">
-            {!state?.enabled && (
-              <p>
-                {s(
-                  "Фоновая синхронизация выключена",
-                  "Background sync is disabled",
-                )}
-              </p>
-            )}
-            {state?.resources.map((r) => (
-              <p key={r.name}>
-                <strong>{r.name}</strong> · {when(r.last_success)}{" "}
-                {r.state.total != null &&
-                  ` · ${r.state.loaded ?? r.state.total} / ${r.state.total}`}{" "}
-                {r.error && <span className="sales-error">{r.error}</span>}
-              </p>
+      {studio ? (
+        <>
+          {" "}
+          <header className="sales-header">
+            <h1>Sales Control</h1>
+            <div className="sales-sync-line">
+              <span className="sales-owner">
+                <ShieldCheck size={16} />
+                <Pair ru="Только чтение" en="Read only" />
+              </span>
+              <PopupDetails className="studio-sync">
+                <summary>
+                  <span
+                    className={"sales-dot " + (latest?.error ? "error" : "")}
+                  />
+                  <Pair ru="Данные на" en="As of" />{" "}
+                  {when(latest?.last_success)} <ChevronDown size={14} />
+                </summary>
+                <div className="sales-sync-details">
+                  {!state?.enabled && (
+                    <p>
+                      {s(
+                        "Фоновая синхронизация выключена",
+                        "Background sync is disabled",
+                      )}
+                    </p>
+                  )}
+                  {state?.resources.map((r) => (
+                    <p key={r.name}>
+                      <strong>
+                        {new Map([
+                          ["opportunities", s("Сделки", "Deals")],
+                          ["recent", s("Диалоги", "Conversations")],
+                          ["numbers", s("Номера", "Numbers")],
+                          [
+                            "opportunity_changes",
+                            s("Изменения сделок", "Deal updates"),
+                          ],
+                        ]).get(r.name) || r.name}
+                      </strong>{" "}
+                      <time>{when(r.last_success)}</time>{" "}
+                      {r.state.total != null &&
+                        ` · ${r.state.loaded ?? r.state.total} / ${r.state.total}`}{" "}
+                      {r.error && (
+                        <span className="sales-error">{r.error}</span>
+                      )}
+                    </p>
+                  ))}
+                  <p>
+                    {s("Очередь", "Queue")}:{" "}
+                    {Object.entries(state?.jobs || {})
+                      .map(([k, v]) => `${k}: ${v}`)
+                      .join(" · ") || "0"}
+                  </p>
+                  <p>
+                    {s(
+                      "Авторазборы и распознавание Groq отключены",
+                      "Automatic Groq reviews and transcription are off",
+                    )}
+                  </p>
+                  {state?.job_errors.map((e, i) => (
+                    <p key={i}>
+                      {e.kind}: {e.count} · {e.error}
+                    </p>
+                  ))}
+                </div>
+              </PopupDetails>
+            </div>
+          </header>
+          <nav
+            className="sales-tabs"
+            aria-label={s("Разделы Sales Control", "Sales Control sections")}
+          >
+            {studioTabs.map(([key, label]) => (
+              <button
+                key={key}
+                aria-current={tab === key ? "page" : undefined}
+                onClick={() => update("tab", key)}
+              >
+                {label}
+              </button>
             ))}
-            <p>
-              {s("Очередь", "Queue")}:{" "}
-              {Object.entries(state?.jobs || {})
-                .map(([k, v]) => `${k}: ${v}`)
-                .join(" · ") || "0"}
-            </p>
-            <p>
-              {s(
-                "Авторазборы и распознавание Groq отключены",
-                "Automatic Groq reviews and transcription are off",
+          </nav>
+          {tab !== "reports" && (
+            <div className="sales-metrics">
+              <article>
+                <KanbanIcon aria-hidden weight="duotone" size={28} />
+                <span>{s("Сделки в CRM", "Synced opportunities")}</span>
+                <strong>
+                  {(state?.counts.opportunities || 0).toLocaleString()}
+                </strong>
+              </article>
+              <article>
+                <ChatsIcon aria-hidden weight="duotone" size={28} />
+                <span>{s("Диалоги", "Conversations")}</span>
+                <strong>
+                  {(state?.counts.conversations || 0).toLocaleString()}
+                </strong>
+              </article>
+              <article>
+                <NoteIcon aria-hidden weight="duotone" size={28} />
+                <span>{s("Разборы ИИ", "AI reviews")}</span>
+                <strong>{(state?.analyses || 0).toLocaleString()}</strong>
+              </article>
+              <article>
+                <PhoneIcon aria-hidden weight="duotone" size={28} />
+                <span>{s("Номера компании", "Company lines")}</span>
+                <strong>{state?.counts.numbers || 0}</strong>
+              </article>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {" "}
+          <header className="sales-header">
+            <div>
+              {tab !== "reports" && (
+                <div className="sales-eyebrow">WALL PANELS / ESTIMATOR</div>
               )}
-            </p>
-            {state?.job_errors.map((e, i) => (
-              <p key={i}>
-                {e.kind}: {e.count} · {e.error}
-              </p>
-            ))}
-          </div>
-        </details>
-      </div>}
+              <h1>Sales Control</h1>
+              {tab !== "reports" && (
+                <p>
+                  {s(
+                    "Работа с клиентами, качество разговоров и состояние сделок",
+                    "Client activity, conversation quality and opportunity oversight",
+                  )}
+                </p>
+              )}
+            </div>
+            <span className="sales-owner">
+              <ShieldCheck size={16} />
+              {s("CRM · только чтение", "CRM · read-only")}
+            </span>
+          </header>
+          {tab !== "reports" && (
+            <div className="sales-metrics">
+              <article>
+                <span>{s("Opportunities в базе", "Synced opportunities")}</span>
+                <strong>
+                  {(state?.counts.opportunities || 0).toLocaleString()}
+                </strong>
+                <small>
+                  {s("Все доступные статусы", "All available statuses")}
+                </small>
+              </article>
+              <article>
+                <span>{s("Диалоги", "Conversations")}</span>
+                <strong>
+                  {(state?.counts.conversations || 0).toLocaleString()}
+                </strong>
+                <small>
+                  {s(
+                    "История загружается постепенно",
+                    "History loads progressively",
+                  )}
+                </small>
+              </article>
+              <article>
+                <span>{s("Разборы Groq", "Groq reviews")}</span>
+                <strong>{(state?.analyses || 0).toLocaleString()}</strong>
+                <small>
+                  {s("Сохранено за всё время", "Saved across all dates")}
+                </small>
+              </article>
+              <article>
+                <span>{s("Номера компании", "Company numbers")}</span>
+                <strong>{state?.counts.numbers || 0}</strong>
+                <small>{s("Назначения из GHL", "Assignments from GHL")}</small>
+              </article>
+            </div>
+          )}
+          {tab !== "reports" && (
+            <div className="sales-sync-line">
+              <span className={"sales-dot " + (latest?.error ? "error" : "")} />
+              <span>
+                {s("Последняя загрузка", "Last fetched")}:{" "}
+                {when(latest?.last_success)}
+              </span>
+              <details>
+                <summary>
+                  {s("Состояние подключения", "Connection status")}
+                </summary>
+                <div className="sales-sync-details">
+                  {!state?.enabled && (
+                    <p>
+                      {s(
+                        "Фоновая синхронизация выключена",
+                        "Background sync is disabled",
+                      )}
+                    </p>
+                  )}
+                  {state?.resources.map((r) => (
+                    <p key={r.name}>
+                      <strong>{r.name}</strong> · {when(r.last_success)}{" "}
+                      {r.state.total != null &&
+                        ` · ${r.state.loaded ?? r.state.total} / ${r.state.total}`}{" "}
+                      {r.error && (
+                        <span className="sales-error">{r.error}</span>
+                      )}
+                    </p>
+                  ))}
+                  <p>
+                    {s("Очередь", "Queue")}:{" "}
+                    {Object.entries(state?.jobs || {})
+                      .map(([k, v]) => `${k}: ${v}`)
+                      .join(" · ") || "0"}
+                  </p>
+                  <p>
+                    {s(
+                      "Авторазборы и распознавание Groq отключены",
+                      "Automatic Groq reviews and transcription are off",
+                    )}
+                  </p>
+                  {state?.job_errors.map((e, i) => (
+                    <p key={i}>
+                      {e.kind}: {e.count} · {e.error}
+                    </p>
+                  ))}
+                </div>
+              </details>
+            </div>
+          )}
+        </>
+      )}
       {health.error && <ErrorNotice>{errorMessage(health.error)}</ErrorNotice>}
       {latest?.error && <ErrorNotice>{latest.error}</ErrorNotice>}
       {state?.enabled && initialImport && (
@@ -313,138 +474,144 @@ function SalesWorkspace() {
           </button>
         </div>
       )}
-      <nav
-        className="sales-tabs"
-        aria-label={s("Разделы Sales Control", "Sales Control sections")}
-      >
-        {tabs.map(([key, label, Icon]) => (
-          <button
-            key={key}
-            aria-current={tab === key ? "page" : undefined}
-            onClick={() => update("tab", key)}
-          >
-            <Icon size={17} />
-            {label}
-          </button>
-        ))}
-      </nav>
-      {(dealFilters || tab === "activity") && (
-        <div className="sales-filters">
-          <label className="sales-search">
-            <Search size={17} />
-            <input
-              aria-label={s("Поиск клиента", "Search clients")}
-              placeholder={s("Клиент или сделка…", "Client or opportunity…")}
-              value={params.get("q") || ""}
-              onChange={(e) => update("q", e.target.value)}
-            />
-          </label>
-          <Select
-            aria-label={s("Менеджер", "Manager")}
-            value={owner}
-            onChange={(e) => update("owner", e.target.value)}
-          >
-            <option value="">{s("Все менеджеры", "All managers")}</option>
-            {lookup.data?.users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </Select>
-          {dealFilters && (
-            <>
-              <Select
-                aria-label={s("Воронка", "Pipeline")}
-                value={params.get("pipeline") || ""}
-                onChange={(e) => update("pipeline", e.target.value)}
-              >
-                <option value="">{s("Все воронки", "All pipelines")}</option>
-                {lookup.data?.pipelines.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                aria-label={s("Этап", "Stage")}
-                value={params.get("stage") || ""}
-                onChange={(e) => update("stage", e.target.value)}
-              >
-                <option value="">{s("Все этапы", "All stages")}</option>
-                {lookup.data?.pipelines
-                  .filter(
-                    (p) =>
-                      !params.get("pipeline") ||
-                      p.id === params.get("pipeline"),
-                  )
-                  .flatMap((p) => p.stages)
-                  .map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.name}
-                    </option>
-                  ))}
-              </Select>
-              {tab !== "leads" && (
-                <Select
-                  aria-label={s("Статус", "Status")}
-                  value={params.get("status") || ""}
-                  onChange={(e) => update("status", e.target.value)}
-                >
-                  <option value="">{s("Все статусы", "All statuses")}</option>
-                  {["open", "won", "lost", "abandoned"].map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </Select>
-              )}
-              <input
-                aria-label={s("Источник", "Source")}
-                placeholder={s(
-                  "Источник: точное значение",
-                  "Source: exact value",
-                )}
-                value={params.get("source") || ""}
-                onChange={(e) => update("source", e.target.value)}
-              />
-              <div className="sales-exports">
-                <Button
-                  variant="secondary"
-                  disabled={exporting}
-                  onClick={() => exportFile("xlsx")}
-                >
-                  <Download size={16} />
-                  XLSX
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={exporting}
-                  onClick={() => exportFile("csv")}
-                >
-                  CSV
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
+      {!studio && (
+        <nav
+          className="sales-tabs"
+          aria-label={s("Разделы Sales Control", "Sales Control sections")}
+        >
+          {tabs.map(([key, label, Icon]) => (
+            <button
+              key={key}
+              aria-current={tab === key ? "page" : undefined}
+              onClick={() => update("tab", key)}
+            >
+              <Icon size={17} />
+              {label}
+            </button>
+          ))}
+        </nav>
       )}
       {(dealFilters || tab === "activity") && (
-        <DateFilters
-          from={fromDate}
-          to={toDate}
-          activity={tab === "activity"}
-          onChange={(from, to) =>
-            setParams((old) => {
-              const next = new URLSearchParams(old);
-              for (const [key, value] of [
-                [datePrefix + "from_date", from],
-                [datePrefix + "to_date", to],
-              ]) {
-                value ? next.set(key, value) : next.delete(key);
-              }
-              next.delete("page");
-              return next;
-            })
-          }
-        />
+        <div
+          className={studio ? "studio-filterbar" : undefined}
+          data-deals={dealFilters}
+          style={studio ? undefined : { display: "contents" }}
+        >
+          <div className="sales-filters">
+            <label className="sales-search">
+              <Search size={17} />
+              <input
+                aria-label={s("Поиск клиента", "Search clients")}
+                placeholder={s("Клиент или сделка…", "Client or opportunity…")}
+                value={params.get("q") || ""}
+                onChange={(e) => update("q", e.target.value)}
+              />
+            </label>
+            <Select
+              aria-label={s("Менеджер", "Manager")}
+              value={owner}
+              onChange={(e) => update("owner", e.target.value)}
+            >
+              <option value="">{s("Все менеджеры", "All managers")}</option>
+              {lookup.data?.users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </Select>
+            {dealFilters && (
+              <>
+                <Select
+                  aria-label={s("Воронка", "Pipeline")}
+                  value={params.get("pipeline") || ""}
+                  onChange={(e) => update("pipeline", e.target.value)}
+                >
+                  <option value="">{s("Все воронки", "All pipelines")}</option>
+                  {lookup.data?.pipelines.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  aria-label={s("Этап", "Stage")}
+                  value={params.get("stage") || ""}
+                  onChange={(e) => update("stage", e.target.value)}
+                >
+                  <option value="">{s("Все этапы", "All stages")}</option>
+                  {lookup.data?.pipelines
+                    .filter(
+                      (p) =>
+                        !params.get("pipeline") ||
+                        p.id === params.get("pipeline"),
+                    )
+                    .flatMap((p) => p.stages)
+                    .map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.name}
+                      </option>
+                    ))}
+                </Select>
+                {tab !== "leads" && (
+                  <Select
+                    aria-label={s("Статус", "Status")}
+                    value={params.get("status") || ""}
+                    onChange={(e) => update("status", e.target.value)}
+                  >
+                    <option value="">{s("Все статусы", "All statuses")}</option>
+                    {["open", "won", "lost", "abandoned"].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </Select>
+                )}
+                <input
+                  aria-label={s("Источник", "Source")}
+                  placeholder={s(
+                    "Источник: точное значение",
+                    "Source: exact value",
+                  )}
+                  value={params.get("source") || ""}
+                  onChange={(e) => update("source", e.target.value)}
+                />
+                <div className="sales-exports">
+                  <Button
+                    variant="secondary"
+                    disabled={exporting}
+                    onClick={() => exportFile("xlsx")}
+                  >
+                    <Download size={16} />
+                    XLSX
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={exporting}
+                    onClick={() => exportFile("csv")}
+                  >
+                    CSV
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+          <DateFilters
+            from={fromDate}
+            to={toDate}
+            activity={tab === "activity"}
+            onChange={(from, to) =>
+              setParams((old) => {
+                const next = new URLSearchParams(old);
+                for (const [key, value] of [
+                  [datePrefix + "from_date", from],
+                  [datePrefix + "to_date", to],
+                ]) {
+                  value ? next.set(key, value) : next.delete(key);
+                }
+                next.delete("page");
+                return next;
+              })
+            }
+          />
+        </div>
       )}
       <div className="sales-tab-explanation">
         {tab === "activity" &&
@@ -502,7 +669,9 @@ function SalesWorkspace() {
           )}
         </p>
       )}
-      {tab === "reports" ? (<ClientReports />) : tab === "preestimates" ? (
+      {tab === "reports" ? (
+        <ClientReports />
+      ) : tab === "preestimates" ? (
         <PreEstimates />
       ) : activeQuery.isLoading ? (
         <Loading />
@@ -528,12 +697,31 @@ function SalesWorkspace() {
                       onClick={() => c.contactId && setContact(c.contactId)}
                     >
                       <div className="sales-row">
-                        <span className="sales-avatar">
-                          {(c.contactName || c.fullName || "?").slice(0, 1)}
-                        </span>
+                        {studio ? (
+                          <>
+                            {" "}
+                            <h2>
+                              {c.contactName || c.fullName || c.contactId}
+                            </h2>
+                          </>
+                        ) : (
+                          <>
+                            {" "}
+                            <span className="sales-avatar">
+                              {(c.contactName || c.fullName || "?").slice(0, 1)}
+                            </span>
+                          </>
+                        )}
                         <time>{when(c.lastMessageDate)}</time>
                       </div>
-                      <h2>{c.contactName || c.fullName || c.contactId}</h2>
+                      {studio ? (
+                        <></>
+                      ) : (
+                        <>
+                          {" "}
+                          <h2>{c.contactName || c.fullName || c.contactId}</h2>
+                        </>
+                      )}
                       <p className="sales-preview">
                         {(c.lastMessageBody || "").replace(/<[^>]+>/g, " ") ||
                           s(
@@ -544,7 +732,29 @@ function SalesWorkspace() {
                       <footer>
                         <span>{userName(lookup.data, c.assignedTo)}</span>
                         <span>
-                          {c.lastMessageType?.replace("TYPE_", "") || "—"}
+                          {studio ? (
+                            <>
+                              {" "}
+                              {c.lastMessageType?.includes("EMAIL") ? (
+                                <Mail size={15} />
+                              ) : c.lastMessageType?.includes("WHATSAPP") ? (
+                                <MessageCircle size={15} />
+                              ) : c.lastMessageType?.includes("CALL") ? (
+                                <Phone size={15} />
+                              ) : (
+                                <MessageSquare size={15} />
+                              )}
+                              {c.lastMessageType
+                                ?.replace("TYPE_", "")
+                                .replace("WHATSAPP", "WhatsApp")
+                                .replace("EMAIL", "Email") || "—"}
+                            </>
+                          ) : (
+                            <>
+                              {" "}
+                              {c.lastMessageType?.replace("TYPE_", "") || "—"}
+                            </>
+                          )}
                         </span>
                       </footer>
                     </button>
@@ -599,10 +809,7 @@ function SalesWorkspace() {
                   ))
                 ) : (
                   <Blank>
-                    {s(
-                      "Сохранённых разборов нет",
-                      "No saved reviews",
-                    )}
+                    {s("Сохранённых разборов нет", "No saved reviews")}
                   </Blank>
                 )}
               </div>

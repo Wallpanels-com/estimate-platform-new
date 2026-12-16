@@ -1,3 +1,5 @@
+import { useStudio } from "../components/studioContext";
+import { UserPlusIcon, FileXlsIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import { Button, Field } from "./ui";
 import Select from "./Select";
@@ -38,6 +40,7 @@ export default function VacancySource({
   change: (s: SourceChoice) => void;
   busy: boolean;
 }) {
+  const studio = useStudio();
   const { language } = useI18n(),
     ru = language === "ru";
   const [link, setLink] = useState(initial?.url || "");
@@ -220,19 +223,63 @@ export default function VacancySource({
           </span>
         </>
       )}
-      {initial && value.mode === "manual" && (
-        <span>
-          {ru
-            ? "Обновление остановится. Кандидаты останутся в вакансии."
-            : "Sync will stop. Existing candidates will remain."}
-        </span>
-      )}
-      {value.mode === "excel" && (
-        <span>
-          {ru
-            ? "На следующем шаге выберите файл .xlsx и проверьте столбцы."
-            : "Next, choose an .xlsx file and review the columns."}
-        </span>
+      {studio ? (
+        <>
+          {" "}
+          {value.mode === "manual" && (
+            <div className="studio-source-info">
+              <UserPlusIcon size={32} weight="duotone" aria-hidden />
+              <div>
+                <strong>
+                  {ru ? "Добавление вручную" : "Add candidates manually"}
+                </strong>
+                <p>
+                  {ru
+                    ? "Выберите вакансию и нажмите «Добавить кандидата». Заполните имя и контакты в анкете."
+                    : "Choose the vacancy and click Add candidate. Enter their name and contact details."}
+                </p>
+                {initial && (
+                  <p>
+                    {ru
+                      ? "Синхронизация с Google Sheets остановится. Все кандидаты останутся в вакансии."
+                      : "Google Sheets sync will stop. Existing candidates will remain."}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+          {value.mode === "excel" && (
+            <div className="studio-source-info">
+              <FileXlsIcon size={32} weight="duotone" aria-hidden />
+              <div>
+                <strong>{ru ? "Импорт из Excel" : "Import from Excel"}</strong>
+                <p>
+                  {ru
+                    ? "На следующем шаге выберите файл .xlsx и проверьте соответствие столбцов полям анкеты."
+                    : "Next, select an .xlsx file and match the columns to the candidate fields."}
+                </p>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {" "}
+          {initial && value.mode === "manual" && (
+            <span>
+              {ru
+                ? "Обновление остановится. Кандидаты останутся в вакансии."
+                : "Sync will stop. Existing candidates will remain."}
+            </span>
+          )}
+          {value.mode === "excel" && (
+            <span>
+              {ru
+                ? "На следующем шаге выберите файл .xlsx и проверьте столбцы."
+                : "Next, choose an .xlsx file and review the columns."}
+            </span>
+          )}
+        </>
       )}
     </div>
   );

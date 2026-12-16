@@ -1,0 +1,184 @@
+body[data-portal-design="studio"] {
+  .studio-date {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    position: relative;
+  }
+  .studio-date input[type="hidden"] {
+    display: none;
+  }
+  .studio-date button.studio-date-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--ink);
+    font: 450 14px/1.3 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .studio-date button.studio-date-trigger :is(svg, span) {
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    margin: 0;
+  }
+  .studio-date button.studio-date-trigger svg {
+    color: var(--muted);
+    flex: none;
+  }
+  .studio-date .studio-date-trigger:is(:hover, [aria-expanded="true"]) {
+    border-color: #b4aaa2;
+  }
+  .studio-date .studio-day {
+    display: block;
+    position: fixed;
+    inset: auto;
+    width: min(314px, calc(100vw - 16px));
+    min-width: 0;
+    max-height: calc(100dvh - 16px);
+    padding: 14px 16px;
+    margin: 0;
+    overflow: auto;
+    border: 1px solid #24211714;
+    border-radius: 22px;
+    box-shadow:
+      0 15px 48px #2921161c,
+      0 2px 6px #2921160c;
+    color: var(--ink);
+    background: #fff;
+    font: 450 14px/1.3 var(--font-ui);
+    letter-spacing: normal;
+    cursor: default;
+  }
+  .studio-date .studio-day {
+    .rdp-root {
+      position: relative;
+    }
+    .rdp-nav {
+      display: flex;
+      justify-content: space-between;
+      position: absolute;
+      inset: 0 0 auto;
+      align-items: center;
+    }
+    .rdp-month_caption {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 35px;
+    }
+    .rdp-caption_label {
+      font: 580 15px var(--font-ui);
+      color: var(--ink);
+      text-transform: capitalize;
+    }
+    table {
+      width: 100%;
+      min-width: 0;
+      border-collapse: separate;
+      border-spacing: 0;
+      table-layout: fixed;
+      margin: 6px 0;
+    }
+    :is(thead, tbody, tr, td, th) {
+      height: auto;
+      min-width: 0;
+      width: auto;
+      max-width: none;
+      padding: 0;
+      border: none;
+      background: none;
+      box-shadow: none;
+      position: static;
+      text-align: center;
+      vertical-align: middle;
+    }
+    th {
+      font: 460 12px/30px var(--font-ui);
+      color: var(--muted);
+      text-transform: capitalize;
+    }
+    button {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      min-width: 0;
+      width: 34px;
+      height: 34px;
+      min-height: 0;
+      padding: 0;
+      margin: 1px 0;
+      background: none;
+      box-shadow: none;
+      border: 0;
+      border-radius: 50%;
+      font: 480 14px/1 var(--font-ui);
+      color: var(--ink);
+      cursor: pointer;
+      transition:
+        background-color 0.14s,
+        color 0.14s;
+    }
+    button:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+    button:focus-visible {
+      outline: 2px solid var(--bronze);
+      outline-offset: 0;
+    }
+    button:not(:disabled):hover {
+      background: #f4ede6;
+      color: var(--ink);
+    }
+    .rdp-outside button {
+      color: #918c86;
+    }
+    .rdp-today button {
+      color: var(--bronze);
+      font-weight: 700;
+      box-shadow: inset 0 0 0 1px #d5a282;
+    }
+    .rdp-selected button:not(:disabled) {
+      color: #fff;
+      background: var(--ink);
+      box-shadow: none;
+    }
+    .studio-shortcuts {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .studio-shortcuts button {
+      width: auto;
+      font-size: 13px;
+      border-radius: 12px;
+      padding-inline: 9px;
+      color: var(--bronze-dark);
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio-day:popover-open {
+    animation: cal-in 0.16s ease-out;
+  }
+}
+@keyframes cal-in {
+  from {
+    opacity: 0.15;
+    translate: 0 4px;
+  }
+}

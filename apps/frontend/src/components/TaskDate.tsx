@@ -1,3 +1,6 @@
+import { useStudio } from "../components/studioContext";
+import { useI18n } from "../lib/i18n";
+import StudioDate from "./StudioDate";
 import { useState, useRef, useLayoutEffect, useId } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { monthDays } from "../lib/hrPreview";
@@ -11,7 +14,7 @@ const format = (value: string, options: Intl.DateTimeFormatOptions) =>
   });
 const min = "1900-01-01",
   max = "2200-12-31";
-export default function TaskDate({
+function StandardTaskDate({
   value,
   set,
 }: {
@@ -225,5 +228,44 @@ export default function TaskDate({
         </div>
       )}
     </div>
+  );
+}
+function CustomTaskDate({
+  value,
+  set,
+}: {
+  value: string;
+  set: (day: string) => void;
+}) {
+  const today = employeeToday(),
+    plan = planningDays(today),
+    ru = useI18n().language === "ru";
+  return (
+    <div className="task-date ep-field">
+      <span>{ru ? "Срок" : "Due date"}</span>
+      <StudioDate
+        value={value}
+        today={today}
+        aria-label={ru ? "Выбрать срок" : "Choose due date"}
+        triggerClass="task-date-trigger"
+        onChange={(e) => set(e.target.value)}
+        placeholder={ru ? "Без срока" : "No deadline"}
+        quick={[
+          [ru ? "Сегодня" : "Today", today],
+          [ru ? "Завтра" : "Tomorrow", plan.tomorrow],
+          [ru ? "Послезавтра" : "In two days", plan.after],
+          [ru ? "Без срока" : "No deadline", ""],
+        ]}
+      />
+    </div>
+  );
+}
+export default function TaskDate(
+  props: React.ComponentProps<typeof StandardTaskDate>,
+) {
+  return useStudio() ? (
+    <CustomTaskDate {...props} />
+  ) : (
+    <StandardTaskDate {...props} />
   );
 }

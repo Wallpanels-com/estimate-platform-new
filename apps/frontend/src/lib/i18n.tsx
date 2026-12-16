@@ -1,3 +1,5 @@
+import { useStudio } from "../components/studioContext";
+import { SlideMark } from "../components/SlideMark";
 import {
   createContext,
   useCallback,
@@ -67,13 +69,15 @@ export const useI18n = () => useContext(LanguageContext);
 
 export function LanguageSwitch() {
   const { language, setLanguage, t } = useI18n();
+  const studio = useStudio();
   return (
     <div
-      className="language-switch"
+      className={studio ? "language-switch studio-switch" : "language-switch"}
       role="group"
       aria-label={t("Interface language")}
       title={t("Interface language. Presentations stay in English.")}
     >
+      {studio && <SlideMark second={language === "ru"} />}
       {(["en", "ru"] as const).map((value) => (
         <button
           key={value}

@@ -75,6 +75,7 @@ function ScrollToTop() {
   }, [pathname]);
   return null;
 }
+const StudioSurface = lazy(() => import("./components/StudioSurface"));
 function Protected() {
   const { token, loading, user } = useAuth();
   useEffect(() => {
@@ -87,6 +88,8 @@ function Protected() {
     <Navigate to="/login" replace />
   ) : loading ? (
     <Loading />
+  ) : user?.is_active && user.studio_enabled === true ? (
+    <StudioSurface key={user.id} />
   ) : (
     <Outlet />
   );

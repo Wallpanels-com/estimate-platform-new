@@ -21,6 +21,7 @@ export interface User {
   onboarding_completed: boolean;
   agentation_enabled?: boolean;
   workspace_preview_enabled?: boolean;
+  studio_enabled?: boolean;
   page_access?: import("./access").PageKey[] | null;
   can_manage_access?: boolean;
 }

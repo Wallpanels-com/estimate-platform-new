@@ -1,3 +1,4 @@
+import { StudioInput } from "../components/StudioDate";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import PilotAvatar from "./PilotAvatar";
@@ -329,7 +330,7 @@ function ChangeForm({ item, act, busy }: ActionProps) {
       {kind === "return" && (
         <>
           <Field label="Первый день работы">
-            <input
+            <StudioInput
               type="date"
               aria-label="Первый день работы"
               min={moveDay(item.start_date, 1)}

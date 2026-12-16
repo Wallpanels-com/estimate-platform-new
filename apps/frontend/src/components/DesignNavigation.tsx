@@ -1,0 +1,153 @@
+import StableLabel, { Pair } from "./StableLabel";
+import { SignOutIcon } from "@phosphor-icons/react";
+import { NavLink, useLocation } from "react-router-dom";
+
+import { motion } from "motion/react";
+import {
+  UserCircleIcon,
+  BriefcaseIcon,
+  ChartBarIcon,
+  ReceiptIcon,
+  FilesIcon,
+  UsersThreeIcon,
+  ChatCircleIcon,
+} from "@phosphor-icons/react";
+import { canAccess, firstPage } from "../lib/access";
+import { useI18n, LanguageSwitch } from "../lib/i18n";
+import { useAuth } from "../lib/auth";
+import { useRevealCurrent } from "./PortalDesign";
+
+function Active() {
+  return (
+    <motion.span
+      layoutId="studio-section"
+      className="studio-indicator"
+      aria-hidden
+    />
+  );
+}
+export function WorkspaceLinks({
+  pendingCount = 0,
+}: {
+  pendingCount?: number;
+}) {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  return canAccess(user, "hr_workspace") ? (
+    <NavLink to="/hr-preview">
+      {pathname.startsWith("/hr-preview") && <Active />}
+      <BriefcaseIcon size={19} />
+      <Pair ru="HR отдел" en="HR team" />
+      {pendingCount > 0 && <b className="studio-count">{pendingCount}</b>}
+    </NavLink>
+  ) : null;
+}
+export function DesignHeader({
+  pendingCount,
+  warmPayments,
+}: {
+  pendingCount: number;
+  warmPayments: () => void;
+}) {
+  const { user, signOut } = useAuth();
+  const { t, language } = useI18n();
+  const ref = useRevealCurrent();
+  const { pathname } = useLocation();
+  const ru = language === "ru";
+
+  const entries = [
+    [canAccess(user, "estimates"), "/", t("Estimates"), FilesIcon],
+    [
+      user?.sales_control_enabled,
+      "/sales-control",
+      "Sales Control",
+      ChatCircleIcon,
+    ],
+    [
+      user?.crm_reports_enabled,
+      "/crm-reports",
+      ru ? "Отчёты CRM" : "CRM reports",
+      ChartBarIcon,
+    ],
+    [canAccess(user, "payments"), "/payments", "Payments", ReceiptIcon],
+  ] as const;
+  return (
+    <header className="studio-head">
+      <NavLink
+        to={firstPage(user)}
+        className="studio-logo"
+        aria-label={t("WallPanels home")}
+      >
+        <img
+          src="/brand/wallpanels-verona-transparent.png"
+          alt="WallPanels by Verona"
+        />
+      </NavLink>
+      <nav
+        id="main-navigation"
+        className="studio-sections"
+        ref={ref}
+        aria-label={t("Main navigation")}
+      >
+        {entries.map(
+          ([ok, path, label, Icon]) =>
+            ok && (
+              <NavLink
+                key={path}
+                end
+                to={path}
+                onPointerEnter={path === "/payments" ? warmPayments : undefined}
+                onFocus={path === "/payments" ? warmPayments : undefined}
+              >
+                {pathname === path && <Active />}
+                <Icon size={19} />
+                {path === "/" ? (
+                  <StableLabel text="Estimates" />
+                ) : path === "/crm-reports" ? (
+                  <Pair ru="Отчёты CRM" en="CRM reports" />
+                ) : (
+                  label
+                )}
+              </NavLink>
+            ),
+        )}
+        <WorkspaceLinks pendingCount={pendingCount} />
+        {canAccess(user, "employee_pilot") && (
+          <NavLink to="/employee-pilot">
+            {pathname.startsWith("/employee-pilot") && <Active />}
+            <UserCircleIcon size={19} />
+            <Pair ru="Личный кабинет" en="My workspace" />
+          </NavLink>
+        )}
+        {canAccess(user, "users") && (
+          <NavLink className="studio-access" to="/users">
+            {pathname === "/users" && <Active />}
+            <UsersThreeIcon size={19} />
+            <StableLabel text="Access" />
+          </NavLink>
+        )}
+      </nav>
+      <div className="studio-options">
+        {canAccess(user, "users") && (
+          <NavLink
+            className="studio-access-mobile"
+            to="/users"
+            aria-label={t("Access")}
+          >
+            <UsersThreeIcon size={20} />
+          </NavLink>
+        )}
+        <LanguageSwitch />
+        <button
+          className="studio-logout"
+          type="button"
+          aria-label={t("Sign out")}
+          title={t("Sign out")}
+          onClick={signOut}
+        >
+          <SignOutIcon size={19} />
+        </button>
+      </div>
+    </header>
+  );
+}

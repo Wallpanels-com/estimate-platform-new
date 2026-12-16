@@ -1,3 +1,5 @@
+import { useStudio } from "./studioContext";
+import { DesignHeader } from "./DesignNavigation";
 import { useHRTeam } from "../lib/useHRTeam";
 import { useEmployeePilot } from "../lib/useEmployeePilot";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,6 +45,7 @@ export function Brand() {
   );
 }
 export default function Shell() {
+  const studio = useStudio();
   const { t, language } = useI18n();
   const crmTitle = language === "ru" ? "Отчёты CRM" : "CRM reports";
 
@@ -113,7 +116,7 @@ export default function Shell() {
       return next;
     });
   };
-  if (isEmbedded)
+  if (isEmbedded && !studio)
     return (
       <div
         className={`embedded-workspace${pathname.startsWith("/employee-pilot") ? " employee-shell" : ""}`}
@@ -165,175 +168,179 @@ export default function Shell() {
     );
   return (
     <div
-      className={`app-shell${collapsed ? " nav-collapsed" : ""}${pathname.startsWith("/hr-preview") ? " hr2-workspace" : ""}${pathname.startsWith("/employee-pilot") ? " hr2-workspace employee-shell" : ""}`}
+      className={`app-shell${!studio && collapsed ? " nav-collapsed" : ""}${pathname.startsWith("/hr-preview") ? " hr2-workspace" : ""}${pathname.startsWith("/employee-pilot") ? " hr2-workspace employee-shell" : ""}`}
     >
       <a className="skip-link" href="#main-content">
         {t("Skip to content")}
       </a>
-      <aside className="app-nav">
-        <div className="nav-brand">
-          <NavLink
-            to={firstPage(user)}
-            className="brand-link"
-            aria-label={t("WallPanels home")}
-          >
-            {collapsed ? (
-              <img
-                className="nav-brand-mark"
-                src="/favicon.svg"
-                alt="WallPanels"
-                width={40}
-                height={40}
-              />
-            ) : (
-              <Brand />
-            )}
-          </NavLink>
-          <div className="nav-tools">
-            <LanguageSwitch />
-            <button
-              type="button"
-              className="nav-toggle"
-              aria-label={t(collapsed ? "Expand menu" : "Collapse menu")}
-              title={t(collapsed ? "Expand menu" : "Collapse menu")}
-              aria-expanded={!collapsed}
-              aria-controls="main-navigation"
-              onClick={toggleNavigation}
+      {studio ? (
+        <DesignHeader pendingCount={pendingCount} warmPayments={warmPayments} />
+      ) : (
+        <aside className="app-nav">
+          <div className="nav-brand">
+            <NavLink
+              to={firstPage(user)}
+              className="brand-link"
+              aria-label={t("WallPanels home")}
             >
               {collapsed ? (
-                <PanelLeftOpen size={18} />
+                <img
+                  className="nav-brand-mark"
+                  src="/favicon.svg"
+                  alt="WallPanels"
+                  width={40}
+                  height={40}
+                />
               ) : (
-                <PanelLeftClose size={18} />
+                <Brand />
               )}
-            </button>
-          </div>
-        </div>
-        <nav
-          ref={navigation}
-          id="main-navigation"
-          aria-label={t("Main navigation")}
-        >
-          {user?.sales_control_enabled && (
-            <NavLink
-              to="/sales-control"
-              aria-label="Sales Control"
-              title={collapsed ? "Sales Control" : undefined}
-            >
-              <Activity size={18} />
-              <span className="nav-label">Sales Control</span>
             </NavLink>
-          )}
-          {user?.crm_reports_enabled && (
-            <NavLink
-              to="/crm-reports"
-              aria-label={crmTitle}
-              title={collapsed ? crmTitle : undefined}
-            >
-              <ChartNoAxesCombined size={18} />
-              <span className="nav-label">{crmTitle}</span>
-            </NavLink>
-          )}
-          {canAccess(user, "payments") && (
-            <NavLink
-              to="/payments"
-              onPointerEnter={warmPayments}
-              onFocus={warmPayments}
-              aria-label="Payments"
-              title={collapsed ? "Payments" : undefined}
-            >
-              <Receipt size={18} />
-              <span className="nav-label">Payments</span>
-            </NavLink>
-          )}
-          {canAccess(user, "estimates") ? (
-            <NavLink
-              aria-label={t("Estimates")}
-              title={collapsed ? t("Estimates") : undefined}
-              to="/"
-              end
-            >
-              <FileText size={18} />
-              <span className="nav-label">{t("Estimates")}</span>
-            </NavLink>
-          ) : null}
-          {canAccess(user, "quick_estimate") ? (
-            <NavLink
-              aria-label={t("Quick estimate")}
-              title={collapsed ? t("Quick estimate") : undefined}
-              to="/quick-estimate"
-            >
-              <WandSparkles size={18} />
-              <span className="nav-label">{t("Quick estimate")}</span>
-            </NavLink>
-          ) : null}
-          {canAccess(user, "price_book") ? (
-            <NavLink
-              aria-label={t("Price book")}
-              title={collapsed ? t("Price book") : undefined}
-              to="/price-book"
-            >
-              <BookOpen size={18} />
-              <span className="nav-label">{t("Price book")}</span>
-            </NavLink>
-          ) : null}
-          {canAccess(user, "hr") ? (
-            <NavLink
-              aria-label={t("HR department old")}
-              title={collapsed ? t("HR department old") : undefined}
-              to="/hr"
-            >
-              <BriefcaseBusiness size={18} />
-              <span className="nav-label">{t("HR department old")}</span>
-            </NavLink>
-          ) : null}
-          <HRPreviewNavigation
-            pendingCount={pendingCount}
-            collapsed={collapsed}
-          />
-          <EmployeeNavigation collapsed={collapsed} />
-          {canAccess(user, "users") ? (
-            <NavLink
-              aria-label={t("Access")}
-              title={collapsed ? t("Access") : undefined}
-              to="/users"
-            >
-              <Users size={18} />
-              <span className="nav-label">{t("Access")}</span>
-            </NavLink>
-          ) : null}
-        </nav>
-        <div className="nav-footer">
-          {canAccess(user, "trash") && (
-            <nav aria-label={t("Trash")}>
-              <NavLink
-                aria-label={t("Trash")}
-                title={collapsed ? t("Trash") : undefined}
-                to="/trash"
+            <div className="nav-tools">
+              <LanguageSwitch />
+              <button
+                type="button"
+                className="nav-toggle"
+                aria-label={t(collapsed ? "Expand menu" : "Collapse menu")}
+                title={t(collapsed ? "Expand menu" : "Collapse menu")}
+                aria-expanded={!collapsed}
+                aria-controls="main-navigation"
+                onClick={toggleNavigation}
               >
-                <Trash2 size={18} />
-                <span className="nav-label">{t("Trash")}</span>
-              </NavLink>
-            </nav>
-          )}
-          <div className="nav-user">
-            <span className="avatar" aria-hidden="true">
-              {(user?.name || user?.email || "W").slice(0, 1).toUpperCase()}
-            </span>
-            <div className="min-zero nav-user-details">
-              <strong>{user?.name || t("Your account")}</strong>
-              <small>{user?.email}</small>
+                {collapsed ? (
+                  <PanelLeftOpen size={18} />
+                ) : (
+                  <PanelLeftClose size={18} />
+                )}
+              </button>
             </div>
-            <Button
-              variant="ghost"
-              aria-label={t("Sign out")}
-              title={collapsed ? t("Sign out") : undefined}
-              onClick={signOut}
-            >
-              <LogOut size={17} />
-            </Button>
           </div>
-        </div>
-      </aside>
+          <nav
+            ref={navigation}
+            id="main-navigation"
+            aria-label={t("Main navigation")}
+          >
+            {user?.sales_control_enabled && (
+              <NavLink
+                to="/sales-control"
+                aria-label="Sales Control"
+                title={collapsed ? "Sales Control" : undefined}
+              >
+                <Activity size={18} />
+                <span className="nav-label">Sales Control</span>
+              </NavLink>
+            )}
+            {user?.crm_reports_enabled && (
+              <NavLink
+                to="/crm-reports"
+                aria-label={crmTitle}
+                title={collapsed ? crmTitle : undefined}
+              >
+                <ChartNoAxesCombined size={18} />
+                <span className="nav-label">{crmTitle}</span>
+              </NavLink>
+            )}
+            {canAccess(user, "payments") && (
+              <NavLink
+                to="/payments"
+                onPointerEnter={warmPayments}
+                onFocus={warmPayments}
+                aria-label="Payments"
+                title={collapsed ? "Payments" : undefined}
+              >
+                <Receipt size={18} />
+                <span className="nav-label">Payments</span>
+              </NavLink>
+            )}
+            {canAccess(user, "estimates") ? (
+              <NavLink
+                aria-label={t("Estimates")}
+                title={collapsed ? t("Estimates") : undefined}
+                to="/"
+                end
+              >
+                <FileText size={18} />
+                <span className="nav-label">{t("Estimates")}</span>
+              </NavLink>
+            ) : null}
+            {canAccess(user, "quick_estimate") ? (
+              <NavLink
+                aria-label={t("Quick estimate")}
+                title={collapsed ? t("Quick estimate") : undefined}
+                to="/quick-estimate"
+              >
+                <WandSparkles size={18} />
+                <span className="nav-label">{t("Quick estimate")}</span>
+              </NavLink>
+            ) : null}
+            {canAccess(user, "price_book") ? (
+              <NavLink
+                aria-label={t("Price book")}
+                title={collapsed ? t("Price book") : undefined}
+                to="/price-book"
+              >
+                <BookOpen size={18} />
+                <span className="nav-label">{t("Price book")}</span>
+              </NavLink>
+            ) : null}
+            {canAccess(user, "hr") ? (
+              <NavLink
+                aria-label={t("HR department old")}
+                title={collapsed ? t("HR department old") : undefined}
+                to="/hr"
+              >
+                <BriefcaseBusiness size={18} />
+                <span className="nav-label">{t("HR department old")}</span>
+              </NavLink>
+            ) : null}
+            <HRPreviewNavigation
+              pendingCount={pendingCount}
+              collapsed={collapsed}
+            />
+            <EmployeeNavigation collapsed={collapsed} />
+            {canAccess(user, "users") ? (
+              <NavLink
+                aria-label={t("Access")}
+                title={collapsed ? t("Access") : undefined}
+                to="/users"
+              >
+                <Users size={18} />
+                <span className="nav-label">{t("Access")}</span>
+              </NavLink>
+            ) : null}
+          </nav>
+          <div className="nav-footer">
+            {canAccess(user, "trash") && (
+              <nav aria-label={t("Trash")}>
+                <NavLink
+                  aria-label={t("Trash")}
+                  title={collapsed ? t("Trash") : undefined}
+                  to="/trash"
+                >
+                  <Trash2 size={18} />
+                  <span className="nav-label">{t("Trash")}</span>
+                </NavLink>
+              </nav>
+            )}
+            <div className="nav-user">
+              <span className="avatar" aria-hidden="true">
+                {(user?.name || user?.email || "W").slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-zero nav-user-details">
+                <strong>{user?.name || t("Your account")}</strong>
+                <small>{user?.email}</small>
+              </div>
+              <Button
+                variant="ghost"
+                aria-label={t("Sign out")}
+                title={collapsed ? t("Sign out") : undefined}
+                onClick={signOut}
+              >
+                <LogOut size={17} />
+              </Button>
+            </div>
+          </div>
+        </aside>
+      )}
       <main id="main-content" className="main-page">
         <Suspense fallback={<Loading />}>
           <Outlet />

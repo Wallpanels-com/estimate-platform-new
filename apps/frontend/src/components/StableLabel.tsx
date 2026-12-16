@@ -20,3 +20,16 @@ export default function StableLabel({
     </span>
   );
 }
+
+export function Pair({ ru, en }: { ru: string; en: string }) {
+  const { language } = useI18n();
+  return (
+    <span
+      className="stable-label studio-label"
+      data-label-ru={ru}
+      data-label-en={en}
+    >
+      <span>{language === "ru" ? ru : en}</span>
+    </span>
+  );
+}

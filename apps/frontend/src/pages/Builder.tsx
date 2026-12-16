@@ -1,3 +1,11 @@
+import { useStudio } from "../components/studioContext";
+import {
+  ArrowUpIcon,
+  ArrowDownIcon,
+  CopySimpleIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
+import { SlideMark } from "../components/SlideMark";
 import StableLabel from "../components/StableLabel";
 import { estimateHeading, estimateSubtitle } from "../lib/estimateHeading";
 import FittedAmount from "../components/FittedAmount";
@@ -93,6 +101,7 @@ const pricingPending = (zone: Zone) =>
 export default function Builder() {
   const { t, n } = useI18n();
   const { user: me } = useAuth();
+  const studio = useStudio();
   const preview = !!me?.workspace_preview_enabled;
 
   const navigate = useNavigate();
@@ -492,30 +501,45 @@ export default function Builder() {
                 {estimate.project_name ? ` · ${estimate.project_name}` : ""}
               </span>
             )}
-            <details className="estimate-authorship">
-              <summary>
-                {t("Prepared by")}:{" "}
-                {estimate.prepared_by || estimate.created_by_name || "—"}
-              </summary>
-              <span>
-                {t("Created by")}: {estimate.created_by_name || "—"} ·{" "}
-                {t("Created at")}:{" "}
-                {new Date(estimate.created_at).toLocaleString()} ·{" "}
-                {t("Last edited by")}: {estimate.updated_by_name || "—"}
-              </span>
-            </details>
+            {studio ? (
+              <>
+                {" "}
+                <span className="studio-preparer">
+                  <i>{t("Prepared by")}</i>{" "}
+                  {estimate.prepared_by || estimate.created_by_name || "—"}
+                </span>
+              </>
+            ) : (
+              <>
+                {" "}
+                <details className="estimate-authorship">
+                  <summary>
+                    {t("Prepared by")}:{" "}
+                    {estimate.prepared_by || estimate.created_by_name || "—"}
+                  </summary>
+                  <span>
+                    {t("Created by")}: {estimate.created_by_name || "—"} ·{" "}
+                    {t("Created at")}:{" "}
+                    {new Date(estimate.created_at).toLocaleString()} ·{" "}
+                    {t("Last edited by")}: {estimate.updated_by_name || "—"}
+                  </span>
+                </details>
+              </>
+            )}
           </div>
         </div>
         <div className="builder-top-actions">
-          <Button
-            variant="ghost"
-            aria-label={t("History & saved documents")}
-            title={t("History & saved documents")}
-            onClick={() => setRecords(true)}
-            disabled={busy}
-          >
-            <History size={18} />
-          </Button>
+          {!studio && (
+            <Button
+              variant="ghost"
+              aria-label={t("History & saved documents")}
+              title={t("History & saved documents")}
+              onClick={() => setRecords(true)}
+              disabled={busy}
+            >
+              <History size={18} />
+            </Button>
+          )}
           <LanguageSwitch />
           <span
             className={`save-state ${saveFailed ? "save-failed" : hasDrafts ? "save-pending" : ""}`}
@@ -542,9 +566,14 @@ export default function Builder() {
           </span>
           {canAccess(me, "estimates") ? (
             <div
-              className="segments type-switch"
+              className={
+                studio
+                  ? "segments type-switch studio-switch"
+                  : "segments type-switch"
+              }
               aria-label={t("Estimate type")}
             >
+              {studio && <SlideMark second={pdfMode === "final"} />}
               <button
                 aria-pressed={pdfMode === "pre"}
                 disabled={busy || hasDrafts || exporting === "pdf"}
@@ -690,12 +719,17 @@ export default function Builder() {
         >
           {zonePrices && (
             <div className="zone-price-mode">
-              <span>{t("Presentation format")}</span>
+              {!studio && <span>{t("Presentation format")}</span>}
               <div
-                className="manual-total-mode"
+                className={
+                  studio
+                    ? "manual-total-mode studio-switch"
+                    : "manual-total-mode"
+                }
                 role="group"
                 aria-label={t("Presentation format")}
               >
+                {studio && <SlideMark second={zoneOnly} />}
                 {[false, true].map((enabled) => (
                   <button
                     key={String(enabled)}
@@ -857,7 +891,24 @@ export default function Builder() {
               <div className="scope-toolbar">
                 <div>
                   <h2>{t("Scope of work")}</h2>
-                  <span>{n(zone.line_items.length, "line items")}</span>
+                  {studio ? (
+                    <>
+                      {" "}
+                      <span className="studio-subtotal">
+                        {n(zone.line_items.length, "line items")}
+                        <strong aria-label={t("Zone subtotal")}>
+                          {pricingPending(zone)
+                            ? t("Pricing pending")
+                            : money(zone.subtotal)}
+                        </strong>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {" "}
+                      <span>{n(zone.line_items.length, "line items")}</span>
+                    </>
+                  )}
                 </div>
                 <div className="button-row">
                   <Button
@@ -979,16 +1030,18 @@ export default function Builder() {
                   ) : null}
                 </div>
               ) : null}
-              <div className="scope-footer">
-                <div>
-                  <span>{t("Zone subtotal")}</span>
-                  <strong>
-                    {pricingPending(zone)
-                      ? t("Pricing pending")
-                      : money(zone.subtotal)}
-                  </strong>
+              {!studio && (
+                <div className="scope-footer">
+                  <div>
+                    <span>{t("Zone subtotal")}</span>
+                    <strong>
+                      {pricingPending(zone)
+                        ? t("Pricing pending")
+                        : money(zone.subtotal)}
+                    </strong>
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           ) : (
             <EmptyState
@@ -1053,44 +1106,117 @@ export default function Builder() {
                       </b>
                     </span>
                   </button>
-                  <div className="zone-card-actions">
-                    <ActionMenu
-                      label={t("Actions for zone {0}", z.label)}
-                      disabled={busy}
-                      actions={[
-                        {
-                          label: "Move up",
-                          icon: <ChevronUp size={15} />,
-                          disabled: index === 0,
-                          onSelect: () => moveZone(z.id, -1),
-                        },
-                        {
-                          label: "Move down",
-                          icon: <ChevronDown size={15} />,
-                          disabled: index === zones.length - 1,
-                          onSelect: () => moveZone(z.id, 1),
-                        },
-                        {
-                          label: "Duplicate zone",
-                          icon: <Copy size={15} />,
-                          onSelect: () => {
-                            void mutate(async () => {
-                              const copy = await post<Zone>(
-                                `/estimates/${id}/zones/${z.id}/duplicate`,
-                              );
-                              selectZone(copy.id);
-                            }, "Zone duplicated");
-                          },
-                        },
-                        {
-                          label: "Delete zone",
-                          icon: <Trash2 size={15} />,
-                          danger: true,
-                          onSelect: () => setDeletingZone(z),
-                        },
-                      ]}
-                    />
-                  </div>
+                  {studio ? (
+                    <>
+                      {" "}
+                      <div
+                        className="zone-card-actions"
+                        role="group"
+                        aria-label={t("Actions for zone {0}", z.label)}
+                      >
+                        {(
+                          [
+                            [
+                              "Move up",
+                              ArrowUpIcon,
+                              index === 0,
+                              () => moveZone(z.id, -1),
+                            ],
+                            [
+                              "Move down",
+                              ArrowDownIcon,
+                              index === zones.length - 1,
+                              () => moveZone(z.id, 1),
+                            ],
+                            [
+                              "Duplicate zone",
+                              CopySimpleIcon,
+                              false,
+                              () =>
+                                void mutate(async () => {
+                                  const copy = await post<Zone>(
+                                    `/estimates/${id}/zones/${z.id}/duplicate`,
+                                  );
+                                  selectZone(copy.id);
+                                }, "Zone duplicated"),
+                            ],
+                            [
+                              "Delete zone",
+                              TrashIcon,
+                              false,
+                              () => setDeletingZone(z),
+                            ],
+                          ] as const
+                        ).map(([label, Icon, blocked, action]) => (
+                          <button
+                            key={label}
+                            type="button"
+                            title={t(label)}
+                            aria-label={t(label) + " — " + z.label}
+                            disabled={busy || blocked}
+                            className={
+                              label === "Delete zone"
+                                ? "studio-remove"
+                                : undefined
+                            }
+                            onClick={action}
+                          >
+                            <Icon
+                              weight={
+                                Icon === ArrowUpIcon || Icon === ArrowDownIcon
+                                  ? "regular"
+                                  : "duotone"
+                              }
+                              size={18}
+                              aria-hidden
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {" "}
+                      <div className="zone-card-actions">
+                        <ActionMenu
+                          label={t("Actions for zone {0}", z.label)}
+                          disabled={busy}
+                          actions={[
+                            {
+                              label: "Move up",
+                              icon: <ChevronUp size={15} />,
+                              disabled: index === 0,
+                              onSelect: () => moveZone(z.id, -1),
+                            },
+                            {
+                              label: "Move down",
+                              icon: <ChevronDown size={15} />,
+                              disabled: index === zones.length - 1,
+                              onSelect: () => moveZone(z.id, 1),
+                            },
+                            {
+                              label: "Duplicate zone",
+                              icon: <Copy size={15} />,
+                              onSelect: () => {
+                                void mutate(async () => {
+                                  const copy = await post<Zone>(
+                                    `/estimates/${id}/zones/${z.id}/duplicate`,
+                                  );
+                                  selectZone(copy.id);
+                                }, "Zone duplicated");
+                              },
+                            },
+                            {
+                              label: "Delete zone",
+                              icon: <Trash2 size={15} />,
+                              danger: true,
+                              onSelect: () => setDeletingZone(z),
+                            },
+                          ]}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               ))}
             </div>

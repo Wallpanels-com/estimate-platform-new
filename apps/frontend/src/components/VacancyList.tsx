@@ -49,7 +49,7 @@ export default function VacancyList({
           setOpen(true);
         }}
       >
-        <ListFilter size={17} /> {title}
+        <ListFilter size={17} /> <span>{title}</span>
       </Button>
       {open && (
         <Modal

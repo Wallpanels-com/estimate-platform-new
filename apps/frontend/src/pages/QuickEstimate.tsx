@@ -1,3 +1,4 @@
+import { StudioInput } from "../components/StudioDate";
 import Select from "../components/Select";
 import { useI18n } from "../lib/i18n";
 import { useEffect, useState, type FormEvent } from "react";
@@ -157,7 +158,7 @@ export default function QuickEstimate() {
               </Field>
               <PreparedBy name={user?.name || user?.email || ""} />
               <Field label={t("Date")}>
-                <input
+                <StudioInput
                   name="estimate_date"
                   type="date"
                   defaultValue={new Date().toLocaleDateString("en-CA")}

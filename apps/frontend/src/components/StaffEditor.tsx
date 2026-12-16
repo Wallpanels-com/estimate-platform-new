@@ -1,3 +1,4 @@
+import { StudioInput } from "../components/StudioDate";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -192,7 +193,7 @@ export function StaffEditor({
     return (
       <label>
         {label}
-        <input
+        <StudioInput
           type={type}
           name={key}
           defaultValue={previewText(seed[key])}

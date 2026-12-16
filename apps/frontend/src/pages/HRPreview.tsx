@@ -1,3 +1,15 @@
+import { useStudio } from "../components/studioContext";
+import {
+  UsersThreeIcon,
+  PauseCircleIcon,
+  TreeStructureIcon,
+  CalendarMinusIcon,
+  AirplaneTiltIcon,
+  ArrowUpRightIcon,
+} from "@phosphor-icons/react";
+import { useI18n as useLocale } from "../lib/i18n";
+import { HR_PREVIEW_PAGES as sectionsList } from "../lib/access";
+import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import {
   DriveDocuments,
   FolderLink,
@@ -94,11 +106,20 @@ const meta: Record<HRPreviewSection, { title: string }> = {
 function Pill({
   children,
   tone = "neutral",
+  state,
 }: {
   children: ReactNode;
   tone?: "neutral" | "green" | "amber";
+  state?: string;
 }) {
-  return <span className={`hrp-pill hrp-pill--${tone}`}>{children}</span>;
+  return (
+    <span
+      className={`hrp-pill hrp-pill--${tone}`}
+      data-state={state?.trim().toLowerCase()}
+    >
+      {children}
+    </span>
+  );
 }
 function SourceLink({ url, children }: { url?: unknown; children: ReactNode }) {
   const href = safePreviewUrl(url);
@@ -165,7 +186,7 @@ function Cell({
     return <span className="hrp-nowrap">{previewDate(value)}</span>;
   if (["status", "stage", "approval_status", "raw_status"].includes(column.key))
     return (
-      <Pill>
+      <Pill state={text}>
         {employee && (
           <i
             aria-hidden="true"
@@ -245,6 +266,8 @@ function PreviewWorkspace({
   miami: boolean;
 }) {
   const details = meta[section];
+  const studio = useStudio();
+  const { language: locale } = useLocale();
   const { user } = useAuth();
   const [editor, setEditor] = useState<PreviewRow | null>(null);
   const query = useQuery<HRPreviewData>({
@@ -270,7 +293,15 @@ function PreviewWorkspace({
   const asOf = pilot ? employeeToday() : data?.as_of || data?.captured_at;
 
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [filters, setFilters] = useState<Record<string, string>>(() =>
+    !studio
+      ? {}
+      : Object.fromEntries(
+          [...new URLSearchParams(location.search)].filter(
+            ([key]) => key === "department" || key === "status",
+          ),
+        ),
+  );
   const [view, setView] = useState<"table" | "board" | "calendar" | "history">(
     section === "leave" ? "calendar" : "table",
   );
@@ -499,9 +530,30 @@ function PreviewWorkspace({
   }, [selected, sourceOpen]);
 
   return (
-    <section className="hrp-workspace" aria-labelledby="hrp-page-title">
+    <section
+      className={!studio ? "hrp-workspace" : "hrp-workspace area-" + section}
+      aria-labelledby="hrp-page-title"
+    >
       <header className="hrp-header">
-        <h1 id="hrp-page-title">{details.title}</h1>
+        {studio ? (
+          <>
+            {" "}
+            <h1 id="hrp-page-title">
+              {locale === "en"
+                ? section === "overview"
+                  ? "HR department"
+                  : sectionsList.find((item) => item.section === section)?.label
+                : section === "overview"
+                  ? "HR отдел"
+                  : details.title}
+            </h1>
+          </>
+        ) : (
+          <>
+            {" "}
+            <h1 id="hrp-page-title">{details.title}</h1>
+          </>
+        )}
         {section !== "overview" && (
           <>
             <span className="hrp-asof">
@@ -567,6 +619,7 @@ function PreviewWorkspace({
           </>
         )}
       </header>
+      <WorkspaceTabs />
       {(section === "employees" ||
         (section === "documents" && (miami || data?.can_view_staff_files))) && (
         <div className="roster-nav">
@@ -576,10 +629,21 @@ function PreviewWorkspace({
             aria-label="Реестр сотрудников"
           >
             <button aria-pressed={!miami} onClick={() => switchOffice(false)}>
-              Общий реестр
+              {studio ? (
+                <> {locale === "ru" ? "Общий реестр" : "All employees"}</>
+              ) : (
+                <> Общий реестр</>
+              )}
             </button>
             <button aria-pressed={miami} onClick={() => switchOffice(true)}>
-              Сотрудники Майами
+              {studio ? (
+                <>
+                  {" "}
+                  {locale === "ru" ? "Сотрудники Майами" : "Miami employees"}
+                </>
+              ) : (
+                <> Сотрудники Майами</>
+              )}
             </button>
           </div>
           {miamiFiles && !!data?.unassigned?.length && (
@@ -1222,6 +1286,8 @@ function Overview({
   data: HRPreviewData;
   allowed: readonly string[];
 }) {
+  const studio = useStudio();
+  const ru = useLocale().language === "ru";
   const departments = data.rows.filter((row) => row.kind === "department");
   const today = employeeToday();
   const absences = allowed.includes("leave")
@@ -1245,60 +1311,259 @@ function Overview({
       label: "Отделов в команде",
       value: departments.length,
     });
+  const current = absences.filter((r) => leaveIntersects(r, today));
+  if (studio && allowed.includes("leave")) {
+    metrics.push({ label: "Отсутствуют сегодня", value: current.length });
+    metrics.push({
+      label: "Скоро в отпуске",
+      value: absences.filter(
+        (r) => !leaveIntersects(r, today) && r.type === "Отпуск",
+      ).length,
+    });
+  }
+  const groups = [
+    ...new Set(current.map((r) => previewText(r.type) || "Другое")),
+  ].map((type) => ({
+    type,
+    count: current.filter((r) => (previewText(r.type) || "Другое") === type)
+      .length,
+  }));
+  const tones = ["#475e5b", "#df8855", "#afbdcf", "#9389c6"];
+  let offset = 0;
+  const arcs = groups
+    .map(({ count }, i) => {
+      let start = offset;
+      offset += (count * 100) / current.length;
+      return tones[i % 4] + " " + start + "% " + offset + "%";
+    })
+    .join(",");
   const maxDepartment = Math.max(
     1,
     ...departments.map((row) => Number(row.count) || 0),
   );
   return (
     <div className="hrp-overview">
-      {metrics.length > 0 && (
-        <div className="hrp-overview-stats">
-          {metrics.map((metric, index) => (
-            <div key={index}>
-              <strong>
-                {typeof metric.value === "number"
-                  ? metric.value.toLocaleString("ru-RU")
-                  : metric.value}
-              </strong>
-              <span>{metric.label}</span>
+      {metrics.length > 0 &&
+        (studio ? (
+          <>
+            {" "}
+            <div className="studio-kpis">
+              {metrics.map((metric) => {
+                const i = [
+                  "Активные сотрудники",
+                  "На паузе",
+                  "Отделов в команде",
+                  "Отсутствуют сегодня",
+                  "Скоро в отпуске",
+                ].indexOf(metric.label);
+                const Icon = [
+                  UsersThreeIcon,
+                  PauseCircleIcon,
+                  TreeStructureIcon,
+                  CalendarMinusIcon,
+                  AirplaneTiltIcon,
+                ][i];
+                const to = [
+                  "employees?status=Работает",
+                  "employees?status=На паузе",
+                  "employees?view=map",
+                  "leave",
+                  "leave",
+                ][i];
+                return (
+                  <Link key={metric.label} to={"/hr-preview/" + to}>
+                    <Icon size={34} weight="duotone" aria-hidden />
+                    <strong>{metric.value}</strong>
+                    <span>
+                      {ru
+                        ? metric.label
+                        : [
+                            "Active employees",
+                            "On hold",
+                            "Departments",
+                            "Away today",
+                            "Upcoming leave",
+                          ][i]}
+                    </span>
+                    <ArrowUpRightIcon className="studio-jump" size={17} />
+                  </Link>
+                );
+              })}
             </div>
-          ))}
-        </div>
-      )}
+          </>
+        ) : (
+          <>
+            {" "}
+            <div className="hrp-overview-stats">
+              {metrics.map((metric, index) => (
+                <div key={index}>
+                  <strong>
+                    {typeof metric.value === "number"
+                      ? metric.value.toLocaleString("ru-RU")
+                      : metric.value}
+                  </strong>
+                  <span>{metric.label}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        ))}
       <div className="hrp-overview-grid">
         {departments.length > 0 && (
           <section className="hrp-departments">
             <header>
-              <h2>Активные сотрудники по отделам</h2>
-              {allowed.includes("employees") && (
-                <Link to="/hr-preview/employees?view=map">Карта отделов</Link>
+              {studio ? (
+                <>
+                  {" "}
+                  <h2>{ru ? "Команда по отделам" : "Team by department"}</h2>
+                </>
+              ) : (
+                <>
+                  {" "}
+                  <h2>Активные сотрудники по отделам</h2>
+                </>
+              )}
+              {studio ? (
+                <>
+                  {" "}
+                  {allowed.includes("employees") && (
+                    <Link to="/hr-preview/employees?view=map">
+                      {ru ? "Карта отделов" : "Department map"}
+                      <ArrowUpRightIcon size={15} />
+                    </Link>
+                  )}
+                </>
+              ) : (
+                <>
+                  {" "}
+                  {allowed.includes("employees") && (
+                    <Link to="/hr-preview/employees?view=map">
+                      Карта отделов
+                    </Link>
+                  )}
+                </>
               )}
             </header>
-            <div className="hrp-department-bars">
-              {departments.map((row, index) => (
-                <div key={index}>
-                  <span>{previewText(row.name) || "Без отдела"}</span>
-                  <div>
-                    <i
-                      style={{
-                        width: `${((Number(row.count) || 0) / maxDepartment) * 100}%`,
-                      }}
-                    />
-                  </div>
-                  <strong>{previewText(row.count)}</strong>
+            {studio ? (
+              <>
+                {" "}
+                <div className="studio-plot">
+                  {departments.map((row, index) => {
+                    const count = Number(row.count) || 0;
+                    const name = previewText(row.name);
+                    return (
+                      <Link
+                        key={name}
+                        to={
+                          "/hr-preview/employees?status=Работает&department=" +
+                          encodeURIComponent(name)
+                        }
+                        style={
+                          {
+                            "--volume": (count / maxDepartment) * 83 + "%",
+                          } as React.CSSProperties
+                        }
+                      >
+                        <strong>
+                          {count}
+                          <small>
+                            {Math.round(
+                              (100 * count) /
+                                Number(
+                                  metrics.find(
+                                    (m) => m.label === "Активные сотрудники",
+                                  )?.value || 1,
+                                ),
+                            )}
+                            %
+                          </small>
+                        </strong>
+                        <i />
+                        <span>{name}</span>
+                      </Link>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
+              </>
+            ) : (
+              <>
+                {" "}
+                <div className="hrp-department-bars">
+                  {departments.map((row, index) => (
+                    <div key={index}>
+                      <span>{previewText(row.name) || "Без отдела"}</span>
+                      <div>
+                        <i
+                          style={{
+                            width: `${((Number(row.count) || 0) / maxDepartment) * 100}%`,
+                          }}
+                        />
+                      </div>
+                      <strong>{previewText(row.count)}</strong>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </section>
         )}
         {(absences.length > 0 || allowed.includes("leave")) && (
           <section className="hrp-overview-absences">
             <header>
-              <h2>Текущие и ближайшие отсутствия</h2>
-              {allowed.includes("leave") && (
-                <Link to="/hr-preview/leave">Календарь</Link>
+              {studio ? (
+                <>
+                  {" "}
+                  <h2>{ru ? "Отсутствия" : "Time off"}</h2>
+                </>
+              ) : (
+                <>
+                  {" "}
+                  <h2>Текущие и ближайшие отсутствия</h2>
+                </>
               )}
+              {allowed.includes("leave") &&
+                (studio ? (
+                  <>
+                    {" "}
+                    <Link to="/hr-preview/leave">
+                      {ru ? "Календарь" : "Calendar"}
+                      <ArrowUpRightIcon size={15} />
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    {" "}
+                    <Link to="/hr-preview/leave">Календарь</Link>
+                  </>
+                ))}
             </header>
+            {studio ? (
+              <>
+                {" "}
+                {current.length > 0 && (
+                  <div className="absence-summary">
+                    <div
+                      className="absence-ring"
+                      style={{ background: "conic-gradient(" + arcs + ")" }}
+                    >
+                      <b>{current.length}</b>
+                    </div>
+                    <div>
+                      <strong>{ru ? "Сегодня" : "Today"}</strong>
+                      {groups.map(({ type, count }, i) => (
+                        <div key={type}>
+                          <i style={{ background: tones[i % 4] }} />
+                          {type}
+                          <b>{count}</b>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <></>
+            )}
             {!absences.length && (
               <p className="hrp-no-upcoming">
                 {["error", "unavailable"].includes(data.state)
@@ -1328,12 +1593,19 @@ function Overview({
                 <span>
                   <strong>{previewText(row.name)}</strong>
                   <small>
-                    {[
-                      previewText(row.type),
-                      leaveIntersects(row, today) ? "Сейчас" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {studio ? (
+                      <> {previewText(row.type)}</>
+                    ) : (
+                      <>
+                        {" "}
+                        {[
+                          previewText(row.type),
+                          leaveIntersects(row, today) ? "Сейчас" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </>
+                    )}
                   </small>
                 </span>
                 <time>{leavePeriod(row)}</time>
@@ -1687,6 +1959,7 @@ function LeaveCalendar({
           active.map((row, index) => (
             <button
               className="hrp-agenda-row"
+              data-decision={previewText(row.approval_status)}
               key={previewText(row.id) || index}
               onClick={() => open(row)}
             >
@@ -1710,7 +1983,7 @@ function LeaveCalendar({
                 </span>
               </span>
               <span>{leavePeriod(row)}</span>
-              <Pill>
+              <Pill state={previewText(row.approval_status)}>
                 {previewText(row.approval_status) || "Согласование не указано"}
               </Pill>
               <ChevronRight size={16} />

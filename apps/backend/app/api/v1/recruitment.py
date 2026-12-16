@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, Request, Upload
 from fastapi.responses import HTMLResponse, RedirectResponse
 from app.services import hr_gmail as gmail
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, EmailStr
-from sqlalchemy import select, text
+from sqlalchemy import select, text, func
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user
@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
 from app.models.recruitment import Mailbox, MailTemplate, Outgoing, CandidateMessage, Incoming
-from app.services.page_access import require_manager, is_access_manager
+from app.services.page_access import require_manager, is_access_manager, can_use_owner_preview
 from app.services.hr_mail_format import MailBody
 from app.services.hr_messages import check_shared, vacancy_letter, save_shared
 from app.services.recruitment import LINK, VACANCY, health, wait_for_feed, feeds
@@ -337,6 +337,23 @@ async def check_mail_transport():
     except OSError:
         ready = False
     logger.info('Recruitment SMTP TLS reachable: %s', ready)
+
+
+@router.get('/reply-counts')
+async def unread_counts(response: Response, user=Depends(get_current_user), db=Depends(get_db)):
+    if not can_use_owner_preview(user) or getattr(user, 'deleted_at', None):
+        raise HTTPException(403, 'Access denied')
+    response.headers['Cache-Control'] = 'private, no-store'
+    rows = await db.execute(
+        select(Candidate.id, Candidate.name, Candidate.vacancy_id, func.count(Incoming.id))
+        .select_from(Incoming)
+        .join(Candidate, Incoming.candidate_id == Candidate.id)
+        .join(Vacancy, Candidate.vacancy_id == Vacancy.id)
+        .where(Incoming.seen.is_(False), Vacancy.archived.is_(False))
+        .group_by(Candidate.id, Candidate.name, Candidate.vacancy_id)
+        .order_by(func.max(Incoming.created_at).desc(), Candidate.id)
+    )
+    return [dict(candidate=cid, name=name, vacancy=vid, count=count) for cid, name, vid, count in rows]
 
 
 @router.get('/replies')

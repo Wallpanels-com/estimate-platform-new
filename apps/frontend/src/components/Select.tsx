@@ -1,3 +1,4 @@
+import { useStudio } from "./studioContext";
 import { usePopupDismiss } from "./Popup";
 import {
   Children,
@@ -250,6 +251,7 @@ export function ChoiceMenu({
   items,
   selected = "",
   multiple,
+  searchField,
   label,
   labelId,
   empty,
@@ -257,6 +259,7 @@ export function ChoiceMenu({
   controller: ReturnType<typeof useChoices>;
   items: Choice[];
   selected?: string;
+  searchField?: ReactNode;
   multiple?: {
     values: string[];
     toggle: (value: string) => void;
@@ -320,23 +323,23 @@ export function ChoiceMenu({
           ? "choice-menu " + multiple.className
           : "choice-menu"
       }
-      role={multiple ? "dialog" : "listbox"}
+      role={multiple || searchField ? "dialog" : "listbox"}
       aria-label={label}
       aria-labelledby={labelId}
     >
-      {multiple ? (
+      {multiple || searchField ? (
         <>
-          {multiple.header}
+          {multiple?.header ?? searchField}
           <div
             id={c.id + "-items"}
             role="listbox"
             aria-label={label}
             aria-labelledby={labelId}
-            aria-multiselectable="true"
+            aria-multiselectable={multiple ? true : undefined}
           >
             {content}
           </div>
-          {multiple.footer}
+          {multiple?.footer}
         </>
       ) : (
         content
@@ -370,11 +373,27 @@ export default function Select({
   );
   const selected = String(props.value ?? current);
   const selectedItem = items.find((item) => item.value === selected);
-  const c = useChoices(items, selected, (value) => {
+  const searchable = useStudio() && items.length > 8;
+  const { language } = useI18n();
+  const [query, setQuery] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
+  const shown =
+    searchable && query.trim()
+      ? items.filter((item) =>
+          item.label
+            .toLocaleLowerCase()
+            .includes(query.trim().toLocaleLowerCase()),
+        )
+      : items;
+  const c = useChoices(shown, selected, (value) => {
     const node = native.current!;
     node.value = value;
     node.dispatchEvent(new Event("change", { bubbles: true }));
   });
+  useLayoutEffect(() => {
+    if (c.open && searchable) searchBox.current?.focus({ preventScroll: true });
+    else setQuery("");
+  }, [c.open, searchable]);
   useLayoutEffect(() => {
     setCurrent(native.current!.value);
   });
@@ -402,7 +421,7 @@ export default function Select({
         aria-describedby={props["aria-describedby"] || field?.hintId}
         aria-expanded={c.open}
         aria-controls={c.id}
-        aria-haspopup="listbox"
+        aria-haspopup={searchable ? "dialog" : "listbox"}
         aria-required={props.required || undefined}
         aria-invalid={props["aria-invalid"]}
         aria-activedescendant={
@@ -442,7 +461,49 @@ export default function Select({
       </select>
       <ChoiceMenu
         controller={c}
-        items={items}
+        items={shown}
+        empty={
+          searchable
+            ? language === "ru"
+              ? "Ничего не найдено"
+              : "No matches"
+            : undefined
+        }
+        searchField={
+          searchable ? (
+            <input
+              type="search"
+              ref={searchBox}
+              className="studio-choice-search"
+              autoComplete="off"
+              aria-label={
+                language === "ru" ? "Поиск по списку" : "Search options"
+              }
+              placeholder={language === "ru" ? "Поиск" : "Search"}
+              value={query}
+              aria-controls={c.id + "-items"}
+              aria-activedescendant={
+                c.active >= 0 ? c.id + "-" + c.active : undefined
+              }
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                c.setActive(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" || e.key === "Tab") {
+                  c.close();
+                  c.trigger.current?.focus();
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                } else if (["ArrowUp", "ArrowDown", "Enter"].includes(e.key))
+                  c.onKeyDown(e, true);
+              }}
+            />
+          ) : undefined
+        }
         selected={selected}
         label={props["aria-label"]}
         labelId={labelId}

@@ -1,10 +1,16 @@
+import { Pair } from "../components/StableLabel";
 import Select from "../components/Select";
 import DatePicker from "../components/sales/DatePicker";
 import { Filter } from "../components/crm/Filter";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarRange, X, RefreshCw, FileText, Info } from "lucide-react";
+import {
+  CalendarRange,
+  X,
+  RefreshCw,
+  FileText,
+} from "../components/StudioIcons";
 import { useAuth } from "../lib/auth";
 import { request } from "../lib/api";
 import { useSalesText } from "../components/sales/shared";
@@ -99,11 +105,11 @@ function Workspace({ userId }: { userId: string }) {
   }));
 
   const sections = [
-    s("Обзор", "Overview"),
-    s("Менеджеры", "Managers"),
-    s("Воронка", "Pipeline"),
-    s("Проверка карточек", "Card checks"),
-    s("Общение", "Conversations"),
+    ["Обзор", "Overview"],
+    ["Менеджеры", "Managers"],
+    ["Воронка", "Pipeline"],
+    ["Проверка карточек", "Card checks"],
+    ["Общение", "Conversations"],
   ];
   const presets = [1, -2, 7, 30, 31, 0, -1];
   const dates = [
@@ -132,32 +138,9 @@ function Workspace({ userId }: { userId: string }) {
   return (
     <div className="crm cr-page">
       <header className="cr-header">
-        <h1>{s("Отчёты CRM", "CRM reports")}</h1>
-        <button
-          className="cr-status"
-          disabled={!r}
-          onClick={() => open("method")}
-        >
-          <i className={r && partial(r) ? "cr-pending" : ""} />
-          {r && partial(r) && (
-            <span>
-              {r.meta.errors.length
-                ? s("Задержка обновления", "Sync delayed")
-                : !r.meta.complete
-                  ? s("Загрузка архива", "Loading archive")
-                  : s("Неполные данные", "Partial data")}{" "}
-              ·{" "}
-            </span>
-          )}
-          {r?.meta.last
-            ? new Date(r.meta.last).toLocaleTimeString("en-GB", {
-                timeZone: "America/New_York",
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : "—"}{" "}
-          NY <Info size={14} />
-        </button>
+        <h1>
+          <Pair ru="Отчёты CRM" en="CRM reports" />
+        </h1>
         <div className="cr-actions">
           <button
             className="cr-btn cr-refresh"
@@ -170,22 +153,22 @@ function Workspace({ userId }: { userId: string }) {
           </button>
           <button
             className="cr-btn cr-primary"
-            disabled={!r}
+            disabled={!r || !valid}
             onClick={() => open("report")}
           >
             <FileText size={16} />
-            {s("Сформировать отчёт", "Create report")}
+            <Pair ru="Сформировать отчёт" en="Create report" />
           </button>
         </div>
       </header>
       <nav className="cr-tabs" aria-label={s("Отчёты CRM", "CRM reports")}>
         {sections.map((x, i) => (
           <button
-            key={x}
+            key={x[1]}
             aria-current={tab === i ? "page" : undefined}
             onClick={() => select(i)}
           >
-            {x}
+            <Pair ru={x[0]} en={x[1]} />
           </button>
         ))}
       </nav>
@@ -197,8 +180,8 @@ function Workspace({ userId }: { userId: string }) {
             onChange={(e) => select(Number(e.target.value))}
           >
             {sections.map((title, i) => (
-              <option key={title} value={i}>
-                {title}
+              <option key={title[1]} value={i}>
+                {s(title[0], title[1])}
               </option>
             ))}
           </Select>

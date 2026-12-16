@@ -1,3 +1,15 @@
+import { StudioInput } from "../components/StudioDate";
+import { useStudio } from "../components/studioContext";
+import StableLabel, { Pair } from "../components/StableLabel";
+import { PopupDetails } from "../components/Popup";
+import {
+  FileSpreadsheet,
+  ChevronDown as ExcelArrow,
+} from "../components/StudioIcons";
+import { WorkspaceTabs } from "../components/WorkspaceTabs";
+import { ProfileFacts } from "../components/MatchScore";
+import { SourceIcon } from "../components/IntakeControls";
+import { CandidateStatusMark } from "../components/HRStatusSelect";
 import "./hr-preview.css";
 import "./recruitment.css";
 import {
@@ -9,7 +21,7 @@ import {
 } from "../components/IntakeControls";
 import { detailsFrom } from "../lib/candidateIntake";
 import PMRefresh from "../components/PMRefresh";
-import ReplyNotice from "../components/ReplyNotice";
+import ReplyNotice, { useReplyCounts } from "../components/ReplyNotice";
 import VacancySource, {
   readySource,
   type SourceChoice,
@@ -144,6 +156,7 @@ export type Candidate = {
   }[];
 };
 type Results = {
+  limit?: number;
   items: Candidate[];
   page: number;
   total: number;
@@ -196,6 +209,9 @@ function Board({
   showSources?: (open: boolean) => void;
 }) {
   const { user } = useAuth();
+  const studio = useStudio();
+  const replies = useReplyCounts(studio && workspace ? user?.id : undefined);
+  const unreadById = new Map(replies.data?.map((r) => [r.candidate, r.count]));
   const { t, language } = useI18n();
   const client = useQueryClient();
   const notify = useNotice();
@@ -411,6 +427,8 @@ function Board({
     ],
     enabled: !!ident,
     queryFn: ({ signal }) => request<Results>(resultURL, { signal }),
+    placeholderData: (prev, old) =>
+      studio && old?.queryKey[1] === ident ? prev : undefined,
     staleTime: workspace ? 10000 : 0,
     refetchInterval: 20000,
     refetchOnWindowFocus: true,
@@ -446,8 +464,9 @@ function Board({
     }
   }
   useEffect(() => {
-    if (query.data && query.data.page !== page) setPage(query.data.page);
-  }, [query.data, page]);
+    if (!query.isPlaceholderData && query.data && query.data.page !== page)
+      setPage(query.data.page);
+  }, [query.data, page, query.isPlaceholderData]);
   function refresh() {
     return Promise.all([
       client.invalidateQueries({ queryKey: ["hr-candidates"] }),
@@ -604,7 +623,15 @@ function Board({
               : t("HR department old")}
           </h1>
         </div>
-        <div className={workspace ? "hrp-header-actions" : "page-actions"}>
+        <div
+          className={
+            workspace
+              ? studio
+                ? "hrp-header-actions studio-recruit"
+                : "hrp-header-actions"
+              : "page-actions"
+          }
+        >
           {incoming && (
             <Button
               onClick={() => {
@@ -630,10 +657,24 @@ function Board({
               {incoming.name} · +{incoming.count}
             </Button>
           )}
+          {workspace && studio && replies.isError && (
+            <Button
+              variant="ghost"
+              onClick={() => void replies.refetch()}
+              disabled={replies.isFetching}
+            >
+              <Mail size={16} />
+              {ru
+                ? "Ответы недоступны · Повторить"
+                : "Replies unavailable · Retry"}
+            </Button>
+          )}
           {workspace && (
             <ReplyNotice
+              vacancies={available}
+              counts={studio ? (replies.data ?? []) : undefined}
               open={(person) => {
-                setSelected(person.vacancy_id);
+                if (!studio) setSelected(person.vacancy_id);
                 setMailStart(true);
                 setNotesFocus(false);
                 setCandidate(person);
@@ -655,53 +696,145 @@ function Board({
               {language === "ru" ? "Сотрудники" : "Staff"}
             </Link>
           )}
-          <Button
-            disabled={!current || current.archived}
-            variant={workspace ? "primary" : "secondary"}
-            onClick={() => setAddingCandidate(true)}
-          >
-            <Plus size={17} />
-            {t("Add candidate")}
-          </Button>
-          <Button
-            onClick={() => {
-              editJob("new");
-              setError("");
-            }}
-          >
-            <Plus size={17} />
-            {t("Add vacancy")}
-          </Button>
-          <Button
-            variant={workspace ? "secondary" : "primary"}
-            disabled={!current || current.archived}
-            onClick={() => setImporting(current)}
-          >
-            <Upload size={17} />
-            {t("Import Excel")}
-          </Button>
-          {workspace && (
-            <Button
-              disabled={!query.data?.total || !!query.isError || search !== q}
-              busy={exporting}
-              onClick={() => void exportCandidates()}
-              title={
-                picked.length
-                  ? ru
-                    ? "Только отмеченные кандидаты"
-                    : "Selected candidates"
-                  : ru
-                    ? "Все кандидаты по текущим фильтрам"
-                    : "All matching candidates"
-              }
-            >
-              <Download size={16} />
-              {ru ? "Скачать Excel" : "Download Excel"}
-              {picked.length > 0 ? " · " + picked.length : ""}
-            </Button>
+          {studio ? (
+            <>
+              {" "}
+              {workspace ? (
+                <PopupDetails className="studio-excel">
+                  <summary>
+                    <FileSpreadsheet size={16} />
+                    Excel
+                    <ExcelArrow size={14} />
+                  </summary>
+                  <div
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("button")) {
+                        const root = e.currentTarget.closest("details");
+                        if (root) {
+                          root.open = false;
+                          root.querySelector("summary")?.focus();
+                        }
+                      }
+                    }}
+                  >
+                    <Button
+                      variant="ghost"
+                      disabled={!current || current.archived}
+                      onClick={() => setImporting(current)}
+                    >
+                      <Upload size={17} />
+                      <StableLabel text="Import Excel" />
+                    </Button>
+                    {workspace && (
+                      <Button
+                        disabled={
+                          query.isPlaceholderData ||
+                          !query.data?.total ||
+                          !!query.isError ||
+                          search !== q
+                        }
+                        busy={exporting}
+                        onClick={() => void exportCandidates()}
+                        title={
+                          picked.length
+                            ? ru
+                              ? "Только отмеченные кандидаты"
+                              : "Selected candidates"
+                            : ru
+                              ? "Все кандидаты по текущим фильтрам"
+                              : "All matching candidates"
+                        }
+                      >
+                        <Download size={16} />
+                        {ru ? "Скачать Excel" : "Download Excel"}
+                        {picked.length > 0 ? " · " + picked.length : ""}
+                      </Button>
+                    )}
+                  </div>
+                </PopupDetails>
+              ) : (
+                <Button
+                  variant="primary"
+                  disabled={!current || current.archived}
+                  onClick={() => setImporting(current)}
+                >
+                  <Upload size={17} />
+                  <StableLabel text="Import Excel" />
+                </Button>
+              )}
+              <Button
+                onClick={() => {
+                  editJob("new");
+                  setError("");
+                }}
+              >
+                <Plus size={17} />
+                <StableLabel text="Add vacancy" />
+              </Button>
+              <Button
+                disabled={!current || current.archived}
+                variant={workspace ? "primary" : "secondary"}
+                onClick={() => setAddingCandidate(true)}
+              >
+                <Plus size={17} />
+                <StableLabel text="Add candidate" />
+              </Button>
+            </>
+          ) : (
+            <>
+              {" "}
+              <Button
+                disabled={!current || current.archived}
+                variant={workspace ? "primary" : "secondary"}
+                onClick={() => setAddingCandidate(true)}
+              >
+                <Plus size={17} />
+                {t("Add candidate")}
+              </Button>
+              <Button
+                onClick={() => {
+                  editJob("new");
+                  setError("");
+                }}
+              >
+                <Plus size={17} />
+                {t("Add vacancy")}
+              </Button>
+              <Button
+                variant={workspace ? "secondary" : "primary"}
+                disabled={!current || current.archived}
+                onClick={() => setImporting(current)}
+              >
+                <Upload size={17} />
+                {t("Import Excel")}
+              </Button>
+              {workspace && (
+                <Button
+                  disabled={
+                    !query.data?.total || !!query.isError || search !== q
+                  }
+                  busy={exporting}
+                  onClick={() => void exportCandidates()}
+                  title={
+                    picked.length
+                      ? ru
+                        ? "Только отмеченные кандидаты"
+                        : "Selected candidates"
+                      : ru
+                        ? "Все кандидаты по текущим фильтрам"
+                        : "All matching candidates"
+                  }
+                >
+                  <Download size={16} />
+                  {ru ? "Скачать Excel" : "Download Excel"}
+                  {picked.length > 0 ? " · " + picked.length : ""}
+                </Button>
+              )}
+            </>
           )}
         </div>
       </header>
+      <WorkspaceTabs />
       {sourcesOpen && (
         <Modal
           title={ru ? "Источники вакансий" : "Vacancy sources"}
@@ -950,7 +1083,7 @@ function Board({
                 aria-label={t("Candidate visibility")}
               >
                 <Button
-                  variant={!hiddenView ? "primary" : "ghost"}
+                  variant={studio ? "ghost" : !hiddenView ? "primary" : "ghost"}
                   aria-pressed={!hiddenView}
                   onClick={() => {
                     setHiddenView(false);
@@ -963,7 +1096,7 @@ function Board({
                   {t("Visible candidates")}
                 </Button>
                 <Button
-                  variant={hiddenView ? "primary" : "ghost"}
+                  variant={studio ? "ghost" : hiddenView ? "primary" : "ghost"}
                   aria-pressed={hiddenView}
                   onClick={() => {
                     setHiddenView(true);
@@ -997,6 +1130,7 @@ function Board({
                     }}
                     options={Object.entries(channels).map(([value, label]) => ({
                       value,
+                      icon: studio ? <SourceIcon id={value} /> : undefined,
                       label:
                         !ru && value === "manual"
                           ? "Manual"
@@ -1074,7 +1208,7 @@ function Board({
                     ] as const
                   ).map(([key, label]) => (
                     <Field key={key} label={label}>
-                      <input
+                      <StudioInput
                         type={key.startsWith("created_") ? "date" : "number"}
                         min={key.startsWith("score_") ? 0 : undefined}
                         max={key.startsWith("score_") ? 100 : undefined}
@@ -1116,8 +1250,17 @@ function Board({
                 </ErrorNotice>
               ) : query.data?.items.length ? (
                 <>
-                  <div className="hr-table-wrap">
-                    <table className="hr-table">
+                  <div
+                    className="hr-table-wrap"
+                    aria-busy={query.isPlaceholderData}
+                    ref={(node) => {
+                      if (node) node.inert = query.isPlaceholderData;
+                    }}
+                  >
+                    <table
+                      className="hr-table"
+                      lang={!studio ? undefined : ru ? "ru" : "en"}
+                    >
                       <thead>
                         <tr>
                           <th className="hr-number">
@@ -1172,6 +1315,23 @@ function Board({
                           <tr
                             key={c.id}
                             className={c.priority ? "hr-priority" : ""}
+                            onClick={(event) => {
+                              if (
+                                !studio ||
+                                !workspace ||
+                                pendingRows.has(c.id) ||
+                                (event.target as Element).closest(
+                                  "button, a, input, label, .hr-number, .hr-action-cell",
+                                ) ||
+                                window.getSelection()?.toString()
+                              )
+                                return;
+                              event.currentTarget
+                                .querySelector<HTMLButtonElement>(".hr-name")
+                                ?.focus({ preventScroll: true });
+                              setNotesFocus(false);
+                              setCandidate(c);
+                            }}
                           >
                             <td className="hr-number">
                               {workspace ? (
@@ -1194,16 +1354,49 @@ function Board({
                               )}
                             </td>
                             <td>
-                              <button
-                                className="hr-name"
-                                disabled={pendingRows.has(c.id)}
-                                onClick={() => {
-                                  setNotesFocus(false);
-                                  setCandidate(c);
-                                }}
+                              <div
+                                className={
+                                  studio
+                                    ? "studio-candidate-heading"
+                                    : undefined
+                                }
+                                style={
+                                  studio ? undefined : { display: "contents" }
+                                }
                               >
-                                {c.name}
-                              </button>
+                                <button
+                                  className="hr-name"
+                                  disabled={pendingRows.has(c.id)}
+                                  onClick={() => {
+                                    setNotesFocus(false);
+                                    setCandidate(c);
+                                  }}
+                                >
+                                  {c.name}
+                                </button>
+                                {unreadById.has(c.id) && (
+                                  <button
+                                    type="button"
+                                    className="studio-reply"
+                                    aria-label={
+                                      (ru ? "Новые ответы" : "New replies") +
+                                      " · " +
+                                      c.name +
+                                      " · " +
+                                      unreadById.get(c.id)
+                                    }
+                                    disabled={pendingRows.has(c.id)}
+                                    onClick={() => {
+                                      setMailStart(true);
+                                      setNotesFocus(false);
+                                      setCandidate(c);
+                                    }}
+                                  >
+                                    <Mail size={14} />
+                                    {unreadById.get(c.id)}
+                                  </button>
+                                )}
+                              </div>
                               {workspace && c.created_at && (
                                 <time className="rc-date">
                                   {new Date(c.created_at).toLocaleString(
@@ -1234,6 +1427,9 @@ function Board({
                                     key={k}
                                     className={`hr-status hr-status-${k}`}
                                   >
+                                    {studio && (
+                                      <CandidateStatusMark status={k} />
+                                    )}
                                     {statusLabel(statuses, k, language)}
                                   </span>
                                 ),
@@ -1300,7 +1496,11 @@ function Board({
                   </div>
                   <HRPagination
                     page={query.data.page}
-                    pageSize={pageSize}
+                    pageSize={
+                      query.isPlaceholderData
+                        ? query.data.limit || pageSize
+                        : pageSize
+                    }
                     total={query.data.total}
                     onChange={goToPage}
                     sizeControl={
@@ -1311,7 +1511,7 @@ function Board({
                             onChange={(e) => {
                               const value = Number(e.target.value);
                               setPageSize(value);
-                              setPage(1);
+                              studio ? goToPage(1) : setPage(1);
                               try {
                                 localStorage.setItem(
                                   "wallpanels.hr.page-size",
@@ -1353,6 +1553,7 @@ function Board({
       <ModalPresence>
         {edit && (
           <Modal
+            className={studio ? "studio-vacancy" : undefined}
             title={
               removing
                 ? ru
@@ -1512,6 +1713,7 @@ function Board({
             workspace={workspace}
             initial={candidate}
             mailStart={mailStart}
+            unread={unreadById.get(candidate.id) ?? 0}
             vacancy={
               available.find((j) => j.id === candidate.vacancy_id)?.name || ""
             }
@@ -1581,6 +1783,7 @@ function CandidateCard({
   workspace,
   initial: c,
   mailStart,
+  unread,
   vacancy,
   focusNotes = false,
   onClose,
@@ -1591,12 +1794,14 @@ function CandidateCard({
   workspace: boolean;
   initial: Candidate;
   mailStart: boolean;
+  unread: number;
   vacancy: string;
   focusNotes?: boolean;
   onClose: () => void;
   onSaved: (c: Candidate) => void;
 }) {
   const { t } = useI18n();
+  const studio = useStudio();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [invite, setInvite] = useState("");
@@ -1753,7 +1958,15 @@ function CandidateCard({
       className={workspace ? "hr-review-modal rc-profile" : "hr-review-modal"}
       onClose={dismiss}
       description={
-        workspace && <span className="rc-profile-role">{vacancy}</span>
+        workspace &&
+        (studio ? (
+          <span className="rc-profile-role">
+            <span>{vacancy}</span>
+            <Source id={c.channel || "other"} />
+          </span>
+        ) : (
+          <span className="rc-profile-role">{vacancy}</span>
+        ))
       }
     >
       <div className={workspace ? "rc-profile-main" : undefined}>
@@ -1815,55 +2028,157 @@ function CandidateCard({
             <HireCandidate candidate={c} vacancy={vacancy} />
           </div>
           {!workspace && flags}
-          <div
-            className="hr-card-tabs"
-            role="tablist"
-            aria-label={t("Candidate card")}
-          >
-            <Button
-              role="tab"
-              aria-selected={cardTab === "ai"}
-              aria-controls="hr-ai-panel"
-              variant="ghost"
-              onClick={() => setCardTab("ai")}
-            >
-              {workspace && <ScanText size={16} />}
-              {t("Application review")}
-            </Button>
-            <Button
-              role="tab"
-              aria-selected={cardTab === "application"}
-              aria-controls="hr-application-panel"
-              variant="ghost"
-              onClick={() => setCardTab("application")}
-            >
-              {workspace && <NotebookPen size={16} />}
-              {t("Application & notes")}
-            </Button>
-            {(["mail", "interview", "history"] as const).map((tab, i) => (
-              <Button
-                key={tab}
-                role="tab"
-                aria-selected={cardTab === tab}
-                aria-controls={"hr-" + tab + "-panel"}
-                variant="ghost"
-                onClick={() => setCardTab(tab)}
+          {studio ? (
+            <>
+              {" "}
+              <div
+                className="hr-card-tabs"
+                role="tablist"
+                aria-label={t("Candidate card")}
+                onKeyDown={(event) => {
+                  const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+                  if (!keys.includes(event.key)) return;
+                  const tabs = Array.from(
+                    event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                      '[role="tab"]',
+                    ),
+                  );
+                  const index = tabs.indexOf(event.target as HTMLButtonElement);
+                  if (index < 0) return;
+                  event.preventDefault();
+                  const next =
+                    event.key === "Home"
+                      ? 0
+                      : event.key === "End"
+                        ? tabs.length - 1
+                        : (index +
+                            (event.key === "ArrowRight" ? 1 : -1) +
+                            tabs.length) %
+                          tabs.length;
+                  tabs[next].focus();
+                  tabs[next].click();
+                }}
               >
-                {!workspace ? null : tab === "mail" ? (
-                  <Mail size={16} />
-                ) : tab === "history" ? (
-                  <History size={16} />
-                ) : (
-                  <Video size={16} />
-                )}
-                {
-                  (language === "ru"
-                    ? ["Почта", "Видеоинтервью", "История"]
-                    : ["Email", "Video interview", "History"])[i]
-                }
-              </Button>
-            ))}
-          </div>
+                <Button
+                  role="tab"
+                  aria-selected={cardTab === "ai"}
+                  tabIndex={cardTab === "ai" ? 0 : -1}
+                  aria-controls="hr-ai-panel"
+                  variant="ghost"
+                  onClick={() => setCardTab("ai")}
+                >
+                  {workspace && <ScanText size={16} />}
+                  <span className="tab-full">{t("Application review")}</span>
+                  <span className="tab-short">
+                    {language === "ru" ? "Разбор" : "Review"}
+                  </span>
+                </Button>
+                <Button
+                  role="tab"
+                  aria-selected={cardTab === "application"}
+                  tabIndex={cardTab === "application" ? 0 : -1}
+                  aria-controls="hr-application-panel"
+                  variant="ghost"
+                  onClick={() => setCardTab("application")}
+                >
+                  {workspace && <NotebookPen size={16} />}
+                  <span className="tab-full">{t("Application & notes")}</span>
+                  <span className="tab-short">
+                    {language === "ru" ? "Анкета" : "Form"}
+                  </span>
+                </Button>
+                {(["mail", "interview", "history"] as const).map((tab, i) => (
+                  <Button
+                    key={tab}
+                    role="tab"
+                    aria-selected={cardTab === tab}
+                    tabIndex={cardTab === tab ? 0 : -1}
+                    aria-controls={"hr-" + tab + "-panel"}
+                    variant="ghost"
+                    onClick={() => setCardTab(tab)}
+                  >
+                    {!workspace ? null : tab === "mail" ? (
+                      <Mail size={16} />
+                    ) : tab === "history" ? (
+                      <History size={16} />
+                    ) : (
+                      <Video size={16} />
+                    )}
+                    <span className="tab-full">
+                      {
+                        (language === "ru"
+                          ? ["Почта", "Видеоинтервью", "История"]
+                          : ["Email", "Video interview", "History"])[i]
+                      }
+                    </span>
+                    <span className="tab-short">
+                      {
+                        (language === "ru"
+                          ? ["Почта", "Видео", "История"]
+                          : ["Email", "Video", "History"])[i]
+                      }
+                    </span>
+                    {tab === "mail" && unread > 0 && (
+                      <b className="studio-unread-count">{unread}</b>
+                    )}
+                  </Button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              {" "}
+              <div
+                className="hr-card-tabs"
+                role="tablist"
+                aria-label={t("Candidate card")}
+              >
+                <Button
+                  role="tab"
+                  aria-selected={cardTab === "ai"}
+                  aria-controls="hr-ai-panel"
+                  variant="ghost"
+                  onClick={() => setCardTab("ai")}
+                >
+                  {workspace && <ScanText size={16} />}
+                  {t("Application review")}
+                </Button>
+                <Button
+                  role="tab"
+                  aria-selected={cardTab === "application"}
+                  aria-controls="hr-application-panel"
+                  variant="ghost"
+                  onClick={() => setCardTab("application")}
+                >
+                  {workspace && <NotebookPen size={16} />}
+                  {t("Application & notes")}
+                </Button>
+                {(["mail", "interview", "history"] as const).map((tab, i) => (
+                  <Button
+                    key={tab}
+                    role="tab"
+                    aria-selected={cardTab === tab}
+                    aria-controls={"hr-" + tab + "-panel"}
+                    variant="ghost"
+                    onClick={() => setCardTab(tab)}
+                  >
+                    {!workspace ? null : tab === "mail" ? (
+                      <Mail size={16} />
+                    ) : tab === "history" ? (
+                      <History size={16} />
+                    ) : (
+                      <Video size={16} />
+                    )}
+                    {
+                      (language === "ru"
+                        ? ["Почта", "Видеоинтервью", "История"]
+                        : ["Email", "Video interview", "History"])[i]
+                    }
+                  </Button>
+                ))}
+              </div>
+            </>
+          )}
           <div className="rc-profile-scroll" ref={panel}>
             <div id="hr-mail-panel" role="tabpanel" hidden={cardTab !== "mail"}>
               <MailTab
@@ -1894,6 +2209,7 @@ function CandidateCard({
               </div>
             )}
             <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
+              {studio && workspace && <ProfileFacts candidate={c} />}
               <CandidateAI
                 onProfile={syncProfile}
                 name={c.name}
@@ -1995,43 +2311,48 @@ function CandidateCard({
                   />
                 </Field>
               </form>
-              {c.answers["Исходная анкета"] && (
-                <details className="rc-original">
-                  <summary>
-                    {language === "ru" ? "Исходная анкета" : "Original text"}
-                  </summary>
-                  <p>{c.answers["Исходная анкета"]}</p>
-                </details>
-              )}
-              {answersText.translating && (
-                <p role="status">{t("Translating HR content…")}</p>
-              )}
-              {language === "en" && answersText.isError && (
-                <ErrorNotice retry={() => void answersText.refetch()}>
-                  {t("Could not translate the HR content. Please try again.")}
-                </ErrorNotice>
-              )}
-              {!answersText.translating &&
-                !(language === "en" && answersText.isError) && (
-                  <>
-                    <ScoreDetail candidate={c} />
-                    {(!workspace ||
-                      (c.source !== "Manual" &&
-                        professional(c.answers).length > 0)) && (
-                      <section className="hr-answers">
-                        <h3>{t("Application answers")}</h3>
-                        <dl>
-                          {professional(c.answers).map(([k, v]) => (
-                            <div key={k}>
-                              <dt>{answersText.display(k)}</dt>
-                              <dd>{answersText.display(v) || "—"}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </section>
-                    )}
-                  </>
+              <div
+                className={studio ? "studio-application-info" : undefined}
+                style={studio ? undefined : { display: "contents" }}
+              >
+                {c.answers["Исходная анкета"] && (
+                  <details className="rc-original">
+                    <summary>
+                      {language === "ru" ? "Исходная анкета" : "Original text"}
+                    </summary>
+                    <p>{c.answers["Исходная анкета"]}</p>
+                  </details>
                 )}
+                {answersText.translating && (
+                  <p role="status">{t("Translating HR content…")}</p>
+                )}
+                {language === "en" && answersText.isError && (
+                  <ErrorNotice retry={() => void answersText.refetch()}>
+                    {t("Could not translate the HR content. Please try again.")}
+                  </ErrorNotice>
+                )}
+                {!answersText.translating &&
+                  !(language === "en" && answersText.isError) && (
+                    <>
+                      <ScoreDetail candidate={c} />
+                      {(!workspace ||
+                        (c.source !== "Manual" &&
+                          professional(c.answers).length > 0)) && (
+                        <section className="hr-answers">
+                          <h3>{t("Application answers")}</h3>
+                          <dl>
+                            {professional(c.answers).map(([k, v]) => (
+                              <div key={k}>
+                                <dt>{answersText.display(k)}</dt>
+                                <dd>{answersText.display(v) || "—"}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </section>
+                      )}
+                    </>
+                  )}
+              </div>
             </div>
             <div hidden={cardTab !== "application" && cardTab !== "ai"}>
               <CandidateFiles
@@ -2046,21 +2367,23 @@ function CandidateCard({
           </div>
           {error && <ErrorNotice>{t(error)}</ErrorNotice>}
         </div>
-        <footer className="modal-footer">
-          <Button disabled={busy} onClick={dismiss}>
-            {t(cardTab !== "application" ? "Close" : "Cancel")}
-          </Button>
-          {cardTab === "application" && (
-            <Button
-              type="submit"
-              form="hr-card-edit"
-              busy={busy}
-              variant="primary"
-            >
-              {t("Save changes")}
+        {(!studio || cardTab === "application") && (
+          <footer className="modal-footer">
+            <Button disabled={busy} onClick={dismiss}>
+              {t(cardTab !== "application" ? "Close" : "Cancel")}
             </Button>
-          )}
-        </footer>
+            {cardTab === "application" && (
+              <Button
+                type="submit"
+                form="hr-card-edit"
+                busy={busy}
+                variant="primary"
+              >
+                {t("Save changes")}
+              </Button>
+            )}
+          </footer>
+        )}
       </div>
     </Modal>
   );

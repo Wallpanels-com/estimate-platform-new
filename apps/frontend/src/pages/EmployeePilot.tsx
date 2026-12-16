@@ -1,3 +1,16 @@
+import { useStudio } from "../components/studioContext";
+import MetricIcon from "../components/MetricIcon";
+import { StudioInput } from "../components/StudioDate";
+import { Pair } from "../components/StableLabel";
+import {
+  CalendarCheckIcon,
+  CheckSquareIcon,
+  FilesIcon,
+  PathIcon,
+} from "@phosphor-icons/react";
+import { useI18n as useLocale } from "../lib/i18n";
+import { EMPLOYEE_GRANTS as sectionsList } from "../lib/access";
+import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import { Tasks, TaskForm, TaskRow } from "../components/EmployeeTasks";
 import { byDeadline } from "../lib/employeeTasks";
 import { useState, type FormEvent } from "react";
@@ -75,6 +88,8 @@ export default function EmployeePilot({
   );
 }
 function Workspace({ section }: { section: EmployeeSection }) {
+  const studio = useStudio();
+  const { language: locale } = useLocale();
   const { user } = useAuth();
   const {
     enabled,
@@ -128,7 +143,25 @@ function Workspace({ section }: { section: EmployeeSection }) {
   return (
     <section className="ep-workspace" aria-labelledby="ep-page-title">
       <header className="ep-header">
-        <h1 id="ep-page-title">{employeeTitles[section]}</h1>
+        {studio ? (
+          <>
+            {" "}
+            <h1 id="ep-page-title">
+              {locale === "en"
+                ? section === "overview"
+                  ? "My workspace"
+                  : sectionsList.find((item) => item.section === section)?.label
+                : section === "overview"
+                  ? "Личный кабинет"
+                  : employeeTitles[section]}
+            </h1>
+          </>
+        ) : (
+          <>
+            {" "}
+            <h1 id="ep-page-title">{employeeTitles[section]}</h1>
+          </>
+        )}
         <div className="ep-header-actions">
           {section === "overview" &&
             state &&
@@ -140,20 +173,44 @@ function Workspace({ section }: { section: EmployeeSection }) {
                       onClick={() => open({ kind: "request", type: "annual" })}
                     >
                       <CalendarDays size={17} />
-                      Запросить отпуск
+                      {studio ? (
+                        <>
+                          {" "}
+                          <Pair ru="Запросить отпуск" en="Request leave" />
+                        </>
+                      ) : (
+                        <> Запросить отпуск</>
+                      )}
                     </button>
                     <button
                       onClick={() => open({ kind: "request", type: "sick" })}
                     >
                       <Plus size={17} />
-                      Сообщить о больничном
+                      {studio ? (
+                        <>
+                          {" "}
+                          <Pair
+                            ru="Сообщить о больничном"
+                            en="Report sick leave"
+                          />
+                        </>
+                      ) : (
+                        <> Сообщить о больничном</>
+                      )}
                     </button>
                   </>
                 )}{" "}
                 {has("tasks") && (
                   <button onClick={() => open({ kind: "task" })}>
                     <List size={17} />
-                    Добавить задачу
+                    {studio ? (
+                      <>
+                        {" "}
+                        <Pair ru="Добавить задачу" en="Add task" />
+                      </>
+                    ) : (
+                      <> Добавить задачу</>
+                    )}
                   </button>
                 )}
               </div>
@@ -173,11 +230,19 @@ function Workspace({ section }: { section: EmployeeSection }) {
               onClick={() => open({ kind: "request", type: "annual" })}
             >
               <Plus size={16} />
-              Создать заявку
+              {studio ? (
+                <>
+                  {" "}
+                  <Pair ru="Создать заявку" en="New request" />
+                </>
+              ) : (
+                <> Создать заявку</>
+              )}
             </button>
           )}
         </div>
       </header>
+      <WorkspaceTabs />
       {notice && (
         <div className="ep-feedback ep-feedback--success" role="status">
           <Check size={15} />
@@ -352,8 +417,35 @@ function Metric({
   value: number | string;
   section?: EmployeeSection;
 }) {
+  const studio = useStudio();
+  const Mark =
+    section === "leave"
+      ? CalendarCheckIcon
+      : section === "tasks"
+        ? CheckSquareIcon
+        : FilesIcon;
   const content = (
     <>
+      {studio ? (
+        <>
+          {" "}
+          {section ? (
+            <Mark weight="duotone" size={26} />
+          ) : (
+            <MetricIcon
+              metric={
+                label === "На рассмотрении"
+                  ? "pending"
+                  : label === "Одобрено"
+                    ? "approved"
+                    : "requests"
+              }
+            />
+          )}
+        </>
+      ) : (
+        <></>
+      )}
       <strong>
         {typeof value === "number" ? value.toLocaleString("ru-RU") : value}
       </strong>
@@ -379,6 +471,8 @@ function Overview({
   act: Act;
   busy: boolean;
 }) {
+  const studio = useStudio();
+  const language = useLocale().language === "en" && studio ? "en" : "ru";
   const { user } = useAuth();
   const has = (s: string) => employeeAllowed(user, s);
   const pending = state.requests.filter(needsReview);
@@ -391,17 +485,25 @@ function Overview({
       <div className="ep-metrics">
         {has("leave") && (
           <Metric
-            label="Заявок на рассмотрении"
+            label={
+              language === "en" ? "Pending requests" : "Заявок на рассмотрении"
+            }
             value={pending.length}
             section="leave"
           />
         )}
         {has("tasks") && (
-          <Metric label="Открытых задач" value={tasks.length} section="tasks" />
+          <Metric
+            label={language === "en" ? "Open tasks" : "Открытых задач"}
+            value={tasks.length}
+            section="tasks"
+          />
         )}
         {has("documents") && (
           <Metric
-            label="Документов к прочтению"
+            label={
+              language === "en" ? "Unread documents" : "Документов к прочтению"
+            }
             value={unread.length}
             section="documents"
           />
@@ -411,10 +513,14 @@ function Overview({
             className="ep-metric ep-steps-link"
             to="/employee-pilot/onboarding"
           >
+            {studio && <PathIcon weight="duotone" size={30} />}
             <strong>
-              {completed} <small>из {steps.length}</small>
+              {completed}{" "}
+              <small>
+                {language === "en" ? "of" : "из"} {steps.length}
+              </small>
             </strong>
-            <span>Адаптация</span>
+            <span>{language === "en" ? "Onboarding" : "Адаптация"}</span>
             <progress
               aria-label="Прогресс адаптации"
               value={completed}
@@ -1070,7 +1176,7 @@ function RequestForm({
       </Field>
       <div className="ep-form-grid">
         <Field label="С">
-          <input
+          <StudioInput
             aria-label="Дата начала"
             type="date"
             required
@@ -1082,7 +1188,7 @@ function RequestForm({
           />
         </Field>
         <Field label="По">
-          <input
+          <StudioInput
             aria-label="Дата окончания"
             type="date"
             required

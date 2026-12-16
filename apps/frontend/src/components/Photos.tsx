@@ -1,3 +1,11 @@
+import { useStudio } from "../components/studioContext";
+import {
+  ImageIcon,
+  TrashIcon,
+  TextTIcon,
+  ArrowsClockwiseIcon,
+  StarIcon,
+} from "@phosphor-icons/react";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useRef, useState } from "react";
@@ -39,6 +47,7 @@ export default function Photos({
   onSelectCover?: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const studio = useStudio();
   const { user } = useAuth();
 
   const [view, setView] = useState<number | null>(null);
@@ -149,7 +158,17 @@ export default function Photos({
                       disabled={disabled}
                       onClick={() => onSelectCover?.(photo.id)}
                     >
-                      <strong aria-hidden="true">T</strong>
+                      {studio ? (
+                        <>
+                          {" "}
+                          <TextTIcon aria-hidden size={18} weight="bold" />
+                        </>
+                      ) : (
+                        <>
+                          {" "}
+                          <strong aria-hidden="true">T</strong>
+                        </>
+                      )}
                     </button>
                   ) : null}
                   {onSelectPresentationPhotos || onSelectPresentationPhoto ? (
@@ -205,19 +224,41 @@ export default function Photos({
                           : onSelectPresentationPhoto?.(photo.slot)
                       }
                     >
-                      <Star
-                        size={17}
-                        fill={
-                          (
-                            pairMode
-                              ? selectedSlots.includes(photo.slot)
-                              : photo.slot === selectedSlot
-                          )
-                            ? "currentColor"
-                            : "none"
-                        }
-                        aria-hidden="true"
-                      />
+                      {studio ? (
+                        <>
+                          {" "}
+                          <StarIcon
+                            size={18}
+                            aria-hidden
+                            weight={
+                              (
+                                pairMode
+                                  ? selectedSlots.includes(photo.slot)
+                                  : photo.slot === selectedSlot
+                              )
+                                ? "fill"
+                                : "duotone"
+                            }
+                          />
+                        </>
+                      ) : (
+                        <>
+                          {" "}
+                          <Star
+                            size={17}
+                            fill={
+                              (
+                                pairMode
+                                  ? selectedSlots.includes(photo.slot)
+                                  : photo.slot === selectedSlot
+                              )
+                                ? "currentColor"
+                                : "none"
+                            }
+                            aria-hidden="true"
+                          />
+                        </>
+                      )}
                       {pairMode && selectedSlots.includes(photo.slot) ? (
                         <small aria-hidden="true">
                           {selectedSlots.indexOf(photo.slot) + 1}
@@ -225,23 +266,42 @@ export default function Photos({
                       ) : null}
                     </button>
                   ) : null}
-                  <ActionMenu
-                    label={t("Actions for photo {0}", photo.slot)}
-                    disabled={disabled}
-                    actions={[
-                      {
-                        label: "Replace photo",
-                        icon: <Upload size={15} />,
-                        onSelect: () => choose(photo.slot),
-                      },
-                      {
-                        label: "Remove photo",
-                        icon: <Trash2 size={15} />,
-                        danger: true,
-                        onSelect: () => setDeleting(photo.slot),
-                      },
-                    ]}
-                  />
+                  {studio ? (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="photo-remove studio-remove"
+                        aria-label={t("Remove photo") + " " + photo.slot}
+                        title={t("Remove photo")}
+                        disabled={disabled}
+                        onClick={() => setDeleting(photo.slot)}
+                      >
+                        <TrashIcon size={18} weight="duotone" aria-hidden />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {" "}
+                      <ActionMenu
+                        label={t("Actions for photo {0}", photo.slot)}
+                        disabled={disabled}
+                        actions={[
+                          {
+                            label: "Replace photo",
+                            icon: <Upload size={15} />,
+                            onSelect: () => choose(photo.slot),
+                          },
+                          {
+                            label: "Remove photo",
+                            icon: <Trash2 size={15} />,
+                            danger: true,
+                            onSelect: () => setDeleting(photo.slot),
+                          },
+                        ]}
+                      />
+                    </>
+                  )}
                 </div>
               </div>
               <Button
@@ -250,7 +310,21 @@ export default function Photos({
                 onClick={() => choose(photo.slot)}
                 aria-label={t("Replace photo {0}", photo.slot)}
               >
-                <Upload size={15} aria-hidden="true" />
+                {studio ? (
+                  <>
+                    {" "}
+                    <ArrowsClockwiseIcon
+                      size={17}
+                      weight="regular"
+                      aria-hidden="true"
+                    />
+                  </>
+                ) : (
+                  <>
+                    {" "}
+                    <Upload size={15} aria-hidden="true" />
+                  </>
+                )}
                 {t("Replace photo")}
               </Button>
             </div>
@@ -258,11 +332,22 @@ export default function Photos({
       </div>
       {availableSlot ? (
         <Button
+          variant={studio ? "primary" : undefined}
           className={`photo-add full-width ${zone.images.length ? "" : "photo-add-empty"}`}
           disabled={disabled}
           onClick={() => choose(availableSlot)}
         >
-          <ImagePlus size={19} aria-hidden="true" />
+          {studio ? (
+            <>
+              {" "}
+              <ImageIcon size={19} weight="duotone" aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              {" "}
+              <ImagePlus size={19} aria-hidden="true" />
+            </>
+          )}
           {t("Add photo")}
         </Button>
       ) : null}

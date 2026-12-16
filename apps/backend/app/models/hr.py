@@ -32,7 +32,10 @@ class Candidate(Base):
     cv_facts: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     answers: Mapped[dict] = mapped_column(JSON, default=dict)
     channel: Mapped[str] = mapped_column(String(20), server_default='other')
-    extra_statuses: Mapped[list[str]] = mapped_column(ARRAY(String(30)), server_default='{}')
+    # Local SQLite fixtures use JSON. The production PostgreSQL type and default stay unchanged.
+    extra_statuses: Mapped[list[str]] = mapped_column(
+        ARRAY(String(30)).with_variant(JSON(), 'sqlite'), server_default='{}'
+    )
     source: Mapped[str] = mapped_column(String(240), default='')
     status: Mapped[str] = mapped_column(String(30), default='new', index=True)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default='false', nullable=False)

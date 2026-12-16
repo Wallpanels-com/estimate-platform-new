@@ -1,3 +1,5 @@
+import { useStudio } from "../components/studioContext";
+import { CandidateStatusMark } from "./HRStatusSelect";
 import { Settings2 } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { Filter } from "./crm/Filter";
@@ -19,6 +21,11 @@ const icons: Record<string, string> = {
   djinni: "djinni.png",
   target: "meta.svg",
 };
+export function SourceIcon({ id }: { id: string }) {
+  return Object.hasOwn(icons, id) ? (
+    <img src={"/brand/" + icons[id]} width={16} height={16} alt="" />
+  ) : null;
+}
 export function Source({ id }: { id: string }) {
   const { language } = useI18n();
   return (
@@ -74,6 +81,7 @@ export function StatusPicker({
   disabled?: boolean;
   filter?: boolean;
 }) {
+  const studio = useStudio();
   const { language, t } = useI18n();
   const { data = defaultStatuses } = useHRStatuses();
   return (
@@ -83,6 +91,7 @@ export function StatusPicker({
         all={filter ? t("All active statuses") : undefined}
         options={data.map((s) => ({
           value: s.key,
+          icon: studio ? <CandidateStatusMark status={s.key} /> : undefined,
           label: statusLabel(data, s.key, language),
         }))}
         change={change}

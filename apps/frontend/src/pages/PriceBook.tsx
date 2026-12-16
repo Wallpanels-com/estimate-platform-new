@@ -1,3 +1,13 @@
+import { useStudio } from "../components/studioContext";
+import {
+  WallIcon,
+  ArmchairIcon,
+  FrameCornersIcon,
+  HammerIcon,
+  LightbulbIcon,
+  StackIcon,
+} from "@phosphor-icons/react";
+import StableLabel from "../components/StableLabel";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,7 +57,17 @@ type ConfigResponse = {
   is_default: boolean;
   revision: string;
 };
+const studioCategoryIcons = {
+  ...categoryIcons,
+  brickwall: WallIcon,
+  cabinet: ArmchairIcon,
+  mirror: FrameCornersIcon,
+  tools: HammerIcon,
+  lighting: LightbulbIcon,
+  materials: StackIcon,
+};
 export default function PriceBook() {
+  const studio = useStudio();
   const { t, language } = useI18n();
   const client = useQueryClient(),
     notify = useNotice();
@@ -101,7 +121,9 @@ export default function PriceBook() {
   const categories = catalog.data?.categories || [];
   const category = categories.find((c) => c.id === tab) || categories[0];
   const name = category ? localized(category, language, t) : "";
-  const Icon = categoryIcons[category?.icon || "folder"];
+  const Icon = (studio ? studioCategoryIcons : categoryIcons)[
+    category?.icon || "folder"
+  ];
   const items = (catalog.data?.items || []).filter(
     (i) => i.category_id === category?.id,
   );
@@ -227,7 +249,9 @@ export default function PriceBook() {
               {orderedCategories(categories)
                 .filter((c) => showArchived || categoryAvailable(c, categories))
                 .map((c) => {
-                  const CategoryIcon = categoryIcons[c.icon];
+                  const CategoryIcon = (
+                    studio ? studioCategoryIcons : categoryIcons
+                  )[c.icon];
                   return (
                     <button
                       type="button"
@@ -245,6 +269,22 @@ export default function PriceBook() {
                     >
                       <CategoryIcon size={18} aria-hidden="true" />
                       <span>{localized(c, language, t)}</span>
+                      {studio ? (
+                        <>
+                          {" "}
+                          <small>
+                            {
+                              catalog.data?.items.filter(
+                                (item) =>
+                                  item.category_id === c.id &&
+                                  (showArchived || !item.archived),
+                              ).length
+                            }
+                          </small>
+                        </>
+                      ) : (
+                        <></>
+                      )}
                       {c.archived ? (
                         <Archive size={14} aria-hidden="true" />
                       ) : null}
@@ -258,7 +298,14 @@ export default function PriceBook() {
                 }}
               >
                 <Plus size={17} />
-                {t("Add category")}
+                {studio ? (
+                  <>
+                    {" "}
+                    <StableLabel text="Add category" />
+                  </>
+                ) : (
+                  <> {t("Add category")}</>
+                )}
               </Button>
             </nav>
             <label className="book-archive-toggle">
@@ -357,7 +404,14 @@ export default function PriceBook() {
                     disabled={!categoryAvailable(category, categories)}
                   >
                     <Plus size={16} />
-                    {t("Add item")}
+                    {studio ? (
+                      <>
+                        {" "}
+                        <StableLabel text="Add item" />
+                      </>
+                    ) : (
+                      <> {t("Add item")}</>
+                    )}
                   </Button>
                 ) : null}
               </div>
@@ -414,11 +468,13 @@ export default function PriceBook() {
             ) : null}
             {!category.builtin || items.length > 0 ? (
               <>
-                <p className="book-context-note">
-                  {t(
-                    "Available in Estimate Builder → Add items → Price Book. Saved estimates keep a copy of the selected name and price.",
-                  )}
-                </p>
+                {!studio && (
+                  <p className="book-context-note">
+                    {t(
+                      "Available in Estimate Builder → Add items → Price Book. Saved estimates keep a copy of the selected name and price.",
+                    )}
+                  </p>
+                )}
                 <CatalogItems
                   items={
                     category.archived

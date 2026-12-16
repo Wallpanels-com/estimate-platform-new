@@ -1,3 +1,4 @@
+import { Languages, Gauge, BriefcaseBusiness } from "./StudioIcons";
 import Select from "./Select";
 import { useI18n } from "../lib/i18n";
 import type { Candidate } from "../pages/HR";
@@ -229,8 +230,7 @@ function englishColumn(item: DisplayFact) {
   return answer || item.short || "—";
 }
 
-export function ScoreCells({ candidate: c }: { candidate: Candidate }) {
-  const ru = useI18n().language === "ru";
+function cardValues(c: Candidate, ru: boolean) {
   const value = (key: "experience" | "english") => {
     const item =
       c.evidence.find((e) => e.criterion === key) ??
@@ -239,6 +239,44 @@ export function ScoreCells({ candidate: c }: { candidate: Candidate }) {
     if (key === "english") return englishColumn(item);
     return fact(item, ru) || "—";
   };
+  return value;
+}
+export function ProfileFacts({ candidate: c }: { candidate: Candidate }) {
+  const ru = useI18n().language === "ru",
+    value = cardValues(c, ru),
+    english = value("english");
+  return (
+    <dl className="studio-facts">
+      <div title={coverageTitle(c, ru)}>
+        <dt>
+          <Gauge size={19} />
+          {ru ? "Оценка" : "Score"}
+        </dt>
+        <dd>
+          {c.score ?? "—"}
+          {c.score != null && <small> / 100</small>}
+        </dd>
+      </div>
+      <div>
+        <dt>
+          <BriefcaseBusiness size={19} />
+          {ru ? "Опыт" : "Experience"}
+        </dt>
+        <dd>{value("experience")}</dd>
+      </div>
+      <div>
+        <dt>
+          <Languages size={19} />
+          {ru ? "Английский" : "English"}
+        </dt>
+        <dd data-long={english.length > 12}>{english}</dd>
+      </div>
+    </dl>
+  );
+}
+export function ScoreCells({ candidate: c }: { candidate: Candidate }) {
+  const ru = useI18n().language === "ru";
+  const value = cardValues(c, ru);
   return (
     <>
       <td className="rc-points" title={coverageTitle(c, ru)}>

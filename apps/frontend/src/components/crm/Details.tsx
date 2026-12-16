@@ -1,20 +1,19 @@
+import Share from "./Share";
 import { CallReview } from "./CallReview";
 import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BriefcaseBusiness,
-  ContactRound,
-  MessageCircle,
   Search,
   X,
   ChevronLeft,
   ChevronRight,
   Copy,
   FileSpreadsheet,
-  Printer,
   Check,
-} from "lucide-react";
+} from "../StudioIcons";
+import { ContactRound, MessageCircle, Printer } from "lucide-react";
 import { request, download } from "../../lib/api";
 import { ghlLink } from "../sales/GhlLinks";
 import {
@@ -137,7 +136,9 @@ export function RecordItem({
             <dt>{h.deals.length > 1 ? d.name : s("Этап", "Stage")}</dt>
             <dd>
               <span>{d.stage}</span>
-              <small>{status(d.status)}</small>
+              <small className="studio-tag" data-state={d.status}>
+                {status(d.status)}
+              </small>
             </dd>
           </div>
         ))}
@@ -340,7 +341,7 @@ export function Method({ r, s }: { r: Report; s: Text }) {
       <h3>{s("Синхронизация", "Synchronization")}</h3>
       <p>
         {s("Последняя проверка диалогов", "Last conversation check")} ·{" "}
-        {m.last ? date(m.last, s) : "—"} NY
+        {m.last ? date(m.last, s) : "—"}
       </p>
       <p>
         {s("Архив диалогов", "Conversation archive")} ·{" "}
@@ -417,98 +418,6 @@ export function Method({ r, s }: { r: Report; s: Text }) {
   );
 }
 
-export function Share({
-  r,
-  s,
-  query,
-  period,
-  person,
-}: {
-  r: Report;
-  s: Text;
-  query: string;
-  period: string;
-  person: string[];
-}) {
-  const [state, set] = useState("");
-  const t = r.totals;
-  const summary = [
-    "WallPanels · " + period + " · NY",
-    person.map((id) => personName(r, id, s)).join(", "),
-    partial(r)
-      ? s("Предварительно · данные неполные", "Preliminary · incomplete data")
-      : "",
-    "",
-    ...[
-      "leads",
-      "calls",
-      "connections",
-      "reached",
-      "qualified",
-      "converted",
-      "booked",
-      "meeting",
-      "attended",
-      "messages",
-      "waiting",
-      "callback",
-      "issues",
-      "signals",
-    ].map((k) => label(k, s, r) + " — " + num(t[k])),
-    s("Конверсия", "Conversion") + " — " + pct(t.converted, t.reached),
-    "",
-    ...r.team.map(
-      ({ id, metrics }) =>
-        personName(r, id, s) +
-        "\n" +
-        fields.map((k) => label(k, s, r) + " " + num(metrics[k])).join(" · "),
-    ),
-  ].join("\n");
-  async function act(copy: boolean) {
-    try {
-      if (copy) await navigator.clipboard.writeText(summary);
-      else
-        await download(
-          "/crm-reports/export?" + query,
-          "WallPanels CRM " + period + ".xlsx",
-          { signal: AbortSignal.timeout(90000) },
-        );
-      set(copy ? "ok" : "");
-    } catch {
-      set("error");
-    }
-  }
-  return (
-    <>
-      <div className="cr-share">
-        <button className="cr-btn cr-primary" onClick={() => act(true)}>
-          {state === "ok" ? <Check size={16} /> : <Copy size={16} />}
-          {state === "ok"
-            ? s("Скопировано", "Copied")
-            : s("Копировать", "Copy")}
-        </button>
-        <button className="cr-btn" onClick={() => act(false)}>
-          <FileSpreadsheet size={16} />
-          Excel
-        </button>
-        <button className="cr-btn" onClick={() => window.print()}>
-          <Printer size={16} />
-          PDF
-        </button>
-      </div>
-      {state === "error" && (
-        <p role="alert">
-          {s(
-            "Не удалось сохранить. Повторите или выделите текст.",
-            "Could not save. Retry or select the text.",
-          )}
-        </p>
-      )}
-      <pre className="cr-scroll cr-summary">{summary}</pre>
-    </>
-  );
-}
-
 export type View = { metric: string; person: string[]; bucket?: string };
 export function Drawer({
   view,
@@ -550,13 +459,18 @@ export function Drawer({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="cr-overlay" />
-        <Dialog.Popup className="cr-drawer crm" aria-describedby={undefined}>
+        <Dialog.Popup
+          className={
+            "cr-drawer crm" + (metric === "report" ? " studio-report" : "")
+          }
+          aria-describedby={undefined}
+        >
           <div className="cr-heading">
             <Dialog.Title>
               {metric === "method"
                 ? s("Данные и расчёты", "Data and calculations")
                 : metric === "report"
-                  ? s("Отчёт за период", "Period report")
+                  ? s("Предпросмотр отчёта", "Report preview")
                   : label(metric, s, r)}
             </Dialog.Title>
             <Dialog.Close
@@ -566,12 +480,16 @@ export function Drawer({
               <X size={20} />
             </Dialog.Close>
           </div>
-          <div className="cr-sub">
-            {range} NY{" "}
-            {person.length > 0 && (
-              <span>{person.map((id) => personName(r, id, s)).join(", ")}</span>
-            )}
-          </div>
+          {metric !== "report" && (
+            <div className="cr-sub">
+              {range}{" "}
+              {person.length > 0 && (
+                <span>
+                  {person.map((id) => personName(r, id, s)).join(", ")}
+                </span>
+              )}
+            </div>
+          )}
           {metric === "method" ? (
             <Method {...{ r, s }} />
           ) : metric === "report" ? (

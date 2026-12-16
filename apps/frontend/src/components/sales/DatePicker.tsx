@@ -1,3 +1,5 @@
+import { useStudio } from "../studioContext";
+import StudioDate from "../StudioDate";
 import "./date-picker.css";
 import { usePopupDismiss } from "../Popup";
 import { useEffect, useId, useRef, useState } from "react";
@@ -11,7 +13,7 @@ const parse = (s: string) => {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
-export default function DatePicker({
+function StandardDatePicker({
   value,
   onChange,
   label,
@@ -213,5 +215,47 @@ export default function DatePicker({
         </div>
       </div>
     </div>
+  );
+}
+function CustomDatePicker({
+  value,
+  onChange,
+  label,
+  limit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  limit?: string;
+}) {
+  const s = useSalesText();
+  return (
+    <div className="sales-date-field">
+      <span>{label}</span>
+      <StudioDate
+        aria-label={label}
+        triggerClass="choice-trigger sales-date-trigger"
+        value={value}
+        max={limit}
+        min={limit ? "1970-01-01" : undefined}
+        today={limit}
+        required={!!limit}
+        placeholder={
+          label === s("По включительно", "Through")
+            ? s("Конец", "Through")
+            : s("Начало", "From")
+        }
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+export default function DatePicker(
+  props: React.ComponentProps<typeof StandardDatePicker>,
+) {
+  return useStudio() ? (
+    <CustomDatePicker {...props} />
+  ) : (
+    <StandardDatePicker {...props} />
   );
 }

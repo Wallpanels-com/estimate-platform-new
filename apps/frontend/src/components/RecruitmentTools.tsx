@@ -1,3 +1,4 @@
+import { useStudio } from "./studioContext";
 import GmailConnect from "./GmailConnect";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -186,6 +187,7 @@ export function MailTab({
   const { user } = useAuth(),
     notify = useNotice();
   const client = useQueryClient();
+  const studio = useStudio();
   const url = path + "/mail/" + c.id;
   const inbox = useQuery({
     queryKey: ["hr-mail", user?.id, c.id],
@@ -355,9 +357,27 @@ export function MailTab({
     }
   }
   const start =
-    compose || edit || !data.items.some((x) => x.state !== "failed");
+    compose ||
+    edit ||
+    (studio && (!!draft || files.length > 0)) ||
+    ((!studio || !data.replies?.length) &&
+      !data.items.some((x) => x.state !== "failed"));
   return (
     <section className="rc-mail" aria-busy={busy}>
+      {studio && (
+        <div className="studio-mail-status">
+          <strong>{ru ? "Переписка" : "Conversation"}</strong>
+          <span>
+            {data.inbox
+              ? ru
+                ? "Приём подключён"
+                : "Inbox connected"
+              : ru
+                ? "Приём не подключён"
+                : "Inbox disconnected"}
+          </span>
+        </div>
+      )}
       <div className="rc-row">
         <span>
           <Mail size={16} />
@@ -738,9 +758,18 @@ export function MailTab({
         </div>
       )}
       {problem && <ErrorNotice>{problem}</ErrorNotice>}
+      {studio && !data.items.length && !data.replies?.length && (
+        <p className="rc-hint">
+          {ru ? "История писем пока пуста" : "No messages yet"}
+        </p>
+      )}
       <div className="rc-thread">
         {[...data.items, ...(data.replies || [])]
-          .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+          .sort(
+            (a, b) =>
+              (studio ? -1 : 1) *
+              (Date.parse(a.created_at) - Date.parse(b.created_at)),
+          )
           .map((m) => (
             <details
               key={m.id}
@@ -757,13 +786,29 @@ export function MailTab({
                     .catch((err) => setProblem(errorMessage(err)));
               }}
             >
-              <summary>
-                {m.state === "received" && !m.seen && (
-                  <b>{ru ? "Новое · " : "New · "}</b>
-                )}
-                {m.state === "sent" && <Check size={14} />} {states[m.state]} ·{" "}
-                {when(m.created_at)} · {m.subject}
-              </summary>
+              {studio ? (
+                <summary className="studio-envelope">
+                  <span data-direction={m.state}>
+                    {m.state === "received" && !m.seen
+                      ? ru
+                        ? "Новое"
+                        : "New"
+                      : states[m.state]}
+                  </span>
+                  <strong>
+                    {m.subject || (ru ? "Без темы" : "No subject")}
+                  </strong>
+                  <time dateTime={m.created_at}>{when(m.created_at)}</time>
+                </summary>
+              ) : (
+                <summary>
+                  {m.state === "received" && !m.seen && (
+                    <b>{ru ? "Новое · " : "New · "}</b>
+                  )}
+                  {m.state === "sent" && <Check size={14} />} {states[m.state]}{" "}
+                  · {when(m.created_at)} · {m.subject}
+                </summary>
+              )}
               <span className="rc-hint">
                 {m.actor} → {m.recipient}
               </span>
