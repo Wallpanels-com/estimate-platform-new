@@ -4618,7 +4618,6 @@ input[aria-invalid="true"] {
   flex-shrink: 0;
 }
 .hr-ai-overview,
-.hr-ai-questions,
 .hr-ai-message {
   display: grid;
   gap: 12px;
@@ -4674,12 +4673,6 @@ input[aria-invalid="true"] {
   min-height: 240px;
   line-height: 1.65;
 }
-.hr-ai-stale {
-  padding: 12px 16px;
-  background: var(--surface-alt, #f4f1ea);
-  border-radius: 6px;
-}
-
 .hr-card-tabs {
   display: flex;
   gap: 8px;

@@ -8,7 +8,6 @@ export type Review = {
     experience: string;
     strengths: Evidence[];
     gaps: Evidence[];
-    interview_questions: string[];
     message_uk: string;
   };
   message_draft: string;

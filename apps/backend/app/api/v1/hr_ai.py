@@ -31,6 +31,8 @@ def output(review, source, candidate=None, job=None):
     content=dict(review.content)
     if candidate is not None and job is not None:
         content=hr_ai.present_review(content,candidate,job)
+    # Already open tabs still iterate this array until the next reload.
+    content['interview_questions']=[]
     original=content.get('message_uk','')
     content['message_uk']=format_outreach(original,source['vacancy'],review.created_by)
     draft=content['message_uk'] if review.message_draft==original else review.message_draft

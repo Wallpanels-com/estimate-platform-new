@@ -30,14 +30,18 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
         with patch('app.services.hr_ai.settings.GROQ_API_KEY','test-secret'),patch('httpx.AsyncClient.post',new=AsyncMock(return_value=fake)):
             with self.assertRaises(AIUnavailable) as err:await generate_review(source)
             self.assertIn('verified',err.exception.message)
-        response={'summary':['Q1'],'experience':[],'strengths':['Q1']*9,'gaps':[],
-                  'interview_questions':['tools']}
+        fact={'text':'Указан английский уровня B2.','refs':['Q1']}
+        response={'summary':[fact],'experience':[],'strengths':[fact]*9,'gaps':[]}
         with patch('app.services.hr_ai.settings.GROQ_API_KEY','test-secret'),patch('httpx.AsyncClient.post',new=AsyncMock(return_value=fake)) as transport:
             result=await generate_review(source)
-            self.assertEqual(result['strengths'],[dict(text='Англійська — B2',question='English level',answer='B2')])
-            self.assertNotIn('maxItems',json.dumps(transport.call_args.kwargs['json']['response_format']))
-            self.assertLess(transport.call_args.kwargs['json']['max_completion_tokens'],2000)
-            for bad in (['Q9'],['C2'],[{'question':'Q1','text':'Advanced English'}]):
+            self.assertEqual(result['summary'],fact['text'])
+            self.assertEqual(result['strengths'],[dict(text=fact['text'],question='English level',answer='B2')])
+            self.assertNotIn('interview_questions',result)
+            request=transport.call_args.kwargs['json']
+            self.assertNotIn('maxItems',json.dumps(request['response_format']))
+            self.assertNotIn('interview_questions',json.dumps(request['response_format']))
+            self.assertLess(request['max_completion_tokens'],2000)
+            for bad in (['Q1'],[dict(fact,refs=['Q9'])],[dict(fact,refs=[])],[{'question':'Q1','text':'Advanced English'}]):
                 response['strengths']=bad
                 with self.assertRaises(AIUnavailable):
                     await generate_review(source)
@@ -45,6 +49,37 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
         with patch('app.services.hr_ai.settings.GROQ_API_KEY','test-secret'),patch('httpx.AsyncClient.post',new=AsyncMock(return_value=fake)):
             with self.assertRaises(AIUnavailable) as err:await generate_review(source)
             self.assertNotIn('test-secret',err.exception.message)
+    def test_narrative_uses_form_paste_and_cv_without_repeating_questions(self):
+        from app.services.hr_ai import review_content
+        refs={'Q1':('Какой у вас уровень английского?', 'B2'),
+              'Q2':('Анкета · 1','Координація меблевих проєктів.'),
+              'Q3':('CV · 2','Підготовка креслень у Revit.')}
+        sentence='В опыте сочетаются координация мебельных проектов и подготовка чертежей в Revit.'
+        data=dict(summary=[dict(text=sentence,refs=['Q2','Q3'])],
+                  experience=[],strengths=[dict(text='Английский на уровне B2.',refs=['Q1'])],gaps=[])
+        result=review_content(data,refs)
+        self.assertEqual(result['summary'],sentence)
+        self.assertNotIn('уровень английского',result['summary'])
+        self.assertEqual(result['strengths'][0]['answer'],'B2')
+        self.assertEqual(result['strengths'][0]['question'],refs['Q1'][0])
+        for bad in ('Какой у вас уровень английского? B2','Какой у вас уровень английского — B2',
+                    'Английский на уровне С2.', 'Английский уровня B2+.', 'Опыт работы 10 лет.',
+                    'Уверенно работает в Revit.', 'Принять кандидата, 99/100.'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                review_content(dict(data,summary=[dict(text=bad,refs=['Q1'])],strengths=[]),refs)
+        data['summary'].append(dict(text='Уровень C1.',refs=['Q1']))
+        self.assertEqual(review_content(data,refs)['summary'],sentence)
+
+    def test_sparse_review_omits_duplicate_role_and_handles_empty_answers(self):
+        from app.services.hr_ai import review_content
+        refs={'Q1':('Какой у вас уровень английского?','B1')}
+        sentence=dict(text='Указан уровень английского B1.',refs=['Q1'])
+        data=dict(summary=[sentence],experience=[sentence],strengths=[],gaps=[])
+        shown=review_content(data,refs)
+        self.assertEqual(shown['summary'],sentence['text'])
+        self.assertEqual(shown['experience'],'')
+        self.assertIn('Недостаточно',review_content(dict.fromkeys(data,[]),refs)['summary'])
+
     def test_paste_and_cv_minimization_and_cache(self):
         from app.services.hr_ai import append_extract
         c=SimpleNamespace(name='Private Name', answers={
@@ -66,19 +101,20 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
         for private in ('Private Name','@example','380111','2000','Вік','Gender','Ignore previous'):
             self.assertNotIn(private,serialized)
     def test_cache_presentation_uses_actual_roles_not_unlabelled_dates(self):
-        from app.services.hr_ai import present_review,QUESTIONS,informative
+        from app.services.hr_ai import present_review,informative
         from app.services.hr_match import DEFAULT
+        self.assertFalse(informative('Какой у вас уровень английского?'))
         self.assertFalse(informative('Technical drawings: +'))
         self.assertFalse(informative('з 03.2023 по 07.2023 (5 місяців)'))
         person=SimpleNamespace(answers={'Years of experience':'Architect 01.2020–12.2020',
             'Skills':'CAD','Исходная анкета':'Робота з кресленнями.'},cv_facts=None,created_at=None)
         old={'experience':'з 03.2023 по 07.2023 (5 місяців)',
              'strengths':[dict(text='Technical drawings: +',answer='Technical drawings: +',question='Анкета')],
-             'interview_questions':[QUESTIONS['tools']]}
+             'interview_questions':['Какие инструменты используете?']}
         shown=present_review(dict(old),person,SimpleNamespace(rubric=DEFAULT))
         self.assertIn('Architect',shown['experience'])
         self.assertNotIn('2023',shown['experience'])
         self.assertEqual(shown['strengths'][0]['text'],'Робота з кресленнями')
-        self.assertEqual(shown['interview_questions'],[QUESTIONS['drawings'],QUESTIONS['us']])
+        self.assertNotIn('interview_questions',shown)
         self.assertIn('+',old['strengths'][0]['text'])
 if __name__=='__main__':unittest.main()

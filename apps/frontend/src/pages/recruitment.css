@@ -622,7 +622,6 @@ dialog.modal.rc-profile[open] {
 }
 .rc-profile .hr-ai-overview section,
 .rc-profile .hr-ai-evidence-grid > section,
-.rc-profile .hr-ai-questions,
 .rc-profile .hr-answers,
 .rc-profile #hr-card-edit,
 .rc-profile .hr-candidate-files,
@@ -643,7 +642,6 @@ dialog.modal.rc-profile[open] {
 }
 .rc-profile .hr-ai-overview h4,
 .rc-profile .hr-ai-evidence-grid h4,
-.rc-profile .hr-ai-questions h4,
 .rc-profile .hr-answers h3,
 .rc-profile #hr-card-edit h3 {
   display: flex;
@@ -664,8 +662,7 @@ dialog.modal.rc-profile[open] {
 .rc-profile .hr-ai-evidence-grid > section:last-child h4 {
   color: #875519;
 }
-.rc-profile .hr-ai .rc-experience h4,
-.rc-profile .hr-ai-questions h4 {
+.rc-profile .hr-ai .rc-experience h4 {
   color: #375978;
 }
 .rc-profile .hr-ai ul,
@@ -690,22 +687,6 @@ dialog.modal.rc-profile[open] {
   background: #f5f8f6;
   padding: 8px 12px;
   border-radius: 6px;
-}
-.rc-profile .hr-ai-questions {
-  gap: 2px;
-}
-.rc-profile .hr-ai-questions ol {
-  list-style: decimal-leading-zero;
-  padding-left: 28px;
-}
-.rc-profile .hr-ai-questions ol li {
-  padding-left: 5px;
-  overflow-wrap: anywhere;
-}
-.rc-profile .hr-ai-questions ol li::marker {
-  color: #516c86;
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
 }
 .rc-profile .hr-candidate-files {
   margin-top: 14px;

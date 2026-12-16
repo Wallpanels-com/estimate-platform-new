@@ -6,7 +6,6 @@ import {
   BriefcaseBusiness,
   CircleCheck,
   CircleHelp,
-  MessagesSquare,
   Copy,
   Check,
   MessageSquare,
@@ -74,8 +73,8 @@ export default function CandidateAI({
   const [error, setError] = useState("");
   const [edited, setEdited] = useState<Outreach | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const review = query.data?.review;
-  const busy = query.isFetching && (!review || review.stale);
+  const review = query.data?.review?.stale ? null : query.data?.review;
+  const busy = query.isFetching && !review;
   const localization = useHRLocalization(
     { scope: "candidate", candidate_id: id },
     review
@@ -85,7 +84,6 @@ export default function CandidateAI({
           ...[...review.content.strengths, ...review.content.gaps].flatMap(
             (p) => [p.text, p.question, p.answer],
           ),
-          ...review.content.interview_questions,
           ...(review.message_draft_en ? [] : [review.message_draft]),
         ]
       : [],
@@ -170,7 +168,7 @@ export default function CandidateAI({
       ) : null}
       {busy && !query.isPending && (
         <p role="status" className="hr-muted">
-          {t("Checking professional answers and preparing a message…")}
+          {t("Preparing review…")}
         </p>
       )}
 
@@ -188,19 +186,16 @@ export default function CandidateAI({
         !translating &&
         !(language === "en" && localization.isError) && (
           <>
-            {review.stale && (
-              <p className="hr-ai-stale" role="status">
-                {t(
-                  "Updating the review for changed application or job requirements…",
-                )}
-              </p>
-            )}
             <div className="hr-ai-overview">
               {legacyMessage ? (
                 <>
                   <p>{tr(review.content.summary)}</p>
-                  <h4>{t("Experience from the application")}</h4>
-                  <p>{tr(review.content.experience)}</p>
+                  {review.content.experience && (
+                    <>
+                      <h4>{t("Work experience")}</h4>
+                      <p>{tr(review.content.experience)}</p>
+                    </>
+                  )}
                 </>
               ) : (
                 <>
@@ -210,21 +205,23 @@ export default function CandidateAI({
                       <ScanText size={17} />
                       {review.resume
                         ? ru
-                          ? "Разбор резюме и анкеты"
-                          : "CV and application review"
+                          ? "ИИ-разбор анкеты и резюме"
+                          : "AI review of application and CV"
                         : ru
-                          ? "Краткий обзор"
-                          : "Summary"}
+                          ? "ИИ-разбор анкеты"
+                          : "AI application review"}
                     </h4>
                     <p>{tr(review.content.summary)}</p>
                   </section>
-                  <section className="rc-experience">
-                    <h4>
-                      <BriefcaseBusiness size={17} />
-                      {t("Experience from the application")}
-                    </h4>
-                    <p>{tr(review.content.experience)}</p>
-                  </section>
+                  {review.content.experience && (
+                    <section className="rc-experience">
+                      <h4>
+                        <BriefcaseBusiness size={17} />
+                        {t("Work experience")}
+                      </h4>
+                      <p>{tr(review.content.experience)}</p>
+                    </section>
+                  )}
                 </>
               )}
             </div>
@@ -252,7 +249,7 @@ export default function CandidateAI({
                         <li key={i}>
                           <p>{tr(point.text)}</p>
                           <details>
-                            <summary>{t("Application evidence")}</summary>
+                            <summary>{t("Source excerpt")}</summary>
                             <p className="hr-muted">{tr(point.question)}</p>
                             <blockquote>{tr(point.answer)}</blockquote>
                           </details>
@@ -267,17 +264,6 @@ export default function CandidateAI({
                 </section>
               ))}
             </div>
-            <section className="hr-ai-questions">
-              <h4>
-                {!legacyMessage && <MessagesSquare size={17} />}
-                {t("Questions for the interview")}
-              </h4>
-              <ol>
-                {review.content.interview_questions.map((q, i) => (
-                  <li key={i}>{tr(q)}</li>
-                ))}
-              </ol>
-            </section>
           </>
         )}
       {!legacyMessage ? null : outreach.isError && !outreach.data ? (

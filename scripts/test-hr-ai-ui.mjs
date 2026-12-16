@@ -30,7 +30,7 @@ try {
   globalThis.fetch=async(path,options={})=>{
    const method=options.method||'GET';
    if(path.endsWith('/recruitment/message/synthetic') && method==='GET')return new Response(JSON.stringify({body:'',personal:false,revision:4,template_revision:2}));
-   if(path.endsWith('/hr/localize')) {translationCalls++;const texts=JSON.parse(options.body).texts;const dictionary={'Професійний огляд':'Professional summary','5 років':'5 years','Досвід':'Experience','Які проєкти?':'Which projects?',[sample]:englishSample};return new Response(JSON.stringify({translations:Object.fromEntries(texts.map(text=>[text,dictionary[text]||text]))}));}
+   if(path.endsWith('/hr/localize')) {translationCalls++;const texts=JSON.parse(options.body).texts;assert.ok(!texts.includes('Які проєкти?'));const dictionary={'Професійний огляд':'Professional summary','5 років':'5 years','Досвід':'Experience','Які проєкти?':'Which projects?',[sample]:englishSample};return new Response(JSON.stringify({translations:Object.fromEntries(texts.map(text=>[text,dictionary[text]||text]))}));}
    if(method==='POST') {writes.push(method);review={content:{summary:'Професійний огляд',experience:'5 років',strengths:[{text:'Досвід',question:'Experience',answer:'5 years'}],gaps:[],interview_questions:['Які проєкти?'],message_uk:sample},message_draft:sample,created_by:'Example',created_at:'2026-11-05T12:00:00Z',updated_at:'v1',stale:false};}
    if(method==='PATCH') {const body=JSON.parse(options.body);writes.push(body);assert.equal(body.revision,4);assert.equal(body.template_revision,2);assert.equal(body.scope,'candidate');return new Response(JSON.stringify({detail:'Concurrent message edit'}),{status:409});}
    return new Response(JSON.stringify({enabled:true,review}),{headers:{'Content-Type':'application/json'}});
@@ -44,7 +44,9 @@ try {
   assert.equal(writes.length,0,'Opening notes does not generate a review');
   await act(async()=>root.unmount());client.clear();
   await mount({legacyMessage:false});
-  assert.ok(document.querySelector('.rc-summary'));
+  assert.equal(document.querySelector('.rc-summary h4').textContent,lang==='ru'?'ИИ-разбор анкеты':'AI application review');
+  assert.doesNotMatch(document.body.textContent,/Які проєкти|Which projects|Вопросы для интервью|Questions for the interview/);
+  assert.equal(document.querySelector('.hr-ai-questions'),null);
   assert.equal(document.querySelector('.hr-ai-message'),null,'The new review has no duplicate composer');
   assert.equal(writes.length,1);
   await act(async()=>root.unmount());client.clear();
