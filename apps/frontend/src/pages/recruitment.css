@@ -128,6 +128,7 @@
   border: 1px solid var(--hp-line);
 }
 .rc-board .hr-table-wrap {
+  container-type: inline-size;
   overflow: auto;
   max-height: calc(100dvh - 335px);
   min-height: 180px;
@@ -168,16 +169,16 @@
   width: auto;
 }
 .rc-board .hr-table th.rc-points {
-  width: clamp(76px, 8%, 116px);
+  width: clamp(76px, 8cqi, 116px);
 }
 .rc-board .hr-table th.rc-english {
-  width: clamp(112px, 10%, 148px);
+  width: clamp(112px, 10cqi, 148px);
 }
 .rc-board .hr-table th.rc-duration {
-  width: clamp(119px, 11%, 164px);
+  width: clamp(119px, 11cqi, 164px);
 }
 .rc-board .hr-table th:nth-last-child(2) {
-  width: clamp(144px, 15%, 210px);
+  width: clamp(144px, 15cqi, 210px);
 }
 .rc-board .hr-table th:last-child {
   width: 116px;
@@ -195,9 +196,18 @@
   color: #636e68;
   font-size: 12px;
 }
-@media (max-width: 1280px) {
+@container (max-width: 1060px) {
   .rc-board .hr-table :is(th, td):not(.hr-action-cell, .hr-number) {
     padding-inline: 7px;
+  }
+  .rc-board .hr-table th:nth-child(2) {
+    width: 17%;
+  }
+  .rc-board .hr-table th:nth-last-child(2) {
+    width: 126px;
+  }
+  .rc-board .hr-table th.rc-english {
+    width: 102px;
   }
   .rc-board .hr-table th.rc-points {
     width: 70px;
