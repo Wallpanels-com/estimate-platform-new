@@ -26,9 +26,11 @@ class DraftInput(BaseModel):
     expected_updated_at: datetime
     language: Literal['original', 'en'] = 'original'
 
-def output(review, source):
+def output(review, source, candidate=None, job=None):
     if not review:return None
     content=dict(review.content)
+    if candidate is not None and job is not None:
+        content=hr_ai.present_review(content,candidate,job)
     original=content.get('message_uk','')
     content['message_uk']=format_outreach(original,source['vacancy'],review.created_by)
     draft=content['message_uk'] if review.message_draft==original else review.message_draft
@@ -45,7 +47,7 @@ async def records(db, ident):
 async def get_review(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     c,v=await records(db,ident)
     review=await db.get(CandidateAIReview,ident)
-    return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,await hr_resume.source(db,c,v))}
+    return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,await hr_resume.source(db,c,v),c,v)}
 
 @router.post('/candidates/{ident}/ai')
 async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -65,7 +67,7 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
     facts={}
     review=await db.get(CandidateAIReview,ident)
     source_hash=hr_ai.fingerprint(source)
-    if review and review.source_hash==source_hash and not body.refresh and source==original:return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,source)}
+    if review and review.source_hash==source_hash and not body.refresh and source==original:return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,source,c,v)}
     if review and body.refresh and (datetime.now(timezone.utc)-review.created_at).total_seconds()<30:
         raise HTTPException(429,'Please wait 30 seconds before generating a new review.')
     try:
@@ -121,7 +123,7 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
         db.add(review)
     from app.api.v1.hr import candidate_out
     await db.flush()
-    return {'enabled':True,'review':output(review,source),'profile':candidate_out(c,v)}
+    return {'enabled':True,'review':output(review,source,c,v),'profile':candidate_out(c,v)}
 
 @router.patch('/candidates/{ident}/ai/message')
 async def save_draft(ident:uuid.UUID,body:DraftInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -139,4 +141,4 @@ async def save_draft(ident:uuid.UUID,body:DraftInput,db:AsyncSession=Depends(get
         # An updated original must not keep a stale translated draft.
         review.content={k:v for k,v in review.content.items() if k!='message_draft_en'}
     review.updated_at=datetime.now(timezone.utc)
-    await db.flush();return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,await hr_resume.source(db,c,v))}
+    await db.flush();return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,await hr_resume.source(db,c,v),c,v)}

@@ -65,4 +65,20 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(useful,serialized)
         for private in ('Private Name','@example','380111','2000','Вік','Gender','Ignore previous'):
             self.assertNotIn(private,serialized)
+    def test_cache_presentation_uses_actual_roles_not_unlabelled_dates(self):
+        from app.services.hr_ai import present_review,QUESTIONS,informative
+        from app.services.hr_match import DEFAULT
+        self.assertFalse(informative('Technical drawings: +'))
+        self.assertFalse(informative('з 03.2023 по 07.2023 (5 місяців)'))
+        person=SimpleNamespace(answers={'Years of experience':'Architect 01.2020–12.2020',
+            'Skills':'CAD','Исходная анкета':'Робота з кресленнями.'},cv_facts=None,created_at=None)
+        old={'experience':'з 03.2023 по 07.2023 (5 місяців)',
+             'strengths':[dict(text='Technical drawings: +',answer='Technical drawings: +',question='Анкета')],
+             'interview_questions':[QUESTIONS['tools']]}
+        shown=present_review(dict(old),person,SimpleNamespace(rubric=DEFAULT))
+        self.assertIn('Architect',shown['experience'])
+        self.assertNotIn('2023',shown['experience'])
+        self.assertEqual(shown['strengths'][0]['text'],'Робота з кресленнями')
+        self.assertEqual(shown['interview_questions'],[QUESTIONS['drawings'],QUESTIONS['us']])
+        self.assertIn('+',old['strengths'][0]['text'])
 if __name__=='__main__':unittest.main()

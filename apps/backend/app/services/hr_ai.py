@@ -184,9 +184,10 @@ def review_content(selection, refs):
 async def generate_review(source):
     if not settings.GROQ_API_KEY:
         raise AIUnavailable('HR AI is not configured. Contact Dmitry.')
-    if not source['answers']:
+    answers = [(q,a) for q,a in source['answers'].items() if informative(a)]
+    if not answers:
         raise AIUnavailable('No professional answers available for AI review. Import an application with experience or skills answers first.',422)
-    refs = {f'Q{i}':(q,a) for i,(q,a) in enumerate(source['answers'].items(),1)}
+    refs = {f'Q{i}':(q,a) for i,(q,a) in enumerate(answers,1)}
     payload = {'vacancy':source['vacancy'],'requirements':source['requirements'],
                'focus':source.get('focus',[]),'answers':refs}
     fields = {k:{'type':'array','items':{'type':'string','enum':list(QUESTIONS if k=='interview_questions' else refs)}}
@@ -209,3 +210,49 @@ async def generate_review(source):
         return review_content(json.loads(r.json()['choices'][0]['message']['content']),refs)
     except (ValueError,KeyError,IndexError,TypeError):
         raise AIUnavailable('AI response could not be verified against the application. Try again.') from None
+
+
+def informative(text):
+    """A heading, checkbox or standalone date isn't an evidence statement."""
+    from app.services.hr_match import DATES
+    value = text.strip().rstrip('.;')
+    if not value or re.search(r'(?:^|:)\s*(?:[+–—-]|n/a|нет данных|не вказано)\s*$',value,re.I):
+        return False
+    for period in DATES.finditer(value):
+        if value[:period.start()].strip().lower() in ('','з','с','from'):
+            return False
+    return True
+
+
+def present_review(content, candidate, job):
+    """Reconcile cached evidence with the same professional timeline as the list."""
+    from app.services.hr_match import match_candidate
+    from app.services.hr_scoring import details
+    evidence = {item['criterion']:item for item in match_candidate(candidate,job)['evidence']}
+    history = evidence.get('experience',{})
+    if history.get('short') == 'dates':
+        months = history['months']
+        duration = ' '.join(filter(None,(
+            f'{months//12} р.' if months>=12 else '',
+            f'{months%12} міс.' if months%12 else '')))
+        roles = [redact(role) for role in history['answer'].split('; ') if informative(role)]
+        content['experience'] = ' · '.join([duration,*roles[:3]])
+
+    strengths = [item for item in content.get('strengths',[])
+                 if informative(item['answer']) and informative(item['text'])]
+    questions = list(content.get('interview_questions',[]))
+    hints = []
+    drawings = evidence.get('drawings',{})
+    if drawings.get('short')=='practice':
+        from app.services.hr_evidence import drawing_evidence
+        quote = drawing_evidence(drawings['answer'])
+        if not any(re.search(r'черт[её]ж|креслен|drawings?|blueprints?',i['text'],re.I) for i in strengths):
+            strengths.insert(0,dict(text=quote,question='Креслення',answer=quote))
+        hints.append(QUESTIONS['drawings'])
+    if 'us_market' in evidence and evidence['us_market']['points'] is None and 'us_market' in (job.rubric or {}):
+        hints.append(QUESTIONS['us'])
+    if 'skills' in details(candidate.answers) or 'skills' in details((candidate.cv_facts or {}).get('fields',{})):
+        questions = [q for q in questions if q!=QUESTIONS['tools']]
+    content['strengths'] = strengths[:4]
+    content['interview_questions'] = list(dict.fromkeys(hints+questions))[:3]
+    return content

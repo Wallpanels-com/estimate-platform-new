@@ -51,7 +51,7 @@ async def english_display(body: LocalizeInput, db: AsyncSession = Depends(get_db
         if review:
             from app.api.v1.hr_ai import output
             v = await db.get(Vacancy, c.vacancy_id)
-            shown = output(review, hr_ai.source_data(c, v))
+            shown = output(review, hr_ai.source_data(c, v),c,v)
             allowed.update(strings(shown['content']))
             allowed.add(shown['message_draft'])
     if any(t not in allowed for t in body.texts):
