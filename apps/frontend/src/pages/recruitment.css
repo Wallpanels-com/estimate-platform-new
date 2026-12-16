@@ -994,3 +994,78 @@ dialog.modal.rc-profile[open] {
     max-width: 100%;
   }
 }
+
+.rc-vacancy-actions {
+  display: flex;
+  gap: 2px;
+}
+.rc-list-dialog .modal-body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+}
+.rc-list-dialog .modal-body p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.rc-list-items {
+  max-height: min(52dvh, 480px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.rc-list-items > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.rc-list-items button {
+  flex-shrink: 0;
+  min-width: 106px;
+}
+.rc-list-items [data-muted="true"] span {
+  color: var(--muted);
+}
+.rc-main-status {
+  padding: 10px 16px 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+:is(.hr-page, .hr-review-modal, .hr-create-candidate)
+  .cr-picker-actions
+  button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  cursor: pointer;
+}
+:is(.hr-page, .hr-review-modal, .hr-create-candidate)
+  .cr-picker-actions
+  .cr-apply:disabled {
+  opacity: 0.6;
+}
+.hr-review-modal .hr-file-list > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hr-review-modal .hr-file-list > div > span {
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+}
+.hr-review-modal .hr-file-list > div > button {
+  flex-shrink: 0;
+}
+.hr-review-modal .hr-status-picker .cr-multi {
+  min-width: 0;
+}
+.hr-review-modal .hr-skills span {
+  overflow-wrap: anywhere;
+}

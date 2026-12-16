@@ -1,23 +1,48 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Paperclip, Download } from "lucide-react";
-import { request, download, errorMessage } from "../lib/api";
+import type { Candidate } from "../pages/HR";
+import type { ReviewResult } from "../lib/hrReview";
+import { post, request, download, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, useNotice } from "./ui";
 type Attachment = { id: string; name: string; size: number; resume?: boolean };
-export default function CandidateFiles({ id }: { id: string }) {
+export default function CandidateFiles({
+  id,
+  reviewed,
+}: {
+  id: string;
+  reviewed: (candidate?: Candidate) => void;
+}) {
   const { t, language } = useI18n(),
     client = useQueryClient(),
     notice = useNotice(),
-    cv = useRef<HTMLInputElement>(null),
     input = useRef<HTMLInputElement>(null);
+  const [reviewing, analyze] = useState("");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const files = useQuery({
     queryKey: ["hr-files", id],
     queryFn: () => request<Attachment[]>(`/hr/candidates/${id}/files`),
   });
-  async function upload(selected: FileList | null, resume = false) {
+  async function review(file: Attachment) {
+    if (reviewing || busy) return;
+    analyze(file.id);
+    setError("");
+    try {
+      const result = await post<ReviewResult>("/hr/candidates/" + id + "/ai", {
+        resume_id: file.id,
+      });
+      client.setQueryData(["hr-ai", id], result);
+      await client.invalidateQueries({ queryKey: ["hr-files", id] });
+      if (input.current?.closest("dialog[open]")) reviewed(result.profile);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      analyze("");
+    }
+  }
+  async function upload(selected: FileList | null) {
     if (!selected?.length) return;
     setBusy(true);
     setError("");
@@ -27,21 +52,18 @@ export default function CandidateFiles({ id }: { id: string }) {
           throw Error(t("Maximum file size is 20 MB."));
         const form = new FormData();
         form.append("file", file);
-        await request(
-          `/hr/candidates/${id}/files` + (resume ? "?resume=true" : ""),
-          {
-            method: "POST",
-            body: form,
-          },
-        );
+        await request(`/hr/candidates/${id}/files`, {
+          method: "POST",
+          body: form,
+        });
       }
-      if (resume) await client.invalidateQueries({ queryKey: ["hr-ai", id] });
+
       notice(t("Files saved"));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
-      if (cv.current) cv.current.value = "";
+
       if (input.current) input.current.value = "";
       await client.invalidateQueries({ queryKey: ["hr-files", id] });
     }
@@ -50,23 +72,13 @@ export default function CandidateFiles({ id }: { id: string }) {
     <section className="hr-candidate-files">
       <div className="hr-section-heading">
         <h3>{t("Files")}</h3>
-        <Button disabled={busy} onClick={() => cv.current?.click()}>
-          {language === "ru" ? "Загрузить резюме для ИИ" : "Upload CV for AI"}
-        </Button>
-        <input
-          ref={cv}
-          type="file"
-          hidden
-          accept=".pdf,.txt,.docx"
-          onChange={(e) => void upload(e.target.files, true)}
-        />
         <Button
-          disabled={busy}
+          disabled={busy || !!reviewing}
           busy={busy}
           onClick={() => input.current?.click()}
         >
           <Paperclip size={16} />
-          {t("Add files")}
+          {language === "ru" ? "Добавить файл" : "Add file"}
         </Button>
         <input
           hidden
@@ -90,6 +102,17 @@ export default function CandidateFiles({ id }: { id: string }) {
               {f.name}
               <small>{Math.ceil(f.size / 1024)} KB</small>
             </span>
+            {/\.(pdf|docx|txt)$/i.test(f.name) && (
+              <Button
+                disabled={busy || !!reviewing}
+                busy={reviewing === f.id}
+                onClick={() => void review(f)}
+              >
+                {language === "ru"
+                  ? "Разобрать резюме с ИИ"
+                  : "Review CV with AI"}
+              </Button>
+            )}
             <Button
               variant="ghost"
               aria-label={t("Download {0}", f.name)}

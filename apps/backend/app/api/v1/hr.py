@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models.hr import Vacancy, Candidate, ImportBatch
+from app.models.hr import Vacancy, Candidate, ImportBatch, HiddenVacancy
 from app.models.governance import AuditEvent
 from app.models.recruitment import MailTemplate
 from app.services.hr_messages import save_shared, vacancy_letter
@@ -145,7 +145,24 @@ async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_us
                             .outerjoin(counts, counts.c.vacancy_id == Vacancy.id)
                             .outerjoin(MailTemplate, MailTemplate.vacancy_id == Vacancy.id)
                             .order_by(Vacancy.listed_at.desc().nullslast(), Vacancy.created_at.desc(), Vacancy.id))
-    return [vacancy_out(v, n or 0, template) for v, n, template in rows]
+    hidden = set(await db.scalars(select(HiddenVacancy.vacancy_id).where(
+        HiddenVacancy.user_id == user.id))) if getattr(user, 'id', None) else set()
+    return [vacancy_out(v, n or 0, template) | {'muted': v.id in hidden} for v, n, template in rows]
+
+
+class ListPreference(BaseModel):
+    muted: bool
+
+
+@router.patch('/vacancies/{ident}/visibility')
+async def list_visibility(ident:uuid.UUID, body:ListPreference, db=Depends(get_db), user=Depends(get_current_user)):
+    from sqlalchemy.dialects.postgresql import insert
+    await vacancy(db, ident)
+    if body.muted:
+        await db.execute(insert(HiddenVacancy).values(user_id=user.id, vacancy_id=ident).on_conflict_do_nothing())
+    else:
+        await db.execute(delete(HiddenVacancy).where(HiddenVacancy.user_id==user.id, HiddenVacancy.vacancy_id==ident))
+    return {'muted':body.muted}
 
 @router.post('/vacancies',status_code=201)
 async def create_vacancy(body:VacancyInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -226,13 +243,17 @@ async def recruiting_sources(response:Response, db:AsyncSession=Depends(get_db),
 
 
 @router.get('/vacancies/{ident}/candidates')
-async def candidates(ident:uuid.UUID,channel:Channel|None=None,q:str=Query('',max_length=200),status:str|None=Query(None,max_length=30),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,ids:list[uuid.UUID]|None=Query(None,max_length=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_length=6),q:str=Query('',max_length=200),status:list[str]|None=Query(None,max_length=100),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,ids:list[uuid.UUID]|None=Query(None,max_length=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if page_size not in (20,50,100):raise HTTPException(422,'Choose 20, 50 or 100 candidates per page.')
     job=await vacancy(db,ident)
     where=[Candidate.vacancy_id==ident, Candidate.hidden.is_(hidden)]
-    if channel:where.append(Candidate.channel==channel)
-    if status:where.append(or_(Candidate.status==status,Candidate.extra_statuses.any(status)))
-    else:where.append(Candidate.status!='archived')
+    if channel:where.append(Candidate.channel.in_(channel))
+    if status:
+        if any(not k or len(k)>30 for k in status):
+            raise HTTPException(422,'Invalid status.')
+        where.append(or_(Candidate.status.in_(status),Candidate.extra_statuses.overlap(status)))
+    if not status or 'archived' not in status:
+        where.append(Candidate.status!='archived')
     if priority:where.append(Candidate.priority.is_(True))
     if contact:where.append(getattr(Candidate, 'telegram_username' if contact=='telegram' else contact).isnot(None));where.append(getattr(Candidate, 'telegram_username' if contact=='telegram' else contact)!='')
     if notes:where.append(Candidate.notes!='')
@@ -322,12 +343,12 @@ async def quick_candidate(ident:uuid.UUID,body:CandidateQuickInput,db:AsyncSessi
     if body.extra_statuses is not None:
         from app.services.hr_statuses import ensure_statuses
         await ensure_statuses(db)
-    if len(changes)!=1:raise HTTPException(422,'Choose exactly one quick action.')
+    if len(changes)!=1 and set(changes)!={'status','extra_statuses'}:raise HTTPException(422,'Choose exactly one quick action.')
     c=(await db.execute(select(Candidate).where(Candidate.id==ident).with_for_update())).scalar_one_or_none()
     if not c:raise HTTPException(404,'Candidate not found.')
     if body.version!=c.version:raise HTTPException(409,'This candidate has changed. The list has been refreshed; try again.')
     if body.extra_statuses is not None:
-        changes['extra_statuses'] = await validate_extra(db, c.status, body.extra_statuses)
+        changes['extra_statuses'] = await validate_extra(db, body.status or c.status, body.extra_statuses)
     if body.status:
         c.extra_statuses = [k for k in c.extra_statuses if k != body.status]
     for key,value in changes.items():setattr(c,key,value)

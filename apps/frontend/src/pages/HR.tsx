@@ -4,7 +4,7 @@ import {
   channels,
   Source,
   SourceButtons,
-  Extra,
+  StatusPicker,
   ExperienceFields,
 } from "../components/IntakeControls";
 import { detailsFrom } from "../lib/candidateIntake";
@@ -73,7 +73,8 @@ import HRPagination from "../components/HRPagination";
 import CopyContact from "../components/CopyContact";
 import { Link } from "react-router-dom";
 import { useAuth } from "../lib/auth";
-import HRStatusSelect from "../components/HRStatusSelect";
+import { Filter } from "../components/crm/Filter";
+import VacancyList from "../components/VacancyList";
 import HRStatusManager from "../components/HRStatusManager";
 import ManualCandidate from "../components/ManualCandidate";
 import CandidateFiles from "../components/CandidateFiles";
@@ -89,6 +90,7 @@ type Vacancy = {
   id: string;
   name: string;
   description: string;
+  muted?: boolean;
   archived: boolean;
   updated_at: string;
   count: number;
@@ -212,7 +214,7 @@ function Board({
   const [sort, setSort] = useState(workspace ? "latest" : "match");
   const vacancies = useQuery({
     refetchInterval: workspace ? 30000 : false,
-    queryKey: ["hr-vacancies"],
+    queryKey: ["hr-vacancies", user?.id],
     queryFn: () => request<Vacancy[]>("/hr/vacancies"),
   });
   const vacancyText = useHRLocalization(
@@ -224,9 +226,9 @@ function Board({
   const [removing, setRemoving] = useState(false);
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
-  const [channel, setChannel] = useState("");
+  const [channel, setChannel] = useState<string[]>([]);
   const [mailStart, setMailStart] = useState(false);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<string[]>([]);
   const statusesQuery = useHRStatuses();
   const statuses = statusesQuery.data || defaultStatuses;
   const [manageStatuses, setManageStatuses] = useState(false);
@@ -242,7 +244,11 @@ function Board({
   });
   const filterCount = Object.values(filters).filter(Boolean).length;
   useEffect(() => {
-    if (status && !statuses.some((s) => s.key === status)) setStatus("");
+    if (
+      statusesQuery.data &&
+      status.some((k) => !statuses.some((s) => s.key === k))
+    )
+      setStatus(status.filter((k) => statuses.some((s) => s.key === k)));
   }, [statusesQuery.data, status]);
   const [priority, setPriority] = useState(false);
   const [hiddenView, setHiddenView] = useState(false);
@@ -275,7 +281,8 @@ function Board({
   }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const visible = (vacancies.data || []).filter((v) => !v.archived);
+  const available = (vacancies.data || []).filter((v) => !v.archived);
+  const visible = available.filter((v) => !workspace || !v.muted);
   const removed = (vacancies.data || []).filter((v) => v.archived);
   const current = visible.find((v) => v.id === selected) || visible[0];
   const sources = useQuery({
@@ -313,8 +320,8 @@ function Board({
         page === 1 &&
         sort === "latest" &&
         !search &&
-        !channel &&
-        !status &&
+        !channel.length &&
+        !status.length &&
         !priority &&
         !hiddenView &&
         !filterCount
@@ -335,7 +342,7 @@ function Board({
     if (refreshNeeded) void refresh();
   }, [feed.data?.cursor]);
   const ident = current?.id;
-  useEffect(() => setChannel(""), [ident]);
+  useEffect(() => setChannel([]), [ident]);
   useEffect(() => {
     const timer = setTimeout(() => {
       setSearch(q);
@@ -343,7 +350,7 @@ function Board({
     }, 250);
     return () => clearTimeout(timer);
   }, [q]);
-  const resultURL = `/hr/vacancies/${ident}/candidates?${new URLSearchParams({
+  const params = new URLSearchParams({
     ...Object.fromEntries(
       Object.entries(filters)
         .filter(([, v]) => v !== false && v !== "")
@@ -353,16 +360,17 @@ function Board({
         ]),
     ),
     ...(workspace ? { sort } : {}),
-    ...(channel ? { channel } : {}),
+
     q: search,
-    status: status || "",
+
     priority: String(priority),
     page: String(page),
     page_size: String(pageSize),
     hidden: String(hiddenView),
-  })
-    .toString()
-    .replace("status=&", "")}`;
+  });
+  channel.forEach((v) => params.append("channel", v));
+  status.forEach((v) => params.append("status", v));
+  const resultURL = `/hr/vacancies/${ident}/candidates?${params}`;
   const [chosen, choose] = useState<{ url: string; ids: string[] }>({
     url: "",
     ids: [],
@@ -474,7 +482,7 @@ function Board({
       setPage(1);
       setQ("");
       setSearch("");
-      setStatus("");
+      setStatus([]);
       setPriority(false);
       setFilters({
         contact: "",
@@ -548,7 +556,7 @@ function Board({
       setSearch("");
       setHiddenView(false);
       setPriority(false);
-      setStatus("");
+      setStatus([]);
       setFilters({
         contact: "",
         notes: false,
@@ -589,7 +597,7 @@ function Board({
                 setSelected(incoming.id);
                 setQ("");
                 setSearch("");
-                setStatus("");
+                setStatus([]);
                 setPage(1);
                 setHiddenView(false);
                 setPriority(false);
@@ -756,56 +764,96 @@ function Board({
           <div className="hr-vacancy-bar">
             {workspace ? (
               <>
-                <Select
-                  className="rc-vacancies"
-                  aria-label={ru ? "Вакансия" : "Vacancy"}
-                  value={ident || ""}
-                  onChange={(e) => {
-                    setSelected(e.target.value);
-                    setPage(1);
-                    setQ("");
-                    setSearch("");
-                    setStatus("");
-                    setPriority(false);
-                    setHiddenView(false);
-                  }}
-                >
-                  {visible.map((v) => (
-                    <option key={v.id} value={v.id} data-count={v.count}>
-                      {vacancyText.display(v.name)}
-                      {v.archived ? " · " + t("Archived") : ""}
-                    </option>
-                  ))}
-                </Select>
-                {current && (
-                  <Button
-                    variant="ghost"
-                    aria-label={t("Edit vacancy")}
-                    title={t("Edit vacancy")}
-                    onClick={() => editJob(current)}
+                {!!current && (
+                  <Select
+                    className="rc-vacancies"
+                    aria-label={ru ? "Вакансия" : "Vacancy"}
+                    value={ident || ""}
+                    onChange={(e) => {
+                      setSelected(e.target.value);
+                      setPage(1);
+                      setQ("");
+                      setSearch("");
+                      setStatus([]);
+                      setPriority(false);
+                      setHiddenView(false);
+                    }}
                   >
-                    <Pencil size={16} />
-                  </Button>
+                    {visible.map((v) => (
+                      <option key={v.id} value={v.id} data-count={v.count}>
+                        {vacancyText.display(v.name)}
+                        {v.archived ? " · " + t("Archived") : ""}
+                      </option>
+                    ))}
+                  </Select>
                 )}
-                <Select
-                  aria-label={ru ? "Порядок" : "Sort"}
-                  value={sort}
-                  onChange={(e) => {
-                    setSort(e.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="latest">
-                    {ru ? "Сначала новые" : "Newest first"}
-                  </option>
-                  <option value="match">
-                    {ru ? "По соответствию" : "Professional match"}
-                  </option>
-                  <option value="oldest">
-                    {ru ? "Сначала старые" : "Oldest first"}
-                  </option>
-                  <option value="name">{ru ? "По имени" : "Name"}</option>
-                </Select>
+                <div className="rc-vacancy-actions">
+                  {current && (
+                    <Button
+                      variant="ghost"
+                      aria-label={t("Edit vacancy")}
+                      title={t("Edit vacancy")}
+                      onClick={() => editJob(current)}
+                    >
+                      <Pencil size={16} />
+                    </Button>
+                  )}
+                  {!!available.length && (
+                    <VacancyList
+                      jobs={available}
+                      changed={(id, muted) => {
+                        client.setQueryData<Vacancy[]>(
+                          ["hr-vacancies", user?.id],
+                          (old) =>
+                            old?.map((v) =>
+                              v.id === id ? { ...v, muted } : v,
+                            ),
+                        );
+                        if (muted && current?.id === id) {
+                          setSelected("");
+                          setQ("");
+                          setSearch("");
+                          setStatus([]);
+                          setHiddenView(false);
+                          setPage(1);
+                          setPriority(false);
+                          setFilters({
+                            contact: "",
+                            notes: false,
+                            score_min: "",
+                            score_max: "",
+                            created_from: "",
+                            created_to: "",
+                          });
+                        }
+                        if (muted && incoming?.id === id)
+                          setIncoming(undefined);
+                        void vacancies.refetch();
+                      }}
+                    />
+                  )}
+                </div>
+                {current && (
+                  <Select
+                    aria-label={ru ? "Порядок" : "Sort"}
+                    value={sort}
+                    onChange={(e) => {
+                      setSort(e.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="latest">
+                      {ru ? "Сначала новые" : "Newest first"}
+                    </option>
+                    <option value="match">
+                      {ru ? "По соответствию" : "Professional match"}
+                    </option>
+                    <option value="oldest">
+                      {ru ? "Сначала старые" : "Oldest first"}
+                    </option>
+                    <option value="name">{ru ? "По имени" : "Name"}</option>
+                  </Select>
+                )}
               </>
             ) : (
               <div
@@ -822,7 +870,7 @@ function Board({
                     onClick={() => {
                       setSelected(v.id);
                       setPage(1);
-                      setStatus("");
+                      setStatus([]);
                       setQ("");
                     }}
                   >
@@ -837,7 +885,13 @@ function Board({
               </div>
             )}
           </div>
-          {!current ? (
+          {!current && workspace && available.length ? (
+            <p>
+              {ru
+                ? "Все вакансии скрыты. Вернуть их можно в списке вакансий."
+                : "All vacancies hidden. Use Vacancy list to restore them."}
+            </p>
+          ) : !current ? (
             <EmptyState
               title="No vacancies yet"
               action={
@@ -887,7 +941,7 @@ function Board({
                   onClick={() => {
                     setHiddenView(false);
                     setPriority(false);
-                    setStatus("");
+                    setStatus([]);
                     setPage(1);
                   }}
                 >
@@ -900,7 +954,7 @@ function Board({
                   onClick={() => {
                     setHiddenView(true);
                     setPriority(false);
-                    setStatus("");
+                    setStatus([]);
                     setPage(1);
                   }}
                 >
@@ -919,32 +973,29 @@ function Board({
                   />
                 </div>
                 {workspace && (
-                  <Select
-                    value={channel}
-                    aria-label={ru ? "Источник" : "Source"}
-                    onChange={(e) => {
-                      setChannel(e.target.value);
+                  <Filter
+                    values={channel}
+                    label={ru ? "Источник" : "Source"}
+                    all={ru ? "Все источники" : "All sources"}
+                    change={(v) => {
+                      setChannel(v);
                       setPage(1);
                     }}
-                  >
-                    <option value="">
-                      {ru ? "Все источники" : "All sources"}
-                    </option>
-                    {Object.entries(channels).map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {!ru && id === "manual"
+                    options={Object.entries(channels).map(([value, label]) => ({
+                      value,
+                      label:
+                        !ru && value === "manual"
                           ? "Manual"
-                          : !ru && id === "other"
+                          : !ru && value === "other"
                             ? "Other"
-                            : label}
-                      </option>
-                    ))}
-                  </Select>
+                            : label,
+                    }))}
+                  />
                 )}
-                <HRStatusSelect
-                  all
-                  value={status}
-                  onChange={(v) => {
+                <StatusPicker
+                  filter
+                  values={status}
+                  change={(v) => {
                     setStatus(v);
                     setPage(1);
                   }}
@@ -1146,68 +1197,38 @@ function Board({
                             )}
                             <td>
                               <div className="hr-skills">
-                                {c.source === "Manual" ? (
-                                  <>
-                                    {c.answers["Years of experience"] && (
-                                      <strong>
-                                        {c.answers["Years of experience"].slice(
-                                          0,
-                                          120,
-                                        )}
-                                        {c.answers["Years of experience"]
-                                          .length > 120
-                                          ? "…"
-                                          : ""}
-                                      </strong>
-                                    )}
-                                    {c.answers.Skills && (
-                                      <span>
-                                        {c.answers.Skills.slice(0, 140)}
-                                      </span>
-                                    )}
-                                    {c.answers["English level"] && (
-                                      <span>
-                                        {t("English")}:{" "}
-                                        {c.answers["English level"].slice(
-                                          0,
-                                          56,
-                                        )}
-                                      </span>
-                                    )}
-                                    {!c.answers["Years of experience"] &&
-                                      !c.answers.Skills &&
-                                      !c.answers["English level"] &&
-                                      "—"}
-                                  </>
-                                ) : (
-                                  <>
-                                    <strong
-                                      className={
-                                        c.score !== null && c.score >= 80
-                                          ? "hr-high-match"
-                                          : ""
-                                      }
-                                    >
-                                      {c.score === null
-                                        ? t("Not scored")
-                                        : `${c.score}/100`}
-                                    </strong>
-                                    {c.evidence.slice(0, 2).map((e) => (
-                                      <span key={e.criterion}>
-                                        {t(
-                                          criteria[e.criterion] || e.criterion,
-                                        )}
-                                        :{" "}
-                                        {skillsText.translating
-                                          ? "…"
-                                          : skillsText
-                                              .display(e.answer)
-                                              .replace(/\s+/g, " ")
-                                              .slice(0, 120) +
-                                            (e.answer.length > 120 ? "…" : "")}
-                                      </span>
-                                    ))}
-                                  </>
+                                <strong
+                                  className={
+                                    c.score !== null && c.score >= 80
+                                      ? "hr-high-match"
+                                      : ""
+                                  }
+                                >
+                                  {c.score === null
+                                    ? t("Not scored")
+                                    : `${c.score}/100`}
+                                </strong>
+                                {c.evidence.slice(0, 2).map((e) => (
+                                  <span key={e.criterion}>
+                                    {t(criteria[e.criterion] || e.criterion)}:{" "}
+                                    {skillsText.translating
+                                      ? "…"
+                                      : skillsText
+                                          .display(e.answer)
+                                          .replaceAll("_", " ")
+                                          .replace(/\s+/g, " ")
+                                          .slice(0, 120) +
+                                        (e.answer.length > 120 ? "…" : "")}
+                                  </span>
+                                ))}
+                                {!c.evidence.length && (
+                                  <span>
+                                    {(
+                                      c.answers["Years of experience"] ||
+                                      c.answers.Skills ||
+                                      ""
+                                    ).slice(0, 120)}
+                                  </span>
                                 )}
                               </div>
                             </td>
@@ -1494,7 +1515,9 @@ function Board({
             workspace={workspace}
             initial={candidate}
             mailStart={mailStart}
-            vacancy={current?.name || ""}
+            vacancy={
+              available.find((j) => j.id === candidate.vacancy_id)?.name || ""
+            }
             focusNotes={notesFocus}
             onManageStatuses={() => setManageStatuses(true)}
             onClose={() => {
@@ -1502,7 +1525,9 @@ function Board({
               setMailStart(false);
             }}
             onSaved={(c) => {
-              setCandidate(c);
+              setCandidate((old) =>
+                old?.id === c.id && old.version <= c.version ? c : old,
+              );
               refresh();
             }}
           />
@@ -1615,6 +1640,18 @@ function CandidateCard({
   });
   const [origin, setOrigin] = useState(c.channel);
   const [details, setDetails] = useState(() => detailsFrom(c.answers));
+  function syncProfile(person: Candidate) {
+    if (person.id !== c.id || person.version <= c.version) return;
+    setDetails((old) =>
+      Object.fromEntries(
+        Object.entries(detailsFrom(person.answers)).map(([key, v]) => [
+          key,
+          old[key] === detailsFrom(c.answers)[key] ? v : old[key],
+        ]),
+      ),
+    );
+    onSaved(person);
+  }
   const modified =
     JSON.stringify(details) !== JSON.stringify(detailsFrom(c.answers));
   const dirty =
@@ -1637,7 +1674,8 @@ function CandidateCard({
       onSaved(
         await patch<Candidate>(`/hr/candidates/${c.id}/quick`, {
           version: c.version,
-          ...(extra ? { extra_statuses: extra } : { status }),
+          status,
+          ...(extra ? { extra_statuses: extra } : {}),
         }),
       );
     } catch (e) {
@@ -1760,20 +1798,12 @@ function CandidateCard({
                 <CopyContact value={c.phone} kind="phone" />
               </>
             )}
-            <HRStatusSelect
+            <StatusPicker
               disabled={busy}
-              value={c.status}
-              onChange={(v) => void changeStatus(v)}
+              values={[c.status, ...(c.extra_statuses || [])]}
+              change={([primary, ...rest]) => void changeStatus(primary, rest)}
               onManage={onManageStatuses}
             />
-            {workspace && (
-              <Extra
-                primary={c.status}
-                value={c.extra_statuses || []}
-                disabled={busy}
-                change={(items) => void changeStatus(c.status, items)}
-              />
-            )}
             {!workspace && cardTab !== "mail" && (
               <Button
                 className="rc-write"
@@ -1869,6 +1899,7 @@ function CandidateCard({
             )}
             <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
               <CandidateAI
+                onProfile={syncProfile}
                 name={c.name}
                 vacancy={vacancy}
                 onMessageSaved={() => {
@@ -1987,35 +2018,40 @@ function CandidateCard({
               {!answersText.translating &&
                 !(language === "en" && answersText.isError) && (
                   <>
-                    {c.source !== "Manual" &&
-                      (!workspace ||
-                        c.score !== null ||
-                        c.evidence.length > 0) && (
-                        <section className="hr-answers">
-                          <h3>
-                            {t("Professional match")}:{" "}
-                            {c.score === null
-                              ? t("Not scored")
-                              : `${c.score}/100`}
-                          </h3>
-                          <p className="hr-muted">
-                            {t(
-                              "Equal weight for available criteria: experience, English, US market and technical drawings. Self-reported answers; human review required.",
-                            )}
-                          </p>
-                          <dl>
-                            {c.evidence.map((e) => (
-                              <div key={e.criterion}>
-                                <dt>{answersText.display(e.question)}</dt>
-                                <dd>
-                                  {answersText.display(e.answer) || "—"} ·{" "}
-                                  {e.points}/{e.maximum}
-                                </dd>
-                              </div>
-                            ))}
-                          </dl>
-                        </section>
-                      )}
+                    {(!workspace ||
+                      c.score !== null ||
+                      c.evidence.length > 0) && (
+                      <section className="hr-answers">
+                        <h3>
+                          {t("Professional match")}:{" "}
+                          {c.score === null
+                            ? t("Not scored")
+                            : `${c.score}/100`}
+                        </h3>
+                        <p className="hr-muted">
+                          {t(
+                            "Equal weight for available criteria: experience, English, US market and technical drawings. Self-reported answers; human review required.",
+                          )}
+                        </p>
+                        <dl>
+                          {c.evidence.map((e) => (
+                            <div key={e.criterion}>
+                              <dt>
+                                {language === "ru"
+                                  ? t(criteria[e.criterion] || e.question)
+                                  : answersText.display(e.question)}
+                              </dt>
+                              <dd>
+                                {answersText
+                                  .display(e.answer)
+                                  .replaceAll("_", " ") || "—"}{" "}
+                                · {e.points}/{e.maximum}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
+                    )}
                     {(!workspace ||
                       (c.source !== "Manual" &&
                         professional(c.answers).length > 0)) && (
@@ -2035,7 +2071,13 @@ function CandidateCard({
                 )}
             </div>
             <div hidden={cardTab !== "application" && cardTab !== "ai"}>
-              <CandidateFiles id={c.id} />
+              <CandidateFiles
+                id={c.id}
+                reviewed={(p) => {
+                  if (p) syncProfile(p);
+                  setCardTab("ai");
+                }}
+              />
             </div>
           </div>
           {error && <ErrorNotice>{t(error)}</ErrorNotice>}

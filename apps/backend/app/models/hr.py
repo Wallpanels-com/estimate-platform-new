@@ -93,3 +93,10 @@ class HRTranslation(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     translated: Mapped[str] = mapped_column(String)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HiddenVacancy(Base):
+    """Personal list preference. Intake and access are independent."""
+    __tablename__ = 'hr_hidden_vacancies'
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    vacancy_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('hr_vacancies.id', ondelete='CASCADE'), primary_key=True)

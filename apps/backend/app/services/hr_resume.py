@@ -20,11 +20,13 @@ def clean(raw, name):
     return re.sub(r'\s+',' ',' '.join(lines)).strip()[:6200]
 
 
-async def source(db, c, v, *, read=False):
+async def source(db, c, v, *, read=False, selected=None, extracted=None):
     data = hr_ai.source_data(c,v)
     file = await db.scalar(select(CandidateAttachment).where(
-        CandidateAttachment.candidate_id==c.id,CandidateAttachment.resume.is_(True)
+        CandidateAttachment.candidate_id==c.id,(CandidateAttachment.id==selected if selected else CandidateAttachment.resume.is_(True))
     ).order_by(CandidateAttachment.created_at.desc(),CandidateAttachment.id.desc()).limit(1))
+    if selected and not file:
+        raise hr_ai.AIUnavailable('Файл не найден в этой карточке.',404)
     if not file:
         return data
     data['resume_id'] = str(file.id)
@@ -47,6 +49,30 @@ async def source(db, c, v, *, read=False):
                 raise ValueError
         except Exception:
             raise hr_ai.AIUnavailable('Не удалось прочитать резюме. Загрузите PDF с текстом, DOCX или TXT.',422) from None
+        if extracted is not None:
+            extracted.update(extract_fields(raw.decode()))
         for i, paragraph in enumerate(re.findall(r'.{1,420}(?:\s|$)|.{420}',content)):
             data['answers'][f'CV · {i+1}'] = paragraph.strip()
     return data
+
+
+def extract_fields(text):
+    """Return only explicitly labelled values or literal fragments. Never use generated prose."""
+    fields = {}
+    for key, label in [('Years of experience',r'years of experience|experience|опыт(?: работы)?|досвід(?: роботи)?'),
+                       ('US market', r'us market|рынок сша|ринок сша'),
+                       ('Technical drawings',r'technical drawings|чертежи|креслення'),
+                       ('Skills',r'skills|инструменты|інструменти|навыки|навички')]:
+        m = re.search(r'(?im)^[ \t]*(?:'+label+r')[ \t]*[:–—-][ \t]*([^\r\n;|]{1,300})',text)
+        if m and not re.search(r'@|https?://|\+?\d[\d ()-]{8,}\d',m[1]):
+            fields[key] = m[1].strip()
+    level = re.search(r'(?i)\b(?:english|англ[а-яії.]*)(?:[ \t]+(?:level|язык|мова))?[ \t:–—(.-]*([abcавс][12]\+?|upper[ -]intermediate|intermediate|fluent|advanced|просунутий|продвинутый|вільно|свободно)(?!\w)',text)
+    if level:
+        fields['English level'] = level[1]
+    years = re.search(r'(?i)\b(?:\d{1,2}\+?\s*(?:years?|роки|років|рік|лет|года?)\s+(?:of experience|досвіду|опыта)|(?:досвід|опыт|experience)[^\d\n]{0,20}\d{1,2}\+?\s*(?:years?|роки|років|рік|лет|года?))\b', text)
+    if years:
+        fields.setdefault('Years of experience', years[0])
+    tools = re.findall(r'(?i)\b(?:Revit|AutoCAD|ArchiCAD|SketchUp|Bluebeam|Navisworks?|Google Sheets|Salesforce|Excel|CRM|BIM|Figma|Photoshop|Blender|Python|JavaScript|TypeScript|React|SQL)\b', text)
+    if tools:
+        fields.setdefault('Skills', ', '.join(dict.fromkeys(tools))[:500])
+    return fields

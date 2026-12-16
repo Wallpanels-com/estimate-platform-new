@@ -36,6 +36,13 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
             result=await generate_review(source)
             self.assertEqual(len(result['strengths']),6)
             self.assertNotIn('maxItems',json.dumps(transport.call_args.kwargs['json']['response_format']))
+        response['strengths']=[{'text':'Confirmed','question':'Q1'}]
+        with patch('app.services.hr_ai.settings.GROQ_API_KEY','secret'),patch('httpx.AsyncClient.post',new=AsyncMock(return_value=fake)):
+            result=await generate_review(source)
+            self.assertEqual(result['strengths'][0],dict(text='Confirmed',question='English level',answer='B2'))
+            response['strengths'][0]['question']='Q9'
+            with self.assertRaises(AIUnavailable):
+                await generate_review(source)
         fake=SimpleNamespace(status_code=401,is_success=False)
         with patch('app.services.hr_ai.settings.GROQ_API_KEY','test-secret'),patch('httpx.AsyncClient.post',new=AsyncMock(return_value=fake)):
             with self.assertRaises(AIUnavailable) as err:await generate_review(source)

@@ -1,6 +1,7 @@
-import { X } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { useI18n } from "../lib/i18n";
-import Select from "./Select";
+import { Filter } from "./crm/Filter";
+import { Button } from "./ui";
 import { defaultStatuses, statusLabel, useHRStatuses } from "../lib/hrStatuses";
 import { detailFields } from "../lib/candidateIntake";
 import { Field } from "./ui";
@@ -60,54 +61,43 @@ export function SourceButtons({
     </div>
   );
 }
-export function Extra({
-  value,
-  primary,
+export function StatusPicker({
+  values,
   change,
-  disabled,
+  onManage,
+  disabled = false,
+  filter = false,
 }: {
-  value: string[];
-  primary: string;
-  change: (v: string[]) => void;
+  values: string[];
+  change: (values: string[]) => void;
+  onManage: () => void;
   disabled?: boolean;
+  filter?: boolean;
 }) {
-  const { language } = useI18n();
+  const { language, t } = useI18n();
   const { data = defaultStatuses } = useHRStatuses();
-  const label = language === "ru" ? "Добавить статус" : "Add status";
   return (
-    <div className="rc-tags">
-      {value.map((k) => (
-        <button
-          type="button"
-          key={k}
-          disabled={disabled}
-          onClick={() => change(value.filter((x) => x !== k))}
-        >
-          {statusLabel(data, k, language)} <X size={14} />
-        </button>
-      ))}
-      <Select
-        aria-label={label}
-        value=""
-        disabled={disabled || value.length >= 24}
-        onChange={(e) => {
-          if (e.target.value) change([...value, e.target.value]);
-        }}
+    <div className="hr-status-picker">
+      <Filter
+        label={t("Candidate status")}
+        all={filter ? t("All active statuses") : undefined}
+        options={data.map((s) => ({
+          value: s.key,
+          label: statusLabel(data, s.key, language),
+        }))}
+        change={change}
+        values={values}
+        disabled={disabled}
+        statusEdit={!filter}
+      />
+      <Button
+        variant="ghost"
+        aria-label={t("Manage statuses")}
+        disabled={disabled}
+        onClick={onManage}
       >
-        <option value="">＋ {label}</option>
-        {data
-          .filter(
-            (x) =>
-              x.key !== "archived" &&
-              x.key !== primary &&
-              !value.includes(x.key),
-          )
-          .map((x) => (
-            <option key={x.key} value={x.key}>
-              {statusLabel(data, x.key, language)}
-            </option>
-          ))}
-      </Select>
+        <Settings2 size={17} />
+      </Button>
     </div>
   );
 }

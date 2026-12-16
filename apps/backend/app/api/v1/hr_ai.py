@@ -1,16 +1,16 @@
-"""HR-only review endpoints; generation never edits candidate status or ranking."""
+"""HR-only review endpoints; only explicit CV facts can fill missing manual fields."""
 import asyncio
 import uuid
 from typing import Literal
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.hr import Candidate, Vacancy, CandidateAIReview
+from app.models.hr import Candidate, Vacancy, CandidateAIReview, CandidateAttachment
 from app.services import hr_ai, hr_resume
 from app.services.hr_outreach import format_outreach
 
@@ -19,6 +19,7 @@ _capacity=asyncio.Semaphore(2)
 class GenerateInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     refresh: bool=False
+    resume_id: uuid.UUID | None = None
 class DraftInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     message: str=Field(min_length=1,max_length=6000)
@@ -51,10 +52,19 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
     # Transaction lock is shared across all workers; duplicate clicks cannot create duplicate API calls.
     locked=(await db.execute(text('SELECT pg_try_advisory_xact_lock(:key)'),{'key':int(ident.hex[:15],16)})).scalar_one()
     if not locked:raise HTTPException(409,'AI review is already being prepared. Reopen the card shortly.')
-    c,v=await records(db,ident);source=await hr_resume.source(db,c,v)
+    c,v=await records(db,ident)
+    original=await hr_resume.source(db,c,v)
+    source=original
+    selected=body.resume_id
+    if selected:
+        try:
+            source=await hr_resume.source(db,c,v,selected=selected)
+        except hr_ai.AIUnavailable as e:
+            raise HTTPException(e.status,e.message) from None
+    extracted={}
     review=await db.get(CandidateAIReview,ident)
     source_hash=hr_ai.fingerprint(source)
-    if review and review.source_hash==source_hash and not body.refresh:return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,source)}
+    if review and review.source_hash==source_hash and not body.refresh and source==original:return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,source)}
     if review and body.refresh and (datetime.now(timezone.utc)-review.created_at).total_seconds()<30:
         raise HTTPException(429,'Please wait 30 seconds before generating a new review.')
     try:
@@ -62,7 +72,7 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
     except TimeoutError:raise HTTPException(429,'AI is processing other applications. Try again shortly.') from None
     try:
         if 'resume_id' in source:
-            enriched = await hr_resume.source(db,c,v,read=True)
+            enriched = await hr_resume.source(db,c,v,read=True,selected=selected,extracted=extracted)
             if enriched.get('resume_id') != source['resume_id']:
                 raise HTTPException(409,'Резюме изменилось.')
             enriched.pop('resume_id')
@@ -72,9 +82,24 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
     except hr_ai.AIUnavailable as e:raise HTTPException(e.status,e.message) from None
     finally:_capacity.release()
     # Refuse a stale result if another user edited the application/job during generation.
-    await db.refresh(c);await db.refresh(v)
-    if hr_ai.fingerprint(await hr_resume.source(db,c,v))!=source_hash:
+    await db.refresh(c,with_for_update=True);await db.refresh(v)
+    if await hr_resume.source(db,c,v)!=original:
         raise HTTPException(409,'Application or requirements changed during analysis. Generate a fresh review.')
+    if selected and original.get('resume_id')!=str(selected):
+        await db.execute(update(CandidateAttachment).where(CandidateAttachment.candidate_id==ident).values(
+            resume=CandidateAttachment.id==selected))
+    if c.source=='Manual' and extracted:
+        from app.services.hr_scoring import qualification_score, normalized
+        additions={k:value for k,value in extracted.items() if not normalized(c.answers.get(k))}
+        if additions:
+            c.answers={**c.answers,**additions}
+            c.score=qualification_score(c.answers)['score']
+            c.version+=1
+            c.updated_by=user.name or user.email
+            await db.flush()
+            await db.refresh(c)
+            source=await hr_resume.source(db,c,v)
+            source_hash=hr_ai.fingerprint(source)
     message=format_outreach(content['message_uk'],v.name)
     content['message_uk']=message
     now=datetime.now(timezone.utc)
@@ -88,7 +113,9 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
     else:
         review=CandidateAIReview(candidate_id=ident,source_hash=source_hash,content=content,message_draft=message,model=settings.HR_AI_MODEL,created_by=user.name or user.email,created_at=now,updated_at=now)
         db.add(review)
-    await db.flush();return {'enabled':True,'review':output(review,source)}
+    from app.api.v1.hr import candidate_out
+    await db.flush()
+    return {'enabled':True,'review':output(review,source),'profile':candidate_out(c)}
 
 @router.patch('/candidates/{ident}/ai/message')
 async def save_draft(ident:uuid.UUID,body:DraftInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):

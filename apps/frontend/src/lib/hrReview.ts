@@ -1,3 +1,4 @@
+import type { Candidate } from "../pages/HR";
 import { ApiError, request, post } from "./api";
 export type Evidence = { text: string; question: string; answer: string };
 export type Review = {
@@ -17,7 +18,11 @@ export type Review = {
   updated_at: string;
   stale: boolean;
 };
-export type ReviewResult = { enabled: boolean; review: Review | null };
+export type ReviewResult = {
+  profile?: Candidate;
+  enabled: boolean;
+  review: Review | null;
+};
 export async function loadCandidateReview(
   id: string,
   signal?: AbortSignal,

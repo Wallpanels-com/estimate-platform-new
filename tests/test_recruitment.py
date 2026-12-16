@@ -89,7 +89,7 @@ class FeedTest(unittest.IsolatedAsyncioTestCase):
             await check('/hr/vacancies')
 
 
-from app.models.hr import CandidateStatus, CandidateAttachment, CandidateAIReview
+from app.models.hr import CandidateStatus, CandidateAttachment, CandidateAIReview, HiddenVacancy
 
 @unittest.skipUnless(os.environ.get('TEST_EMPLOYEE_PILOT_DATABASE_URL'),'Local Postgres only')
 class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
@@ -104,7 +104,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
         self.db=async_sessionmaker(self.engine,expire_on_commit=False)
         async with self.engine.begin() as conn:
             await conn.run_sync(lambda c: Base.metadata.create_all(c,tables=[m.__table__ for m in
-              (User,EmployeeAssignment,Vacancy,Candidate,Mailbox,Outgoing,MailTemplate,CandidateMessage,api.Incoming,CandidateStatus,CandidateAttachment,CandidateAIReview)]))
+              (User,EmployeeAssignment,Vacancy,Candidate,Mailbox,Outgoing,MailTemplate,CandidateMessage,api.Incoming,CandidateStatus,CandidateAttachment,CandidateAIReview,HiddenVacancy)]))
 
     async def asyncTearDown(self):
         await self.engine.dispose()
@@ -112,6 +112,69 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             await conn.execute(text('DROP SCHEMA '+self.schema+' CASCADE'))
         await self.admin.dispose()
 
+
+    async def test_private_visibility_and_filtered_excel(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        async with self.db.begin() as db:
+            user=User(email='qa@example.org',password_hash='qa')
+            peer=User(email='peer@example.org',password_hash='qa')
+            job=Vacancy(name='Test role')
+            db.add_all([user,peer,job])
+            await db.flush()
+            for n,channel,status,tags in [('First','target','new',[]), ('Second','work','review',['contacted']),
+                                           ('Third','djinni','new',[]),('Fourth','target','rejected',[])]:
+                answers={'English level':'B2','Years of experience':'1 рік 8 місяців'} if channel=='work' else {
+                    'уровень_английского?':'B2','сколько_лет_опыта?':'от_1_года_до_3_лет'}
+                db.add(Candidate(vacancy_id=job.id, channel=channel, name=n,status=status,
+                                 extra_statuses=tags, fingerprint=n,answers=answers))
+            await db.flush()
+            await hr.list_visibility(job.id,hr.ListPreference(muted=True),db,user)
+            self.assertTrue((await hr.vacancies(db,user))[0]['muted'])
+            self.assertFalse((await hr.vacancies(db,peer))[0]['muted'])
+            self.assertFalse(job.archived)
+            await hr.list_visibility(job.id,hr.ListPreference(muted=False),db,user)
+            self.assertFalse((await hr.vacancies(db,user))[0]['muted'])
+            result=await hr.candidates(job.id,channel=['work','target'],q='',status=['contacted','new'],
+                sort='name',contact='',score_min=None,score_max=None,page=1,page_size=20,export='all',ids=None,db=db,user=user)
+            sheet=load_workbook(BytesIO(result.body)).active
+            self.assertEqual([r[0].value for r in list(sheet.rows)[1:]],['First','Second'])
+            self.assertEqual([sheet['F2'].value,sheet['F3'].value],[64,64])
+            self.assertEqual(sheet['O2'].value,sheet['O3'].value)
+            self.assertEqual(sheet['N3'].value,'1 рік 8 місяців')
+
+    async def test_choose_existing_resume_only_from_same_profile(self):
+        from app.api.v1 import hr_ai as ai
+        from tempfile import TemporaryDirectory
+        from unittest.mock import AsyncMock
+        fake=AsyncMock(return_value={'summary':'QA','message_uk':'Test'})
+        actor=SimpleNamespace(name="QA")
+        with TemporaryDirectory() as root, patch.object(settings,'STORAGE_PATH',root),patch.object(ai.hr_ai,'generate_review',fake):
+            async with self.db.begin() as db:
+                job=Vacancy(name='Test role')
+                db.add(job)
+                await db.flush()
+                person=Candidate(name='QA',vacancy_id=job.id,source='Manual',fingerprint='1',answers={'English level':'B2'},status='contacted')
+                other=Candidate(name='QA2',vacancy_id=job.id,fingerprint='2')
+                db.add_all([person,other])
+                await db.flush()
+                cv=CandidateAttachment(candidate_id=person.id,name='profile.txt',resume=False,size=120,created_by='QA')
+                db.add(cv)
+                await db.flush()
+                folder=Path(root)/'hr-files'/str(person.id)
+                folder.mkdir(parents=True)
+                (folder/str(cv.id)).write_text('English: C1\nExperience: 5 years\nSkills: SketchUp, Revit')
+                req=ai.GenerateInput(resume_id=cv.id)
+                with self.assertRaises(HTTPException) as err:
+                    await ai.generate(other.id,req,db,actor)
+                self.assertEqual(err.exception.status_code,404)
+                response=await ai.generate(person.id,req,db,actor)
+                self.assertEqual(response['profile']['status'],'contacted')
+                self.assertEqual(response['profile']['answers']['English level'],'B2')
+                self.assertEqual(response['profile']['answers']['Years of experience'],'5 years')
+                self.assertTrue(response['review']['resume'])
+                await ai.generate(person.id,req,db,actor)
+                self.assertEqual(fake.await_count,1)
 
     async def test_fetch_sync(self):
         from datetime import datetime,timezone

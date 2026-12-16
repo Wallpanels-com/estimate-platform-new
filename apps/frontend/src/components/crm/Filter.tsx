@@ -12,6 +12,8 @@ export function Filter({
   change,
   options,
   reset = [],
+  statusEdit = false,
+  disabled = false,
 }: {
   label: string;
   all?: string;
@@ -19,6 +21,8 @@ export function Filter({
   change: (values: string[]) => void;
   options: Choice[];
   reset?: string[];
+  statusEdit?: boolean;
+  disabled?: boolean;
 }) {
   const s = useSalesText();
   const [term, setTerm] = useState("");
@@ -43,9 +47,9 @@ export function Filter({
   const selected = values.map(
     (v) => options.find((o) => o.value === v)?.label || v,
   );
-  const title = values.length > 1 ? label : selected[0] || all;
+  const title = values.length > 1 && !statusEdit ? label : selected[0] || all;
   // The report endpoint accepts up to 100 repeated manager/source parameters.
-  const overLimit = draft.length > 100;
+  const overLimit = draft.length > (statusEdit ? 25 : 100);
   const valid = !overLimit && (!!all || !!draft.length);
   useLayoutEffect(() => {
     if (c.open) input.current?.focus({ preventScroll: true });
@@ -56,10 +60,14 @@ export function Filter({
     c.show(0);
   }
   function toggle(value: string) {
+    if (statusEdit && value === "archived") {
+      setDraft(["archived"]);
+      return;
+    }
     setDraft((current) =>
       current.includes(value)
         ? current.filter((id) => id !== value)
-        : [...current, value],
+        : [...current.filter((x) => !statusEdit || x !== "archived"), value],
     );
     if (term) {
       setTerm("");
@@ -70,7 +78,7 @@ export function Filter({
     if (!valid) return;
     if (
       values.length !== draft.length ||
-      draft.some((v) => !values.includes(v))
+      draft.some((v, i) => (statusEdit ? v !== values[i] : !values.includes(v)))
     )
       change(draft);
     c.close();
@@ -81,6 +89,7 @@ export function Filter({
       <button
         type="button"
         className="choice-trigger"
+        disabled={disabled}
         ref={c.trigger as RefObject<HTMLButtonElement>}
         title={selected.join(", ") || all}
         aria-label={label}
@@ -113,37 +122,48 @@ export function Filter({
           values: draft,
           toggle,
           header: (
-            <label className="cr-find">
-              <Search size={15} aria-hidden="true" />
-              <input
-                type="text"
-                role="searchbox"
-                ref={input}
-                autoComplete="off"
-                placeholder={s("Поиск…", "Search…")}
-                aria-label={label}
-                aria-controls={c.id + "-items"}
-                aria-activedescendant={
-                  c.open && items[c.active] ? c.id + "-" + c.active : undefined
-                }
-                value={term}
-                onChange={(e) => {
-                  setTerm(e.target.value);
-                  c.setActive(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return;
-                  if (e.key === "Enter" || (e.key === " " && !term)) {
-                    e.preventDefault();
-                    if (e.ctrlKey || e.metaKey) apply();
-                    else if (items[c.active]) toggle(items[c.active].value);
-                  } else if (
-                    ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)
-                  )
-                    c.onKeyDown(e, true);
-                }}
-              />
-            </label>
+            <>
+              {" "}
+              {statusEdit && (
+                <span className="rc-main-status">
+                  {s("Основной", "Primary")} ·{" "}
+                  {options.find((o) => o.value === draft[0])?.label || "—"}
+                </span>
+              )}
+              <label className="cr-find">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  type="text"
+                  role="searchbox"
+                  ref={input}
+                  autoComplete="off"
+                  placeholder={s("Поиск…", "Search…")}
+                  aria-label={label}
+                  aria-controls={c.id + "-items"}
+                  aria-activedescendant={
+                    c.open && items[c.active]
+                      ? c.id + "-" + c.active
+                      : undefined
+                  }
+                  value={term}
+                  onChange={(e) => {
+                    setTerm(e.target.value);
+                    c.setActive(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === "Enter" || (e.key === " " && !term)) {
+                      e.preventDefault();
+                      if (e.ctrlKey || e.metaKey) apply();
+                      else if (items[c.active]) toggle(items[c.active].value);
+                    } else if (
+                      ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)
+                    )
+                      c.onKeyDown(e, true);
+                  }}
+                />
+              </label>
+            </>
           ),
           footer: (
             <div className="cr-picker-actions">
@@ -165,7 +185,9 @@ export function Filter({
                 onClick={apply}
               >
                 {overLimit
-                  ? s("Не более 100", "Up to 100")
+                  ? statusEdit
+                    ? s("До 25", "Up to 25")
+                    : s("Не более 100", "Up to 100")
                   : s("Применить", "Apply")}
                 {!overLimit && draft.length > 0 && <span>{draft.length}</span>}
               </button>

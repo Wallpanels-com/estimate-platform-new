@@ -22,3 +22,19 @@ assert.equal(cv.name, "");
 assert.equal(cv.phone, "");
 assert.equal(cv.skills, "AutoCAD, Revit");
 assert.equal(parseIntake("name@example.org").telegram_username, "");
+const { intakeNotes } =
+  await import("../apps/frontend/src/lib/candidateIntake.ts");
+const record = [
+  "Марія Лісова",
+  "qa@example.org",
+  "сколько_лет_опыта_у_вас? от_1_года_до_3_лет",
+  "какой_у_вас_уровень_разговорного_английского? могу_свободно_общаться_(b2+)",
+  "насколько_хорошо_вы_читаете_технические_чертежи? хорошо_читаю_и_понимаю",
+  "Рынок США: 1–3 года",
+  "Портфолио: https://example.org",
+].join("\n");
+const parsed = parseIntake(record);
+assert.equal(parsed.experience, "от 1 года до 3 лет");
+assert.equal(parsed.drawings, "хорошо читаю и понимаю");
+assert.equal(parsed.english, "могу свободно общаться (b2+)");
+assert.equal(intakeNotes(record, parsed), "Портфолио: https://example.org");

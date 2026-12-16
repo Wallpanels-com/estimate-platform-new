@@ -46,16 +46,32 @@ export function parseIntake(text: string) {
         /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}$/u.test(head)
       ? head
       : "";
+  const question = (pattern: RegExp) => {
+    for (const line of lines) {
+      const [key, ...rest] = line.replaceAll("_", " ").split(/[?\t:]+/);
+      const answer = rest.join(":").trim();
+      if (pattern.test(key) && answer && answer.length <= 200) return answer;
+    }
+    return "";
+  };
   const english =
+    question(
+      /(?:уровень|рівень).*англ|англійська мова|английский язык|english level/i,
+    ) ||
     text.match(
-      /(?:англ[а-яії.]*|english)(?:\s+(?:язык|мова|level))?\s*[:—-]?\s*(c[12]|b[12]\+?|a[12]|advanced|upper[ -]intermediate|intermediate|fluent|просунутий|продвинутый|вільно|свободно)/i,
-    )?.[1] || "";
+      /(?:англ[а-яії.]*|english)(?:\s+(?:язык|мова|level))?\s*[:—–-]?\s*\(?([cс][12]|[bв][12]\+?|[aа][12]|advanced|upper[ -]intermediate|intermediate|fluent|просунутий|продвинутый|вільно|свободно)/i,
+    )?.[1] ||
+    "";
   const experience =
+    question(/сколько лет.*(?:опыта|работаете)|скільки років.*досвід/i) ||
+    text.match(
+      /(?:^|\s)(\d{1,2}\+?\s*(?:років|роки|рік|лет|года?|years?)\s+(?:of experience|досвіду|опыта))/i,
+    )?.[1] ||
     pick(
       /^(?:досвід(?: роботи)?|опыт(?: работы)?|experience|years of experience)\s*[:—-]\s*(.{1,180})$/i,
     ) ||
     text.match(
-      /(?:досвід|опыт|experience)[^\d\n]{0,24}(\d{1,2}\+?\s*(?:рок[іи]в?|рік|лет|года?|years?))/i,
+      /(?:досвід|опыт|experience)[^\d\n]{0,24}(\d{1,2}\+?\s*(?:років|роки|рік|лет|года?|years?))/i,
     )?.[1] ||
     [
       ...text.matchAll(
@@ -83,12 +99,16 @@ export function parseIntake(text: string) {
         ) || [],
       ),
     ).join(", ");
-  const us_market = pick(
-    /^(?:US market|рынок США|ринок США|американський ринок|американский рынок)\s*[:—-]\s*(.{1,160})$/i,
-  );
-  const drawings = pick(
-    /^(?:чертежи|креслення|technical drawings)\s*[:—-]\s*(.{1,160})$/i,
-  );
+  const us_market =
+    question(
+      /американским рынком|американським ринком|опыт.*сша|досвід.*сша/i,
+    ) ||
+    pick(
+      /^(?:US market|рынок США|ринок США|американський ринок|американский рынок)\s*[:—-]\s*(.{1,160})$/i,
+    );
+  const drawings =
+    question(/черт[её]ж|креслен|technical drawings/i) ||
+    pick(/^(?:чертежи|креслення|technical drawings)\s*[:—-]\s*(.{1,160})$/i);
   return {
     name,
     email,
@@ -100,4 +120,36 @@ export function parseIntake(text: string) {
     us_market,
     drawings,
   };
+}
+
+// Keep unclassified details editable and preserve the untouched original separately.
+export function intakeNotes(
+  text: string,
+  fields: ReturnType<typeof parseIntake>,
+) {
+  const comparable = (s: string) =>
+    s.trim().toLowerCase().replaceAll("_", " ").replace(/\s+/g, " ");
+  const known = new Set(Object.values(fields).filter(Boolean).map(comparable));
+  return text
+    .split(/[\n;|]+/)
+    .map((l) => l.trim())
+    .filter((l) => {
+      if (!l || known.has(comparable(l))) return false;
+      const answer = l
+        .split(/[:?\t]+/)
+        .slice(1)
+        .join(":")
+        .trim();
+      if (answer && known.has(comparable(answer.replace(/^@/, ""))))
+        return false;
+      if (
+        /^(?:https?:\/\/)?t\.me\/[\w]+$|^@[\w]+$/i.test(l) &&
+        fields.telegram_username &&
+        l.endsWith(fields.telegram_username)
+      )
+        return false;
+      return true;
+    })
+    .join("\n")
+    .slice(0, 20000);
 }

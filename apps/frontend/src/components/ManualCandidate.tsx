@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { SourceButtons, Extra, ExperienceFields } from "./IntakeControls";
+import {
+  SourceButtons,
+  StatusPicker,
+  ExperienceFields,
+} from "./IntakeControls";
 import { useHRStatuses } from "../lib/hrStatuses";
-import { parseIntake } from "../lib/candidateIntake";
+import { parseIntake, intakeNotes } from "../lib/candidateIntake";
 import { request, post, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, Field, Modal, ErrorNotice } from "./ui";
-import HRStatusSelect from "./HRStatusSelect";
+
 import type { Candidate } from "../pages/HR";
 export default function ManualCandidate({
   vacancyId,
@@ -26,7 +30,9 @@ export default function ManualCandidate({
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File>();
   const [created, setCreated] = useState<Candidate>();
-  const values = { ...parseIntake(text), ...edits };
+  const parsed = parseIntake(text);
+  const values = { ...parsed, ...edits };
+  const [notes, setNotes] = useState<string | null>(null);
   const edit = (key: string, value: string) =>
     setEdits((old) => ({ ...old, [key]: value }));
 
@@ -136,24 +142,24 @@ export default function ManualCandidate({
                 ),
               )}
               <Field label="Candidate status">
-                <HRStatusSelect
-                  value={status}
-                  onChange={(v) => {
-                    setStatus(v);
-                    setExtra(extra.filter((k) => k !== v));
+                <StatusPicker
+                  values={[status, ...extra.filter((k) => k !== status)]}
+                  change={([first, ...rest]) => {
+                    setStatus(first);
+                    setExtra(rest);
                   }}
                   onManage={onManage}
                 />
               </Field>
-              <div>
-                <span className="rc-label">
-                  {ru ? "Дополнительно" : "Additional"}
-                </span>
-                <Extra primary={status} value={extra} change={setExtra} />
-              </div>
               <ExperienceFields values={values} edit={edit} />
               <Field label="HR notes" className="span-all">
-                <textarea name="notes" rows={3} maxLength={20000} />
+                <textarea
+                  name="notes"
+                  rows={3}
+                  maxLength={20000}
+                  value={notes ?? intakeNotes(text, parsed)}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
               </Field>
             </div>
           </fieldset>

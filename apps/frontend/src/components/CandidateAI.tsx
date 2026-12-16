@@ -1,4 +1,5 @@
-import { useState } from "react";
+import type { Candidate } from "../pages/HR";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ScanText,
@@ -25,6 +26,7 @@ type Outreach = {
   template_revision: number;
 };
 export default function CandidateAI({
+  onProfile,
   name,
   vacancy,
   onMessageSaved,
@@ -33,6 +35,7 @@ export default function CandidateAI({
   legacyMessage = true,
   onCompose,
 }: {
+  onProfile?: (person: Candidate) => void;
   name: string;
   vacancy: string;
   onMessageSaved?: () => void;
@@ -54,6 +57,9 @@ export default function CandidateAI({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  useEffect(() => {
+    if (query.data?.profile) onProfile?.(query.data.profile);
+  }, [query.data?.profile]);
   const url = "/hr/recruitment/message/" + id;
   const outreachKey = ["hr-outreach", id];
   const outreach = useQuery({
