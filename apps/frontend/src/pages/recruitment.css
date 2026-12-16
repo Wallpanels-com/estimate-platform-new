@@ -1069,3 +1069,117 @@ dialog.modal.rc-profile[open] {
 .hr-review-modal .hr-skills span {
   overflow-wrap: anywhere;
 }
+
+.hr-skills.rc-score-line {
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.hr-skills.rc-score-line span {
+  color: #536159;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.rc-rules,
+.rc-score-detail {
+  min-width: 0;
+  border-block: 1px solid #dfe5df;
+  color: #25382e;
+  font-size: 14px;
+}
+.rc-rules summary,
+.rc-score-detail summary {
+  cursor: pointer;
+  padding: 14px 0;
+  font-weight: 600;
+}
+.rc-rules summary span,
+.rc-score-detail summary span {
+  float: right;
+  color: #506357;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 500;
+}
+.rc-rules-body,
+.rc-rule,
+.rc-rule .rc-rule-text {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.rc-rules .rc-rule > label:not(.rc-rule-text),
+.rc-rule-level {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+.rc-rules .rc-rule > label:not(.rc-rule-text) > input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rc-rules .rc-rule > label > span,
+.rc-rule-level > span {
+  font-size: 14px;
+  color: #25382e;
+}
+.rc-rules .rc-rule > label + label > span,
+.rc-rule-level > span,
+.rc-rules .rc-rule-text,
+.rc-rules p {
+  font-size: 13px;
+  color: #56675b;
+}
+.rc-rules p {
+  margin: 0 0 12px;
+}
+.rc-rules .rc-invalid {
+  color: #9e3824;
+}
+.rc-rule + .rc-rule,
+.rc-score-detail > div {
+  border-top: 1px solid #e7ebe7;
+  padding-top: 10px;
+}
+.rc-score-detail > div {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  gap: 12px;
+  padding-bottom: 10px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.rc-score-detail > div span + span {
+  color: #526359;
+  font-size: 13px;
+}
+.rc-score-detail b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+@media (max-width: 590px) {
+  .rc-score-detail > div {
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+  }
+  .rc-score-detail > div span + span {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .rc-score-detail summary span {
+    display: block;
+    float: none;
+  }
+}
+@media (max-width: 520px) {
+  .modal-footer .rc-remove-job span {
+    display: none;
+  }
+  .modal-footer .rc-remove-job {
+    min-width: 36px;
+    padding-inline: 8px;
+  }
+}

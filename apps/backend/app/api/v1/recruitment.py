@@ -356,7 +356,7 @@ async def reply_candidate(ident:UUID,response:Response,user=Depends(get_current_
     c=await db.get(Candidate,ident)
     if not c:
         raise HTTPException(404,'Кандидат не найден.')
-    return candidate_out(c)
+    return candidate_out(c,await db.get(Vacancy,c.vacancy_id))
 
 
 @router.post('/mail/{ident}/seen/{mid}')

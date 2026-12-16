@@ -108,7 +108,7 @@ class ManualCandidate(BaseModel):
 @router.post('/vacancies/{ident}/candidates',status_code=201)
 async def add_candidate(ident:uuid.UUID,body:ManualCandidate,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     from app.api.v1.hr import vacancy,candidate_out
-    from app.services.hr_scoring import qualification_score
+    from app.services.hr_match import match_profile
     v=await vacancy(db,ident,True)
     if v.archived:raise HTTPException(409,'Restore the vacancy before adding candidates.')
     if not body.name.strip():raise HTTPException(422,'Enter a candidate name.')
@@ -119,8 +119,8 @@ async def add_candidate(ident:uuid.UUID,body:ManualCandidate,db:AsyncSession=Dep
     duplicate=(await db.execute(select(Candidate.id).where(Candidate.vacancy_id==ident, (Candidate.fingerprint==fingerprint) | ( (func.lower(Candidate.email)==body.email.lower()) if body.email else ((Candidate.phone==body.phone.strip()) if body.phone.strip() else (Candidate.telegram_username==body.telegram_username)))).limit(1))).scalar_one_or_none()
     if duplicate:raise HTTPException(409,'A candidate with this contact already exists in this vacancy.')
     answers={k:v.strip() for k,v in [('Years of experience',body.experience),('English level',body.english),('US market',body.us_market),('Technical drawings',body.drawings),('Skills',body.skills),('Исходная анкета',body.original)] if v.strip()}
-    c=Candidate(vacancy_id=ident,name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=qualification_score(answers)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
-    db.add(c);await db.flush();await db.refresh(c);return candidate_out(c)
+    c=Candidate(vacancy_id=ident,name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=match_profile(answers,v.rubric)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
+    db.add(c);await db.flush();await db.refresh(c);return candidate_out(c,v)
 
 @router.get('/candidates/{ident}/files')
 async def files(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -154,6 +154,12 @@ async def upload_file(ident:uuid.UUID,file:UploadFile=File(...),db:AsyncSession=
     else:
         # Commit may have succeeded even if its acknowledgement was lost.
         await db.commit()
+        if resume:
+            from app.services.hr_resume import index_resume
+            profile = await index_resume(db,ident)
+            if profile:
+                from app.api.v1.hr import candidate_out
+                result['profile'] = candidate_out(*profile)
         return result
     finally:
         await file.close()
@@ -165,3 +171,18 @@ async def download_file(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Dep
     path=Path(settings.STORAGE_PATH)/'hr-files'/str(r.candidate_id)/str(r.id)
     if not path.is_file():raise HTTPException(503,'File unavailable. Contact Dmitry.')
     return FileResponse(path,filename=r.name,media_type='application/octet-stream',headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+
+
+@router.patch('/candidates/{ident}/resume/{file_id}')
+async def select_resume(ident:uuid.UUID,file_id:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+    # Selecting a CV and refreshing the score don't depend on the AI service.
+    from app.api.v1.hr import candidate_out
+    from app.services.hr_resume import index_resume
+    from app.services.hr_ai import AIUnavailable
+    try:
+        profile = await index_resume(db,ident,selected=file_id)
+    except AIUnavailable as exc:
+        raise HTTPException(exc.status,exc.message) from None
+    if not profile:
+        raise HTTPException(404,'Candidate not found.')
+    return candidate_out(*profile)

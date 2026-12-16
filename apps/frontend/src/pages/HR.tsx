@@ -79,12 +79,20 @@ import HRStatusManager from "../components/HRStatusManager";
 import ManualCandidate from "../components/ManualCandidate";
 import CandidateFiles from "../components/CandidateFiles";
 import { defaultStatuses, statusLabel, useHRStatuses } from "../lib/hrStatuses";
-import { criteria } from "../lib/hrText";
+import {
+  type Rubric,
+  defaultRubric,
+  ScoreEditor,
+  rubricError,
+  ScoreLine,
+  ScoreDetail,
+} from "../components/MatchScore";
 import CandidateAI from "../components/CandidateAI";
 import ImportDialog, { type ImportResult } from "../components/CandidateImport";
 import { useHRLocalization } from "../lib/hrLocalization";
 
 type Vacancy = {
+  rubric?: Rubric;
   template?: { body: string; subject: string; revision: number } | null;
   sheet?: SheetConfig | null;
   id: string;
@@ -118,37 +126,18 @@ export type Candidate = {
   updated_at: string;
   contact_flags: string[];
   score: number | null;
+  coverage?: number;
   evidence: {
     criterion: string;
     question: string;
     answer: string;
-    points: number;
+    points: number | null;
+    short?: string;
+    months?: number | null;
+    origin?: "cv" | "form" | "both";
     maximum: number;
   }[];
 };
-// A position or work period can be displayed without assigning points for duration.
-function skillPreview(c: Candidate) {
-  const fields = c.evidence.map(({ criterion, answer }) => ({
-    criterion,
-    answer,
-  }));
-  for (const [criterion, label] of [
-    ["english", "English level"],
-    ["experience", "Years of experience"],
-  ]) {
-    const answer = c.answers[label]?.trim();
-    if (
-      answer &&
-      !/^(?:[-–—]|n\/a)$/i.test(answer) &&
-      !fields.some((f) => f.criterion === criterion)
-    )
-      fields.push({ criterion, answer });
-  }
-  const order = ["english", "experience", "us_market", "drawings"];
-  return fields
-    .sort((a, b) => order.indexOf(a.criterion) - order.indexOf(b.criterion))
-    .slice(0, 2);
-}
 type Results = {
   items: Candidate[];
   page: number;
@@ -296,7 +285,9 @@ function Board({
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [importing, setImporting] = useState<Vacancy | null>(null);
   const [source, setSource] = useState<SourceChoice>({ mode: "manual" });
+  const [rubric, setRubric] = useState(defaultRubric);
   function editJob(job: Vacancy | "new") {
+    setRubric(job === "new" ? defaultRubric : job.rubric || defaultRubric);
     setSource({ mode: job !== "new" && job.sheet ? "google" : "manual" });
     setError("");
     setRemoving(false);
@@ -449,16 +440,6 @@ function Board({
       setExporting(false);
     }
   }
-  const skillsText = useHRLocalization(
-    {
-      scope: "candidates",
-      candidate_ids: (query.data?.items || []).map((c) => c.id),
-    },
-    (query.data?.items || []).flatMap((c) =>
-      skillPreview(c).map((e) => e.answer),
-    ),
-    !workspace,
-  );
   useEffect(() => {
     if (query.data && query.data.page !== page) setPage(query.data.page);
   }, [query.data, page]);
@@ -544,6 +525,10 @@ function Board({
       return;
     const f = new FormData(e.currentTarget);
     const message = String(f.get("message") || "").trim();
+    if (workspace && rubricError(rubric, ru)) {
+      setError(rubricError(rubric, ru));
+      return;
+    }
     const previous = edit === "new" ? null : edit.template;
     const changed = message !== (previous?.body || "").trim();
     if (
@@ -560,6 +545,7 @@ function Board({
     setError("");
     try {
       const body = {
+        ...(workspace ? { rubric } : {}),
         ...(workspace && source.sheet !== undefined
           ? { sheet: source.sheet }
           : {}),
@@ -1117,11 +1103,6 @@ function Board({
                   </div>
                 </div>
               )}
-              {language === "en" && skillsText.isError && (
-                <ErrorNotice retry={() => void skillsText.refetch()}>
-                  {t("Could not translate the HR content. Please try again.")}
-                </ErrorNotice>
-              )}
               {query.isPending ? (
                 <Loading />
               ) : query.isError ? (
@@ -1219,38 +1200,7 @@ function Board({
                               </td>
                             )}
                             <td>
-                              <div className="hr-skills">
-                                <strong
-                                  className={
-                                    c.score !== null && c.score >= 80
-                                      ? "hr-high-match"
-                                      : ""
-                                  }
-                                >
-                                  {c.score === null
-                                    ? t("Not scored")
-                                    : `${c.score}/100`}
-                                </strong>
-                                {skillPreview(c).map((e) => (
-                                  <span key={e.criterion}>
-                                    {t(criteria[e.criterion] || e.criterion)}:{" "}
-                                    {skillsText.translating
-                                      ? "…"
-                                      : skillsText
-                                          .display(e.answer)
-                                          .replaceAll("_", " ")
-                                          .replace(/\s+/g, " ")
-                                          .slice(0, 120) +
-                                        (e.answer.length > 120 ? "…" : "")}
-                                  </span>
-                                ))}
-                                {!skillPreview(c).length &&
-                                  c.answers.Skills && (
-                                    <span>
-                                      {c.answers.Skills.slice(0, 120)}
-                                    </span>
-                                  )}
-                              </div>
+                              <ScoreLine candidate={c} />
                             </td>
                             <td>
                               {[c.status, ...(c.extra_statuses || [])].map(
@@ -1466,6 +1416,7 @@ function Board({
                     busy={busy}
                   />
                 )}
+                {workspace && <ScoreEditor value={rubric} change={setRubric} />}
                 {edit === "new" && removed.length > 0 && (
                   <details className="span-all rc-removed">
                     <summary>
@@ -1497,6 +1448,7 @@ function Board({
                   <Button
                     disabled={busy}
                     className="rc-remove-job"
+                    aria-label={ru ? "Удалить вакансию" : "Remove vacancy"}
                     variant="ghost"
                     onClick={() => {
                       setError("");
@@ -1504,7 +1456,7 @@ function Board({
                     }}
                   >
                     <Trash2 size={15} />
-                    {ru ? "Удалить вакансию" : "Remove vacancy"}
+                    <span>{ru ? "Удалить вакансию" : "Remove vacancy"}</span>
                   </Button>
                 )}
                 <Button disabled={busy} onClick={() => setEdit(null)}>
@@ -1647,7 +1599,6 @@ function CandidateCard({
         question,
         answer,
       ]),
-      ...c.evidence.flatMap((e) => [e.question, e.answer]),
     ],
     cardTab === "application",
   );
@@ -2038,40 +1989,7 @@ function CandidateCard({
               {!answersText.translating &&
                 !(language === "en" && answersText.isError) && (
                   <>
-                    {(!workspace ||
-                      c.score !== null ||
-                      c.evidence.length > 0) && (
-                      <section className="hr-answers">
-                        <h3>
-                          {t("Professional match")}:{" "}
-                          {c.score === null
-                            ? t("Not scored")
-                            : `${c.score}/100`}
-                        </h3>
-                        <p className="hr-muted">
-                          {t(
-                            "Equal weight for available criteria: experience, English, US market and technical drawings. Self-reported answers; human review required.",
-                          )}
-                        </p>
-                        <dl>
-                          {c.evidence.map((e) => (
-                            <div key={e.criterion}>
-                              <dt>
-                                {language === "ru"
-                                  ? t(criteria[e.criterion] || e.question)
-                                  : answersText.display(e.question)}
-                              </dt>
-                              <dd>
-                                {answersText
-                                  .display(e.answer)
-                                  .replaceAll("_", " ") || "—"}{" "}
-                                · {e.points}/{e.maximum}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </section>
-                    )}
+                    <ScoreDetail candidate={c} />
                     {(!workspace ||
                       (c.source !== "Manual" &&
                         professional(c.answers).length > 0)) && (
@@ -2093,6 +2011,7 @@ function CandidateCard({
             <div hidden={cardTab !== "application" && cardTab !== "ai"}>
               <CandidateFiles
                 id={c.id}
+                indexed={onSaved}
                 reviewed={(p) => {
                   if (p) syncProfile(p);
                   setCardTab("ai");

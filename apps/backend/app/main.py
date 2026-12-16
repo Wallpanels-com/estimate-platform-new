@@ -56,6 +56,8 @@ async def lifespan(app: FastAPI):
     from app.services.hr_inbox import watch
     inbox_task = asyncio.create_task(watch()) if settings.HR_PREVIEW_SYNC_ENABLED else None
     mail_probe = asyncio.create_task(recruitment.check_mail_transport()) if settings.HR_PREVIEW_SYNC_ENABLED else None
+    from app.services.hr_resume import backfill_resumes
+    cv_task = asyncio.create_task(backfill_resumes())
     portrait_task = asyncio.create_task(warm_portraits(settings))
     try:
         yield
@@ -69,6 +71,8 @@ async def lifespan(app: FastAPI):
         if leads_task:
             leads_task.cancel()
             await asyncio.gather(leads_task, return_exceptions=True)
+        cv_task.cancel()
+        await asyncio.gather(cv_task,return_exceptions=True)
         portrait_task.cancel()
         await asyncio.gather(portrait_task, return_exceptions=True)
         await hr_preview_worker.stop()

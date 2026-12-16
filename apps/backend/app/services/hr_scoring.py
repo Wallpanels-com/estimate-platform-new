@@ -12,13 +12,13 @@ def normalized(s):
 
 def criterion(question):
     q = normalized(question)
-    if re.search(r'английск|англійськ|english level|english proficiency',q):
+    if q in ('english','english language') or re.search(r'английск|англійськ|english level|english proficiency',q):
         return 'english'
     if re.search(r'американским рынком|американським ринком|us market|рынок сша|ринок сша',q):
         return 'us_market'
     if re.search(r'черт[её]ж|креслен|technical drawing',q):
         return 'drawings'
-    if re.search(r'сколько лет.*(?:опыта|маркетинг|работаете)|скільки років.*досвід|years of experience|^(?:досвід|опыт)(?: работы| роботи)?$',q):
+    if q in ('experience','work experience','стаж') or re.search(r'сколько лет.*(?:опыта|маркетинг|работаете)|скільки років.*досвід|years of experience|^(?:досвід|опыт)(?: работы| роботи)?$',q):
         return 'experience'
     if q in ('skills','навыки','навички','навыки и инструменты'):
         return 'skills'

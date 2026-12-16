@@ -62,6 +62,7 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
         except hr_ai.AIUnavailable as e:
             raise HTTPException(e.status,e.message) from None
     extracted={}
+    facts={}
     review=await db.get(CandidateAIReview,ident)
     source_hash=hr_ai.fingerprint(source)
     if review and review.source_hash==source_hash and not body.refresh and source==original:return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,source)}
@@ -72,7 +73,7 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
     except TimeoutError:raise HTTPException(429,'AI is processing other applications. Try again shortly.') from None
     try:
         if 'resume_id' in source:
-            enriched = await hr_resume.source(db,c,v,read=True,selected=selected,extracted=extracted)
+            enriched = await hr_resume.source(db,c,v,read=True,selected=selected,extracted=extracted,facts=facts)
             if enriched.get('resume_id') != source['resume_id']:
                 raise HTTPException(409,'Резюме изменилось.')
             enriched.pop('resume_id')
@@ -91,18 +92,22 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
     if selected and original.get('resume_id')!=str(selected):
         await db.execute(update(CandidateAttachment).where(CandidateAttachment.candidate_id==ident).values(
             resume=CandidateAttachment.id==selected))
-    if c.source=='Manual' and extracted:
-        from app.services.hr_scoring import qualification_score, normalized
-        additions={k:value for k,value in extracted.items() if not normalized(c.answers.get(k))}
+    from app.services.hr_match import match_candidate
+    from app.services.hr_scoring import normalized
+    additions = {k:value for k,value in extracted.items()
+                 if c.source=='Manual' and not normalized(c.answers.get(k))}
+    if additions or (facts and facts != c.cv_facts):
         if additions:
-            c.answers={**c.answers,**additions}
-            c.score=qualification_score(c.answers)['score']
-            c.version+=1
-            c.updated_by=user.name or user.email
-            await db.flush()
-            await db.refresh(c)
-            source=await hr_resume.source(db,c,v)
-            source_hash=hr_ai.fingerprint(source)
+            c.answers = {**c.answers,**additions}
+        if facts:
+            c.cv_facts = facts
+        c.score = match_candidate(c,v)['score']
+        c.version += 1
+        c.updated_by = user.name or user.email
+        await db.flush()
+        await db.refresh(c)
+        source = await hr_resume.source(db,c,v)
+        source_hash = hr_ai.fingerprint(source)
     message=format_outreach(content['message_uk'],v.name)
     content['message_uk']=message
     now=datetime.now(timezone.utc)
@@ -118,7 +123,7 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
         db.add(review)
     from app.api.v1.hr import candidate_out
     await db.flush()
-    return {'enabled':True,'review':output(review,source),'profile':candidate_out(c)}
+    return {'enabled':True,'review':output(review,source),'profile':candidate_out(c,v)}
 
 @router.patch('/candidates/{ident}/ai/message')
 async def save_draft(ident:uuid.UUID,body:DraftInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):

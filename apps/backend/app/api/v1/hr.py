@@ -15,7 +15,7 @@ from app.models.recruitment import MailTemplate
 from app.services.hr_messages import save_shared, vacancy_letter
 from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows, contact_flags, suggested_questions, technical_column, row_keys, MAX_BYTES
 
-from app.services.hr_scoring import qualification_score
+from app.services.hr_match import Rubric, DEFAULT, match_profile, match_candidate
 from app.services.hr_statuses import validate_status, validate_extra
 
 router=APIRouter(prefix='/hr', tags=['HR'])
@@ -27,6 +27,7 @@ class Worksheet(BaseModel):
 
 
 class VacancyInput(BaseModel):
+    rubric: Rubric | None = None
     message: str | None = Field(default=None, max_length=15000)
     template_revision: int = Field(default=0, ge=0)
     sheet: Worksheet | None = None
@@ -100,7 +101,7 @@ async def vacancy(db, ident, lock=False):
 
 def vacancy_out(v, count=0, template=None):
     sheet = {'url':v.sheet_url,'mapping':v.sheet_mapping or {}} if getattr(v,'sheet_url',None) else None
-    return {k:getattr(v,k) for k in ('id','name','description','archived','created_at','updated_at')} | {'count':count,'sheet':sheet,'template':vacancy_letter(v.id,template)}
+    return {k:getattr(v,k) for k in ('id','name','description','archived','created_at','updated_at')} | {'rubric':v.rubric or DEFAULT,'count':count,'sheet':sheet,'template':vacancy_letter(v.id,template)}
 
 
 async def check_sheet(sheet, validate=False):
@@ -135,8 +136,8 @@ async def attach_sheet(db,v,body):
     v.sheet_mapping=body.sheet.mapping
 
 
-def candidate_out(c):
-    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'contact_flags':contact_flags(c.phone,c.email), **qualification_score(c.answers)}
+def candidate_out(c,job):
+    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job)}
 
 @router.get('/vacancies')
 async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_user)):
@@ -167,7 +168,7 @@ async def list_visibility(ident:uuid.UUID, body:ListPreference, db=Depends(get_d
 @router.post('/vacancies',status_code=201)
 async def create_vacancy(body:VacancyInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if not body.name.strip():raise HTTPException(422,'Enter a vacancy name.')
-    v=Vacancy(name=body.name.strip(),description=body.description,archived=False,listed_at=datetime.now(timezone.utc))
+    v=Vacancy(rubric=body.rubric.model_dump() if body.rubric else None,name=body.name.strip(),description=body.description,archived=False,listed_at=datetime.now(timezone.utc))
     await attach_sheet(db,v,body)
     db.add(v)
     await db.flush()
@@ -182,6 +183,20 @@ async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends
     if body.expected_updated_at!=v.updated_at:raise HTTPException(409,'This vacancy has changed. Reload before saving.')
     if not body.name.strip():raise HTTPException(422,'Enter a vacancy name.')
     await attach_sheet(db,v,body)
+    if body.rubric and body.rubric.model_dump() != (v.rubric or DEFAULT):
+        v.rubric = body.rubric.model_dump()
+        # The indexed value drives sorting and filters. Refresh it atomically
+        # without changing candidate edit times, status or optimistic versions.
+        from sqlalchemy import text
+        rows = await db.execute(select(Candidate.id, Candidate.answers, Candidate.cv_facts,
+            Candidate.created_at, Candidate.score).where(Candidate.vacancy_id==ident).with_for_update())
+        changes = []
+        for row in rows:
+            score = match_candidate(row,v)['score']
+            if score != row.score:
+                changes.append(dict(ident=row.id,score=score))
+        if changes:
+            await db.execute(text("UPDATE hr_candidates SET score=:score WHERE id=:ident"), changes)
     v.name = body.name.strip()
     if 'description' in body.model_fields_set:
         v.description = body.description
@@ -278,14 +293,14 @@ async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_l
         if not matches or (export=='selected' and len(matches)!=len(set(ids))):
             raise HTTPException(409,'Список изменился. Проверьте выбор.')
         labels={s.key:s.name_ru for s in await status_rows(db)}
-        content=await run_in_threadpool(candidate_workbook,job.name,matches,labels)
+        content=await run_in_threadpool(candidate_workbook,job.name,matches,labels,job.rubric)
         return Response(content, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         headers={'Content-Disposition':'attachment; filename="Candidates.xlsx"','Cache-Control':'private, no-store'})
     total=(await db.execute(select(func.count()).select_from(Candidate).where(*where))).scalar_one()
     page=min(page,max(1,(total+page_size-1)//page_size))
     rows=(await db.execute(select(Candidate).where(*where).order_by(*order[sort],Candidate.id).offset((page-1)*page_size).limit(page_size))).scalars().all()
     counts=(await db.execute(select(Candidate.status,func.count()).where(Candidate.vacancy_id==ident).group_by(Candidate.status))).all()
-    return {'items':[candidate_out(c) for c in rows],'total':total,'counts':dict(counts),'page':page,'page_size':page_size}
+    return {'items':[candidate_out(c,job) for c in rows],'total':total,'counts':dict(counts),'page':page,'page_size':page_size}
 
 @router.patch('/candidates/{ident}')
 async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -327,13 +342,13 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
         if answers != original:
             answers.setdefault('Исходная анкета', '\n'.join(f'{k}: {v}' for k,v in original.items()))
             c.answers = answers
-            c.score = qualification_score(answers)['score']
+            c.score = match_candidate(c,await db.get(Vacancy,c.vacancy_id))['score']
     for key,value in body.model_dump(exclude={'version','telegram_username','name','email','phone','channel','details'}).items():setattr(c,key,value)
     if c.status in c.extra_statuses:
         c.extra_statuses = [k for k in c.extra_statuses if k != c.status]
     if 'telegram_username' in body.model_fields_set:c.telegram_username=body.telegram_username
     c.version+=1;c.updated_by=user.name or user.email
-    await db.flush();await db.refresh(c);return candidate_out(c)
+    await db.flush();await db.refresh(c);return candidate_out(c,await db.get(Vacancy,c.vacancy_id))
 
 @router.patch('/candidates/{ident}/quick')
 async def quick_candidate(ident:uuid.UUID,body:CandidateQuickInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -354,7 +369,7 @@ async def quick_candidate(ident:uuid.UUID,body:CandidateQuickInput,db:AsyncSessi
     for key,value in changes.items():setattr(c,key,value)
     c.version+=1;c.updated_by=user.name or user.email
     await db.flush();await db.refresh(c)
-    return candidate_out(c)
+    return candidate_out(c,await db.get(Vacancy,c.vacancy_id))
 
 @router.get('/candidates/{ident}/history')
 async def history(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -445,7 +460,7 @@ async def confirm_import(ident:uuid.UUID,body:ImportInput,db:AsyncSession=Depend
     seen=await existing_keys(db,batch.vacancy_id);added=duplicates=0
     for row in rows:
         if row_keys(row) & seen:duplicates+=1;continue
-        db.add(Candidate(vacancy_id=batch.vacancy_id,source=batch.filename,channel='target',updated_by=user.name or user.email,score=qualification_score(row["answers"])["score"],**row))
+        db.add(Candidate(vacancy_id=batch.vacancy_id,source=batch.filename,channel='target',updated_by=user.name or user.email,score=match_profile(row["answers"],v.rubric,as_of=row.get("created_at"))["score"],**row))
         seen.update(row_keys(row));added+=1
     batch.result=info|{'added':added,'duplicates':duplicates}
     batch.payload={}  # candidate answers are now durable; do not keep a second copy

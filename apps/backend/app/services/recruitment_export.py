@@ -8,7 +8,8 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from app.services.hr_scoring import qualification_score, details, FIELDS, criterion
+from app.services.hr_match import match_profile
+from app.services.hr_scoring import details, FIELDS, criterion
 
 
 def worksheet_url(value):
@@ -17,15 +18,16 @@ def worksheet_url(value):
     return match[1] if match else None
 
 
-def candidate_workbook(vacancy_name, candidates, statuses):
+def candidate_workbook(vacancy_name, candidates, statuses, rubric=None):
     book = Workbook()
     sheet = book.active
     sheet.title = 'Кандидаты'
     sheet.freeze_panes = 'B2'
     sheet.sheet_view.showGridLines = False
     headers = ['Кандидат', 'Вакансия', 'Отклик (Киев)', 'Статус', 'Приоритет', 'Оценка',
-               'Email', 'Телефон', 'Telegram', 'Местоположение', 'Заметки HR', 'Источник', 'Канал', *FIELDS.values()]
-    widths = [30, 28, 22, 24, 15, 12, 34, 22, 22, 26, 48, 42, 18, 42, 34, 30, 38, 42]
+               'Email', 'Телефон', 'Telegram', 'Местоположение', 'Заметки HR', 'Источник', 'Канал', *FIELDS.values(),
+               'Данные по критериям', 'Стаж, мес.', *(f'{label} · баллы' for label in FIELDS.values())]
+    widths = [30, 28, 22, 24, 15, 12, 34, 22, 22, 26, 48, 42, 18, 42, 34, 30, 38, 42, 24, 16, *([23]*len(FIELDS))]
     for index, width in enumerate(widths, 1):
         sheet.column_dimensions[get_column_letter(index)].width = width
 
@@ -46,7 +48,11 @@ def candidate_workbook(vacancy_name, candidates, statuses):
     kyiv = ZoneInfo('Europe/Kyiv')
     answers = None
     for row in candidates:
-        fields = details(row.answers or {})
+        facts = getattr(row,'cv_facts',None)
+        profile = match_profile(row.answers or {},rubric,facts,row.created_at)
+        breakdown = {e['criterion']:e for e in profile['evidence']}
+        period = breakdown.get('experience',{})
+        fields = details((facts or {}).get('fields',{})) | details(row.answers or {})
         notes = [row.notes] if row.notes else []
         for label, answer in (row.answers or {}).items():
             if (answer and not criterion(label) and label != 'Исходная анкета'
@@ -55,10 +61,13 @@ def candidate_workbook(vacancy_name, candidates, statuses):
         write(sheet, [
             row.name, vacancy_name, row.created_at.astimezone(kyiv).replace(tzinfo=None),
             ', '.join(statuses.get(k,k) for k in [row.status, *(getattr(row,'extra_statuses',None) or [])]), 'Да' if row.priority else 'Нет',
-            qualification_score(row.answers or {})['score'], row.email, row.phone,
+            profile['score'], row.email, row.phone,
             row.telegram_username, row.location, "\n".join(notes), row.source,
             {'target':'Target','work':'Work.ua','djinni':'Djinni','manual':'Вручную','telegram':'Telegram'}.get(getattr(row,'channel',None),'Другое'),
             *(str(fields[key][1]).replace('_',' ') if key in fields else None for key in FIELDS),
+            f"{profile['coverage']}/{len(breakdown)}",
+            period['months'] if period.get('short') in ('dates','exact') else None,
+            *(breakdown.get(key,{}).get('points') for key in FIELDS),
         ])
         for question, value in (row.answers or {}).items():
             if not value:

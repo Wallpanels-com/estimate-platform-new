@@ -17,7 +17,7 @@ from sqlalchemy import select, text, insert
 from app.core.database import AsyncSessionLocal
 from app.models.hr import Candidate, Vacancy
 from app.services.hr_import import prepare_rows, row_keys, suggest_mapping, technical_column, normalized, ALIASES
-from app.services.hr_scoring import qualification_score
+from app.services.hr_match import match_profile, DEFAULT, INTERIOR_ROLES
 
 SHEET = '1sRPk1B9xbNJ4l5b_9kAck3yeYV-lUVCCYiWb2u1WewM'
 GID = 583002132
@@ -87,6 +87,7 @@ def parse_leads(raw):
 
 async def add_rows(db, vid, rows):
     from app.api.v1.hr import existing_keys
+    job = await db.get(Vacancy,vid)
     known = await existing_keys(db,vid)
     ready = []
     for item in rows:
@@ -94,7 +95,7 @@ async def add_rows(db, vid, rows):
         if known & keys:
             continue
         known.update(keys)
-        ready.append(dict(**item, vacancy_id=vid, score=qualification_score(item['answers'])['score'],
+        ready.append(dict(**item, vacancy_id=vid, score=match_profile(item['answers'],job.rubric,as_of=item.get('created_at'))['score'],
                           updated_by='Google Sheets'))
     if ready:
         await db.execute(insert(Candidate),ready)
@@ -105,7 +106,7 @@ async def import_leads(db, rows):
     await db.execute(text('select pg_advisory_xact_lock(5200403)'))
     vacancy = await db.get(Vacancy,VACANCY,with_for_update=True)
     if not vacancy:
-        vacancy = Vacancy(id=VACANCY, name='Interior Architect', sheet_url=LINK,
+        vacancy = Vacancy(id=VACANCY, rubric=DEFAULT | {'roles':INTERIOR_ROLES}, name='Interior Architect', sheet_url=LINK,
                           description='Координатор интерьерных проектов · Project Manager')
         db.add(vacancy)
         await db.flush()

@@ -2,9 +2,10 @@
 import asyncio
 from pathlib import Path
 import re
-from sqlalchemy import select
+from sqlalchemy import select, update
 from app.core.config import settings
-from app.models.hr import CandidateAttachment
+from app.models.hr import Candidate, CandidateAttachment, Vacancy
+from app.services.hr_match import DATES, match_profile
 from app.services import hr_ai
 
 
@@ -20,7 +21,7 @@ def clean(raw, name):
     return re.sub(r'\s+',' ',' '.join(lines)).strip()[:6200]
 
 
-async def source(db, c, v, *, read=False, selected=None, extracted=None):
+async def source(db, c, v, *, read=False, selected=None, extracted=None, facts=None):
     data = hr_ai.source_data(c,v)
     file = await db.scalar(select(CandidateAttachment).where(
         CandidateAttachment.candidate_id==c.id,(CandidateAttachment.id==selected if selected else CandidateAttachment.resume.is_(True))
@@ -49,30 +50,34 @@ async def source(db, c, v, *, read=False, selected=None, extracted=None):
                 raise ValueError
         except Exception:
             raise hr_ai.AIUnavailable('Не удалось прочитать резюме. Загрузите PDF с текстом, DOCX или TXT.',422) from None
+        fields = extract_fields(raw.decode())
         if extracted is not None:
-            extracted.update(extract_fields(raw.decode()))
+            extracted.update(fields)
+        if facts is not None:
+            periods = work_periods(raw.decode(),limit=8000)
+            if periods:
+                fields['Years of experience'] = periods
+            facts.update(id=str(file.id),date=file.created_at.date().isoformat(),fields=fields)
         for i, paragraph in enumerate(re.findall(r'.{1,420}(?:\s|$)|.{420}',content)):
             data['answers'][f'CV · {i+1}'] = paragraph.strip()
     return data
 
 
-def work_periods(text):
+def work_periods(text,limit=500):
     # Work.ua employment dates often repeat under Education. Keep only the
     # employment section and do not add overlapping roles or assume today's date.
-    section = re.split(r'(?i)\b(?:досвід роботи|опыт работы|work experience|employment history)\b', text, maxsplit=1)
+    section = re.split(r'(?i)\b(?:досвід роботи|опыт работы|work experience|employment history|professional experience|employment experience|професійний досвід|профессиональный опыт)\b', text, maxsplit=1)
     if len(section)!=2:
         return ''
     work = re.split(r'(?im)^\s*(?:освіта|образование|education|навички|навыки|skills)\b',section[1],maxsplit=1)[0]
-    month = r'(?:0[1-9]|1[0-2])\.(?:19|20)\d{2}'
-    pattern = rf'(?i)\b(?:з|с|from)\s+({month})\s+(?:по|до|to)\s+({month}|нині|дотепер|теперішній час|настоящее время|present|now)\b'
     periods = []
-    for m in re.finditer(pattern,work):
-        prefix = work[max(0,m.start()-100):m.start()].rstrip()
+    for m in DATES.finditer(work):
+        prefix = re.sub(r'(?i)(?:^|\s)(?:з|с|from)$','',work[max(0,m.start()-100):m.start()].rstrip()).rstrip(' ·,:|–—-\t\n\r')
         role = prefix.splitlines()[-1].strip() if prefix else ''
         if not re.fullmatch(r"[\w'’ /–-]{2,84}",role) or re.search(r'\d|https?',role,re.I):
             role = ''
         value = (role+' · ' if role else '') + m[1] + '–' + m[2]
-        if value not in periods and len('; '.join(periods+[value]))<=500:
+        if value not in periods and len('; '.join(periods+[value]))<=limit:
             periods.append(value)
     return '; '.join(periods)
 
@@ -100,3 +105,54 @@ def extract_fields(text):
     if tools:
         fields.setdefault('Skills', ', '.join(dict.fromkeys(tools))[:500])
     return fields
+
+
+_index_slots = asyncio.Semaphore(2)
+
+
+async def index_resume(db, ident, selected=None):
+    """Local extraction only. A failed read must never undo an uploaded file."""
+    import logging
+    try:
+        async with _index_slots:
+            c = await db.get(Candidate,ident)
+            if not c:
+                return
+            job = await db.get(Vacancy,c.vacancy_id)
+            facts = {}
+            current = (await source(db,c,job)).get('resume_id')
+            await source(db,c,job,read=True,facts=facts,selected=selected)
+            if not facts:
+                return
+            # A concurrent upload, selection or edit may have won while parsing.
+            await db.refresh(c,with_for_update=True)
+            await db.refresh(job)
+            if (await source(db,c,job)).get('resume_id') != current:
+                raise hr_ai.AIUnavailable('Резюме изменилось. Обновите карточку.',409)
+            if selected:
+                await db.execute(update(CandidateAttachment).where(
+                    CandidateAttachment.candidate_id==ident).values(resume=CandidateAttachment.id==selected))
+            score = match_profile(c.answers,job.rubric,facts,c.created_at)['score']
+            await db.execute(update(Candidate).where(Candidate.id==ident).values(
+                cv_facts=facts,score=score,updated_at=Candidate.updated_at))
+            await db.refresh(c)
+            await db.commit()
+            return c,job
+    except Exception as e:
+        await db.rollback()
+        if selected:
+            raise
+        logging.getLogger(__name__).warning('CV indexing skipped: %s',type(e).__name__)
+
+
+async def backfill_resumes():
+    from app.core.database import AsyncSessionLocal
+    file = CandidateAttachment
+    async with AsyncSessionLocal() as db:
+        rows = await db.execute(select(file.candidate_id,file.id,Candidate.cv_facts)
+            .join(Candidate,Candidate.id==file.candidate_id).where(file.resume.is_(True))
+            .distinct(file.candidate_id).order_by(file.candidate_id,file.created_at.desc(),file.id.desc()))
+        pending = [cid for cid,fid,facts in rows if (facts or {}).get('id') != str(fid)]
+    for cid in pending:
+        async with AsyncSessionLocal() as db:
+            await index_resume(db,cid)

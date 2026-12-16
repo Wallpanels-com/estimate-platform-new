@@ -139,9 +139,51 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 sort='name',contact='',score_min=None,score_max=None,page=1,page_size=20,export='all',ids=None,db=db,user=user)
             sheet=load_workbook(BytesIO(result.body)).active
             self.assertEqual([r[0].value for r in list(sheet.rows)[1:]],['First','Second'])
-            self.assertEqual([sheet['F2'].value,sheet['F3'].value],[64,64])
+            self.assertEqual([sheet['F2'].value,sheet['F3'].value],[25,28])
             self.assertEqual(sheet['O2'].value,sheet['O3'].value)
             self.assertEqual(sheet['N3'].value,'1 рік 8 місяців')
+
+    async def test_local_cv_then_atomic_rescore(self):
+        from app.api.v1 import hr_tools
+        from app.services.hr_match import Rubric
+        from tempfile import TemporaryDirectory
+        from io import BytesIO
+        from fastapi import UploadFile
+        actor = SimpleNamespace(name='QA')
+        with TemporaryDirectory() as root, patch.object(settings,'STORAGE_PATH',root):
+            async with self.db() as db:
+                job,other = Vacancy(name='Designer'),Vacancy(name='Other')
+                db.add_all([job,other])
+                await db.flush()
+                common=dict(name='QA',status='contacted',answers={'English level':'B2'}, score=20, fingerprint='qa')
+                person = Candidate(vacancy_id=job.id,**common)
+                peer = Candidate(vacancy_id=other.id,**common)
+                db.add_all([person,peer])
+                await db.commit()
+                await db.refresh(person)
+                original=(person.version, person.updated_at, person.status, person.answers)
+                file=UploadFile(BytesIO(b'Work experience\nArchitect\n01.2020 - 12.2021\nSales\n01.2010 - 12.2019'),filename='cv.txt')
+                uploaded=await hr_tools.upload_file(person.id,file,db,actor,True)
+                self.assertEqual(uploaded['profile']['score'],45)
+                rules=Rubric(experience=60,english=40,us_market=0,drawings=0,years=4,roles='Architect')
+                body=hr.VacancyInput(name=job.name,expected_updated_at=job.updated_at,rubric=rules)
+                result=await hr.edit_vacancy(job.id,body,db,actor)
+                self.assertEqual(result['rubric'],rules.model_dump())
+                await db.refresh(person)
+                await db.refresh(peer)
+                self.assertEqual(person.score,62)
+                self.assertEqual(peer.score,20)
+                self.assertEqual(original,(person.version, person.updated_at, person.status, person.answers))
+                self.assertEqual(hr.candidate_out(person,job)['score'],62)
+                ident,other_id=person.id,peer.id
+                update_cv=UploadFile(BytesIO(b'Work experience\nArchitect\n01.2020 - 12.2020'),filename='cv2.txt')
+                next_file=await hr_tools.upload_file(ident,update_cv,db,actor,False)
+                with self.assertRaises(HTTPException) as err:
+                    await hr_tools.select_resume(other_id,next_file['id'],db,actor)
+                self.assertEqual(err.exception.status_code,404)
+                profile=await hr_tools.select_resume(ident,next_file['id'],db,actor)
+                self.assertEqual(profile['score'],47)
+                self.assertEqual(profile['evidence'][0]['origin'],'cv')
 
     async def test_choose_existing_resume_only_from_same_profile(self):
         from app.api.v1 import hr_ai as ai

@@ -76,10 +76,17 @@ export default function ManualCandidate({
         setCreated(candidate);
         const upload = new FormData();
         upload.append("file", file);
-        await request("/hr/candidates/" + candidate.id + "/files?resume=true", {
-          method: "POST",
-          body: upload,
-        });
+        const uploaded = await request<{ profile?: Candidate }>(
+          "/hr/candidates/" + candidate.id + "/files?resume=true",
+          {
+            method: "POST",
+            body: upload,
+          },
+        );
+        if (uploaded?.profile) {
+          saved(uploaded.profile);
+          return;
+        }
       }
       saved(candidate);
     } catch (e) {

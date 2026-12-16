@@ -3,15 +3,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Paperclip, Download } from "lucide-react";
 import type { Candidate } from "../pages/HR";
 import type { ReviewResult } from "../lib/hrReview";
-import { post, request, download, errorMessage } from "../lib/api";
+import { patch, post, request, download, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, useNotice } from "./ui";
 type Attachment = { id: string; name: string; size: number; resume?: boolean };
 export default function CandidateFiles({
   id,
   reviewed,
+  indexed,
 }: {
   id: string;
+  indexed: (candidate: Candidate) => void;
   reviewed: (candidate?: Candidate) => void;
 }) {
   const { t, language } = useI18n(),
@@ -30,6 +32,15 @@ export default function CandidateFiles({
     analyze(file.id);
     setError("");
     try {
+      if (!file.resume) {
+        const person = await patch<Candidate>(
+          `/hr/candidates/${id}/resume/${file.id}`,
+          {},
+        );
+        if (input.current?.closest("dialog[open]")) indexed(person);
+        await client.invalidateQueries({ queryKey: ["hr-files", id] });
+        await client.invalidateQueries({ queryKey: ["hr-candidates"] });
+      }
       const result = await post<ReviewResult>("/hr/candidates/" + id + "/ai", {
         resume_id: file.id,
       });

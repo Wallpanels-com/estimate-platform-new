@@ -1,0 +1,214 @@
+"""Deterministic, job-specific match from professional fields only."""
+import re
+from datetime import date, datetime, timezone
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.services.hr_scoring import details, normalized, points_for
+
+Weight = Annotated[int, Field(strict=True, ge=0, le=100)]
+KEYS = ('experience', 'english', 'drawings', 'us_market', 'skills')
+
+
+class Rubric(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    experience: Weight = 25
+    english: Weight = 25
+    drawings: Weight = 25
+    us_market: Weight = 25
+    skills: Weight = 0
+    years: int = Field(5, strict=True, ge=1, le=40)
+    level: Literal['B1', 'B2', 'C1'] = 'C1'
+    roles: str = Field('', max_length=400)
+    tools: str = Field('', max_length=300)
+
+    @model_validator(mode='after')
+    def check(self):
+        if sum(getattr(self,k) for k in KEYS) != 100:
+            raise ValueError('Сумма весов должна быть 100.')
+        if self.skills and not terms(self.tools):
+            raise ValueError('Укажите инструменты для оценки.')
+        return self
+
+
+def terms(value):
+    return list(dict.fromkeys(normalized(x) for x in value.split(',') if x.strip()))
+
+
+DEFAULT = Rubric().model_dump()
+INTERIOR_ROLES = ('архитектор, архітектор, architect, interior design, дизайнер интерьера, '
+                  'дизайнер інтер, project manager, проєктного менеджера, проектного менеджера, '
+                  'менеджер проект, менеджер проєкт, управління проєкт, управление проект, '
+                  'координатор проект, координатор проєкт, project coordinator')
+
+MONTH_NAMES = ('jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec')
+MONTH = r'(?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}|(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])'
+MONTH += r'|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?[ \t]+(?:19|20)\d{2}'
+NOW = r'нині|теперішній час|дотепер|сейчас|настоящее время|н\. ?в\.?|по сей день|present|now|current|сьогодні|наш час'
+DATES = re.compile(rf'(?<!\d)({MONTH})\s*(?:[-–—]|по|до|to|until)\s*({MONTH}|{NOW})(?!\w)', re.I)
+YEAR = r'(?:years?|yrs?|роки|років|рік|лет|года?)'
+MONTH_UNIT = r'(?:мес(?:яц(?:а|ев)?)?|міс(?:яц(?:ь|і|ів))?|months?)'
+
+
+def month_index(value):
+    if value[0].isalpha():
+        return int(value[-4:])*12+MONTH_NAMES.index(value[:3].lower())
+    a,b = map(int,re.split(r'[./-]',value))
+    year, month = (a,b) if a>100 else (b,a)
+    return year*12+month-1
+
+
+def ranges(text, as_of):
+    """Extract only bounded work intervals with their preceding job title."""
+    stop = as_of.year*12+as_of.month-1
+    previous = 0
+    for match in DATES.finditer(text):
+        prefix = text[previous:match.start()].strip(' \t\n·,:;|–—-')
+        role = re.split(r'[\n;|]|(?<=\.)\s+',prefix)[-1].strip()
+        previous = match.end()
+        start = month_index(match[1])
+        end = stop if not match[2][-1].isdigit() else min(stop,month_index(match[2]))
+        if start<=end and start>=stop-12*70:
+            yield role, start, end, match[0]
+
+
+def matched_role(role, labels):
+    if not labels:
+        return True
+    value = normalized(role)
+    return any(re.search(r'(?<!\w)'+re.escape(label),value) for label in labels)
+
+
+def duration(value):
+    """Explicit duration; use the lower bound for ranges, never an upper bound."""
+    a = normalized(value)
+    if a in ('нет','ні','no','0','без опыта','немає','нет опыта','досвіду немає','no experience'):
+        return 0,'exact'
+    if re.search(r'\b(?:менее|менше|до|less than|under)\s*1\s*'+YEAR,a):
+        return 0,'under'
+    bare = re.fullmatch(r'(\d{1,2})(?:\s*-\s*(\d{1,2})|\+)',a)
+    if bare and int(bare[1])<=70 and (not bare[2] or int(bare[1])<=int(bare[2])):
+        return int(bare[1])*12,'range' if bare[2] else 'minimum'
+    span = re.search(rf'\b(\d{{1,2}})\s*(?:{YEAR}\s*)?(?:-|до|to)\s*(\d{{1,2}})\s*{YEAR}\b',a)
+    if span and int(span[1])<=int(span[2])<=70:
+        return int(span[1])*12,'range'
+    if re.search(r'\b(?:до|менее|менше|under|less than)\s*\d',a):
+        return None
+    years = re.search(rf'(?<![\d.,])(\d{{1,2}})([.,]\d)?\+?\s*{YEAR}\b',a)
+    months = re.search(rf'(?<![\d.])(\d{{1,3}})\s*{MONTH_UNIT}\b',a)
+    if not years and not months:
+        return None
+    total = round(float((years[1]+(years[2] or '')).replace(',','.'))*12) if years else 0
+    total += int(months[1]) if months else 0
+    if total > 840:
+        return None
+    return total, 'minimum' if re.search(r'\+|более|понад|more than|від |от ',a) else 'exact'
+
+
+def experience(value, labels, as_of, *, questionnaire=False):
+    value = str(value)
+    spans = list(ranges(value,as_of))
+    relevant = [s for s in spans if matched_role(s[0],labels)]
+    if relevant:
+        months = set()
+        for _,start,end,_ in relevant:
+            months.update(range(start,end+1))
+        return len(months),'dates','; '.join(f'{role} {period}'.strip() for role,_,_,period in relevant)
+    # A separate declared term, e.g. "Assistant PM · 1 year 8 months", may
+    # coexist with dated employment in a different occupation. Never sum them.
+    for part in re.split(r'[;\n]|(?<=\.)\s+',value):
+        if DATES.search(part):
+            continue
+        amount = duration(part)
+        if amount is None:
+            continue
+        if labels and not questionnaire and not matched_role(part,labels) and not re.match(
+            rf'(?i)^(?:от |від |менее |до |более |понад |more than )?\d|^(?:нет|без опыта|ні|no)\b',part.strip()):
+            continue
+        return *amount, part.strip()
+    return None
+
+
+def proficiency(key,a):
+    if key == "us_market":
+        if "другие страны" in a or "інші країни" in a:
+            return 0
+        term = duration(a)
+        if term:
+            m, kind = term
+            return 25 if m >= 36 else 20 if m >= 12 else 10 if m or kind=="under" else 0
+    if key == "drawings" and a.startswith(("не читаю","не умею","не работал","не вмію","не працював")):
+        return 0
+    return points_for(key,a)
+
+
+def match_profile(answers, rubric=None, cv=None, as_of=None):
+    rules = rubric or DEFAULT
+    cv = cv or {}
+    when = as_of or datetime.now(timezone.utc)
+    cv_date = date.fromisoformat(cv['date']) if cv.get('date') else when
+    form, resume = details(answers or {}), details(cv.get('fields',{}))
+    evidence = []
+    total = known = 0
+    for key in KEYS:
+        weight = rules[key]
+        if not weight:
+            continue
+        question, value = form.get(key, ('',''))
+        cv_question, cv_value = resume.get(key, ('',''))
+        value,cv_value = str(value),str(cv_value)
+        origin, ratio, short, months = 'form', None, '', None
+        if key=='experience':
+            labels = terms(rules['roles'])
+            found = experience(cv_value,labels,cv_date) if cv_value else None
+            if found:
+                origin,question = 'cv',cv_question
+            elif value:
+                found = experience(value,labels,when,questionnaire='?' in question)
+            if found:
+                months, kind, value = found
+                ratio = min(months/(12*rules['years']),1)
+                short = kind
+        elif key=='skills':
+            wanted = terms(rules['tools'])
+            if cv_value and normalized(cv_value)==normalized(value):
+                origin = 'both'
+            if cv_value and normalized(cv_value)!=normalized(value):
+                origin = 'both' if value else 'cv'
+                value = ', '.join(filter(None,[value,cv_value]))
+            if value:
+                actual = set(filter(None,re.split(r'[,;|\n]+',value)))
+                found = [t for t in wanted if any(normalized(x)==t for x in actual)]
+                ratio = len(found)/len(wanted)
+                short = f'{len(found)}/{len(wanted)}'
+                value = ', '.join(found) or value
+        else:
+            for source, q, a in [('form',question,value),('cv',cv_question,cv_value)]:
+                if not a:
+                    continue
+                points = proficiency(key,normalized(a))
+                if points is None:
+                    continue
+                origin,question,value = source,q,a
+                if source=='form' and normalized(cv_value)==normalized(value):
+                    origin = 'both'
+                maximum = {'C1':25,'B2':20,'B1':12}[rules['level']] if key=='english' else 25
+                ratio = min(points/maximum,1)
+                if key=='english':
+                    level = re.search(r'\b([abcавс][12]\+?)',normalized(a))
+                    short = (level[1].translate(str.maketrans('авс','abc')).upper() if level else
+                             {25:'Advanced',20:'Upper-Intermediate',12:'Intermediate',0:'—'}[points])
+                else:
+                    short = str(points)
+                break
+        points = None if ratio is None else int(weight*ratio+0.5)
+        if points is not None:
+            known += 1
+            total += points
+        evidence.append(dict(criterion=key, question=question or key, answer=value or '',
+                             points=points,maximum=weight,origin=origin,short=short,months=months))
+    return {'score':total if known else None,'evidence':evidence,'coverage':known}
+
+
+def match_candidate(candidate,job):
+    return match_profile(candidate.answers,job.rubric,candidate.cv_facts,candidate.created_at)
