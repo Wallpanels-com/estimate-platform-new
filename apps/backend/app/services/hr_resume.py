@@ -56,6 +56,27 @@ async def source(db, c, v, *, read=False, selected=None, extracted=None):
     return data
 
 
+def work_periods(text):
+    # Work.ua employment dates often repeat under Education. Keep only the
+    # employment section and do not add overlapping roles or assume today's date.
+    section = re.split(r'(?i)\b(?:досвід роботи|опыт работы|work experience|employment history)\b', text, maxsplit=1)
+    if len(section)!=2:
+        return ''
+    work = re.split(r'(?im)^\s*(?:освіта|образование|education|навички|навыки|skills)\b',section[1],maxsplit=1)[0]
+    month = r'(?:0[1-9]|1[0-2])\.(?:19|20)\d{2}'
+    pattern = rf'(?i)\b(?:з|с|from)\s+({month})\s+(?:по|до|to)\s+({month}|нині|дотепер|теперішній час|настоящее время|present|now)\b'
+    periods = []
+    for m in re.finditer(pattern,work):
+        prefix = work[max(0,m.start()-100):m.start()].rstrip()
+        role = prefix.splitlines()[-1].strip() if prefix else ''
+        if not re.fullmatch(r"[\w'’ /–-]{2,84}",role) or re.search(r'\d|https?',role,re.I):
+            role = ''
+        value = (role+' · ' if role else '') + m[1] + '–' + m[2]
+        if value not in periods and len('; '.join(periods+[value]))<=500:
+            periods.append(value)
+    return '; '.join(periods)
+
+
 def extract_fields(text):
     """Return only explicitly labelled values or literal fragments. Never use generated prose."""
     fields = {}
@@ -72,6 +93,9 @@ def extract_fields(text):
     years = re.search(r'(?i)\b(?:\d{1,2}\+?\s*(?:years?|роки|років|рік|лет|года?)\s+(?:of experience|досвіду|опыта)|(?:досвід|опыт|experience)[^\d\n]{0,20}\d{1,2}\+?\s*(?:years?|роки|років|рік|лет|года?))\b', text)
     if years:
         fields.setdefault('Years of experience', years[0])
+    periods = work_periods(text)
+    if periods:
+        fields.setdefault('Years of experience',periods)
     tools = re.findall(r'(?i)\b(?:Revit|AutoCAD|ArchiCAD|SketchUp|Bluebeam|Navisworks?|Google Sheets|Salesforce|Excel|CRM|BIM|Figma|Photoshop|Blender|Python|JavaScript|TypeScript|React|SQL)\b', text)
     if tools:
         fields.setdefault('Skills', ', '.join(dict.fromkeys(tools))[:500])

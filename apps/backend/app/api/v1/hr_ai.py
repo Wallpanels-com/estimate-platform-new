@@ -77,6 +77,9 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
                 raise HTTPException(409,'Резюме изменилось.')
             enriched.pop('resume_id')
             content=await hr_ai.generate_review(enriched)
+            experience = extracted.get('Years of experience','')
+            if experience:
+                content['experience'] = experience
         else:
             content=await hr_ai.generate_review(source)
     except hr_ai.AIUnavailable as e:raise HTTPException(e.status,e.message) from None

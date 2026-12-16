@@ -38,3 +38,9 @@ assert.equal(parsed.experience, "от 1 года до 3 лет");
 assert.equal(parsed.drawings, "хорошо читаю и понимаю");
 assert.equal(parsed.english, "могу свободно общаться (b2+)");
 assert.equal(intakeNotes(record, parsed), "Портфолио: https://example.org");
+assert.equal(
+  parseIntake(
+    "Досвід роботи\nАрхітектор\nз 08.2024 по нині (1 рік)\nКоординатор\nз 01.2022 по 01.2024\nОсвіта\nз 01.2015 по 01.2021",
+  ).experience,
+  "Архітектор · 08.2024–нині; Координатор · 01.2022–01.2024",
+);

@@ -68,6 +68,12 @@ class IntakeTest(unittest.TestCase):
         self.assertEqual(text,'Hi!')
         self.assertEqual(files,[{'name':'.._cv.pdf','size':20,'key':'a'}])
 
+    def test_work_dates_not_a_guessed_total(self):
+        facts = hr_resume.extract_fields("Досвід роботи\nАрхітектор\nз 08.2024 по нині (1 рік)\n"
+            "Координатор\nз 01.2022 по 01.2024\nОсвіта\nз 01.2015 по 01.2021")
+        self.assertEqual(facts['Years of experience'],'Архітектор · 08.2024–нині; Координатор · 01.2022–01.2024')
+        self.assertNotIn('Years of experience',hr_resume.extract_fields('Освіта\nз 01.2020 по 03.2024'))
+
     def test_cv(self):
         from reportlab.pdfgen.canvas import Canvas
         with TemporaryDirectory() as directory:

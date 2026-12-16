@@ -62,6 +62,11 @@ export function parseIntake(text: string) {
       /(?:англ[а-яії.]*|english)(?:\s+(?:язык|мова|level))?\s*[:—–-]?\s*\(?([cс][12]|[bв][12]\+?|[aа][12]|advanced|upper[ -]intermediate|intermediate|fluent|просунутий|продвинутый|вільно|свободно)/i,
     )?.[1] ||
     "";
+  const employment = (
+    text.split(
+      /(?:досвід роботи|опыт работы|work experience|employment history)/i,
+    )[1] ?? text
+  ).split(/^\s*(?:освіта|образование|education|навички|навыки|skills)/im)[0];
   const experience =
     question(/сколько лет.*(?:опыта|работаете)|скільки років.*досвід/i) ||
     text.match(
@@ -74,11 +79,11 @@ export function parseIntake(text: string) {
       /(?:досвід|опыт|experience)[^\d\n]{0,24}(\d{1,2}\+?\s*(?:років|роки|рік|лет|года?|years?))/i,
     )?.[1] ||
     [
-      ...text.matchAll(
-        /([\p{L}'’-]{1,45}(?:[ \t]+[\p{L}'’-]{1,45}){0,3})\s+(?:з|с|from)\s+(\d\d\.\d{4})\s+(?:по|до|to)\s+(\d\d\.\d{4})/giu,
+      ...employment.matchAll(
+        /([\p{L}'’-]{1,45}(?:[ \t]+[\p{L}'’-]{1,45}){0,7})\s+(?:з|с|from)\s+(\d\d\.\d{4})\s+(?:по|до|to)\s+(\d\d\.\d{4}|нині|дотепер|теперішній час|настоящее время|present|now)/giu,
       ),
     ]
-      .slice(0, 2)
+      .slice(0, 12)
       .map(
         (m) =>
           m[1].replace(/^Досвід роботи |^Опыт работы /i, "") +
@@ -87,7 +92,8 @@ export function parseIntake(text: string) {
           "–" +
           m[3],
       )
-      .join(", ");
+      .filter((_, i, rows) => rows.slice(0, i + 1).join("; ").length <= 500)
+      .join("; ");
   const skills =
     pick(
       /^(?:навыки|навички|skills|інструменти|инструменты)\s*[:—-]\s*(.{1,500})$/i,
