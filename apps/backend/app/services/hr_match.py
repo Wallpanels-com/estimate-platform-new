@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.services.hr_scoring import details, normalized, points_for
+from app.services.hr_evidence import pasted_fields, drawing_evidence
 
 Weight = Annotated[int, Field(strict=True, ge=0, le=100)]
 KEYS = ('experience', 'english', 'drawings', 'us_market', 'skills')
@@ -36,10 +37,13 @@ def terms(value):
 
 
 DEFAULT = Rubric().model_dump()
-INTERIOR_ROLES = ('архитектор, архітектор, architect, interior design, дизайнер интерьера, '
+ORIGINAL_INTERIOR_ROLES = ('архитектор, архітектор, architect, interior design, дизайнер интерьера, '
                   'дизайнер інтер, project manager, проєктного менеджера, проектного менеджера, '
                   'менеджер проект, менеджер проєкт, управління проєкт, управление проект, '
                   'координатор проект, координатор проєкт, project coordinator')
+
+INTERIOR_ROLES = (ORIGINAL_INTERIOR_ROLES + ', проєктний менеджер, проектный менеджер, '
+                  'координатор бригад, crew coordinator')
 
 MONTH_NAMES = ('jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec')
 MONTH = r'(?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}|(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])'
@@ -68,6 +72,12 @@ def ranges(text, as_of):
         previous = match.end()
         start = month_index(match[1])
         end = stop if not match[2][-1].isdigit() else min(stop,month_index(match[2]))
+        # Work.ua sometimes names both boundary months but reports a shorter
+        # duration. Respect the stated duration, never extend the date interval.
+        stated = re.match(r'[ \t]*\(([^()\n]{1,45})\)',text[match.end():])
+        term = duration(stated[1]) if stated else None
+        if term and term[1]=='exact' and term[0] and match[2][-1].isdigit():
+            end = min(end,start+term[0]-1)
         if start<=end and start>=stop-12*70:
             yield role, start, end, match[0]
 
@@ -142,55 +152,85 @@ def proficiency(key,a):
     return points_for(key,a)
 
 
+def employment(sources,labels):
+    # Use dates from every source. Deduplicate a repeated period before merging
+    # overlaps. A summary duration is a fallback, never an additional role.
+    months, origins, seen, evidence = set(), [], set(), []
+    for origin,q,a,when in sources:
+        for role,start,end,period in ranges(a,when):
+            if not matched_role(role,labels):
+                continue
+            identity = (start,normalized(period))
+            if identity in seen:
+                continue
+            seen.add(identity)
+            new = set(range(start,end+1))-months
+            if new:
+                months.update(new)
+                origins.append(origin)
+                evidence.append(f'{role} {period}'.strip())
+    if months:
+        origin = 'both' if 'cv' in origins and len(set(origins))>1 else origins[0]
+        return origin, 'Years of experience', (len(months),'dates','; '.join(evidence))
+    for origin,q,a,when in sources:
+        if a:
+            result = experience(a,labels,when,questionnaire='?' in q)
+            if result:
+                return origin,q,result
+    return 'form','experience',None
+
+
 def match_profile(answers, rubric=None, cv=None, as_of=None):
     rules = rubric or DEFAULT
     cv = cv or {}
     when = as_of or datetime.now(timezone.utc)
     cv_date = date.fromisoformat(cv['date']) if cv.get('date') else when
-    form, resume = details(answers or {}), details(cv.get('fields',{}))
+    form = details(answers or {})
+    pasted = details(pasted_fields(answers or {}))
+    resume = details(cv.get('fields',{}))
     evidence = []
     total = known = 0
     for key in KEYS:
         weight = rules[key]
         if not weight:
             continue
-        question, value = form.get(key, ('',''))
-        cv_question, cv_value = resume.get(key, ('',''))
-        value,cv_value = str(value),str(cv_value)
-        origin, ratio, short, months = 'form', None, '', None
+        sources = []
+        for label,fields,stamp in [('form',form,when),('text',pasted,when),('cv',resume,cv_date)]:
+            q,a = fields.get(key,('',''))
+            sources.append((label,q,str(a),stamp))
+        origin, question, value, _ = sources[0]
+        ratio, short, months = None, '', None
         if key=='experience':
-            labels = terms(rules['roles'])
-            found = experience(cv_value,labels,cv_date) if cv_value else None
+            origin,question,found = employment([sources[2],sources[1],sources[0]],terms(rules['roles']))
             if found:
-                origin,question = 'cv',cv_question
-            elif value:
-                found = experience(value,labels,when,questionnaire='?' in question)
-            if found:
-                months, kind, value = found
+                months, short, value = found
                 ratio = min(months/(12*rules['years']),1)
-                short = kind
         elif key=='skills':
             wanted = terms(rules['tools'])
-            if cv_value and normalized(cv_value)==normalized(value):
-                origin = 'both'
-            if cv_value and normalized(cv_value)!=normalized(value):
-                origin = 'both' if value else 'cv'
-                value = ', '.join(filter(None,[value,cv_value]))
-            if value:
-                actual = set(filter(None,re.split(r'[,;|\n]+',value)))
-                found = [t for t in wanted if any(normalized(x)==t for x in actual)]
+            actual = {}
+            for label,q,a,_ in sources:
+                for token in re.split(r'[,;|\n]+',a):
+                    if normalized(token):
+                        actual.setdefault(normalized(token),label)
+            if actual:
+                found = [t for t in wanted if t in actual]
                 ratio = len(found)/len(wanted)
                 short = f'{len(found)}/{len(wanted)}'
-                value = ', '.join(found) or value
+                value = ', '.join(found)
+                labels = set(actual[t] for t in found or actual)
+                origin = 'both' if 'cv' in labels and len(labels)>1 else sorted(labels)[0]
         else:
-            for source, q, a in [('form',question,value),('cv',cv_question,cv_value)]:
+            practice = None
+            for source, q, a, _ in sources:
                 if not a:
                     continue
                 points = proficiency(key,normalized(a))
                 if points is None:
+                    if key=='drawings' and drawing_evidence(a):
+                        practice = (source,q,a)
                     continue
                 origin,question,value = source,q,a
-                if source=='form' and normalized(cv_value)==normalized(value):
+                if source=='form' and normalized(sources[2][2])==normalized(value):
                     origin = 'both'
                 maximum = {'C1':25,'B2':20,'B1':12}[rules['level']] if key=='english' else 25
                 ratio = min(points/maximum,1)
@@ -201,6 +241,9 @@ def match_profile(answers, rubric=None, cv=None, as_of=None):
                 else:
                     short = str(points)
                 break
+            if ratio is None and practice:
+                origin,question,value = practice
+                short,ratio = 'practice',12/25
         points = None if ratio is None else int(weight*ratio+0.5)
         if points is not None:
             known += 1

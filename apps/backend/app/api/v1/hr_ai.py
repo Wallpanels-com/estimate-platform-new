@@ -78,9 +78,6 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
                 raise HTTPException(409,'Резюме изменилось.')
             enriched.pop('resume_id')
             content=await hr_ai.generate_review(enriched)
-            experience = extracted.get('Years of experience','')
-            if experience:
-                content['experience'] = experience
         else:
             content=await hr_ai.generate_review(source)
     except hr_ai.AIUnavailable as e:raise HTTPException(e.status,e.message) from None
@@ -114,8 +111,9 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
     if review:
         if review.content.get('message_draft_en'):
             content['message_draft_en']=review.content['message_draft_en']
-        edited=review.message_draft!=review.content.get('message_uk')
-        if not edited:review.message_draft=message
+        # A review must not replace a previous outreach draft or its translation.
+        if review.content.get('message_uk'):
+            content['message_uk']=review.content['message_uk']
         review.content=content;review.source_hash=source_hash;review.model=settings.HR_AI_MODEL
         review.created_by=user.name or user.email;review.created_at=now;review.updated_at=now
     else:

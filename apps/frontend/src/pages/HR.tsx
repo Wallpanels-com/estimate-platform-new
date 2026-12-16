@@ -134,7 +134,7 @@ export type Candidate = {
     points: number | null;
     short?: string;
     months?: number | null;
-    origin?: "cv" | "form" | "both";
+    origin?: "cv" | "form" | "both" | "text";
     maximum: number;
   }[];
 };

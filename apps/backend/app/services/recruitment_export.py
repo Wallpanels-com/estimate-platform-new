@@ -53,6 +53,9 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None):
         breakdown = {e['criterion']:e for e in profile['evidence']}
         period = breakdown.get('experience',{})
         fields = details((facts or {}).get('fields',{})) | details(row.answers or {})
+        for key,item in breakdown.items():
+            if item['points'] is not None and item['answer'] and item['origin'] in ('cv','text','both'):
+                fields[key] = item['question'],item['answer']
         notes = [row.notes] if row.notes else []
         for label, answer in (row.answers or {}).items():
             if (answer and not criterion(label) and label != 'Исходная анкета'

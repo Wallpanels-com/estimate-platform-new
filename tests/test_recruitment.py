@@ -185,6 +185,42 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(profile['score'],47)
                 self.assertEqual(profile['evidence'][0]['origin'],'cv')
 
+    async def test_evidence_migration_all_rows_and_idempotence(self):
+        from importlib.util import spec_from_file_location,module_from_spec
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from app.services.hr_match import DEFAULT, ORIGINAL_INTERIOR_ROLES
+        path=Path('apps/backend/alembic/versions/0038_application_evidence.py')
+        spec=spec_from_file_location('score_migration',path)
+        migration=module_from_spec(spec)
+        spec.loader.exec_module(migration)
+
+        def run(connection):
+            with Operations.context(MigrationContext.configure(connection)):
+                migration.upgrade()
+
+        async with self.db.begin() as db:
+            custom=DEFAULT|{'roles':'Manager'}
+            job=Vacancy(id=feed.VACANCY,name='Interior',rubric=DEFAULT|{'roles':ORIGINAL_INTERIOR_ROLES})
+            other=Vacancy(name='Other',archived=True,rubric=custom)
+            db.add_all([job,other])
+            await db.flush()
+            a=Candidate(vacancy_id=job.id,name='Sample',status='contacted',score=0,fingerprint='qa',
+                        answers={'Исходная анкета':'Робота з кресленнями.'})
+            b=Candidate(vacancy_id=other.id,name='Sample',hidden=True,score=99,fingerprint='qa',answers={})
+            db.add_all([a,b])
+            await db.flush()
+            before=a.updated_at,a.version,a.answers,a.status
+            for _ in range(2):
+                await (await db.connection()).run_sync(run)
+                for row in [a,b,other,job]:
+                    await db.refresh(row)
+                self.assertEqual((a.score,b.score),(12,None))
+                self.assertEqual(before,(a.updated_at,a.version,a.answers,a.status))
+                self.assertTrue(b.hidden and other.archived)
+                self.assertEqual(custom,other.rubric)
+                self.assertIn('координатор бригад',job.rubric['roles'])
+
     async def test_choose_existing_resume_only_from_same_profile(self):
         from app.api.v1 import hr_ai as ai
         from tempfile import TemporaryDirectory
@@ -196,7 +232,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 job=Vacancy(name='Test role')
                 db.add(job)
                 await db.flush()
-                person=Candidate(name='QA',vacancy_id=job.id,source='Manual',fingerprint='1',answers={'English level':'B2'},status='contacted')
+                person=Candidate(name='QA',vacancy_id=job.id,source='Manual',fingerprint='1',answers={'English level':'B2','Исходная анкета':'Робота з кресленнями.'},status='contacted')
                 other=Candidate(name='QA2',vacancy_id=job.id,fingerprint='2')
                 db.add_all([person,other])
                 await db.flush()
@@ -217,6 +253,11 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(response['review']['resume'])
                 await ai.generate(person.id,req,db,actor)
                 self.assertEqual(fake.await_count,1)
+                evidence=fake.await_args.args[0]['answers']
+                self.assertIn('B2',evidence.values())
+                self.assertIn('Робота з кресленнями.',evidence.values())
+                self.assertTrue(any(k.startswith('CV ·') for k in evidence))
+                self.assertEqual(response['profile']['score'],57)
 
     async def test_fetch_sync(self):
         from datetime import datetime,timezone

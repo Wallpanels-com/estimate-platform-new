@@ -41,7 +41,7 @@ class MatchTests(unittest.TestCase):
         a=match_profile({"Опыт":"Асистент проєктного менеджера · 1 рік 8 місяців. Координація бригад · 08.2023–12.2024.",
                          "English level":"просунутий","Technical drawings":"Робота з кресленнями та документацією"},
                         DEFAULT|{"roles":INTERIOR_ROLES})
-        self.assertEqual((a["score"],a["coverage"]),(33,2))
+        self.assertEqual((a["score"],a["coverage"]),(45,3))
 
     def test_weights_english_tools_and_us(self):
         r=Rubric(english=50,experience=0,drawings=0,us_market=20,skills=30,level="B2",tools="CAD, Revit, Excel").model_dump()
@@ -57,3 +57,33 @@ class MatchTests(unittest.TestCase):
                         dict(age=10),dict(drawings=0,skills=25,tools=" , ")]:
             with self.assertRaises(ValueError):
                 Rubric(**invalid)
+
+    def test_pasted_work_history_is_not_added_to_a_duplicate_cv_or_summary(self):
+        original = ("Years of experience: Досвід роботи\n"
+                    "Проєктний менеджер\nз 11.2025 по 11.2026 (1 рік)\u2028Робота з кресленнями, документами.\n"
+                    "Проєктний менеджер\nз 01.2025 по 08.2025 (8 місяців)\n"
+                    "Польовий координатор бригад відбудови\nз 08.2023 по 12.2024 (1 рік 5 місяців)\n"
+                    "Sales Agent\nз 01.2021 по 07.2023\nEnglish level: просунутий\nUS market: -\nTechnical drawings: +")
+        answers = {'Исходная анкета':original, 'Years of experience':'1 рік 8 місяців'}
+        for cv in (None, {'fields':{'Years of experience':'Проєктний менеджер 01.2025–08.2025'}}):
+            profile = match_profile(answers, DEFAULT|{'roles':INTERIOR_ROLES},cv,date(2026,12,16))
+            self.assertEqual(profile['score'],52)
+            self.assertEqual(profile['coverage'],3)
+            self.assertEqual(profile['evidence'][0]['months'],37)
+            self.assertEqual(profile['evidence'][2]['short'],'practice')
+            self.assertEqual([e['points'] for e in profile['evidence']],[15,25,12,None])
+
+    def test_dont_infer_skills_or_work_from_interests_and_missing_values(self):
+        for raw in ('Хочу працювати з кресленнями', 'Без досвіду роботи з кресленнями',
+                    'Technical drawings: +', 'Працювала у Revit', 'US market: -','USA','Can you read drawings?'):
+            self.assertIsNone(match_profile({'Исходная анкета':raw})['score'],raw)
+        result=match_profile({'Technical drawings':'не читаю','Исходная анкета':'Працювала з кресленнями'})
+        self.assertEqual(result['score'],0)
+        self.assertEqual(result['coverage'],1)
+
+    def test_combine_three_sources(self):
+        answers={'English level':'B2','Исходная анкета':'Работала с чертежами. 2 years working with US clients.'}
+        cv={'fields':{'Years of experience':'Architect 01/2020 - 12/2022'}}
+        result=match_profile(answers,DEFAULT,cv)
+        self.assertEqual([row['origin'] for row in result['evidence']],['cv','form','text','text'])
+        self.assertEqual(result['score'],15+20+12+20)

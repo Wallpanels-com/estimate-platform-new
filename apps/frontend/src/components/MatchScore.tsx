@@ -194,6 +194,8 @@ function fact(e: Item, ru: boolean) {
           : e.short)
       );
     case "drawings":
+      if (e.short === "practice")
+        return ru ? "Работа с чертежами" : "Worked with drawings";
       return ru
         ? ["Чертежи — нет", "Чертежи базово", "Чертежи уверенно"][
             n === 25 ? 2 : n ? 1 : 0
@@ -268,17 +270,21 @@ export function ScoreDetail({ candidate: c }: { candidate: Candidate }) {
                 : "Unknown"
               : [
                   fact(e, ru) || e.answer,
-                  e.origin === "cv"
+                  e.origin === "text"
                     ? ru
-                      ? "Резюме"
-                      : "CV"
-                    : e.origin === "both"
+                      ? "Исходный текст"
+                      : "Original text"
+                    : e.origin === "cv"
                       ? ru
-                        ? "Анкета и резюме"
-                        : "Form and CV"
-                      : ru
-                        ? "Анкета"
-                        : "Form",
+                        ? "Резюме"
+                        : "CV"
+                      : e.origin === "both"
+                        ? ru
+                          ? "Анкета и резюме"
+                          : "Form and CV"
+                        : ru
+                          ? "Анкета"
+                          : "Form",
                 ].join(" · ")}
           </span>
           <b>
