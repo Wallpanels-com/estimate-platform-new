@@ -16,13 +16,27 @@ export default function PMRefresh({ refresh }: { refresh: () => void }) {
       const payload = new FormData();
       payload.append("file", file);
       const submit = (confirm: boolean) =>
-        request<{ rows: number; added: number }>(
-          "/hr/recruitment/pm-2026?confirm=" + confirm,
-          { method: "POST", body: payload },
-        );
+        request<{
+          rows: number;
+          added: number;
+          numbers: number[];
+          changed: number[];
+        }>("/hr/recruitment/pm-2026?confirm=" + confirm, {
+          method: "POST",
+          body: payload,
+        });
       const preview = await submit(false);
+      const kept = preview.changed.length
+        ? (ru
+            ? " Сохранены карточки с отличиями в строках "
+            : " Existing profiles preserved for changed rows ") +
+          preview.changed.join(", ")
+        : "";
       if (!preview.added) {
-        notify(ru ? "Все записи уже в Estimate" : "All rows already imported");
+        notify(
+          (ru ? "Все записи уже в Estimate." : "All rows already imported.") +
+            kept,
+        );
         return;
       }
       if (
@@ -32,7 +46,9 @@ export default function PMRefresh({ refresh }: { refresh: () => void }) {
                 preview.rows +
                 " записей. Добавить " +
                 preview.added +
-                " новых без изменения существующих?"
+                " новых без изменения существующих? Строки " +
+                preview.numbers.slice(0, 20).join(", ") +
+                kept
             : "PM 2026. Append " +
                 preview.added +
                 " new records without editing existing ones?",

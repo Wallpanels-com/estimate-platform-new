@@ -29,6 +29,17 @@ class IntakeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             hr_pm.parse_pm([['Дата','Телефон']])
 
+    def test_contact_update_and_shifted_pm_rows(self):
+        header=['дата','источник','Столбец 2','Столбец 3','Столбец 4','статус']
+        old=['01.02.2026','джини','Test Person','+380 00 000 00 00','@test_test','Ответ']
+        a=hr_pm.parse_pm([header,old])[0]
+        records=[(a['fingerprint'],a['name'],a['answers'],a['source'])]
+        new=old[:4]+['@updated']
+        self.assertEqual(hr_pm.compare(hr_pm.parse_pm([header,new]),records),([], [2]))
+        additions,kept=hr_pm.compare(hr_pm.parse_pm([header,new,old]),records)
+        self.assertEqual(len(additions),1)
+        self.assertEqual(kept,[])
+
     def test_message_identity_and_thread(self):
         when=datetime.now(timezone.utc)
         def msg(sender,ref):

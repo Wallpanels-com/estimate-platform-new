@@ -157,19 +157,45 @@ def row_key(name, fields):
             normalized(fields.get('Контакт')),normalized(fields.get('Telegram / email')))
 
 
-async def additions(db,items):
-    records=await db.execute(select(Candidate.fingerprint,Candidate.name,Candidate.answers)
-        .where(Candidate.vacancy_id==JOB,Candidate.source.startswith(URL+'&range=')))
-    seen=set()
-    keys=set()
-    for fingerprint,name,fields in records:
+def compare(items,records):
+    # Editable cells are not stable IDs. Reconcile exact records before checking
+    # the row position, so an insertion never hides a shifted application.
+    seen = set()
+    keys = set()
+    by_url = {}
+    for fingerprint,name,fields,url in records:
         seen.add(fingerprint)
-        keys.add(row_key(name,fields))
-    pending=[]
+        key = row_key(name,fields)
+        keys.add(key)
+        by_url[url] = (key,fingerprint)
+    pending = []
+    changed = []
+    matched = set()
     for item in items:
-        key=row_key(item['name'],item['answers'])
-        if item['fingerprint'] not in seen and key not in keys:
-            pending.append(item)
-            seen.add(item['fingerprint'])
-            keys.add(key)
-    return pending
+        key = row_key(item['name'],item['answers'])
+        if item['fingerprint'] in seen or key in keys:
+            matched.add(key)
+            continue
+        pending.append(item)
+        seen.add(item['fingerprint'])
+        keys.add(key)
+    additions = []
+    for item in pending:
+        url = item['source']
+        key = row_key(item['name'],item['answers'])
+        if url in by_url and by_url[url][0] not in matched:
+            prior = by_url[url][0]
+            contact = any(a and len(a)>=4 and a==b for a,b in zip(key[2:],prior[2:]))
+            same_name = key[1] and key[1]==prior[1]
+            if (key[0] and key[0]==prior[0] and (same_name or contact)) or (contact and same_name):
+                changed.append(int(url.rsplit('=A',1)[1]))
+                continue
+        additions.append(item)
+    return additions,changed
+
+
+async def additions(db,items,*,preview=False):
+    records=await db.execute(select(Candidate.fingerprint,Candidate.name,Candidate.answers,Candidate.source)
+        .where(Candidate.vacancy_id==JOB,Candidate.source.startswith(URL+'&range=')))
+    fresh,changed=compare(items,records)
+    return (fresh,changed) if preview else fresh

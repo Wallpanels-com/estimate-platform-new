@@ -404,10 +404,11 @@ async def reconcile_pm(file:UploadFile, confirm:bool=False,user=Depends(get_curr
         raise HTTPException(422,'Проверьте файл Excel, лист «2026» и заголовки столбцов ПМ.') from None
     finally:
         await file.close()
-    fresh = await hr_pm.additions(db,rows)
+    fresh,changed = await hr_pm.additions(db,rows,preview=True)
     if not rows or len(fresh)==len(rows):
         raise HTTPException(409,'Нет совпадений с реестром ПМ. Проверьте файл.')
     if not confirm:
-        return {'rows':len(rows),'added':len(fresh)}
-    count=await hr_pm.append_pm(db,fresh)
+        return {'rows':len(rows),'added':len(fresh),'changed':changed,
+                'numbers':[int(r['source'].rsplit('=A',1)[1]) for r in fresh]}
+    count=await hr_pm.append_pm(db,rows)
     return {'rows':len(rows),'added':count}
