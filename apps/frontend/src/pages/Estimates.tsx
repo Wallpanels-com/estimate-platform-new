@@ -326,7 +326,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               {showManagers && !!managers.data?.length && (
                 <div
                   className={
-                    managers.data.length > 6
+                    managers.data.length > 8
                       ? "register-people many-managers"
                       : "register-people"
                   }

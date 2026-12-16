@@ -106,6 +106,20 @@ class PageAccess(IsolatedAsyncioTestCase):
 
 
 class EstimateRoles(IsolatedAsyncioTestCase):
+    def test_historical_filters_do_not_grant_access_or_duplicate_creators(self):
+        from app.api.v1.estimates import author_filters
+        mary, kate, anton = [user(['estimates']) for _ in range(3)]
+        for person, name in [(mary, 'Mary Razumna'), (kate, 'Katherina Ostroglo'), (anton, 'Anthony Kosariev')]:
+            person.name, person.estimate_slot, person.estimate_mode = name, None, 'view'
+        anton.estimate_mode = 'create'
+        for mode in ('view', 'create'):
+            mary.estimate_mode = mode
+            filters = author_filters([mary, kate, anton])
+            self.assertCountEqual([a.name for a in filters], ['Mary Razumna', 'Anthony Kosariev', 'Anthony Philipson'])
+            self.assertEqual(next(a for a in filters if a.name == mary.name).portrait_name, 'Razumna Mariia')
+            self.assertIsNone(next(a for a in filters if a.name == 'Anthony Philipson').portrait_name)
+            self.assertEqual(access.estimate_mode(mary), mode)
+
     async def test_viewer_reads_but_cannot_write_or_generate_exports(self):
         person = user(['estimates', 'quick_estimate', 'trash', 'sales_control'])
         person.estimate_mode = 'view'

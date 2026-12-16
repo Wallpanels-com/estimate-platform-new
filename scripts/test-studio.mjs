@@ -87,6 +87,8 @@ try {
             "Jane May",
             "John King",
             "New Manager",
+            "Mary Razumna",
+            "Anthony Philipson",
           ].map((name, i) => ({ id: String(i), name })),
         );
       if (path === "/estimates/managers/photos") return respond({});
@@ -112,10 +114,10 @@ try {
         const names = [
           "Alex Vega",
           "Dana Lee",
-          "Kim Park",
+          "Mary Razumna",
           "Paul Hill",
           "Jane May",
-          "Ann Ray",
+          "Anthony Philipson",
           "Chris Allen",
           "John King",
         ];
@@ -195,7 +197,52 @@ try {
     assert.equal(await avatar("Alex Vega").locator("small").innerText(), "2");
     assert.equal(await avatar("Dana Lee").locator("small").innerText(), "1");
     assert.equal(await page.locator(".studio-all-people").count(), 0);
-    assert.equal(await page.locator(".person-filter").count(), 6);
+    assert.equal(await page.locator(".person-filter").count(), 8);
+    assert.equal(
+      await avatar("Anthony Philipson").locator("b").innerText(),
+      "AP",
+    );
+    for (const viewport of width === 1440
+      ? [1100, 1321, 1440]
+      : [320, 601, 768, 390]) {
+      await page.setViewportSize({ width: viewport, height: 920 });
+      const overlapping = await page.evaluate(() => {
+        const boxes = Array.from(
+          document.querySelectorAll(
+            ".register-people button,.register-toolbar > .search-field",
+          ),
+          (el) => el.getBoundingClientRect(),
+        );
+        return boxes.some(
+          (a, i) =>
+            a.left < 0 ||
+            a.right > innerWidth ||
+            boxes
+              .slice(i + 1)
+              .some(
+                (b) =>
+                  a.left < b.right &&
+                  b.left < a.right &&
+                  a.top < b.bottom &&
+                  b.top < a.bottom,
+              ),
+        );
+      });
+      assert.equal(
+        overlapping,
+        false,
+        `Manager filters overlap at ${viewport}px`,
+      );
+    }
+    for (const name of ["Mary Razumna", "Anthony Philipson"]) {
+      await avatar(name).click();
+      await page.waitForSelector(
+        `.person-filter[aria-label="${name}"][aria-pressed="true"]`,
+      );
+      assert.deepEqual(await authors(1), [name]);
+    }
+    await el(".people-reset").click();
+    await authors(10);
     assert.equal(await avatar("New Manager").locator("small").innerText(), "0");
     assert.equal(
       await page.evaluate(

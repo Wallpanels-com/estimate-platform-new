@@ -2,7 +2,7 @@ from fastapi import Response, APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete as sa_delete, func
 from sqlalchemy.orm import selectinload
-from typing import List, Literal
+from typing import List, Literal, NamedTuple
 import uuid
 from datetime import datetime, timezone, timedelta
 
@@ -188,22 +188,56 @@ async def create_estimate(
     return await load_estimate(est.id, current_user, db)
 
 
-async def manager_accounts(db):
+class AuthorFilter(NamedTuple):
+    key: str
+    name: str
+    login: str
+    portrait_name: str | None
+
+
+# These are labels stored on past estimates. Pinning a label must never grant
+# write access or require creating an account for a former author.
+PINNED_AUTHORS = {
+    'Mary Razumna': 'Razumna Mariia',
+    'Anthony Philipson': None,
+}
+
+
+def author_filters(accounts):
+    creators = sorted(
+        (u for u in accounts if u.name and estimate_mode(u) == 'create'),
+        key=lambda u: (6 if is_access_manager(u) else u.estimate_slot or 7, u.name.casefold(), str(u.id)),
+    )
+    # Portrait aliases are for display only. A None value keeps initials.
+    portraits = {1: 'Anna Volunets', 2: 'Daniela Kuts', 3: 'Giorgobiani Irakli',
+                 4: None, 5: 'Anton Kosariev'}
+    by_name = {}
+    for u in creators:
+        portrait = 'Dmytro Vorobiov' if is_access_manager(u) else portraits.get(u.estimate_slot, u.name)
+        by_name.setdefault(u.name, AuthorFilter(str(u.id), u.name, u.email, PINNED_AUTHORS.get(u.name, portrait)))
+    for name, portrait in PINNED_AUTHORS.items():
+        if name in by_name:
+            continue
+        account = next((u for u in accounts if u.name == name), None)
+        key = str(account.id) if account else 'author:' + name
+        by_name[name] = AuthorFilter(key, name, account.email if account else key, portrait)
+    return list(by_name.values())
+
+
+async def manager_filters(db):
     from sqlalchemy.orm import load_only
     accounts = await db.scalars(select(User).options(load_only(
         User.id, User.email, User.name, User.is_active, User.deleted_at, User.page_access,
         User.estimate_mode, User.estimate_slot
     )).where(User.is_active.is_(True), User.deleted_at.is_(None)))
-    creators = [u for u in accounts if u.name and estimate_mode(u) == 'create']
-    return sorted(creators, key=lambda u: (6 if is_access_manager(u) else u.estimate_slot or 7,
-                                           u.name.casefold(), str(u.id)))
+    return author_filters(list(accounts))
 
 
 @router.get("/managers")
 async def estimate_managers(response: Response, db: AsyncSession = Depends(get_db),
                             current_user: User = Depends(get_current_user)):
     response.headers['Cache-Control'] = 'private, no-store'
-    return [{'id': str(u.id), 'name': u.name} for u in await manager_accounts(db)]
+    return [{'id': author.key, 'name': author.name} for author in await manager_filters(db)]
 
 
 @router.get("/managers/photos")
@@ -214,12 +248,7 @@ async def manager_photos(response: Response, db: AsyncSession = Depends(get_db),
     from app.services.hr_avatars import colleague_photos
 
     response.headers['Cache-Control'] = 'private, no-store'
-    # Display aliases only. Never use a portrait match to grant access.
-    aliases = {1: 'Anna Volunets', 2: 'Daniela Kuts', 3: 'Giorgobiani Irakli',
-               5: 'Anton Kosariev'}
-    managers = await manager_accounts(db)
-    contacts = [(u.id, u.email, 'Dmytro Vorobiov' if is_access_manager(u) else aliases.get(u.estimate_slot, u.name))
-                for u in managers if u.estimate_slot != 4]  # initials only by request
+    contacts = [(a.key, a.login, a.portrait_name) for a in await manager_filters(db) if a.portrait_name]
     handles = await run_in_threadpool(colleague_handles, contacts)
     return await colleague_photos(handles)
 

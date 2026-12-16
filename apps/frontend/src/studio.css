@@ -4223,6 +4223,10 @@ body[data-portal-design="studio"] {
     > .search-field {
     max-width: min(31%, calc(50% - 250px));
   }
+  body[data-portal-design="studio"] .main-page .estimate-register:not(.trash-register)
+    .register-toolbar:has(.person-filter:nth-child(8)) > .search-field {
+    max-width: min(31%, calc(50% - 325px));
+  }
 }
 @media (max-width: 1320px) {
   body[data-portal-design="studio"] .register-people .people-long {
@@ -5587,6 +5591,23 @@ body[data-portal-design="studio"] {
     object-fit: cover;
     border-radius: 50%;
     pointer-events: none;
+  }
+  @media (max-width: 600px) {
+    .main-page .estimate-register .register-toolbar:has(.person-filter:nth-child(8)) {
+      flex-wrap: wrap;
+      .register-people {
+        display: grid;
+        grid-template-columns: repeat(4, 44px);
+        justify-items: center;
+        row-gap: 14px;
+        flex: 1 0 100%;
+        order: 0;
+      }
+      .register-people button.people-reset {
+        grid-column: 1 / -1;
+        .people-long { display: inline; }
+      }
+    }
   }
   .register-toolbar:has(.many-managers) {
     flex-wrap: wrap;
