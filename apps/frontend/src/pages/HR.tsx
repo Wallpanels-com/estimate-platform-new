@@ -126,6 +126,29 @@ export type Candidate = {
     maximum: number;
   }[];
 };
+// A position or work period can be displayed without assigning points for duration.
+function skillPreview(c: Candidate) {
+  const fields = c.evidence.map(({ criterion, answer }) => ({
+    criterion,
+    answer,
+  }));
+  for (const [criterion, label] of [
+    ["english", "English level"],
+    ["experience", "Years of experience"],
+  ]) {
+    const answer = c.answers[label]?.trim();
+    if (
+      answer &&
+      !/^(?:[-–—]|n\/a)$/i.test(answer) &&
+      !fields.some((f) => f.criterion === criterion)
+    )
+      fields.push({ criterion, answer });
+  }
+  const order = ["english", "experience", "us_market", "drawings"];
+  return fields
+    .sort((a, b) => order.indexOf(a.criterion) - order.indexOf(b.criterion))
+    .slice(0, 2);
+}
 type Results = {
   items: Candidate[];
   page: number;
@@ -432,7 +455,7 @@ function Board({
       candidate_ids: (query.data?.items || []).map((c) => c.id),
     },
     (query.data?.items || []).flatMap((c) =>
-      c.evidence.slice(0, 2).map((e) => e.answer),
+      skillPreview(c).map((e) => e.answer),
     ),
     !workspace,
   );
@@ -1208,7 +1231,7 @@ function Board({
                                     ? t("Not scored")
                                     : `${c.score}/100`}
                                 </strong>
-                                {c.evidence.slice(0, 2).map((e) => (
+                                {skillPreview(c).map((e) => (
                                   <span key={e.criterion}>
                                     {t(criteria[e.criterion] || e.criterion)}:{" "}
                                     {skillsText.translating
@@ -1221,15 +1244,12 @@ function Board({
                                         (e.answer.length > 120 ? "…" : "")}
                                   </span>
                                 ))}
-                                {!c.evidence.length && (
-                                  <span>
-                                    {(
-                                      c.answers["Years of experience"] ||
-                                      c.answers.Skills ||
-                                      ""
-                                    ).slice(0, 120)}
-                                  </span>
-                                )}
+                                {!skillPreview(c).length &&
+                                  c.answers.Skills && (
+                                    <span>
+                                      {c.answers.Skills.slice(0, 120)}
+                                    </span>
+                                  )}
                               </div>
                             </td>
                             <td>
