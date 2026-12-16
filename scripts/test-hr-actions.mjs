@@ -38,7 +38,7 @@ const dir = await mkdtemp(resolve(".local/hr-actions-ui-"));
 try {
   const out = await build({
     stdin: {
-      contents: `export{telegramPhoneLink,telegramContactLink}from'./apps/frontend/src/lib/contactLinks';export{default as HR}from'./apps/frontend/src/pages/HR';export{LanguageProvider}from'./apps/frontend/src/lib/i18n';export{NoticeProvider}from'./apps/frontend/src/components/ui';export{QueryClient,QueryClientProvider}from'@tanstack/react-query';export{createElement,act}from'react';export{createRoot}from'react-dom/client';`,
+      contents: `export{ScoreCells}from'./apps/frontend/src/components/MatchScore';export{MailTab}from'./apps/frontend/src/components/RecruitmentTools';export{telegramPhoneLink,telegramContactLink}from'./apps/frontend/src/lib/contactLinks';export{default as HR}from'./apps/frontend/src/pages/HR';export{LanguageProvider}from'./apps/frontend/src/lib/i18n';export{NoticeProvider}from'./apps/frontend/src/components/ui';export{QueryClient,QueryClientProvider}from'@tanstack/react-query';export{createElement,act}from'react';export{createRoot}from'react-dom/client';`,
       resolveDir: process.cwd(),
       loader: "tsx",
     },
@@ -53,7 +53,7 @@ try {
   });
   await writeFile(resolve(dir, "app.mjs"), out.outputFiles[0].contents);
   const {
-    HR,
+    HR, ScoreCells, MailTab,
     telegramPhoneLink,
     telegramContactLink,
     LanguageProvider,
@@ -126,7 +126,17 @@ try {
       const url = new URL(path, "http://localhost");
       requests.push({url, options});
       let result;
-      if (url.pathname.endsWith("/vacancies"))
+      if (url.pathname.endsWith("/mail/synthetic")) {
+        const letter = (id, state, created_at) => ({
+          id, state, created_at, subject:id, recipient:row.email, body:"Example"
+        });
+        result = {
+          sender: "hr@example.org", connected: true, inbox: true,
+          items: [letter("third","sent","2026-12-16T16:00:00Z"),letter("first","sent","2026-12-15T23:06:00+02:00")],
+          replies: [letter("second","received","2026-12-16T15:49:00+02:00")],
+        };
+      }
+      else if (url.pathname.endsWith("/vacancies"))
         result = [{ id: "vacancy", name: "Example vacancy", count: 1 }];
       else if (url.pathname.endsWith('/statuses')) {
         if (options.method === 'POST') {
@@ -198,6 +208,37 @@ try {
       await act(async () => button(label).click());
       await settle();
     };
+    const columns = [
+      {score: 89, evidence: [
+        {criterion:"english",short:"B1",points:12},
+        {criterion:"experience",short:"range",answer:"от_3_до_5_лет",months:36,points:15},
+      ]},
+      {score: 0, evidence: [], unscored: [
+        {criterion:"english",short:"B2+"},
+        {criterion:"experience",short:"dates",months:20},
+      ]},
+      {score:null,evidence:[{criterion:"drawings",short:"practice",points:12}]},
+    ];
+    await act(async () => root.render(
+      h(LanguageProvider, null,
+        h(QueryClientProvider,{client},h(NoticeProvider,null,
+          h("table",null,h("tbody",null,columns.map((candidate,key)=>
+            h("tr",{key},h(ScoreCells,{candidate}))))),
+          h(MailTab,{candidate:row,active:true,vacancy:"Example"}),
+        )),
+      ),
+    ));
+    await settle();
+    assert.deepEqual([...document.querySelectorAll("tr")].map(tr=>
+      [...tr.cells].map(cell=>cell.textContent)),[
+      ["89/100","B1",language==="ru"?"3–5 лет":"3–5 yr"],
+      ["0/100","B2+",language==="ru"?"1 год 8 мес.":"1 yr 8 mo"],
+      ["—","—","—"]
+    ]);
+    const thread=[...document.querySelectorAll(".rc-thread summary")];
+    assert.deepEqual(thread.map(el=>el.textContent.split(" · ").at(-1)),["first","second","third"]);
+    assert.ok(thread[1].querySelector("b"), "Incoming message stays unread");
+    assert.ok(requests.every(r=>!r.options.method || r.options.method==="GET"));
     await act(async () =>
       root.render(
         h(

@@ -148,21 +148,22 @@ export function ScoreEditor({
 }
 
 type Item = Candidate["evidence"][number];
-function fact(e: Item, ru: boolean) {
-  if (e.points == null || !e.short) return "";
+type DisplayFact = Pick<Item, "criterion" | "short" | "months" | "answer">;
+const yearPlural = new Intl.PluralRules("ru");
+function yearUnit(years: number, ru: boolean) {
+  if (!ru) return "yr";
+  const form = yearPlural.select(years);
+  return form === "one" ? "год" : form === "few" ? "года" : "лет";
+}
+function fact(e: DisplayFact, ru: boolean) {
+  if (!e.short) return "";
   const n = Number(e.short);
   switch (e.criterion) {
     case "experience": {
       const m = e.months ?? 0,
         y = Math.floor(m / 12);
       if (e.short === "under") return ru ? "< 1 года" : "< 1 yr";
-      const yr = ru
-        ? y % 10 === 1 && y % 100 !== 11
-          ? "год"
-          : y % 10 >= 2 && y % 10 <= 4 && !(y % 100 >= 12 && y % 100 <= 14)
-            ? "года"
-            : "лет"
-        : "yr";
+      const yr = yearUnit(y, ru);
       if (!m && e.short !== "range") return ru ? "Без стажа" : "No experience";
       if (e.short === "range" || e.short === "minimum") {
         const until =
@@ -170,7 +171,7 @@ function fact(e: Item, ru: boolean) {
           e.answer
             .replaceAll("_", " ")
             .match(/(?:[-–—]|до|to)\s*(\d{1,2})/i)?.[1];
-        if (until) return y + "–" + until + (ru ? " лет" : " yr");
+        if (until) return y + "–" + until + " " + yearUnit(Number(until), ru);
         return "≥ " + y + " " + yr;
       }
       return [
@@ -181,18 +182,10 @@ function fact(e: Item, ru: boolean) {
         .join(" ");
     }
     case "english":
-      return (
-        (ru ? "Англ. " : "EN ") +
-        (ru
-          ? (
-              {
-                "Upper-Intermediate": "B2",
-                Intermediate: "B1",
-                Advanced: "продв.",
-              } as Record<string, string>
-            )[e.short] || e.short
-          : e.short)
-      );
+      if (e.short === "Upper-Intermediate") return "B2";
+      if (e.short === "Intermediate") return "B1";
+      if (e.short === "Advanced" && ru) return "Продвинутый";
+      return e.short;
     case "drawings":
       if (e.short === "practice")
         return ru ? "Работа с чертежами" : "Worked with drawings";
@@ -217,27 +210,59 @@ function fact(e: Item, ru: boolean) {
       return "";
   }
 }
+function coverageTitle(c: Candidate, ru: boolean) {
+  return c.coverage != null
+    ? (ru ? "Данные по критериям " : "Criteria with data ") +
+        c.coverage +
+        "/" +
+        c.evidence.length
+    : undefined;
+}
+
+export function ScoreCells({ candidate: c }: { candidate: Candidate }) {
+  const ru = useI18n().language === "ru";
+  const value = (key: "experience" | "english") => {
+    const item =
+      c.evidence.find((e) => e.criterion === key) ??
+      c.unscored?.find((e) => e.criterion === key);
+    return (item && fact(item, ru)) || "—";
+  };
+  return (
+    <>
+      <td className="rc-points" title={coverageTitle(c, ru)}>
+        {c.score == null ? (
+          "—"
+        ) : (
+          <>
+            <strong>{c.score}</strong>
+            <span>/100</span>
+          </>
+        )}
+      </td>
+      <td className="rc-english">{value("english")}</td>
+      <td className="rc-duration">{value("experience")}</td>
+    </>
+  );
+}
 export function ScoreLine({ candidate: c }: { candidate: Candidate }) {
   const ru = useI18n().language === "ru";
   const facts = ["english", "experience", "drawings", "us_market", "skills"]
     .flatMap((k) =>
-      c.evidence.filter((e) => e.criterion === k).map((e) => fact(e, ru)),
+      c.evidence
+        .filter((e) => e.criterion === k && e.points != null)
+        .map((e) => {
+          const value = fact(e, ru);
+          return k === "english" && value
+            ? (ru ? "Англ. " : "EN ") + value
+            : value;
+        }),
     )
     .filter(Boolean)
     .slice(0, 2)
     .join(" · ");
   return (
     <div className="hr-skills rc-score-line">
-      <strong
-        title={
-          c.coverage != null
-            ? (ru ? "Данные по критериям " : "Criteria with data ") +
-              c.coverage +
-              "/" +
-              c.evidence.length
-            : undefined
-        }
-      >
+      <strong title={coverageTitle(c, ru)}>
         {c.score === null
           ? ru
             ? "Нет оценки"

@@ -85,6 +85,7 @@ import {
   ScoreEditor,
   rubricError,
   ScoreLine,
+  ScoreCells,
   ScoreDetail,
 } from "../components/MatchScore";
 import CandidateAI from "../components/CandidateAI";
@@ -127,6 +128,10 @@ export type Candidate = {
   contact_flags: string[];
   score: number | null;
   coverage?: number;
+  unscored?: Pick<
+    Candidate["evidence"][number],
+    "criterion" | "short" | "months" | "answer"
+  >[];
   evidence: {
     criterion: string;
     question: string;
@@ -1141,8 +1146,24 @@ function Board({
                           </th>
                           <th>{t("Candidate")}</th>
                           {workspace && <th>{ru ? "Контакты" : "Contacts"}</th>}
-                          <th>{t("Experience & skills")}</th>
-                          <th>{t("Candidate status")}</th>
+                          {workspace ? (
+                            <>
+                              <th scope="col" className="rc-points">
+                                {ru ? "Оценка" : "Score"}
+                              </th>
+                              <th scope="col" className="rc-english">
+                                {t("English")}
+                              </th>
+                              <th scope="col" className="rc-duration">
+                                {t("Experience")}
+                              </th>
+                            </>
+                          ) : (
+                            <th>{t("Experience & skills")}</th>
+                          )}
+                          <th>
+                            {workspace ? t("Status") : t("Candidate status")}
+                          </th>
                           <th>{t("Actions")}</th>
                         </tr>
                       </thead>
@@ -1199,9 +1220,13 @@ function Board({
                                 <CandidateContacts c={c} />
                               </td>
                             )}
-                            <td>
-                              <ScoreLine candidate={c} />
-                            </td>
+                            {workspace ? (
+                              <ScoreCells candidate={c} />
+                            ) : (
+                              <td>
+                                <ScoreLine candidate={c} />
+                              </td>
+                            )}
                             <td>
                               {[c.status, ...(c.extra_statuses || [])].map(
                                 (k) => (

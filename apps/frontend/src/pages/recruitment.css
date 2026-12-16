@@ -135,7 +135,7 @@
   scrollbar-width: thin;
 }
 .rc-board .hr-table {
-  min-width: 830px;
+  min-width: 858px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
@@ -159,22 +159,52 @@
   border-bottom-color: var(--hp-line);
 }
 .rc-board .hr-table th:nth-child(1) {
-  width: 48px;
+  width: 42px;
 }
 .rc-board .hr-table th:nth-child(2) {
-  width: 21%;
+  width: 18%;
 }
 .rc-board .hr-table th:nth-child(3) {
-  width: 23%;
-}
-.rc-board .hr-table th:nth-child(4) {
   width: auto;
 }
-.rc-board .hr-table th:nth-child(5) {
-  width: 156px;
+.rc-board .hr-table th.rc-points {
+  width: clamp(76px, 8%, 116px);
 }
-.rc-board .hr-table th:nth-child(6) {
+.rc-board .hr-table th.rc-english {
+  width: clamp(112px, 10%, 148px);
+}
+.rc-board .hr-table th.rc-duration {
+  width: clamp(119px, 11%, 164px);
+}
+.rc-board .hr-table th:nth-last-child(2) {
+  width: clamp(144px, 15%, 210px);
+}
+.rc-board .hr-table th:last-child {
   width: 116px;
+}
+.rc-board .hr-table td:is(.rc-points, .rc-english, .rc-duration) {
+  font-variant-numeric: tabular-nums;
+  color: #333e38;
+  text-wrap: balance;
+}
+.rc-board .hr-table .rc-points strong {
+  font-weight: 600;
+  color: #27533b;
+}
+.rc-board .hr-table .rc-points span {
+  color: #636e68;
+  font-size: 12px;
+}
+@media (max-width: 1280px) {
+  .rc-board .hr-table :is(th, td):not(.hr-action-cell, .hr-number) {
+    padding-inline: 7px;
+  }
+  .rc-board .hr-table th.rc-points {
+    width: 70px;
+  }
+  .rc-board .hr-table th.rc-duration {
+    width: 106px;
+  }
 }
 .rc-board .hr-table .hr-name {
   font-weight: 550;
@@ -190,14 +220,6 @@
   margin: 0;
   font-size: 13px;
   line-height: 20px;
-}
-.rc-board .hr-table .hr-skills {
-  gap: 0;
-  font-size: 13px;
-}
-.rc-board .hr-table .hr-skills strong {
-  font-weight: 550;
-  color: #304c3b;
 }
 .rc-board .hr-table tr:hover {
   background: #f7f8f8;

@@ -180,7 +180,7 @@ def employment(sources,labels):
     return 'form','experience',None
 
 
-def match_profile(answers, rubric=None, cv=None, as_of=None):
+def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=False):
     rules = rubric or DEFAULT
     cv = cv or {}
     when = as_of or datetime.now(timezone.utc)
@@ -189,10 +189,11 @@ def match_profile(answers, rubric=None, cv=None, as_of=None):
     pasted = details(pasted_fields(answers or {}))
     resume = details(cv.get('fields',{}))
     evidence = []
+    unscored = []
     total = known = 0
     for key in KEYS:
         weight = rules[key]
-        if not weight:
+        if not weight and not (include_columns and key in ('english','experience')):
             continue
         sources = []
         for label,fields,stamp in [('form',form,when),('text',pasted,when),('cv',resume,cv_date)]:
@@ -244,14 +245,24 @@ def match_profile(answers, rubric=None, cv=None, as_of=None):
             if ratio is None and practice:
                 origin,question,value = practice
                 short,ratio = 'practice',12/25
+        # Keep display-only facts out of the score, evidence and coverage.
+        if not weight:
+            if short:
+                unscored.append(dict(criterion=key, short=short, months=months,
+                                     answer=value if short=='range' else ''))
+            continue
         points = None if ratio is None else int(weight*ratio+0.5)
         if points is not None:
             known += 1
             total += points
         evidence.append(dict(criterion=key, question=question or key, answer=value or '',
                              points=points,maximum=weight,origin=origin,short=short,months=months))
-    return {'score':total if known else None,'evidence':evidence,'coverage':known}
+    result = {'score':total if known else None,'evidence':evidence,'coverage':known}
+    if unscored:
+        result['unscored'] = unscored
+    return result
 
 
-def match_candidate(candidate,job):
-    return match_profile(candidate.answers,job.rubric,candidate.cv_facts,candidate.created_at)
+def match_candidate(candidate,job, *, include_columns=False):
+    return match_profile(candidate.answers,job.rubric,candidate.cv_facts,candidate.created_at,
+                         include_columns=include_columns)

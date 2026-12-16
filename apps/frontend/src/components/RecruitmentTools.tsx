@@ -740,7 +740,7 @@ export function MailTab({
       {problem && <ErrorNotice>{problem}</ErrorNotice>}
       <div className="rc-thread">
         {[...data.items, ...(data.replies || [])]
-          .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+          .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
           .map((m) => (
             <details
               key={m.id}

@@ -137,7 +137,7 @@ async def attach_sheet(db,v,body):
 
 
 def candidate_out(c,job):
-    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job)}
+    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job,include_columns=True)}
 
 @router.get('/vacancies')
 async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_user)):

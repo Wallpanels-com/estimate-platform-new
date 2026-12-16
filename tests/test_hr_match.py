@@ -21,6 +21,19 @@ class MatchTests(unittest.TestCase):
         self.assertIsNone(match_profile(personal)["score"])
         self.assertEqual(match_profile({"Technical drawings":"нет"})["score"],0)
 
+    def test_table_columns_keep_disabled_facts_out_of_scoring(self):
+        rubric = DEFAULT | {"english":0, "experience":0, "drawings":100, "us_market":0}
+        answers = {"English level":"B2+", "Technical drawings":"не читаю"}
+        cv = {"fields":{"Years of experience":"3–5 лет"}}
+        data = match_profile(answers,rubric,cv,include_columns=True)
+        facts = data.pop("unscored")
+        self.assertEqual(data,match_profile(answers,rubric,cv))
+        self.assertEqual((data["score"],data["coverage"]),(0,1))
+        self.assertEqual([(f["criterion"],f["short"]) for f in facts],
+                         [("experience","range"),("english","B2+")])
+        self.assertEqual((facts[0]["months"],facts[0]["answer"]),(36,"3–5 лет"))
+        self.assertNotIn("unscored",match_profile({},rubric,include_columns=True))
+
     def test_month_union_and_roles(self):
         dates = work_periods("Work experience\nArchitect\nJan 2021 – Dec 2021\n"
             "Project manager\n07/2021 - 06/2022\nSales\n01.2016 - 12.2020\n"
