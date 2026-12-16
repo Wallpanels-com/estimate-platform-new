@@ -16,7 +16,7 @@ from app.services.hr_messages import save_shared, vacancy_letter
 from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows, contact_flags, suggested_questions, technical_column, row_keys, MAX_BYTES
 
 from app.services.hr_scoring import qualification_score
-from app.services.hr_statuses import validate_status
+from app.services.hr_statuses import validate_status, validate_extra
 
 router=APIRouter(prefix='/hr', tags=['HR'])
 Status=str
@@ -35,7 +35,21 @@ class VacancyInput(BaseModel):
     archived: bool = False
     expected_updated_at: datetime | None = None
 
+Channel = Literal['manual','target','work','djinni','other','telegram']
+
+
+class Details(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    experience: str = Field(max_length=500)
+    english: str = Field(max_length=2000)
+    us_market: str = Field(max_length=2000)
+    drawings: str = Field(max_length=2000)
+    skills: str = Field(max_length=2000)
+
+
 class CandidateInput(BaseModel):
+    channel: Channel | None = None
+    details: Details | None = None
     model_config=ConfigDict(extra='forbid')
     version: int = Field(ge=1)
     status: str = Field(min_length=1,max_length=30)
@@ -56,6 +70,7 @@ class CandidateInput(BaseModel):
         return normalize_username(value)
 
 class CandidateQuickInput(BaseModel):
+    extra_statuses: list[str] | None = Field(None, max_length=24)
     model_config = ConfigDict(extra='forbid')
     version: int = Field(ge=1)
     priority: bool | None = None
@@ -121,7 +136,7 @@ async def attach_sheet(db,v,body):
 
 
 def candidate_out(c):
-    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'contact_flags':contact_flags(c.phone,c.email), **qualification_score(c.answers)}
+    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'contact_flags':contact_flags(c.phone,c.email), **qualification_score(c.answers)}
 
 @router.get('/vacancies')
 async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_user)):
@@ -211,11 +226,12 @@ async def recruiting_sources(response:Response, db:AsyncSession=Depends(get_db),
 
 
 @router.get('/vacancies/{ident}/candidates')
-async def candidates(ident:uuid.UUID,q:str=Query('',max_length=200),status:str|None=Query(None,max_length=30),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,ids:list[uuid.UUID]|None=Query(None,max_length=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+async def candidates(ident:uuid.UUID,channel:Channel|None=None,q:str=Query('',max_length=200),status:str|None=Query(None,max_length=30),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,ids:list[uuid.UUID]|None=Query(None,max_length=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if page_size not in (20,50,100):raise HTTPException(422,'Choose 20, 50 or 100 candidates per page.')
     job=await vacancy(db,ident)
     where=[Candidate.vacancy_id==ident, Candidate.hidden.is_(hidden)]
-    if status:where.append(Candidate.status==status)
+    if channel:where.append(Candidate.channel==channel)
+    if status:where.append(or_(Candidate.status==status,Candidate.extra_statuses.any(status)))
     else:where.append(Candidate.status!='archived')
     if priority:where.append(Candidate.priority.is_(True))
     if contact:where.append(getattr(Candidate, 'telegram_username' if contact=='telegram' else contact).isnot(None));where.append(getattr(Candidate, 'telegram_username' if contact=='telegram' else contact)!='')
@@ -275,7 +291,25 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
             if any(row_keys({'email':email,'phone':phone}) & row_keys(dict(peer)) for peer in peers.mappings()):
                 raise HTTPException(409,'В этой вакансии уже есть кандидат с таким контактом.')
         c.name, c.email, c.phone = name, email, phone
-    for key,value in body.model_dump(exclude={'version','telegram_username','name','email','phone'}).items():setattr(c,key,value)
+    if body.channel:
+        c.channel = body.channel
+    if body.details:
+        if c.source != 'Manual':
+            raise HTTPException(422, 'Поля анкеты доступны для ручного ввода.')
+        answers = dict(c.answers)
+        original = dict(answers)
+        for label, value in zip(('Years of experience','English level','US market','Technical drawings','Skills'),
+                                (body.details.experience,body.details.english,body.details.us_market,
+                                 body.details.drawings,body.details.skills)):
+            if value.strip() or label in answers:
+                answers[label] = value.strip()
+        if answers != original:
+            answers.setdefault('Исходная анкета', '\n'.join(f'{k}: {v}' for k,v in original.items()))
+            c.answers = answers
+            c.score = qualification_score(answers)['score']
+    for key,value in body.model_dump(exclude={'version','telegram_username','name','email','phone','channel','details'}).items():setattr(c,key,value)
+    if c.status in c.extra_statuses:
+        c.extra_statuses = [k for k in c.extra_statuses if k != c.status]
     if 'telegram_username' in body.model_fields_set:c.telegram_username=body.telegram_username
     c.version+=1;c.updated_by=user.name or user.email
     await db.flush();await db.refresh(c);return candidate_out(c)
@@ -285,10 +319,17 @@ async def quick_candidate(ident:uuid.UUID,body:CandidateQuickInput,db:AsyncSessi
     changes={k:v for k,v in body.model_dump(exclude={'version'}).items() if v is not None}
     if body.status is not None:
         await validate_status(db, body.status)
+    if body.extra_statuses is not None:
+        from app.services.hr_statuses import ensure_statuses
+        await ensure_statuses(db)
     if len(changes)!=1:raise HTTPException(422,'Choose exactly one quick action.')
     c=(await db.execute(select(Candidate).where(Candidate.id==ident).with_for_update())).scalar_one_or_none()
     if not c:raise HTTPException(404,'Candidate not found.')
     if body.version!=c.version:raise HTTPException(409,'This candidate has changed. The list has been refreshed; try again.')
+    if body.extra_statuses is not None:
+        changes['extra_statuses'] = await validate_extra(db, c.status, body.extra_statuses)
+    if body.status:
+        c.extra_statuses = [k for k in c.extra_statuses if k != body.status]
     for key,value in changes.items():setattr(c,key,value)
     c.version+=1;c.updated_by=user.name or user.email
     await db.flush();await db.refresh(c)
@@ -383,7 +424,7 @@ async def confirm_import(ident:uuid.UUID,body:ImportInput,db:AsyncSession=Depend
     seen=await existing_keys(db,batch.vacancy_id);added=duplicates=0
     for row in rows:
         if row_keys(row) & seen:duplicates+=1;continue
-        db.add(Candidate(vacancy_id=batch.vacancy_id,source=batch.filename,updated_by=user.name or user.email,score=qualification_score(row["answers"])["score"],**row))
+        db.add(Candidate(vacancy_id=batch.vacancy_id,source=batch.filename,channel='target',updated_by=user.name or user.email,score=qualification_score(row["answers"])["score"],**row))
         seen.update(row_keys(row));added+=1
     batch.result=info|{'added':added,'duplicates':duplicates}
     batch.payload={}  # candidate answers are now durable; do not keep a second copy

@@ -24,8 +24,8 @@ def candidate_workbook(vacancy_name, candidates, statuses):
     sheet.freeze_panes = 'B2'
     sheet.sheet_view.showGridLines = False
     headers = ['Кандидат', 'Вакансия', 'Отклик (Киев)', 'Статус', 'Приоритет', 'Оценка',
-               'Email', 'Телефон', 'Telegram', 'Местоположение', 'Заметки HR', 'Источник']
-    widths = [30, 28, 22, 24, 15, 12, 34, 22, 22, 26, 48, 42]
+               'Email', 'Телефон', 'Telegram', 'Местоположение', 'Заметки HR', 'Источник', 'Канал']
+    widths = [30, 28, 22, 24, 15, 12, 34, 22, 22, 26, 48, 42, 18]
     for index, width in enumerate(widths, 1):
         sheet.column_dimensions[get_column_letter(index)].width = width
 
@@ -48,9 +48,10 @@ def candidate_workbook(vacancy_name, candidates, statuses):
     for row in candidates:
         write(sheet, [
             row.name, vacancy_name, row.created_at.astimezone(kyiv).replace(tzinfo=None),
-            statuses.get(row.status, row.status), 'Да' if row.priority else 'Нет',
+            ', '.join(statuses.get(k,k) for k in [row.status, *(getattr(row,'extra_statuses',None) or [])]), 'Да' if row.priority else 'Нет',
             qualification_score(row.answers or {})['score'], row.email, row.phone,
             row.telegram_username, row.location, row.notes, row.source,
+            {'target':'Target','work':'Work.ua','djinni':'Djinni','manual':'Вручную','telegram':'Telegram'}.get(getattr(row,'channel',None),'Другое'),
         ])
         for question, value in (row.answers or {}).items():
             if not value:

@@ -1,4 +1,4 @@
-"""A single, verified Workspace sender. No inbox, profile or Drive access."""
+"""A single, verified Workspace sender. Read-only reply sync requires a separate consent."""
 import base64
 import hashlib
 import json
@@ -18,6 +18,7 @@ from app.models.user import User
 from app.services.page_access import is_access_manager
 
 SENDER = 'hr@wallpanels.com'
+READ = 'https://www.googleapis.com/auth/gmail.readonly'
 SEND = 'https://www.googleapis.com/auth/gmail.send'
 TOKEN = 'https://oauth2.googleapis.com/token'
 INFO = 'https://openidconnect.googleapis.com/v1/userinfo'
@@ -53,20 +54,20 @@ def refresh_token(box):
         return None
 
 
-async def start(db, user):
+async def start(db, user, inbox=False):
     if not configured():
         raise HTTPException(409, 'Клиент Google ещё не настроен.')
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(48)
     payload = json.dumps({'digest': _digest(state), 'verifier': verifier,
-                          'owner': str(user.id), 'version': user.token_version})
+                          'inbox':inbox, 'owner': str(user.id), 'version': user.token_version})
     pending = _cipher('request').encrypt(payload.encode()).decode()
     # Replacing a request never overwrites a working mailbox. Only the latest link is valid.
     await db.execute(insert(Mailbox).values(sender=SENDER, credential='', google_pending=pending)
                      .on_conflict_do_update(index_elements=[Mailbox.sender], set_={'google_pending': pending}))
     return 'https://accounts.google.com/o/oauth2/v2/auth?' + urlencode({
         'client_id': settings.HR_GOOGLE_CLIENT_ID, 'redirect_uri': settings.HR_GOOGLE_REDIRECT_URI,
-        'response_type': 'code', 'scope': f'openid email {SEND}', 'access_type': 'offline',
+        'response_type': 'code', 'scope': f'openid email {SEND}' + (' '+READ if inbox else ''), 'access_type': 'offline',
         'login_hint': SENDER, 'prompt': 'consent', 'state': state,
         'code_challenge': _digest(verifier), 'code_challenge_method': 'S256',
     })
@@ -117,6 +118,9 @@ async def finish(db, state, code):
             profile = identity.json()
             if profile.get('email_verified') is not True or profile.get('email', '').casefold() != SENDER:
                 return 'wrong'
+            if data.get('inbox') and READ not in tokens.get('scope','').split():
+                return 'permission'
+            box.can_read = bool(data.get('inbox'))
             box.credential = _pack(tokens['refresh_token'])
             return 'connected'
     except (httpx.HTTPError, ValueError, TypeError, AttributeError):
@@ -150,3 +154,4 @@ async def deliver(refresh, message):
             raise Rejected
         if response.status_code != 200 or not response.json().get('id'):
             raise ValueError('Delivery unconfirmed')
+        return response.json().get('threadId')

@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { post, errorMessage } from "../lib/api";
+import { SourceButtons, Extra, ExperienceFields } from "./IntakeControls";
+import { useHRStatuses } from "../lib/hrStatuses";
+import { parseIntake } from "../lib/candidateIntake";
+import { request, post, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, Field, Modal, ErrorNotice } from "./ui";
 import HRStatusSelect from "./HRStatusSelect";
@@ -15,10 +18,36 @@ export default function ManualCandidate({
   saved: (c: Candidate) => void;
   onManage: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const ru = language === "ru";
+  const [channel, setChannel] = useState("manual");
+  const [extra, setExtra] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [file, setFile] = useState<File>();
+  const [created, setCreated] = useState<Candidate>();
+  const values = { ...parseIntake(text), ...edits };
+  const edit = (key: string, value: string) =>
+    setEdits((old) => ({ ...old, [key]: value }));
+
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [status, setStatus] = useState("new");
+    [selectedStatus, setStatus] = useState("");
+  const { data: statuses = [] } = useHRStatuses();
+  const statusText = text
+    .match(/^(?:статус|status)\s*[:—-]\s*([^\n;|]+)/im)?.[1]
+    ?.trim()
+    .toLowerCase();
+  const status =
+    selectedStatus ||
+    statuses.find(
+      (s) =>
+        s.key !== "archived" &&
+        [s.name_ru.toLowerCase(), s.name_en.toLowerCase()].includes(
+          statusText || "",
+        ),
+    )?.key ||
+    "new";
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -26,10 +55,26 @@ export default function ManualCandidate({
     setError("");
     try {
       const body = Object.fromEntries(data.entries());
-      const candidate = await post<Candidate>(
-        `/hr/vacancies/${vacancyId}/candidates`,
-        { ...body, status },
-      );
+      if (file && (!file.size || file.size > 20 * 1024 * 1024))
+        throw Error(t("Maximum file size is 20 MB."));
+      const candidate =
+        created ||
+        (await post<Candidate>(`/hr/vacancies/${vacancyId}/candidates`, {
+          ...body,
+          status,
+          channel,
+          extra_statuses: extra,
+          original: text,
+        }));
+      if (file) {
+        setCreated(candidate);
+        const upload = new FormData();
+        upload.append("file", file);
+        await request("/hr/candidates/" + candidate.id + "/files?resume=true", {
+          method: "POST",
+          body: upload,
+        });
+      }
       saved(candidate);
     } catch (e) {
       setError(errorMessage(e));
@@ -43,61 +88,111 @@ export default function ManualCandidate({
       wide
       className="hr-create-candidate"
       onClose={() => {
-        if (!busy) close();
+        if (!busy) created ? saved(created) : close();
       }}
     >
       <form onSubmit={submit}>
         <div className="modal-body">
-          <fieldset disabled={busy} className="hr-form-fieldset">
+          <fieldset disabled={busy || !!created} className="hr-form-fieldset">
             <div className="form-grid">
-              <Field label="Candidate name" className="span-all">
-                <input name="name" required maxLength={240} />
-              </Field>
-              <Field label="Email">
-                <input name="email" type="email" maxLength={320} />
-              </Field>
-              <Field label="Phone">
-                <input name="phone" maxLength={100} />
-              </Field>
-              <Field label="Telegram username">
-                <input
-                  name="telegram_username"
-                  maxLength={200}
-                  placeholder="@username"
+              <SourceButtons value={channel} change={setChannel} />
+              <Field
+                label={
+                  ru ? "Текст анкеты или резюме" : "Application or CV text"
+                }
+                className="span-all"
+              >
+                <textarea
+                  rows={5}
+                  value={text}
+                  maxLength={30000}
+                  placeholder={
+                    ru
+                      ? "Вставьте текст целиком. Проверьте заполненные поля ниже."
+                      : "Paste the full profile to fill the fields below."
+                  }
+                  onChange={(e) => setText(e.target.value)}
                 />
               </Field>
+              {(["name", "email", "phone", "telegram_username"] as const).map(
+                (key, i) => (
+                  <Field
+                    key={key}
+                    label={
+                      ["Candidate name", "Email", "Phone", "Telegram username"][
+                        i
+                      ]
+                    }
+                  >
+                    <input
+                      name={key}
+                      type={key === "email" ? "email" : "text"}
+                      required={i === 0}
+                      value={values[key]}
+                      maxLength={[240, 320, 100, 200][i]}
+                      onChange={(e) => edit(key, e.target.value)}
+                    />
+                  </Field>
+                ),
+              )}
               <Field label="Candidate status">
                 <HRStatusSelect
                   value={status}
-                  onChange={setStatus}
+                  onChange={(v) => {
+                    setStatus(v);
+                    setExtra(extra.filter((k) => k !== v));
+                  }}
                   onManage={onManage}
                 />
               </Field>
-              <Field label="Experience" className="span-all">
-                <textarea name="experience" rows={3} maxLength={10000} />
-              </Field>
-              <Field label="English">
-                <input name="english" maxLength={2000} />
-              </Field>
-              <Field label="US market">
-                <input name="us_market" maxLength={2000} />
-              </Field>
-              <Field label="Technical drawings" className="span-all">
-                <input name="drawings" maxLength={2000} />
-              </Field>
+              <div>
+                <span className="rc-label">
+                  {ru ? "Дополнительно" : "Additional"}
+                </span>
+                <Extra primary={status} value={extra} change={setExtra} />
+              </div>
+              <ExperienceFields values={values} edit={edit} />
               <Field label="HR notes" className="span-all">
                 <textarea name="notes" rows={3} maxLength={20000} />
               </Field>
             </div>
           </fieldset>
+          <Field
+            label={
+              ru
+                ? "Резюме · PDF, DOCX, TXT до 20 МБ"
+                : "Resume · PDF, DOCX, TXT up to 20 MB"
+            }
+          >
+            <input
+              type="file"
+              disabled={busy}
+              accept=".pdf,.docx,.txt"
+              onChange={(e) => setFile(e.target.files?.[0])}
+            />
+          </Field>
+          {created && error && (
+            <p>
+              {ru
+                ? "Кандидат сохранён. Повторите загрузку или откройте карточку."
+                : "Saved. Retry the upload or open the profile."}
+            </p>
+          )}
           {error && <ErrorNotice>{t(error)}</ErrorNotice>}
         </div>
         <footer className="modal-footer">
-          <Button disabled={busy} onClick={close}>
-            {t("Cancel")}
+          <Button
+            disabled={busy}
+            onClick={() => (created ? saved(created) : close())}
+          >
+            {created ? (ru ? "Открыть карточку" : "Open profile") : t("Cancel")}
           </Button>
           <Button type="submit" variant="primary" busy={busy}>
-            {t("Add candidate")}
+            {created
+              ? ru
+                ? "Повторить загрузку"
+                : "Retry upload"
+              : t("Add candidate")}
           </Button>
         </footer>
       </form>

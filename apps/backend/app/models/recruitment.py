@@ -9,6 +9,7 @@ class Mailbox(Base):
     __tablename__ = 'hr_mailbox'
     sender: Mapped[str] = mapped_column(String(100), primary_key=True)
     credential: Mapped[str] = mapped_column(Text)
+    can_read: Mapped[bool] = mapped_column(default=False,server_default='false')
     google_pending: Mapped[str | None] = mapped_column(Text)
 
 
@@ -42,3 +43,18 @@ class Outgoing(Base):
     actor: Mapped[str] = mapped_column(Text)
     state: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    message_id: Mapped[str | None] = mapped_column(Text)
+    attachments: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
+    thread_id: Mapped[str | None] = mapped_column(Text)
+
+
+class Incoming(Base):
+    __tablename__ = 'hr_incoming'
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    candidate_id: Mapped[UUID] = mapped_column(ForeignKey('hr_candidates.id'), index=True)
+    sender: Mapped[str] = mapped_column(String(320))
+    subject: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    files: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    seen: Mapped[bool] = mapped_column(default=False, server_default='false')

@@ -202,7 +202,13 @@ export default function CandidateAI({
                   <section className="rc-summary">
                     <h4>
                       <ScanText size={17} />
-                      {ru ? "Краткий обзор" : "Summary"}
+                      {review.resume
+                        ? ru
+                          ? "Разбор резюме и анкеты"
+                          : "CV and application review"
+                        : ru
+                          ? "Краткий обзор"
+                          : "Summary"}
                     </h4>
                     <p>{tr(review.content.summary)}</p>
                   </section>

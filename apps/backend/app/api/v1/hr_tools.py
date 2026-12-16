@@ -1,5 +1,7 @@
 """HR-managed statuses, manual applications and private attachments."""
 from pathlib import Path
+from app.services.hr_statuses import validate_extra
+from app.api.v1.hr import Channel
 from hashlib import sha256
 import re
 import uuid
@@ -32,6 +34,8 @@ def status_out(row, count=0):
 async def list_statuses(db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     rows=await status_rows(db)
     counts=dict((await db.execute(select(Candidate.status,func.count()).group_by(Candidate.status))).all())
+    for key, count in (await db.execute(select(func.unnest(Candidate.extra_statuses),func.count()).group_by(func.unnest(Candidate.extra_statuses)))).all():
+        counts[key] = counts.get(key,0) + count
     if not rows:return [dict(key=k,name_en=en,name_ru=ru,position=i,version=0,count=counts.get(k,0)) for i,(k,en,ru) in enumerate(DEFAULT_STATUSES)]
     return [status_out(r,counts.get(r.key,0)) for r in rows if not r.deleted]
 
@@ -62,12 +66,22 @@ async def delete_status(key:str,body:DeleteStatus,db:AsyncSession=Depends(get_db
     if r.version!=body.version:raise HTTPException(409,'This status has changed. Refresh before saving.')
     if body.replacement==key:raise HTTPException(422,'Choose a different replacement status.')
     await validate_status(db,body.replacement)
-    people=(await db.execute(select(Candidate).where(Candidate.status==key).with_for_update())).scalars().all()
-    for c in people:c.status=body.replacement;c.version+=1;c.updated_by=user.name or user.email
+    people=(await db.execute(select(Candidate).where((Candidate.status==key) | Candidate.extra_statuses.any(key)).with_for_update())).scalars().all()
+    for c in people:
+        if c.status == key:
+            c.status = body.replacement
+        extras = [body.replacement if k == key else k for k in c.extra_statuses]
+        c.extra_statuses = list(dict.fromkeys(k for k in extras if k not in (c.status,'archived')))
+        c.version += 1
+        c.updated_by = user.name or user.email
     r.deleted=True;r.version+=1;await db.flush()
     return {'moved':len(people)}
 
 class ManualCandidate(BaseModel):
+    channel: Channel = 'manual'
+    extra_statuses: list[str] = Field(default_factory=list, max_length=24)
+    original: str = Field(default='',max_length=30000)
+    skills: str = Field(default='',max_length=2000)
     model_config=ConfigDict(extra='forbid')
     name:str=Field(min_length=1,max_length=240)
     email:str=Field(default='',max_length=320)
@@ -104,19 +118,21 @@ async def add_candidate(ident:uuid.UUID,body:ManualCandidate,db:AsyncSession=Dep
     fingerprint=sha256(('manual:'+str(identity)).encode()).hexdigest()
     duplicate=(await db.execute(select(Candidate.id).where(Candidate.vacancy_id==ident, (Candidate.fingerprint==fingerprint) | ( (func.lower(Candidate.email)==body.email.lower()) if body.email else ((Candidate.phone==body.phone.strip()) if body.phone.strip() else (Candidate.telegram_username==body.telegram_username)))).limit(1))).scalar_one_or_none()
     if duplicate:raise HTTPException(409,'A candidate with this contact already exists in this vacancy.')
-    answers={k:v.strip() for k,v in [('Years of experience',body.experience),('English level',body.english),('US market',body.us_market),('Technical drawings',body.drawings)] if v.strip()}
-    c=Candidate(vacancy_id=ident,name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=qualification_score(answers)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
+    answers={k:v.strip() for k,v in [('Years of experience',body.experience),('English level',body.english),('US market',body.us_market),('Technical drawings',body.drawings),('Skills',body.skills),('Исходная анкета',body.original)] if v.strip()}
+    c=Candidate(vacancy_id=ident,name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=qualification_score(answers)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
     db.add(c);await db.flush();await db.refresh(c);return candidate_out(c)
 
 @router.get('/candidates/{ident}/files')
 async def files(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if not await db.get(Candidate,ident):raise HTTPException(404,'Candidate not found.')
     rows=(await db.execute(select(CandidateAttachment).where(CandidateAttachment.candidate_id==ident).order_by(CandidateAttachment.created_at,CandidateAttachment.id))).scalars().all()
-    return [{k:getattr(r,k) for k in ('id','name','size','created_by','created_at')} for r in rows]
+    return [{k:getattr(r,k) for k in ('id','name','size','created_by','created_at','resume')} for r in rows]
 
 @router.post('/candidates/{ident}/files',status_code=201)
-async def upload_file(ident:uuid.UUID,file:UploadFile=File(...),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+async def upload_file(ident:uuid.UUID,file:UploadFile=File(...),db:AsyncSession=Depends(get_db),user=Depends(get_current_user),resume:bool=False):
     if not await db.get(Candidate,ident):raise HTTPException(404,'Candidate not found.')
+    if resume and Path(file.filename or '').suffix.lower() not in ('.pdf','.docx','.txt'):
+        raise HTTPException(422,'Для анализа выберите PDF, DOCX или TXT.')
     folder=Path(settings.STORAGE_PATH)/'hr-files'/str(ident);folder.mkdir(parents=True,exist_ok=True)
     fid=uuid.uuid4();target=folder/str(fid);size=0
     try:
@@ -127,9 +143,9 @@ async def upload_file(ident:uuid.UUID,file:UploadFile=File(...),db:AsyncSession=
                 stream.write(chunk)
         if not size:raise HTTPException(422,'Choose a non-empty file.')
         name=re.sub(r'[\x00-\x1f\x7f]','', (file.filename or 'File').replace('\\','/').split('/')[-1])[:240] or 'File'
-        r=CandidateAttachment(id=fid,candidate_id=ident,name=name,size=size,created_by=user.name or user.email)
+        r=CandidateAttachment(id=fid,resume=resume,candidate_id=ident,name=name,size=size,created_by=user.name or user.email)
         db.add(r);await db.flush();await db.refresh(r)
-        result={k:getattr(r,k) for k in ('id','name','size','created_by','created_at')}
+        result={k:getattr(r,k) for k in ('id','name','size','created_by','created_at','resume')}
     except FileExistsError:
         raise
     except BaseException:

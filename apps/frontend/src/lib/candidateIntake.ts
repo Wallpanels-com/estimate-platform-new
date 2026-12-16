@@ -1,0 +1,103 @@
+export const detailFields = {
+  experience: "Years of experience",
+  english: "English level",
+  us_market: "US market",
+  drawings: "Technical drawings",
+  skills: "Skills",
+};
+export function detailsFrom(answers: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(detailFields).map(([k, label]) => [k, answers[label] || ""]),
+  );
+}
+export function parseIntake(text: string) {
+  const lines = text
+    .split(/[\n;|]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const pick = (pattern: RegExp) =>
+    lines.map((line) => line.match(pattern)?.[1]?.trim()).find(Boolean) || "";
+  const email = text.match(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/i)?.[0] || "";
+  const telegram_username =
+    text.match(
+      /(?:^|[\s(,:])(?:@|(?:https?:\/\/)?t\.me\/)([a-z][\w]{2,31})\b/i,
+    )?.[1] || pick(/^(?:телеграм|telegram|tg|тг)\s*[:—-]\s*([a-z]\w{2,31})$/i);
+  const phone =
+    [
+      ...text.matchAll(
+        /(?<![\w.+@])(?:\+?\d|\(\d)[\d ()\u00a0-]{7,24}\d(?![\w.@])/g,
+      ),
+    ]
+      .map((m) => m[0].trim())
+      .find((s) => /^\d{9,15}$/.test(s.replace(/\D/g, ""))) || "";
+  const explicit = pick(
+    /^(?:ім['’]?я(?: та прізвище)?|имя(?: кандидата)?|фио|піб|full name|name|кандидат)\s*[:—-]\s*(.+)/i,
+  );
+  const head = (explicit || lines[0] || "")
+    .split(
+      /[,\t]|\s+(?:[\w.%+-]+@|\+?\d|@|\(|—|:|телефон|email|phone|telegram|опыт|досвід)/i,
+    )[0]
+    .trim();
+  const name = explicit
+    ? head
+    : !/резюме|досвід|опыт|роботи|работы|менеджер|дизайнер|архитектор|архітектор|engineer|manager|skills|experience|work\.ua/i.test(
+          head,
+        ) &&
+        /^[\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){1,3}$/u.test(head)
+      ? head
+      : "";
+  const english =
+    text.match(
+      /(?:англ[а-яії.]*|english)(?:\s+(?:язык|мова|level))?\s*[:—-]?\s*(c[12]|b[12]\+?|a[12]|advanced|upper[ -]intermediate|intermediate|fluent|просунутий|продвинутый|вільно|свободно)/i,
+    )?.[1] || "";
+  const experience =
+    pick(
+      /^(?:досвід(?: роботи)?|опыт(?: работы)?|experience|years of experience)\s*[:—-]\s*(.{1,180})$/i,
+    ) ||
+    text.match(
+      /(?:досвід|опыт|experience)[^\d\n]{0,24}(\d{1,2}\+?\s*(?:рок[іи]в?|рік|лет|года?|years?))/i,
+    )?.[1] ||
+    [
+      ...text.matchAll(
+        /([\p{L}'’-]{1,45}(?:[ \t]+[\p{L}'’-]{1,45}){0,3})\s+(?:з|с|from)\s+(\d\d\.\d{4})\s+(?:по|до|to)\s+(\d\d\.\d{4})/giu,
+      ),
+    ]
+      .slice(0, 2)
+      .map(
+        (m) =>
+          m[1].replace(/^Досвід роботи |^Опыт работы /i, "") +
+          " · " +
+          m[2] +
+          "–" +
+          m[3],
+      )
+      .join(", ");
+  const skills =
+    pick(
+      /^(?:навыки|навички|skills|інструменти|инструменты)\s*[:—-]\s*(.{1,500})$/i,
+    ) ||
+    Array.from(
+      new Set(
+        text.match(
+          /\b(?:Revit|AutoCAD|ArchiCAD|SketchUp|Bluebeam|Navisworks?|Google Sheets|Salesforce|Excel|CRM|BIM|Figma|Photoshop|Blender|Python|JavaScript|TypeScript|React|SQL)\b/gi,
+        ) || [],
+      ),
+    ).join(", ");
+  const us_market = pick(
+    /^(?:US market|рынок США|ринок США|американський ринок|американский рынок)\s*[:—-]\s*(.{1,160})$/i,
+  );
+  const drawings = pick(
+    /^(?:чертежи|креслення|technical drawings)\s*[:—-]\s*(.{1,160})$/i,
+  );
+  return {
+    name,
+    email,
+    phone,
+    telegram_username,
+    experience,
+    skills,
+    english,
+    us_market,
+    drawings,
+  };
+}

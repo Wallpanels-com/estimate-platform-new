@@ -4,11 +4,12 @@ import { Paperclip, Download } from "lucide-react";
 import { request, download, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, useNotice } from "./ui";
-type Attachment = { id: string; name: string; size: number };
+type Attachment = { id: string; name: string; size: number; resume?: boolean };
 export default function CandidateFiles({ id }: { id: string }) {
-  const { t } = useI18n(),
+  const { t, language } = useI18n(),
     client = useQueryClient(),
     notice = useNotice(),
+    cv = useRef<HTMLInputElement>(null),
     input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -16,7 +17,7 @@ export default function CandidateFiles({ id }: { id: string }) {
     queryKey: ["hr-files", id],
     queryFn: () => request<Attachment[]>(`/hr/candidates/${id}/files`),
   });
-  async function upload(selected: FileList | null) {
+  async function upload(selected: FileList | null, resume = false) {
     if (!selected?.length) return;
     setBusy(true);
     setError("");
@@ -26,16 +27,21 @@ export default function CandidateFiles({ id }: { id: string }) {
           throw Error(t("Maximum file size is 20 MB."));
         const form = new FormData();
         form.append("file", file);
-        await request(`/hr/candidates/${id}/files`, {
-          method: "POST",
-          body: form,
-        });
+        await request(
+          `/hr/candidates/${id}/files` + (resume ? "?resume=true" : ""),
+          {
+            method: "POST",
+            body: form,
+          },
+        );
       }
+      if (resume) await client.invalidateQueries({ queryKey: ["hr-ai", id] });
       notice(t("Files saved"));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
+      if (cv.current) cv.current.value = "";
       if (input.current) input.current.value = "";
       await client.invalidateQueries({ queryKey: ["hr-files", id] });
     }
@@ -44,6 +50,16 @@ export default function CandidateFiles({ id }: { id: string }) {
     <section className="hr-candidate-files">
       <div className="hr-section-heading">
         <h3>{t("Files")}</h3>
+        <Button disabled={busy} onClick={() => cv.current?.click()}>
+          {language === "ru" ? "Загрузить резюме для ИИ" : "Upload CV for AI"}
+        </Button>
+        <input
+          ref={cv}
+          type="file"
+          hidden
+          accept=".pdf,.txt,.docx"
+          onChange={(e) => void upload(e.target.files, true)}
+        />
         <Button
           disabled={busy}
           busy={busy}
@@ -70,6 +86,7 @@ export default function CandidateFiles({ id }: { id: string }) {
         {files.data?.map((f) => (
           <div key={f.id}>
             <span>
+              {f.resume ? "CV · " : ""}
               {f.name}
               <small>{Math.ceil(f.size / 1024)} KB</small>
             </span>

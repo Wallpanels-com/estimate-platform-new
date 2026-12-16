@@ -73,6 +73,7 @@ def parse_leads(raw):
         item = valid[0]
         item['answers'] = {q.replace('_',' '): a.replace('_',' ') for q,a in item['answers'].items()}
         item['fingerprint'] = hashlib.sha256((SHEET + ':' + row['id']).encode()).hexdigest()
+        item['channel'] = 'target'
         item['source'] = f'{LINK}&range=A{i}'
         try:
             stamp = datetime.fromisoformat(row['created_time'])
@@ -163,7 +164,8 @@ async def copy_history():
         from app.services.hr_statuses import ensure_statuses
         from app.models.hr import CandidateStatus
         await ensure_statuses(db)
-        db.add(CandidateStatus(key='sheet', name_en='From spreadsheet',name_ru='Из таблицы',position=20))
+        if not await db.get(CandidateStatus,'sheet'):
+            db.add(CandidateStatus(key='sheet', name_en='From spreadsheet',name_ru='Из таблицы',position=20))
         added=0
         for (sid,tab,title),rows in groups.items():
             vid = uuid.uuid5(uuid.NAMESPACE_URL, 'wp:recruitment:'+sid+':'+str(tab)+':'+title)
@@ -294,6 +296,7 @@ def parse_custom(data, url, mapping):
         if not valid:
             continue
         item=valid[0]
+        item['channel']='target'
         item['source']=f'{url}&range=A{i}'
         item['answers']={k.replace('_',' '):v.replace('_',' ') for k,v in item['answers'].items()}
         for k,v in row.items():
@@ -369,6 +372,8 @@ async def sync_leads():
     limit=asyncio.Semaphore(4)
     workers={}
     async with httpx.AsyncClient(timeout=14) as client:
+        from app.services.hr_pm import watch_pm
+        pm=asyncio.create_task(watch_pm())
         seed=asyncio.create_task(seed_history())
         initial=True
         try:
@@ -394,7 +399,7 @@ async def sync_leads():
                     log.warning('Vacancy sources unavailable: %s',type(exc).__name__)
                 await asyncio.sleep(POLL_SECONDS)
         finally:
-            tasks=[seed]+[task for _,task in workers.values()]
+            tasks=[seed,pm]+[task for _,task in workers.values()]
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks,return_exceptions=True)

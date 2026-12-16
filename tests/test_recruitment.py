@@ -89,6 +89,8 @@ class FeedTest(unittest.IsolatedAsyncioTestCase):
             await check('/hr/vacancies')
 
 
+from app.models.hr import CandidateStatus, CandidateAttachment, CandidateAIReview
+
 @unittest.skipUnless(os.environ.get('TEST_EMPLOYEE_PILOT_DATABASE_URL'),'Local Postgres only')
 class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -102,13 +104,69 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
         self.db=async_sessionmaker(self.engine,expire_on_commit=False)
         async with self.engine.begin() as conn:
             await conn.run_sync(lambda c: Base.metadata.create_all(c,tables=[m.__table__ for m in
-              (User,EmployeeAssignment,Vacancy,Candidate,Mailbox,Outgoing,MailTemplate,CandidateMessage)]))
+              (User,EmployeeAssignment,Vacancy,Candidate,Mailbox,Outgoing,MailTemplate,CandidateMessage,api.Incoming,CandidateStatus,CandidateAttachment,CandidateAIReview)]))
 
     async def asyncTearDown(self):
         await self.engine.dispose()
         async with self.admin.begin() as conn:
             await conn.execute(text('DROP SCHEMA '+self.schema+' CASCADE'))
         await self.admin.dispose()
+
+    async def test_resume_cache_invalidation(self):
+        from app.api.v1 import hr_ai as ai
+        from app.services import hr_resume
+        from tempfile import TemporaryDirectory
+        from unittest.mock import AsyncMock
+        actor=SimpleNamespace(name="QA")
+        fake=AsyncMock(return_value={'summary':'QA','message_uk':'Text'})
+        with TemporaryDirectory() as root, patch.object(settings,'STORAGE_PATH',root), patch.object(ai.hr_ai,'generate_review',fake):
+            async with self.db.begin() as db:
+                job=Vacancy(name='Design')
+                db.add(job)
+                await db.flush()
+                person=Candidate(name='Applicant',vacancy_id=job.id,fingerprint='qa',answers={})
+                db.add(person)
+                await db.flush()
+                ident=person.id
+                folder=Path(root)/'hr-files'/str(ident)
+                folder.mkdir(parents=True)
+            for index in (1,2):
+                async with self.db.begin() as db:
+                    cv=CandidateAttachment(candidate_id=ident,name='cv.txt',resume=True,size=120,created_by='QA')
+                    db.add(cv)
+                    await db.flush()
+                    (folder/str(cv.id)).write_text('Applicant qa@example.org\nArchitect with 5 years of relevant technical drafting experience.')
+                for _ in range(2):
+                    async with self.db.begin() as db:
+                        report=await ai.generate(ident,ai.GenerateInput(),db,actor)
+                        self.assertTrue(report['review']['resume'])
+                        self.assertFalse(report['review']['stale'])
+                self.assertEqual(fake.await_count,index)
+                self.assertNotIn('qa@example.org',str(fake.call_args))
+                self.assertIn('Architect',str(fake.call_args))
+
+    async def test_private_tab_and_manual_profile(self):
+        from app.services import hr_pm
+        from app.api.v1 import hr_tools, hr
+        user = SimpleNamespace(name='QA')
+        rows=hr_pm.parse_pm([['дата','источник','Столбец 2','Столбец 3','Столбец 4','статус'],
+            ['01.10.2026','ворк','QA','qa@example.org'],['02.10.2026','джини',None,None,'@abc']])
+        async with self.db.begin() as db:
+            self.assertEqual(await hr_pm.append_pm(db,rows),2)
+            self.assertEqual(await hr_pm.append_pm(db,rows),0)
+            c=await hr_tools.add_candidate(hr_pm.JOB,hr_tools.ManualCandidate(
+                name='Another',email='example@example.org',experience='Full text',notes='unchanged',
+                status='contacted',extra_statuses=['review','contacted','review']),db,user)
+            saved=await hr.edit_candidate(c['id'],hr.CandidateInput(version=1,status='contacted',
+                channel='work',notes=c['notes'],priority=False,details=hr.Details(
+                 experience='Short',english='',us_market='',drawings='',skills='AutoCAD')),db,user)
+            self.assertEqual(saved['extra_statuses'],['review'])
+            self.assertEqual(saved['status'],'contacted')
+            self.assertEqual(saved['notes'],'unchanged')
+            self.assertIn('Full text',saved['answers']['Исходная анкета'])
+            self.assertEqual(saved['channel'],'work')
+            counts=await hr_tools.list_statuses(db,user)
+            self.assertEqual(next(s for s in counts if s['key']=='review')['count'],1)
 
     async def test_message_scope_and_vacancy_lifecycle(self):
         user = SimpleNamespace(name='Recruiter')
@@ -191,11 +249,11 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             owner = User(name='QA',email='test@example.org',password_hash='-')
             db.add(owner)
             await db.flush()
-        async def start():
+        async def start(inbox=False):
             async with self.db() as db:
-                response = await api.google_start(Response(), owner, db)
+                response = await api.google_start(Response(), owner, db, inbox)
                 values = parse_qs(urlsplit(response['url']).query)
-                self.assertEqual(set(values['scope'][0].split()), {'openid', 'email', google.SEND})
+                self.assertEqual(set(values['scope'][0].split()), {'openid', 'email', google.SEND} | ({google.READ} if inbox else set()))
                 self.assertEqual(values['access_type'], ['offline'])
                 self.assertEqual(values['code_challenge_method'], ['S256'])
                 self.assertNotIn('client_secret', values)
@@ -228,6 +286,13 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await finish(state), 'connected')
             state, challenge = await start()
             self.assertEqual(await finish(state, ''), 'cancelled')
+            state, challenge = await start(True)
+            self.assertEqual(await finish(state), 'permission')
+            grants['scope'] += ' ' + google.READ
+            state, challenge = await start(True)
+            self.assertEqual(await finish(state), 'connected')
+            async with self.db() as db:
+                self.assertTrue((await db.get(Mailbox,api.SENDER)).can_read)
             state, challenge = await start()
             grants.update(scope='openid email')
             self.assertEqual(await finish(state), 'permission')
@@ -270,7 +335,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200,json={'id':'mail-1'})
         async def send(body, formatting=None):
             async with self.db() as db:
-                letter=api.Send(subject='Тема',body=body,formatting=formatting,recipient='qa@example.org',version=1)
+                letter=api.Send(subject='Тема',body=body,formatting=formatting,recipient='qa@example.org',version=1,attachments=[{'name':'role.pdf','data':'dGVzdA=='}] if formatting else [])
                 return await api.send(ident,letter,SimpleNamespace(name='HR'),db)
         with patch.object(google, '_client', lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))), \
              patch.object(api, 'transport') as smtp:
@@ -283,6 +348,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 await send('Привет')
             rich = [[{'text':'Ссылка','bold':True,'href':'https://example.org'}]]
             self.assertEqual((await send('Ссылка',rich))['state'],'sent')
+            self.assertEqual(next(messages[-1].iter_attachments()).get_payload(decode=True),b'test')
             self.assertIn('<strong>Ссылка</strong>',messages[-1].get_body(('html',)).get_content())
             async with self.db() as db:
                 history = await api.messages(ident, Response(), SimpleNamespace(id=uuid4()), db)

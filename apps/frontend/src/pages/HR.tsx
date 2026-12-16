@@ -1,5 +1,14 @@
 import "./hr-preview.css";
 import "./recruitment.css";
+import {
+  channels,
+  Source,
+  SourceButtons,
+  Extra,
+  ExperienceFields,
+} from "../components/IntakeControls";
+import { detailsFrom } from "../lib/candidateIntake";
+import ReplyNotice from "../components/ReplyNotice";
 import VacancySource, {
   readySource,
   type SourceChoice,
@@ -93,6 +102,8 @@ export type Candidate = {
   vacancy_id: string;
   answers: Record<string, string>;
   source: string;
+  channel: string;
+  extra_statuses: string[];
   status: string;
   priority: boolean;
   hidden: boolean;
@@ -125,6 +136,7 @@ const professional = (answers: Record<string, string>) =>
         "id",
         "created_time",
         "lead_status",
+        "Исходная анкета",
         "Priority",
         "platform",
         "is_organic",
@@ -211,6 +223,8 @@ function Board({
   const [removing, setRemoving] = useState(false);
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
+  const [channel, setChannel] = useState("");
+  const [mailStart, setMailStart] = useState(false);
   const [status, setStatus] = useState("");
   const statusesQuery = useHRStatuses();
   const statuses = statusesQuery.data || defaultStatuses;
@@ -298,6 +312,7 @@ function Board({
         page === 1 &&
         sort === "latest" &&
         !search &&
+        !channel &&
         !status &&
         !priority &&
         !hiddenView &&
@@ -319,6 +334,7 @@ function Board({
     if (refreshNeeded) void refresh();
   }, [feed.data?.cursor]);
   const ident = current?.id;
+  useEffect(() => setChannel(""), [ident]);
   useEffect(() => {
     const timer = setTimeout(() => {
       setSearch(q);
@@ -336,6 +352,7 @@ function Board({
         ]),
     ),
     ...(workspace ? { sort } : {}),
+    ...(channel ? { channel } : {}),
     q: search,
     status: status || "",
     priority: String(priority),
@@ -355,6 +372,7 @@ function Board({
       "hr-candidates",
       ident,
       search,
+      channel,
       status,
       priority,
       page,
@@ -588,6 +606,16 @@ function Board({
             >
               {incoming.name} · +{incoming.count}
             </Button>
+          )}
+          {workspace && (
+            <ReplyNotice
+              open={(person) => {
+                setSelected(person.vacancy_id);
+                setMailStart(true);
+                setNotesFocus(false);
+                setCandidate(person);
+              }}
+            />
           )}
           {workspace && <GmailConnect />}
           {workspace && (
@@ -885,6 +913,29 @@ function Board({
                     onChange={(e) => setQ(e.target.value)}
                   />
                 </div>
+                {workspace && (
+                  <Select
+                    value={channel}
+                    aria-label={ru ? "Источник" : "Source"}
+                    onChange={(e) => {
+                      setChannel(e.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">
+                      {ru ? "Все источники" : "All sources"}
+                    </option>
+                    {Object.entries(channels).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {!ru && id === "manual"
+                          ? "Manual"
+                          : !ru && id === "other"
+                            ? "Other"
+                            : label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
                 <HRStatusSelect
                   all
                   value={status}
@@ -1080,6 +1131,7 @@ function Board({
                                   )}
                                 </time>
                               )}
+                              {workspace && <Source id={c.channel} />}
                               {!workspace && <CandidateContacts c={c} />}
                             </td>
                             {workspace && (
@@ -1089,33 +1141,82 @@ function Board({
                             )}
                             <td>
                               <div className="hr-skills">
-                                <strong
-                                  className={
-                                    c.score !== null && c.score >= 80
-                                      ? "hr-high-match"
-                                      : ""
-                                  }
-                                >
-                                  {c.score === null
-                                    ? t("Not scored")
-                                    : `${c.score}/100`}
-                                </strong>
-                                {c.evidence.slice(0, 2).map((e) => (
-                                  <span key={e.criterion}>
-                                    {t(criteria[e.criterion] || e.criterion)}:{" "}
-                                    {skillsText.translating
-                                      ? "…"
-                                      : skillsText.display(e.answer)}
-                                  </span>
-                                ))}
+                                {c.source === "Manual" ? (
+                                  <>
+                                    {c.answers["Years of experience"] && (
+                                      <strong>
+                                        {c.answers["Years of experience"].slice(
+                                          0,
+                                          120,
+                                        )}
+                                        {c.answers["Years of experience"]
+                                          .length > 120
+                                          ? "…"
+                                          : ""}
+                                      </strong>
+                                    )}
+                                    {c.answers.Skills && (
+                                      <span>
+                                        {c.answers.Skills.slice(0, 140)}
+                                      </span>
+                                    )}
+                                    {c.answers["English level"] && (
+                                      <span>
+                                        {t("English")}:{" "}
+                                        {c.answers["English level"].slice(
+                                          0,
+                                          56,
+                                        )}
+                                      </span>
+                                    )}
+                                    {!c.answers["Years of experience"] &&
+                                      !c.answers.Skills &&
+                                      !c.answers["English level"] &&
+                                      "—"}
+                                  </>
+                                ) : (
+                                  <>
+                                    <strong
+                                      className={
+                                        c.score !== null && c.score >= 80
+                                          ? "hr-high-match"
+                                          : ""
+                                      }
+                                    >
+                                      {c.score === null
+                                        ? t("Not scored")
+                                        : `${c.score}/100`}
+                                    </strong>
+                                    {c.evidence.slice(0, 2).map((e) => (
+                                      <span key={e.criterion}>
+                                        {t(
+                                          criteria[e.criterion] || e.criterion,
+                                        )}
+                                        :{" "}
+                                        {skillsText.translating
+                                          ? "…"
+                                          : skillsText
+                                              .display(e.answer)
+                                              .replace(/\s+/g, " ")
+                                              .slice(0, 120) +
+                                            (e.answer.length > 120 ? "…" : "")}
+                                      </span>
+                                    ))}
+                                  </>
+                                )}
                               </div>
                             </td>
                             <td>
-                              <span
-                                className={`hr-status hr-status-${c.status}`}
-                              >
-                                {statusLabel(statuses, c.status, language)}
-                              </span>
+                              {[c.status, ...(c.extra_statuses || [])].map(
+                                (k) => (
+                                  <span
+                                    key={k}
+                                    className={`hr-status hr-status-${k}`}
+                                  >
+                                    {statusLabel(statuses, k, language)}
+                                  </span>
+                                ),
+                              )}
                             </td>
 
                             <td className="hr-action-cell">
@@ -1387,10 +1488,14 @@ function Board({
           <CandidateCard
             workspace={workspace}
             initial={candidate}
+            mailStart={mailStart}
             vacancy={current?.name || ""}
             focusNotes={notesFocus}
             onManageStatuses={() => setManageStatuses(true)}
-            onClose={() => setCandidate(null)}
+            onClose={() => {
+              setCandidate(null);
+              setMailStart(false);
+            }}
             onSaved={(c) => {
               setCandidate(c);
               refresh();
@@ -1448,6 +1553,7 @@ function Board({
 function CandidateCard({
   workspace,
   initial: c,
+  mailStart,
   vacancy,
   focusNotes = false,
   onClose,
@@ -1457,6 +1563,7 @@ function CandidateCard({
   onManageStatuses: () => void;
   workspace: boolean;
   initial: Candidate;
+  mailStart: boolean;
   vacancy: string;
   focusNotes?: boolean;
   onClose: () => void;
@@ -1472,7 +1579,7 @@ function CandidateCard({
   const [messageVersion, syncMessage] = useState(0);
   const [cardTab, setCardTab] = useState<
     "ai" | "application" | "mail" | "interview" | "history"
-  >(focusNotes ? "application" : "ai");
+  >(mailStart ? "mail" : focusNotes ? "application" : "ai");
   useEffect(() => {
     if (workspace && panel.current) panel.current.scrollTop = 0;
     else
@@ -1501,7 +1608,13 @@ function CandidateCard({
     notes: c.notes,
     telegram_username: c.telegram_username || "",
   });
+  const [origin, setOrigin] = useState(c.channel);
+  const [details, setDetails] = useState(() => detailsFrom(c.answers));
+  const modified =
+    JSON.stringify(details) !== JSON.stringify(detailsFrom(c.answers));
   const dirty =
+    modified ||
+    origin !== c.channel ||
     draft.name !== c.name ||
     draft.phone !== c.phone ||
     draft.email !== c.email ||
@@ -1511,15 +1624,15 @@ function CandidateCard({
     if (!busy && (!dirty || window.confirm(t("Discard unsaved changes?"))))
       onClose();
   }
-  async function changeStatus(status: string) {
-    if (busy || status === c.status) return;
+  async function changeStatus(status: string, extra?: string[]) {
+    if (busy || (!extra && status === c.status)) return;
     setBusy(true);
     setError("");
     try {
       onSaved(
         await patch<Candidate>(`/hr/candidates/${c.id}/quick`, {
           version: c.version,
-          status,
+          ...(extra ? { extra_statuses: extra } : { status }),
         }),
       );
     } catch (e) {
@@ -1554,6 +1667,8 @@ function CandidateCard({
         await patch<Candidate>(`/hr/candidates/${c.id}`, {
           version: c.version,
           name: draft.name,
+          channel: origin,
+          ...(modified ? { details } : {}),
           email: draft.email,
           phone: draft.phone,
           status: c.status,
@@ -1646,6 +1761,14 @@ function CandidateCard({
               onChange={(v) => void changeStatus(v)}
               onManage={onManageStatuses}
             />
+            {workspace && (
+              <Extra
+                primary={c.status}
+                value={c.extra_statuses || []}
+                disabled={busy}
+                change={(items) => void changeStatus(c.status, items)}
+              />
+            )}
             {!workspace && cardTab !== "mail" && (
               <Button
                 className="rc-write"
@@ -1776,6 +1899,9 @@ function CandidateCard({
                       : "Contact details"}
                   </h3>
                 )}
+                {workspace && (
+                  <SourceButtons value={origin} change={setOrigin} />
+                )}
                 <Field label={language === "ru" ? "Имя" : "Name"}>
                   <input
                     required
@@ -1816,6 +1942,14 @@ function CandidateCard({
                     autoComplete="off"
                   />
                 </Field>
+                {workspace && c.source === "Manual" && (
+                  <ExperienceFields
+                    values={details}
+                    edit={(key, v) =>
+                      setDetails((old) => ({ ...old, [key]: v }))
+                    }
+                  />
+                )}
                 <Field label="HR notes" className="span-all">
                   <textarea
                     name="notes"
@@ -1829,6 +1963,14 @@ function CandidateCard({
                   />
                 </Field>
               </form>
+              {c.answers["Исходная анкета"] && (
+                <details className="rc-original">
+                  <summary>
+                    {language === "ru" ? "Исходная анкета" : "Original text"}
+                  </summary>
+                  <p>{c.answers["Исходная анкета"]}</p>
+                </details>
+              )}
               {answersText.translating && (
                 <p role="status">{t("Translating HR content…")}</p>
               )}
@@ -1840,35 +1982,38 @@ function CandidateCard({
               {!answersText.translating &&
                 !(language === "en" && answersText.isError) && (
                   <>
+                    {c.source !== "Manual" &&
+                      (!workspace ||
+                        c.score !== null ||
+                        c.evidence.length > 0) && (
+                        <section className="hr-answers">
+                          <h3>
+                            {t("Professional match")}:{" "}
+                            {c.score === null
+                              ? t("Not scored")
+                              : `${c.score}/100`}
+                          </h3>
+                          <p className="hr-muted">
+                            {t(
+                              "Equal weight for available criteria: experience, English, US market and technical drawings. Self-reported answers; human review required.",
+                            )}
+                          </p>
+                          <dl>
+                            {c.evidence.map((e) => (
+                              <div key={e.criterion}>
+                                <dt>{answersText.display(e.question)}</dt>
+                                <dd>
+                                  {answersText.display(e.answer) || "—"} ·{" "}
+                                  {e.points}/{e.maximum}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </section>
+                      )}
                     {(!workspace ||
-                      c.score !== null ||
-                      c.evidence.length > 0) && (
-                      <section className="hr-answers">
-                        <h3>
-                          {t("Professional match")}:{" "}
-                          {c.score === null
-                            ? t("Not scored")
-                            : `${c.score}/100`}
-                        </h3>
-                        <p className="hr-muted">
-                          {t(
-                            "Equal weight for available criteria: experience, English, US market and technical drawings. Self-reported answers; human review required.",
-                          )}
-                        </p>
-                        <dl>
-                          {c.evidence.map((e) => (
-                            <div key={e.criterion}>
-                              <dt>{answersText.display(e.question)}</dt>
-                              <dd>
-                                {answersText.display(e.answer) || "—"} ·{" "}
-                                {e.points}/{e.maximum}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </section>
-                    )}
-                    {(!workspace || professional(c.answers).length > 0) && (
+                      (c.source !== "Manual" &&
+                        professional(c.answers).length > 0)) && (
                       <section className="hr-answers">
                         <h3>{t("Application answers")}</h3>
                         <dl>

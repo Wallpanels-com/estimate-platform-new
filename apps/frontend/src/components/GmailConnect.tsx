@@ -9,6 +9,7 @@ import { Button, ErrorNotice, Loading, Modal, useNotice } from "./ui";
 type Status = {
   oauth_ready: boolean;
   google_connected: boolean;
+  inbox: boolean;
   connection_id: string | null;
 };
 const path = "/hr/recruitment/google";
@@ -88,7 +89,9 @@ function Connect() {
         );
         return;
       }
-      const { url, ttl } = await post<{ url: string; ttl: number }>(path);
+      const { url, ttl } = await post<{ url: string; ttl: number }>(
+        path + "?inbox=true",
+      );
       if (new URL(url).origin !== "https://accounts.google.com")
         throw new Error("Invalid Google URL");
       if (copy) await navigator.clipboard.writeText(url);
@@ -117,9 +120,13 @@ function Connect() {
         )}
       </div>
       <p>
-        {ru
-          ? "Только отправка писем кандидатам. Входящие остаются в Gmail."
-          : "Send candidate emails only. Your inbox stays in Gmail."}
+        {data.inbox
+          ? ru
+            ? "Отправка и ответы кандидатов подключены."
+            : "Sending and replies enabled."
+          : ru
+            ? "Для получения ответов разрешите Google доступ на чтение почты. В карточку попадут только ответы на письма из Estimate."
+            : "Allow Gmail read access to sync candidate replies to Estimate emails."}
       </p>
       <div className="rc-row">
         <Button
@@ -129,7 +136,9 @@ function Connect() {
         >
           {linked
             ? ru
-              ? "Переподключить Google"
+              ? data.inbox
+                ? "Переподключить Google"
+                : "Подключить ответы"
               : "Reconnect Google"
             : ru
               ? "Подключить через Google"

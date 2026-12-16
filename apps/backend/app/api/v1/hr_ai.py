@@ -11,7 +11,7 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy, CandidateAIReview
-from app.services import hr_ai
+from app.services import hr_ai, hr_resume
 from app.services.hr_outreach import format_outreach
 
 router=APIRouter()
@@ -32,7 +32,7 @@ def output(review, source):
     content['message_uk']=format_outreach(original,source['vacancy'],review.created_by)
     draft=content['message_uk'] if review.message_draft==original else review.message_draft
     english_draft=content.pop('message_draft_en',None)
-    return {'content':content,'message_draft':draft,'message_draft_en':english_draft,'model':review.model,'created_by':review.created_by,'created_at':review.created_at,'updated_at':review.updated_at,'stale':review.source_hash!=hr_ai.fingerprint(source)}
+    return {'resume':bool(source.get('resume_id')),'content':content,'message_draft':draft,'message_draft_en':english_draft,'model':review.model,'created_by':review.created_by,'created_at':review.created_at,'updated_at':review.updated_at,'stale':review.source_hash!=hr_ai.fingerprint(source)}
 
 async def records(db, ident):
     c=await db.get(Candidate,ident)
@@ -44,14 +44,14 @@ async def records(db, ident):
 async def get_review(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     c,v=await records(db,ident)
     review=await db.get(CandidateAIReview,ident)
-    return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,hr_ai.source_data(c,v))}
+    return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,await hr_resume.source(db,c,v))}
 
 @router.post('/candidates/{ident}/ai')
 async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     # Transaction lock is shared across all workers; duplicate clicks cannot create duplicate API calls.
     locked=(await db.execute(text('SELECT pg_try_advisory_xact_lock(:key)'),{'key':int(ident.hex[:15],16)})).scalar_one()
     if not locked:raise HTTPException(409,'AI review is already being prepared. Reopen the card shortly.')
-    c,v=await records(db,ident);source=hr_ai.source_data(c,v)
+    c,v=await records(db,ident);source=await hr_resume.source(db,c,v)
     review=await db.get(CandidateAIReview,ident)
     source_hash=hr_ai.fingerprint(source)
     if review and review.source_hash==source_hash and not body.refresh:return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,source)}
@@ -61,12 +61,19 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
         await asyncio.wait_for(_capacity.acquire(),timeout=0.1)
     except TimeoutError:raise HTTPException(429,'AI is processing other applications. Try again shortly.') from None
     try:
-        content=await hr_ai.generate_review(source)
+        if 'resume_id' in source:
+            enriched = await hr_resume.source(db,c,v,read=True)
+            if enriched.get('resume_id') != source['resume_id']:
+                raise HTTPException(409,'Резюме изменилось.')
+            enriched.pop('resume_id')
+            content=await hr_ai.generate_review(enriched)
+        else:
+            content=await hr_ai.generate_review(source)
     except hr_ai.AIUnavailable as e:raise HTTPException(e.status,e.message) from None
     finally:_capacity.release()
     # Refuse a stale result if another user edited the application/job during generation.
     await db.refresh(c);await db.refresh(v)
-    if hr_ai.fingerprint(hr_ai.source_data(c,v))!=source_hash:
+    if hr_ai.fingerprint(await hr_resume.source(db,c,v))!=source_hash:
         raise HTTPException(409,'Application or requirements changed during analysis. Generate a fresh review.')
     message=format_outreach(content['message_uk'],v.name)
     content['message_uk']=message
@@ -99,4 +106,4 @@ async def save_draft(ident:uuid.UUID,body:DraftInput,db:AsyncSession=Depends(get
         # An updated original must not keep a stale translated draft.
         review.content={k:v for k,v in review.content.items() if k!='message_draft_en'}
     review.updated_at=datetime.now(timezone.utc)
-    await db.flush();return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,hr_ai.source_data(c,v))}
+    await db.flush();return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,await hr_resume.source(db,c,v))}

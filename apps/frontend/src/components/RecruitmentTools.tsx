@@ -2,7 +2,7 @@ import GmailConnect from "./GmailConnect";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Send, Check, Mail, FilePenLine } from "lucide-react";
-import { patch, post, request, errorMessage } from "../lib/api";
+import { patch, post, request, errorMessage, download } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { Button, Field, Loading, ErrorNotice, useNotice } from "./ui";
@@ -27,7 +27,19 @@ const asLines = (body: string) =>
     .split("\n")
     .map((text) => (text ? [{ text }] : []));
 
+function encoded(file: File) {
+  return new Promise<{ name: string; data: string }>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Не удалось прочитать файл"));
+    reader.onload = () =>
+      resolve({ name: file.name, data: String(reader.result).split(",")[1] });
+    reader.readAsDataURL(file);
+  });
+}
 type Message = Letter & {
+  attachments?: { name: string; size: number }[];
+  files?: { name: string; size: number }[];
+  seen?: boolean;
   id: string;
   recipient: string;
   actor: string;
@@ -46,6 +58,8 @@ type Inbox = {
   host: string;
   template: (Letter & { revision: number }) | null;
   items: Message[];
+  replies: Message[];
+  inbox: boolean;
 };
 type History = {
   actor_name: string;
@@ -77,6 +91,10 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
   });
   const names: Record<string, string> = {
     status: "Статус",
+    channel: "Источник",
+    extra_statuses: "Дополнительные статусы",
+    answers: "Анкета",
+    score: "Опыт и навыки",
     notes: "Заметки",
     name: "Имя",
     phone: "Телефон",
@@ -173,6 +191,7 @@ export function MailTab({
     queryKey: ["hr-mail", user?.id, c.id],
     queryFn: () => request<Inbox>(url),
     enabled: active,
+    refetchInterval: active ? 30000 : false,
     gcTime: 0,
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -188,6 +207,7 @@ export function MailTab({
     [secret, setSecret] = useState(""),
     [compose, setCompose] = useState(false);
   const data = inbox.data;
+  const [files, setFiles] = useState<File[]>([]);
   const usedInvite = useRef("");
   useEffect(() => {
     if (composeId) {
@@ -308,12 +328,14 @@ export function MailTab({
   );
   const states: Record<string, string> = ru
     ? {
+        received: "Входящее",
         sending: "Отправляется",
         sent: "Отправлено",
         failed: "Ошибка отправки",
         unknown: "Проверьте в почте",
       }
     : {
+        received: "Incoming",
         sending: "Sending",
         sent: "Sent",
         failed: "Failed",
@@ -527,6 +549,46 @@ export function MailTab({
               />
             </Suspense>
           )}
+          {!edit && (
+            <Field
+              label={
+                ru
+                  ? "Вложения · до 5 файлов, всего 8 МБ"
+                  : "Attachments · up to 5 files, 8 MB total"
+              }
+            >
+              <input
+                type="file"
+                multiple
+                disabled={busy}
+                onChange={(e) => {
+                  const selected = Array.from(e.target.files || []);
+                  if (
+                    selected.length > 5 ||
+                    selected.some((f) => !f.size || f.name.length > 180) ||
+                    selected.reduce((size, f) => size + f.size, 0) >
+                      8 * 1024 * 1024
+                  ) {
+                    e.target.value = "";
+                    setFiles([]);
+                    setProblem(
+                      ru
+                        ? "Проверьте размер и количество файлов."
+                        : "Check file count and size.",
+                    );
+                  } else {
+                    setFiles(selected);
+                    setProblem("");
+                  }
+                }}
+              />
+            </Field>
+          )}
+          {!edit && files.length > 0 && (
+            <div className="rc-hint">
+              {files.map((f) => f.name).join(" · ")}
+            </div>
+          )}
           <div className="rc-row">
             {edit ? (
               <Button
@@ -646,8 +708,10 @@ export function MailTab({
                         body: letter.body,
                         formatting: formatPayload,
                         recipient: c.email,
+                        attachments: await Promise.all(files.map(encoded)),
                         version: c.version,
                       });
+                      setFiles([]);
                       setCompose(false);
                       setDraft(null);
                       notify(ru ? "Письмо отправлено" : "Sent");
@@ -674,22 +738,62 @@ export function MailTab({
         </div>
       )}
       {problem && <ErrorNotice>{problem}</ErrorNotice>}
-      {data.items.map((m) => (
-        <details key={m.id}>
-          <summary>
-            {m.state === "sent" && <Check size={14} />} {states[m.state]} ·{" "}
-            {when(m.created_at)} · {m.subject}
-          </summary>
-          <span className="rc-hint">
-            {m.actor} → {m.recipient}
-          </span>
-          {m.formatting ? (
-            <RichText description={m.formatting} />
-          ) : (
-            <p>{m.body}</p>
-          )}
-        </details>
-      ))}
+      <div className="rc-thread">
+        {[...data.items, ...(data.replies || [])]
+          .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+          .map((m) => (
+            <details
+              key={m.id}
+              className={m.state === "received" ? "rc-received" : "rc-sent"}
+              onToggle={(e) => {
+                if (e.currentTarget.open && m.state === "received" && !m.seen)
+                  void post(url + "/seen/" + m.id)
+                    .then(() => {
+                      void client.invalidateQueries({
+                        queryKey: ["hr-replies"],
+                      });
+                      void inbox.refetch();
+                    })
+                    .catch((err) => setProblem(errorMessage(err)));
+              }}
+            >
+              <summary>
+                {m.state === "received" && !m.seen && (
+                  <b>{ru ? "Новое · " : "New · "}</b>
+                )}
+                {m.state === "sent" && <Check size={14} />} {states[m.state]} ·{" "}
+                {when(m.created_at)} · {m.subject}
+              </summary>
+              <span className="rc-hint">
+                {m.actor} → {m.recipient}
+              </span>
+              {m.formatting ? (
+                <RichText description={m.formatting} />
+              ) : (
+                <p>{m.body}</p>
+              )}
+              {m.attachments?.map((f, i) => (
+                <span key={i} className="rc-hint">
+                  {f.name} · {Math.ceil(f.size / 1024)} KB
+                </span>
+              ))}
+              {m.files?.map((file, i) => (
+                <Button
+                  key={i}
+                  disabled={file.size > 20 * 1024 * 1024}
+                  onClick={() =>
+                    void download(
+                      url + "/files/" + m.id + "/" + i,
+                      file.name,
+                    ).catch((e) => setProblem(errorMessage(e)))
+                  }
+                >
+                  {file.name} · {Math.ceil(file.size / 1024)} KB
+                </Button>
+              ))}
+            </details>
+          ))}
+      </div>
     </section>
   );
 }

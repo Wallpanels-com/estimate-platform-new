@@ -1,6 +1,7 @@
 import { ApiError, request, post } from "./api";
 export type Evidence = { text: string; question: string; answer: string };
 export type Review = {
+  resume?: boolean;
   content: {
     summary: string;
     experience: string;

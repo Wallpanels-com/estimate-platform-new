@@ -94,7 +94,8 @@ async def generate_review(source):
         if not result.summary.strip() or not result.message_uk.strip():raise ValueError('Empty output')
         content=result.model_dump()
         experience=[f"{q}: {a}" for q,a in source['answers'].items() if re.search(r'experience|опыт|досвід',q,re.I)]
-        content['experience']='\n'.join(experience) if experience else 'В анкеті немає окремої відповіді про попередній досвід. Уточніть це під час розмови.'
+        if not any(q.startswith('CV · ') for q in source['answers']):
+            content['experience']='\n'.join(experience) if experience else 'В анкеті немає окремої відповіді про попередній досвід. Уточніть це під час розмови.'
         return content
     except (ValueError,KeyError,IndexError,TypeError):
         raise AIUnavailable('AI response could not be verified against the application. Try again.') from None

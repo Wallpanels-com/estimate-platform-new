@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import String, DateTime, JSON, Integer, Boolean, ForeignKey, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
+from sqlalchemy.dialects.postgresql import ARRAY
 
 class Vacancy(Base):
     __tablename__ = 'hr_vacancies'
@@ -28,6 +29,8 @@ class Candidate(Base):
     telegram_username: Mapped[str | None] = mapped_column(String(32), nullable=True)
     phone: Mapped[str] = mapped_column(String(100), default='')
     answers: Mapped[dict] = mapped_column(JSON, default=dict)
+    channel: Mapped[str] = mapped_column(String(20), server_default='other')
+    extra_statuses: Mapped[list[str]] = mapped_column(ARRAY(String(30)), server_default='{}')
     source: Mapped[str] = mapped_column(String(240), default='')
     status: Mapped[str] = mapped_column(String(30), default='new', index=True)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default='false', nullable=False)
@@ -74,6 +77,7 @@ class CandidateStatus(Base):
 
 
 class CandidateAttachment(Base):
+    resume: Mapped[bool] = mapped_column(default=False, server_default='false')
     __tablename__ = 'hr_candidate_attachments'
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     candidate_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('hr_candidates.id'), index=True)

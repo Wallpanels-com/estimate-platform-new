@@ -53,11 +53,16 @@ async def lifespan(app: FastAPI):
     from app.services.hr_avatars import warm_portraits
     from app.services.recruitment import sync_leads
     leads_task = asyncio.create_task(sync_leads()) if settings.HR_PREVIEW_SYNC_ENABLED else None
+    from app.services.hr_inbox import watch
+    inbox_task = asyncio.create_task(watch()) if settings.HR_PREVIEW_SYNC_ENABLED else None
     mail_probe = asyncio.create_task(recruitment.check_mail_transport()) if settings.HR_PREVIEW_SYNC_ENABLED else None
     portrait_task = asyncio.create_task(warm_portraits(settings))
     try:
         yield
     finally:
+        if inbox_task:
+            inbox_task.cancel()
+            await asyncio.gather(inbox_task,return_exceptions=True)
         if mail_probe:
             mail_probe.cancel()
             await asyncio.gather(mail_probe, return_exceptions=True)

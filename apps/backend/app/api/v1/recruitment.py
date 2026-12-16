@@ -23,7 +23,7 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
-from app.models.recruitment import Mailbox, MailTemplate, Outgoing, CandidateMessage
+from app.models.recruitment import Mailbox, MailTemplate, Outgoing, CandidateMessage, Incoming
 from app.services.page_access import require_manager, is_access_manager
 from app.services.hr_mail_format import MailBody
 from app.services.hr_messages import check_shared, vacancy_letter, save_shared
@@ -68,7 +68,13 @@ class TemplateChange(Letter):
     revision: int = Field(ge=0)
 
 
+class Enclosure(BaseModel):
+    name: str = Field(min_length=1,max_length=180,pattern=r'^[^/\\\x00-\x1f]+$')
+    data: SecretStr = Field(max_length=11200000)
+
+
 class Send(Letter):
+    attachments: list[Enclosure] = Field(default_factory=list,max_length=5)
     recipient: EmailStr
     version: int
 
@@ -85,7 +91,7 @@ async def feed(response:Response, after:str='', user=Depends(get_current_user), 
 
 def mailbox_state(box):
     linked = bool(gmail.refresh_token(box))
-    return {'oauth_ready': gmail.configured(), 'google_connected': linked,
+    return {'oauth_ready': gmail.configured(), 'google_connected': linked,'inbox':bool(linked and box.can_read),
             'connection_id': hashlib.sha256(box.credential.encode()).hexdigest()[:20] if linked else None}
 
 
@@ -97,10 +103,10 @@ async def google_status(response: Response, user=Depends(get_current_user), db=D
 
 
 @router.post('/google')
-async def google_start(response: Response, user=Depends(get_current_user), db=Depends(get_db)):
+async def google_start(response: Response, user=Depends(get_current_user), db=Depends(get_db), inbox:bool=False):
     require_manager(user)
     response.headers['Cache-Control'] = 'no-store'
-    url = await gmail.start(db, user)
+    url = await gmail.start(db, user, inbox)
     await db.commit()
     return {'url': url, 'ttl': gmail.TTL}
 
@@ -110,7 +116,7 @@ _GOOGLE_RESULTS = {
     'expired': 'Ссылка устарела. Начните подключение заново в Estimate.',
     'wrong': 'Выберите hr@wallpanels.com. Другой адрес подключить нельзя.',
     'cancelled': 'Подключение отменено. Почта не изменена.',
-    'permission': 'Нужно разрешить отправку писем. Повторите подключение в Estimate.',
+    'permission': 'Проверьте разрешения на отправку и чтение писем. Повторите подключение в Estimate.',
     'failed': 'Подключить почту не удалось. Повторите подключение в Estimate.',
 }
 _PRIVATE = {'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'}
@@ -170,7 +176,11 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
     personal=draft and draft.template_revision == (template.revision if template else 0)
     items=await db.scalars(select(Outgoing).where(Outgoing.candidate_id==ident).order_by(Outgoing.created_at.desc()))
     status = mailbox_state(await db.get(Mailbox, SENDER))
-    return {'sender':SENDER,'connected':status['google_connected'] or bool(await password(db)),
+    received=await db.scalars(select(Incoming).where(Incoming.candidate_id==ident).order_by(Incoming.created_at.desc()))
+    replies=[{'id':m.id,'actor':m.sender,'recipient':SENDER,'state':'received',
+              'subject':m.subject,'body':m.body,'created_at':m.created_at,'seen':m.seen,
+              'files':[{'name':f['name'],'size':f['size']} for f in m.files]} for m in received]
+    return {'inbox':status['inbox'],'replies':replies,'sender':SENDER,'connected':status['google_connected'] or bool(await password(db)),
             'google_connected':status['google_connected'], 'oauth_ready':status['oauth_ready'], 'host':settings.HR_SMTP_HOST,
             'can_reconnect':is_access_manager(user) and not settings.HR_SMTP_PASSWORD,
             'template':vacancy_letter(c.vacancy_id,template),
@@ -178,7 +188,7 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
             'personal_format':draft.formatting if personal else None,
             'template_format':template.formatting if template else None,
             'draft_revision':draft.revision if draft else 0,
-            'items':[{k:getattr(row,k) for k in ('id','actor','subject','body','formatting','created_at','state','recipient')} for row in items]}
+            'items':[{'attachments':row.attachments} | {k:getattr(row,k) for k in ('id','actor','subject','body','formatting','created_at','state','recipient')} for row in items]}
 
 
 @router.post('/template/{vid}')
@@ -252,6 +262,15 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
     secret = None if refresh else await password(db)
     if not refresh and not secret:
         raise HTTPException(409,'Сначала подключите почту.')
+    attachments = []
+    for file in data.attachments:
+        try:
+            content = base64.b64decode(file.data.get_secret_value(),validate=True)
+        except ValueError:
+            raise HTTPException(422,'Неверный формат вложения.') from None
+        if not content or len(content)+sum(len(x[1]) for x in attachments)>8*1024*1024:
+            raise HTTPException(422,'Общий размер вложений до 8 МБ. Пустые файлы недоступны.')
+        attachments.append((file.name,content))
     digest=hashlib.sha256('\0'.join([str(ident),data.recipient.casefold(),' '.join(data.body.split())]).encode()).hexdigest()
     item=await db.scalar(select(Outgoing).where(Outgoing.digest==digest))
     if item and item.state!='failed':
@@ -274,19 +293,23 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
     msg['To']=data.recipient
     msg['Subject']=data.subject
     msg['Message-ID']=make_msgid(domain='wallpanels.com')
+    item.message_id=str(msg['Message-ID'])
     data.attach_to(msg)
+    item.attachments = [{'name':name,'size':len(content)} for name,content in attachments]
+    for name,content in attachments:
+        msg.add_attachment(content,maintype='application',subtype='octet-stream',filename=name)
     # Persist the unique reservation before sending via either transport.
     await db.commit()
     try:
         if refresh:
-            await gmail.deliver(refresh, msg)
+            item.thread_id=await gmail.deliver(refresh, msg)
         else:
             await run_in_threadpool(transport,secret,msg)
         item.state='sent'
     except gmail.Reconnect:
         from sqlalchemy import update
         await db.execute(update(Mailbox).where(Mailbox.sender == SENDER, Mailbox.credential == mailbox.credential)
-                         .values(credential=''))
+                         .values(credential='',can_read=False))
         item.state = 'failed'
         await db.commit()
         raise HTTPException(409, 'Google отклонил доступ. Администратору нужно переподключить Gmail.') from None
@@ -314,3 +337,49 @@ async def check_mail_transport():
     except OSError:
         ready = False
     logger.info('Recruitment SMTP TLS reachable: %s', ready)
+
+
+@router.get('/replies')
+async def unread(response: Response,user=Depends(get_current_user),db=Depends(get_db)):
+    response.headers['Cache-Control']='private, no-store'
+    rows = await db.execute(select(Incoming.id,Candidate.id,Candidate.name,Candidate.vacancy_id)
+        .join(Candidate,Incoming.candidate_id==Candidate.id).join(Vacancy,Candidate.vacancy_id==Vacancy.id)
+        .where(Incoming.seen.is_(False),Vacancy.archived.is_(False))
+        .order_by(Incoming.created_at.desc()).limit(100))
+    return [dict(id=mid,candidate=cid,name=name,vacancy=vid) for mid,cid,name,vid in rows]
+
+
+@router.get('/replies/{ident}')
+async def reply_candidate(ident:UUID,response:Response,user=Depends(get_current_user),db=Depends(get_db)):
+    from app.api.v1.hr import candidate_out
+    response.headers['Cache-Control']='private, no-store'
+    c=await db.get(Candidate,ident)
+    if not c:
+        raise HTTPException(404,'Кандидат не найден.')
+    return candidate_out(c)
+
+
+@router.post('/mail/{ident}/seen/{mid}')
+async def mark_seen(ident:UUID,mid:str,user=Depends(get_current_user),db=Depends(get_db)):
+    msg=await db.get(Incoming,mid)
+    if not msg or msg.candidate_id!=ident:
+        raise HTTPException(404,'Ответ не найден.')
+    msg.seen=True
+    return {'seen':True}
+
+
+@router.get('/mail/{ident}/files/{mid}/{index}')
+async def reply_file(ident:UUID,mid:str,index:int,user=Depends(get_current_user),db=Depends(get_db)):
+    from urllib.parse import quote
+    from app.services.hr_inbox import attachment
+    msg=await db.get(Incoming,mid)
+    if not msg or msg.candidate_id!=ident or not 0<=index<len(msg.files):
+        raise HTTPException(404,'Файл не найден.')
+    file=msg.files[index]
+    try:
+        data=await attachment(await db.get(Mailbox,SENDER),msg,file)
+    except (gmail.Reconnect,httpx.HTTPError,ValueError,KeyError):
+        raise HTTPException(502,'Вложение недоступно. Проверьте Gmail и размер файла (до 20 МБ).') from None
+    return Response(data,media_type='application/octet-stream',headers={
+        'Content-Disposition':"attachment; filename*=UTF-8''"+quote(file['name'],safe=''),
+        'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})

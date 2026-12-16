@@ -22,3 +22,14 @@ async def validate_status(db, key):
     row=await db.get(CandidateStatus,key)
     if not row or row.deleted:raise HTTPException(422,'Choose an available candidate status.')
     return row
+
+
+async def validate_extra(db, primary, extras):
+    keys = list(dict.fromkeys(k for k in extras if k != primary))
+    if 'archived' in keys:
+        raise HTTPException(422, 'Архив можно выбрать только основным статусом.')
+    if keys:
+        await ensure_statuses(db)
+        if not set(keys) <= {row.key for row in await status_rows(db) if not row.deleted}:
+            raise HTTPException(422, 'Проверьте дополнительные статусы.')
+    return keys

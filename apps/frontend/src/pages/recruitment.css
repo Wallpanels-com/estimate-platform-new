@@ -808,3 +808,189 @@ dialog.modal.rc-profile[open] {
 .rc-profile .rc-mail[aria-busy="true"] .task-editor {
   pointer-events: none;
 }
+
+/* Candidate intake and conversations */
+.rc-board.hrp-workspace .hr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.rc-board.hrp-workspace .hr-toolbar .hrp-search {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+.rc-board.hrp-workspace .hr-toolbar > .choice {
+  width: 175px;
+  max-width: 100%;
+}
+.rc-board.hrp-workspace .hr-toolbar .hr-status-picker {
+  flex: 0 1 255px;
+  min-width: 0;
+}
+.rc-channel-list,
+.rc-tags,
+.rc-channel,
+.rc-unread,
+.rc-tags button:not(.choice-trigger):not([role="option"]) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rc-channel-list,
+.rc-tags {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.rc-channel {
+  font:
+    600 13px/1.4 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  color: #33483f;
+}
+.rc-channel img {
+  object-fit: contain;
+  border-radius: 3px;
+}
+.rc-work {
+  color: #005dab;
+  font-weight: 750;
+}
+.rc-djinni {
+  color: #292941;
+  font-weight: 700;
+}
+.rc-channel-list > button,
+.rc-tags > button {
+  border-radius: 7px;
+  border: 1px solid #d6ded9;
+  padding: 8px 11px;
+  background: white;
+  color: #244b39;
+  cursor: pointer;
+}
+.rc-channel-list > button[aria-pressed="true"],
+.rc-tags > button {
+  background: #edf6ef;
+  border-color: #477957;
+  box-shadow: inset 0 0 0 1px #477957;
+}
+.rc-channel-list > button:hover,
+.rc-tags > button:hover {
+  background: #f3f7f5;
+}
+.hr-table .rc-channel {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.hr-table .hr-status {
+  margin: 2px 4px 2px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hr-table .rc-channel img {
+  height: 15px;
+  width: 15px;
+}
+.rc-tags .choice-trigger {
+  height: 35px;
+  font-size: 13px;
+}
+.rc-tags > .choice {
+  width: 180px;
+  max-width: 100%;
+}
+.rc-label {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.rc-profile .hr-candidate-contact {
+  flex-wrap: wrap;
+}
+.rc-profile .rc-tags {
+  max-width: 100%;
+}
+.rc-original {
+  margin: 12px 0;
+  padding: 12px;
+  background: #f7f9f8;
+  border-radius: 8px;
+}
+.rc-original summary,
+.rc-thread summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rc-original p,
+.rc-thread p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.rc-unread {
+  color: #185e49;
+}
+.rc-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rc-thread details {
+  width: min(92%, 680px);
+  border: 1px solid #d7e4dd;
+  padding: 14px 17px;
+  border-radius: 14px 14px 14px 3px;
+  overflow-wrap: anywhere;
+}
+.rc-thread .rc-sent {
+  align-self: flex-end;
+  background: #f1f6f3;
+  border-radius: 14px 14px 3px 14px;
+}
+.rc-thread .rc-received {
+  background: #fff;
+}
+.rc-thread summary b {
+  color: #146c46;
+}
+.rc-thread button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hr-candidate-files .hr-section-heading {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 620px) {
+  .rc-board.hrp-workspace .hr-toolbar > * {
+    max-width: 100%;
+    flex-grow: 1;
+  }
+  .rc-thread details {
+    width: 100%;
+  }
+  .rc-channel-list > button {
+    padding: 6px;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-shell:has(.rc-board) .app-nav,
+  .app-shell:has(.rc-board) .app-nav #main-navigation {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .app-shell:has(.rc-board) .app-nav .nav-footer {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .app-shell:has(.rc-board) {
+    overflow-x: clip;
+  }
+  .rc-profile .rc-tags .choice {
+    max-width: 100%;
+  }
+}
