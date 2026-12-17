@@ -71,16 +71,13 @@ class Evidence(IsolatedAsyncioTestCase):
         }
         self.groq = {"choices": [{"message": {"content": json.dumps(self.result)}}]}
 
-    async def test_explicit_crm_grant_does_not_unlock_private_preview(self):
+    async def test_crm_reports_grant_includes_history(self):
         owner = uuid4()
         with patch.object(brief.settings, "ACCESS_MANAGER_USER_ID", owner):
             await require_preview(SimpleNamespace(id=owner, is_active=True))
+            await require_preview(SimpleNamespace(id=uuid4(), is_active=True, page_access=["crm_reports"]))
             with self.assertRaises(HTTPException) as denied:
-                await require_preview(
-                    SimpleNamespace(
-                        id=uuid4(), is_active=True, page_access=["crm_reports"]
-                    )
-                )
+                await require_preview(SimpleNamespace(id=uuid4(), is_active=True, page_access=["sales_control"]))
             self.assertEqual(denied.exception.status_code, 403)
         self.book.preview = False
         with self.assertRaises(HTTPException) as denied:

@@ -50,7 +50,7 @@ export function RecordItem({
   s: Text;
   query: string;
 }) {
-  const preview = useAuth().user?.owner_preview === true;
+  const preview = useAuth().user?.crm_reports_enabled === true;
   const [localHighlight, setHighlight] = useState("");
   const advice: Record<string, string> = {
     missing: s(
@@ -323,7 +323,7 @@ export function Items({
   query: string;
   userId: string;
 }) {
-  const preview = useAuth().user?.owner_preview === true;
+  const preview = useAuth().user?.crm_reports_enabled === true;
   const [chosen, pick] = useState(initial);
   const [page, setPage] = useState(1),
     [term, setTerm] = useState("");
@@ -604,7 +604,7 @@ export function Drawer({
   period: string;
   userId: string;
 }) {
-  const preview = useAuth().user?.owner_preview === true;
+  const preview = useAuth().user?.crm_reports_enabled === true;
   const bucket = view?.bucket;
   const range =
     bucket?.length === 13

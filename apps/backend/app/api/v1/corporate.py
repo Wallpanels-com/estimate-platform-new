@@ -185,11 +185,11 @@ def can_prepare(person, actor):
 
 
 def eligible(person, actor):
-    # Private rollout. No invitations or mailbox delivery to colleagues.
+    # Assignment and mail remain restricted to the authenticated recipient.
     return (
         person
         and person.id == actor.id
-        and can_use_owner_preview(actor)
+        and can_use_hr_pilot(actor)
         and "documents" in employee_sections(person)
     )
 

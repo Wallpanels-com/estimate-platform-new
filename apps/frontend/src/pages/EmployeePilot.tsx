@@ -238,7 +238,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
         </div>
       </header>
       <WorkspaceTabs />
-      {user?.owner_preview && has("documents") && section === "overview" && <DocumentLink mine />}
+      {has("documents") && section === "overview" && <DocumentLink mine />}
       {notice && (
         <div className="ep-feedback ep-feedback--success" role="status">
           <Check size={15} />
@@ -660,7 +660,7 @@ function Leave({
   );
   return (
     <>
-      {studio&&user?.owner_preview&&<PersonalLeave/>}
+      {studio&&user?.employee_sections?.includes("leave")&&<PersonalLeave/>}
       <div className="ep-metrics">
         <Metric
           label="На рассмотрении"
@@ -880,7 +880,7 @@ function Documents({
         ))}
       </div>
   );
-  if (user?.owner_preview) {
+  if (user?.employee_sections?.includes("documents")) {
     const unread = documents.filter(item => !item.acknowledged_at);
     const read = documents.filter(item => item.acknowledged_at);
     return (

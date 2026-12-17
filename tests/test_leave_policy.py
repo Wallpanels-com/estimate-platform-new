@@ -95,7 +95,7 @@ class LeaveFlow(IsolatedAsyncioTestCase):
                 "employee_pilot",
                 "employee_pilot_leave",
                 "hr_workspace",
-                "hr_preview_leave",
+                "hr_preview_overview",
             ]
             update = leave.Update(
                 year=2027,
@@ -153,9 +153,10 @@ class LeaveFlow(IsolatedAsyncioTestCase):
             hr = await db.get(User, self.owner)
             cmd = fixtures.command("request_review", revision=1, request_id=item["id"], decision="approved")
             worker = await db.get(User, self.other)
-            self.assertFalse((await api.team(Response(), worker, db))["requests"])
+            worker.page_access = ["hr_workspace","hr_preview_leave"]
+            self.assertEqual(len((await api.team(Response(), worker, db))["requests"]),1)
             self.assertEqual(
-                (await api.team(Response(), worker, db, pending_only=True))["pending_count"], 0
+                (await api.team(Response(), worker, db, pending_only=True))["pending_count"], 1
             )
             with self.assertRaises(HTTPException):
                 await api.review(self.owner, cmd, worker, db)

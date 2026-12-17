@@ -9,11 +9,13 @@ export function VideoRecorder({
   save,
   canPreview = true,
   staff = false,
+  deferred = false,
   onClose,
 }: {
   save: (blob: Blob, seconds: number) => Promise<void>;
   canPreview?: boolean;
   staff?: boolean;
+  deferred?: boolean;
   onClose?: () => void;
 }) {
   const { language } = useI18n();
@@ -48,7 +50,13 @@ export function VideoRecorder({
     const area = actions.closest(".iv-prompt") ?? actions.parentElement;
     const height =
       actions.closest(".modal-body")?.clientHeight ?? window.innerHeight;
-    const target = area && area.clientHeight + 24 <= height ? area : actions;
+    const recorderBox = actions.parentElement;
+    const target =
+      area && area.clientHeight + 24 <= height
+        ? area
+        : recorderBox && recorderBox.clientHeight + 24 <= height
+          ? recorderBox
+          : actions;
     target.scrollIntoView({ behavior: "instant", block: "nearest" });
   }, [phase, url, error, staff]);
   useEffect(() => {
@@ -282,6 +290,17 @@ export function VideoRecorder({
           {ru ? "Скажите пару слов" : "Test your microphone"}
           <meter ref={meter} min={0} max={100} value={0} />
         </label>
+      )}
+      {staff && review && (
+        <p className="iv-muted iv-transcription-note">
+          {deferred
+            ? ru
+              ? "Аудио передаётся в Groq для расшифровки и разбора после сохранения интервью."
+              : "Saving the interview sends audio to Groq for transcription and analysis."
+            : ru
+              ? "При выборе записи аудио передаётся в Groq для расшифровки и разбора."
+              : "Using the recording sends audio to Groq for transcription and analysis."}
+        </p>
       )}
       {error && <ErrorNotice>{error}</ErrorNotice>}
       <div className="iv-actions" ref={controls}>

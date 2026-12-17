@@ -144,10 +144,9 @@ export function useLeaveProfile(year: number) {
       request<Profile>(endpoint + "?year=" + year, { signal }),
     enabled:
       studio &&
-      !!user?.owner_preview &&
       year >= 2027 &&
       year <= 2200 &&
-      !!user.employee_sections?.includes("leave"),
+      !!user?.employee_sections?.includes("leave"),
     staleTime: 15000,
     retry: 1,
   });

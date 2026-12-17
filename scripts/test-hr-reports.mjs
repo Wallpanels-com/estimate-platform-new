@@ -33,7 +33,8 @@ try {
     localStorage.setItem("wallpanels.token", "fake");
     localStorage.setItem("wallpanels.ui-language", "ru");
   });
-  let spike = false;
+  let spike = false,
+    cards = [];
   const jobs = Array.from({ length: 12 }, (_, i) => ({
     id: "job" + i,
     count: [1382, 153, 7, 0][i] ?? i,
@@ -46,7 +47,18 @@ try {
       ][i] || "Architect " + i,
   }));
   const channels = ["work", "djinni", "target", "manual"];
-  const stages = ["new", "review", "interview", "rejected"];
+  const stages = [
+    "new",
+    "review",
+    "interview",
+    "rejected",
+    "screening",
+    "call",
+    "offer",
+    "hired",
+    "trial",
+    "archived",
+  ];
   const row = (key, i) => ({
     key,
     new: spike ? (i === 4 ? 1382 : 0) : [4, 12, 22, 19, 24, 18, 9][i % 7],
@@ -55,6 +67,7 @@ try {
     processed: 4,
     waiting: 0,
     interviews: 1,
+    "status:screening": i === 3 ? 1 : 0,
   });
   await page.route("**/*", (route) => {
     const u = new URL(route.request().url());
@@ -102,14 +115,20 @@ try {
           stages.map((key, i) => ({
             key,
             name_en: key,
-            name_ru: [
-              "Новый кандидат",
-              "На рассмотрении",
-              "Собеседование",
-              "Отказ",
-            ][i],
+            name_ru:
+              [
+                "Новый кандидат",
+                "На рассмотрении",
+                "Собеседование",
+                "Отказ",
+                "Скрининг",
+              ][i] || key,
           })),
         );
+      case "/hr/reports/cards":
+        if (route.request().method() === "POST")
+          cards = route.request().postDataJSON().stages;
+        return send(cards);
       case "/hr/reports": {
         requests.push(u.searchParams);
         const start = Date.parse(u.searchParams.get("start")),
@@ -128,6 +147,7 @@ try {
               "processed",
               "waiting",
               "interviews",
+              "status:screening",
             ].map((k) => [k, daily.reduce((s, r) => s + r[k], 0)]),
           ),
           daily,
@@ -135,7 +155,7 @@ try {
           channels,
           vacancies: jobs.map((j, i) => row(j.id, i)),
           sources: channels.map(row),
-          stages: stages.map(row),
+          stages: stages.map((key, i) => ({ key, transitions: i + 1 })),
         });
       }
       default:
@@ -236,6 +256,8 @@ try {
     });
     assert.ok(Math.abs(dims[0] - dims[1]) < 0.1 && dims[0] > 0);
     assert.ok(dims[2] <= width);
+    await trigger.first().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(130);
     await trigger.first().press("ArrowDown");
     await menu.waitFor();
     const box = await menu.boundingBox();
@@ -275,6 +297,47 @@ try {
     );
   }
   await page.setViewportSize({ width: 1360, height: 700 });
+  const plus = page.getByRole("combobox", { name: "Добавить статус" });
+  const pencil = page.getByRole("button", { name: "Изменить карточки" });
+  const extra = page
+    .locator(".hrr-metrics button")
+    .filter({ hasText: "Скрининг" });
+  for (const width of [390, 1360]) {
+    await page.setViewportSize({ width, height: 780 });
+    await plus.press("Enter");
+    const search = page.locator(".hrr-add input[type=search]");
+    await search.waitFor();
+    const box = await search.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width);
+    await search.press("Escape");
+    await page.waitForFunction(() =>
+      document.activeElement?.closest(".hrr-add"),
+    );
+    await plus.click();
+    await search.fill("Скрин");
+    await page.locator(".hrr-add [role=option]").getByText("Скрининг").click();
+    await extra.waitFor();
+    assert.equal(await extra.locator("b").innerText(), "1");
+    assert.equal(await extra.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(cards, ["screening"]);
+    await checkPNG(0, "hr-screening-" + width);
+    await page.reload();
+    await extra.waitFor();
+    await pencil.click();
+    const remove = page.locator(".hrr-remove");
+    await remove.waitFor();
+    assert.equal(await remove.count(), 1);
+    await shot("edit" + width);
+    await remove.click();
+    await extra.waitFor({ state: "detached" });
+    assert.deepEqual(cards, []);
+    assert.equal(await page.locator(".hrr-metrics button").count(), 6);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
   const pickMetrics = async (n) => {
     const cards = page.locator(".hrr-metrics button");
     for (let k = 0; k < 6; k++) {

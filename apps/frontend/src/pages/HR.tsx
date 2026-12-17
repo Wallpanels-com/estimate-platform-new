@@ -484,6 +484,7 @@ function Board({
   }, [query.data, page, query.isPlaceholderData]);
   function refresh() {
     return Promise.all([
+      client.invalidateQueries({ queryKey: ["hr-report"] }),
       client.invalidateQueries({ queryKey: ["hr-candidates"] }),
       client.invalidateQueries({ queryKey: ["hr-vacancies"] }),
       client.invalidateQueries({ queryKey: ["vacancy-sources"] }),

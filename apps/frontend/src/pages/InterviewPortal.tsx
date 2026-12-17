@@ -88,6 +88,40 @@ function SessionPage({ token }: { token: string }) {
     refresh((v) => v + 1);
   };
   const i = data?.answered ?? 0;
+  const hasVideo = !!(
+    data?.role === "invite" &&
+    data.videos?.[i] &&
+    (!data.consent_required || accepted)
+  );
+  useEffect(() => {
+    if (!hasVideo) return;
+    const controller = new AbortController();
+    let loading = false;
+    const refreshVideo = async () => {
+      if (document.hidden || loading) return;
+      loading = true;
+      try {
+        const latest = await query(token, controller.signal);
+        // Never reset recording state or advance the question because of a background refresh.
+        if (!controller.signal.aborted && !latest.videos?.[i])
+          setData((previous) =>
+            previous && previous.answered === i
+              ? { ...previous, videos: latest.videos }
+              : previous,
+          );
+      } catch {
+      } finally {
+        loading = false;
+      }
+    };
+    const timer = window.setInterval(refreshVideo, 10000);
+    document.addEventListener("visibilitychange", refreshVideo);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVideo);
+    };
+  }, [i, token, hasVideo]);
   return (
     <main
       className={data?.consent_required ? "iv-portal iv-pilot" : "iv-portal"}

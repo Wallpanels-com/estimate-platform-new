@@ -1,5 +1,5 @@
 import { useState, useRef, useLayoutEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   UserPlus,
   Send,
@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
-import { request, errorMessage } from "../lib/api";
+import { post, request, errorMessage } from "../lib/api";
 import { useHRStatuses, defaultStatuses, statusLabel } from "../lib/hrStatuses";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import { channels, SourceIcon } from "../components/IntakeControls";
@@ -18,13 +18,14 @@ import { Filter } from "../components/crm/Filter";
 import { CandidateStatusMark } from "../components/HRStatusSelect";
 import { scaleLinear } from "d3-scale";
 import { line, curveMonotoneX } from "d3-shape";
-import { RotateCcw } from "lucide-react";
+import Select from "../components/Select";
+import { RotateCcw, Pencil, Check, X, Plus } from "lucide-react";
 import DatePicker from "../components/sales/DatePicker";
 import { Loading, ErrorNotice } from "../components/ui";
 import ChartCopy from "../components/ChartCopy";
 import "./hr-preview.css";
 import "./hr-reports.css";
-const metrics = [
+const base = [
   "new",
   "sent",
   "replied",
@@ -32,7 +33,7 @@ const metrics = [
   "waiting",
   "interviews",
 ] as const;
-type Metric = (typeof metrics)[number];
+type Metric = (typeof base)[number] | `status:${string}` | "transitions";
 type Row = { key: string } & Record<Metric, number>;
 type Report = {
   totals: Record<Metric, number>;
@@ -57,6 +58,12 @@ const colors = [
   "#735188",
   "#a57a29",
   "#037979",
+  "#b33f63",
+  "#326c87",
+  "#6c6031",
+  "#7648a5",
+  "#aa542f",
+  "#436080",
 ];
 function day(key: string, delta: number) {
   const date = new Date(key + "T12:00:00Z");
@@ -80,7 +87,28 @@ export default function HRReports() {
     s("Без обработки", "Unprocessed"),
     s("Прошли интервью", "Completed interviews"),
   ];
-  const label = (m: Metric) => labels[metrics.indexOf(m)];
+  const client = useQueryClient();
+  const cardKey = ["hr-report-cards", user?.id];
+  const cards = useQuery({
+    queryKey: cardKey,
+    queryFn: ({ signal }) => request<string[]>("/hr/reports/cards", { signal }),
+  });
+  const [editing, edit] = useState(false);
+  const saved = cards.data || [];
+  const metrics: Metric[] = [
+    ...base,
+    ...saved.map((k) => `status:${k}` as const),
+  ];
+  const color = (m: Metric) =>
+    m === "transitions"
+      ? colors[1]
+      : colors[metrics.indexOf(m) % colors.length];
+  const label = (m: Metric) =>
+    m === "transitions"
+      ? s("Кандидаты", "Applicants")
+      : m.startsWith("status:")
+        ? stageName(m.slice(7))
+        : labels[metrics.indexOf(m)];
   const [preset, pick] = useState(7),
     [from, setFrom] = useState(day(kyiv(), -6)),
     [to, setTo] = useState(kyiv()),
@@ -88,8 +116,27 @@ export default function HRReports() {
     [sources, filter] = useState<string[]>([]),
     [stages, setStages] = useState<string[]>([]),
     [expanded, expand] = useState<Record<string, boolean>>({}),
-    [chosen, set] = useState<Metric[]>(["new", "sent", "replied"]),
+    [selection, set] = useState<Metric[]>(["new", "sent", "replied"]),
     [hover, point] = useState(-1);
+  const active = selection.filter((m) => metrics.includes(m));
+  const chosen: Metric[] = active.length ? active : ["new"];
+  const save = useMutation({
+    mutationFn: (keys: string[]) =>
+      post<string[]>("/hr/reports/cards", { stages: keys }),
+    onMutate: async () => {
+      await client.cancelQueries({ queryKey: cardKey });
+    },
+    onSuccess: (keys) => {
+      client.setQueryData(cardKey, keys);
+      const added = keys.find((k) => !saved.includes(k));
+      const keep = chosen.filter(
+        (m) => !m.startsWith("status:") || keys.includes(m.slice(7)),
+      );
+      if (added) keep.push(`status:${added}`);
+      set(keep.length ? keep : ["new"]);
+      if (added || !keys.length) edit(false);
+    },
+  });
   const today = kyiv(),
     start = preset === -1 ? from : day(today, preset === 0 ? -1 : 1 - preset),
     end = preset === -1 ? to : preset === 0 ? day(today, -1) : today;
@@ -147,8 +194,15 @@ export default function HRReports() {
   ]
     .filter(Boolean)
     .join("  /  ");
-  const peak = (rows: Row[]) =>
-    Math.max(1, ...rows.map((r) => Math.max(...chosen.map((m) => r[m]))));
+  const options = [
+    ...new Set([
+      ...(statuses.data || defaultStatuses).map((a) => a.key),
+      "sheet",
+    ]),
+  ];
+  const remaining = options.filter((k) => !saved.includes(k));
+  const peak = (rows: Row[], series = chosen) =>
+    Math.max(1, ...rows.map((r) => Math.max(...series.map((m) => r[m] ?? 0))));
   const title = s("Динамика по дням", "Daily activity");
   const data = d?.daily || [],
     max = peak(data);
@@ -162,11 +216,11 @@ export default function HRReports() {
   const main: Metric[] = [],
     smaller: Metric[] = [];
   for (const m of chosen) {
-    const peak = Math.max(0, ...data.map((row) => row[m]));
+    const peak = Math.max(0, ...data.map((row) => row[m] ?? 0));
     (peak * 10 < max ? smaller : main).push(m);
   }
   const panels =
-    main.length && smaller.some((m) => data.some((r) => r[m]))
+    main.length && smaller.some((m) => data.some((r) => r[m] ?? 0))
       ? [main, smaller]
       : [chosen];
   const dates = Math.max(
@@ -181,23 +235,26 @@ export default function HRReports() {
     ),
   ];
   const groups = (title: string, rows: Row[], name: (v: string) => string) => {
+    const series: Metric[] = rows === d?.stages ? ["transitions"] : chosen;
     const sorted = [...rows]
-      .sort((a, b) => b[chosen[0]] - a[chosen[0]])
-      .filter((r) => chosen.some((m) => r[m]));
-    const high = peak(sorted);
+      .sort((a, b) => (b[series[0]] || 0) - (a[series[0]] || 0))
+      .filter((r) => series.some((m) => r[m] ?? 0));
+    const high = peak(sorted, series);
     const limit = 5;
     const shown = expanded[title] ? sorted : sorted.slice(0, limit);
     return (
       <section className="hrr-panel">
         <ChartCopy title={title} period={context}>
           <h2 data-copy-title="">{title}</h2>
-          {legend()}
+          {legend(false, series)}
           {shown.map((row) => (
             <div
               key={row.key}
               className="hrr-row"
               tabIndex={0}
-              title={chosen.map((m) => label(m) + " " + row[m]).join(" / ")}
+              title={series
+                .map((m) => label(m) + " " + (row[m] ?? 0))
+                .join(" / ")}
             >
               <strong>
                 {rows === d?.sources ? (
@@ -208,21 +265,21 @@ export default function HRReports() {
                 {name(row.key)}
               </strong>
               <div className="hrr-values">
-                {chosen.map((m) => (
+                {series.map((m) => (
                   <div
                     className="hrr-track"
                     key={m}
-                    aria-label={label(m) + " " + row[m]}
+                    aria-label={label(m) + " " + (row[m] ?? 0)}
                   >
                     <div>
                       <i
                         style={{
-                          width: (100 * row[m]) / high + "%",
-                          background: colors[metrics.indexOf(m)],
+                          width: (100 * (row[m] ?? 0)) / high + "%",
+                          background: color(m),
                         }}
                       />
                     </div>
-                    <b>{row[m]}</b>
+                    <b>{row[m] ?? 0}</b>
                   </div>
                 ))}
               </div>
@@ -253,9 +310,11 @@ export default function HRReports() {
     <div className="hrr-legend">
       {series.map((m) => (
         <span key={m}>
-          <i style={{ background: colors[metrics.indexOf(m)] }} />
+          <i style={{ background: color(m) }} />
           {label(m)}
-          {totals && d && <b>{d.totals[m].toLocaleString(ru ? "ru" : "en")}</b>}
+          {totals && d && (
+            <b>{(d.totals[m] ?? 0).toLocaleString(ru ? "ru" : "en")}</b>
+          )}
         </span>
       ))}
     </div>
@@ -330,22 +389,55 @@ export default function HRReports() {
             icon: <SourceIcon id={value === "workua" ? "work" : value} />,
           }))}
         />
-        <Filter
-          label={s("Статус кандидата", "Candidate status")}
-          all={s("Все статусы", "All statuses")}
-          values={stages}
-          change={setStages}
-          options={[
-            ...new Set([
-              ...(statuses.data || defaultStatuses).map((a) => a.key),
-              "sheet",
-            ]),
-          ].map((value) => ({
-            value,
-            label: stageName(value),
-            icon: <CandidateStatusMark status={value} />,
-          }))}
-        />
+        <div className="hrr-tools">
+          <Filter
+            label={s("Статус кандидата", "Candidate status")}
+            all={s("Все статусы", "All statuses")}
+            values={stages}
+            change={setStages}
+            options={options.map((value) => ({
+              value,
+              label: stageName(value),
+              icon: <CandidateStatusMark status={value} />,
+            }))}
+          />
+          <div className="hrr-add">
+            <Select
+              actionLabel={s("Добавить статус", "Add status")}
+              aria-label={s("Добавить статус", "Add status")}
+              menuWidth={290}
+              disabled={
+                !cards.data ||
+                save.isPending ||
+                !remaining.length ||
+                saved.length >= 100
+              }
+              value=""
+              onChange={(event) =>
+                save.mutate([...saved, event.currentTarget.value])
+              }
+              renderIcon={(key) => <CandidateStatusMark status={key} />}
+            >
+              <option value="">—</option>
+              {remaining.map((key) => (
+                <option key={key} value={key}>
+                  {stageName(key)}
+                </option>
+              ))}
+            </Select>
+            <Plus size={18} aria-hidden />
+          </div>
+          <button
+            className="hrr-edit"
+            disabled={!saved.length || save.isPending}
+            aria-pressed={editing}
+            aria-label={s("Изменить карточки", "Edit cards")}
+            title={s("Изменить карточки", "Edit cards")}
+            onClick={() => edit(!editing)}
+          >
+            {editing ? <Check size={17} /> : <Pencil size={16} />}
+          </button>
+        </div>
         {!!(jobs.length + sources.length + stages.length) && (
           <button
             className="hrr-more"
@@ -360,6 +452,16 @@ export default function HRReports() {
           </button>
         )}
       </div>
+      {cards.isError && (
+        <ErrorNotice retry={() => void cards.refetch()}>
+          {errorMessage(cards.error)}
+        </ErrorNotice>
+      )}
+      {save.isError && (
+        <ErrorNotice retry={() => save.reset()}>
+          {errorMessage(save.error)}
+        </ErrorNotice>
+      )}
       {!valid ? (
         <p>{s("Выберите период до 366 дней", "Choose up to 366 days")}</p>
       ) : report.isError ? (
@@ -373,24 +475,40 @@ export default function HRReports() {
           <div className="hrr-metrics">
             {metrics.map((m, i) => {
               const Icon = icons[i],
-                on = chosen.includes(m);
+                on = chosen.includes(m),
+                removable = editing && m.startsWith("status:");
               return (
                 <button
-                  aria-pressed={on}
+                  aria-pressed={removable ? undefined : on}
+                  aria-label={
+                    removable
+                      ? s("Убрать карточку ", "Remove card ") + label(m)
+                      : undefined
+                  }
+                  className={removable ? "hrr-remove" : undefined}
+                  disabled={removable && save.isPending}
                   key={m}
-                  style={{ borderColor: on ? colors[i] : "transparent" }}
+                  style={{ borderColor: on ? color(m) : "transparent" }}
                   onClick={() =>
-                    set(
-                      on
-                        ? chosen.length === 1
-                          ? chosen
-                          : chosen.filter((v) => v !== m)
-                        : [...chosen, m],
-                    )
+                    removable
+                      ? save.mutate(saved.filter((k) => k !== m.slice(7)))
+                      : set(
+                          on
+                            ? chosen.length === 1
+                              ? chosen
+                              : chosen.filter((v) => v !== m)
+                            : [...chosen, m],
+                        )
                   }
                 >
-                  <Icon size={19} style={{ color: colors[i] }} />
-                  <b>{d.totals[m]}</b>
+                  {removable ? (
+                    <X size={18} aria-hidden />
+                  ) : Icon ? (
+                    <Icon size={19} style={{ color: color(m) }} />
+                  ) : (
+                    <CandidateStatusMark status={m.slice(7)} />
+                  )}
+                  <b>{d.totals[m] ?? 0}</b>
                   <span>{label(m)}</span>
                 </button>
               );
@@ -401,8 +519,8 @@ export default function HRReports() {
               {s("Как считаются показатели", "How metrics work")}
             </summary>
             {s(
-              "Нажмите карточку для выбора метрики. Единица учёта — анкета на вакансию, включая скрытые. Новые — по дате добавления в Estimate. Обработка новых — текущий этап изменён с начального либо есть отправленное письмо. Письма, ответы и завершённые видео — по дате события, включая старые анкеты. Повторные письма одного кандидата считаются один раз за период и один раз за день. Этапы показаны на сегодня.",
-              "Click cards to select metrics. Each application counts once, including hidden applications. New means added to Estimate in the period. Processed means new applicants now past the initial stage or emailed. Sent emails, incoming replies and finished videos count on their event dates for all applicants, once per day and once per period. Stages are current.",
+              "Новые — по дате добавления анкеты. Статусы — в день назначения по Киеву. Обработано — отправлено письмо или назначен рабочий статус. Без обработки — новые анкеты без этих действий до конца выбранного дня или периода. Каждую анкету учитываем один раз за день и один раз за период по каждому показателю, включая скрытые. Фильтр учитывает статус на момент события.",
+              "New applications count on arrival. Statuses count on the day assigned in Kyiv. Processed means emailed or assigned a working status. Unprocessed counts new applications without either action by the end of the day or period. Each metric counts an application once per day and once per period, including hidden applications. Filters use the status at the time of each event.",
             )}
           </details>
           <section className="hrr-panel">
@@ -413,7 +531,7 @@ export default function HRReports() {
                 {panels.map((series, index) => {
                   const high = Math.max(
                     1,
-                    ...data.flatMap((row) => series.map((m) => row[m])),
+                    ...data.flatMap((row) => series.map((m) => row[m] ?? 0)),
                   );
                   const y = scaleLinear([0, high], [205, 16]).nice(4);
                   return (
@@ -475,16 +593,12 @@ export default function HRReports() {
                             />
                           )}
                           {series.map((m) => (
-                            <g
-                              key={m}
-                              stroke={colors[metrics.indexOf(m)]}
-                              fill="white"
-                            >
+                            <g key={m} stroke={color(m)} fill="white">
                               <path
                                 d={
                                   line<Row>()
                                     .x((_, i) => pos(i))
-                                    .y((r) => y(r[m]))
+                                    .y((r) => y(r[m] ?? 0))
                                     .curve(curveMonotoneX)(data) || ""
                                 }
                                 fill="none"
@@ -502,7 +616,7 @@ export default function HRReports() {
                                     }
                                     key={i}
                                     cx={pos(i)}
-                                    cy={y(r[m])}
+                                    cy={y(r[m] ?? 0)}
                                     r={3.6}
                                     strokeWidth="2"
                                   />
@@ -533,7 +647,7 @@ export default function HRReports() {
                                 date(r.key) +
                                 " " +
                                 series
-                                  .map((m) => label(m) + " " + r[m])
+                                  .map((m) => label(m) + " " + (r[m] ?? 0))
                                   .join(", ")
                               }
                             />
@@ -557,7 +671,7 @@ export default function HRReports() {
                             <strong>{date(data[hover].key)}</strong>
                             {series.map((m) => (
                               <div key={m}>
-                                {label(m)} <b>{data[hover][m]}</b>
+                                {label(m)} <b>{data[hover][m] ?? 0}</b>
                               </div>
                             ))}
                           </div>
@@ -572,10 +686,17 @@ export default function HRReports() {
           <div className="hrr-grid">
             {groups(s("Вакансии", "Vacancies"), d.vacancies, jobName)}
             {groups(s("Источники", "Sources"), d.sources, sourceName)}
-            {groups(s("Текущие этапы", "Current stages"), d.stages, (key) =>
-              key === "sheet"
-                ? s("Из таблицы", "Imported")
-                : statusLabel(statuses.data || defaultStatuses, key, language),
+            {groups(
+              s("Назначенные статусы", "Assigned statuses"),
+              d.stages,
+              (key) =>
+                key === "sheet"
+                  ? s("Из таблицы", "Imported")
+                  : statusLabel(
+                      statuses.data || defaultStatuses,
+                      key,
+                      language,
+                    ),
             )}
           </div>
         </>

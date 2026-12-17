@@ -60,13 +60,21 @@ try {
       localStorage.setItem("wallpanels.token", "synthetic");
       localStorage.setItem("wallpanels.ui-language", "ru");
     });
-    await page.route("**/*", async (route) => {
+    const mock = async (route) => {
       const req = route.request(),
         url = new URL(req.url());
       if (url.origin !== origin.origin) return route.abort();
       if (!url.pathname.startsWith("/api/")) return route.continue();
       const path = url.pathname.slice("/api/v1".length);
       const reply = (json) => route.fulfill({ json });
+      if (req.method() === "DELETE" && path === lib + "/i") {
+        assert.equal(
+          url.searchParams.get("revision"),
+          String(current.revision),
+        );
+        current = undefined;
+        return route.fulfill({ status: 204 });
+      }
       if (req.method() === "POST") {
         if (path === "/hr/candidates/candidate/interview/reviewed") {
           viewed = true;
@@ -80,6 +88,7 @@ try {
           const file = form.get("clip0");
           if (file) {
             assert.ok(file.size > 1024);
+            assert.equal(manifest.transcribe, true);
             prompt = file;
             manifest.prompts[0].clip = "clip" + manifest.revision;
           }
@@ -131,7 +140,10 @@ try {
         });
       if (path === "/auth/me")
         return reply({
-          id: "owner",
+          id:
+            req.headers()["authorization"] === "Bearer colleague"
+              ? "colleague"
+              : "owner",
           owner_preview: width === 1320,
           hr_preview_pilot: true,
           is_active: true,
@@ -156,7 +168,26 @@ try {
           contentType: prompt.type,
         });
       if (path.startsWith(lib + "/clips/clip"))
-        return reply({ state: "draft" });
+        return reply({
+          state: "ready",
+          transcript: {
+            language: "ru",
+            segments: [
+              { start: 0, end: 0.6, text: "Расскажите о себе" },
+              { start: 0.6, end: 1.2, text: "и вашем опыте." },
+            ],
+          },
+          summary: {
+            points: [
+              {
+                start: 0,
+                ru: "Опыт работы",
+                en: "Experience",
+                quote: "о себе",
+              },
+            ],
+          },
+        });
       if (path === lib + "/badge") return reply({ pending: 0 });
       if (path === "/interviews") return reply(session);
       if (path === "/interviews/questions/0" && granted)
@@ -209,7 +240,8 @@ try {
       if (path === "/hr/candidates/candidate/interview")
         return reply({ questions: [], answered: 0, revision: 0 });
       return reply([]);
-    });
+    };
+    await page.route("**/*", mock);
     const btn = (name) => page.getByRole("button", { name, exact: true });
     // Playwright click can silently scroll a clipped target into view. Check
     // actual hit testing and clipping before using it.
@@ -345,6 +377,12 @@ try {
       await btn("Использовать запись").click();
       await btn("Посмотреть").or(btn("Свернуть")).first().waitFor();
       assert(current.draft && !current.active);
+      await page.getByText("и вашем опыте.").click();
+      await page.locator(".iv-analysis button[aria-current=time]").waitFor();
+      await btn("Разбор").click();
+      await page.getByText("Опыт работы").waitFor();
+      await btn("Расшифровка").click();
+      await capture("speech");
       await page.getByText(/Видео уже в/).waitFor();
       if (width === 1280) {
         await page.reload();
@@ -374,7 +412,11 @@ try {
       if (width === 1320) {
         const prev = current.prompts[0].clip;
         await flow(true, true);
+        await page.getByText(/после сохранения интервью/).waitFor();
         await btn("Использовать запись").click();
+        await page
+          .getByText(/заменить запись и запустить расшифровку/)
+          .waitFor();
         await btn("Сохранить").click();
         await btn("Посмотреть запись").waitFor();
         assert.notEqual(current.prompts[0].clip, prev);
@@ -406,7 +448,7 @@ try {
       await verify();
       await page.getByRole("checkbox").check();
       await consent.click();
-      await videoFrames(page.locator(".iv-portal article > video"));
+      await videoFrames(page.locator(".iv-portal article .iv-playback video"));
       await btn("Проверить камеру и микрофон").scrollIntoViewIfNeeded();
       await flow(false);
       await btn("Отправить ответ").click();
@@ -430,13 +472,28 @@ try {
       await btn("Удалить запись").click();
       await btn("Отмена").click();
       await btn("Удалить запись").click();
-      await btn("Убрать видео").click();
+      const peer = await browser.newPage({
+        viewport: { width: 1200, height: 780 },
+      });
+      await peer.addInitScript(() => {
+        localStorage.setItem("wallpanels.token", "colleague");
+        localStorage.setItem("wallpanels.ui-language", "ru");
+      });
+      await peer.route("**/*", mock);
+      await peer.goto(origin.origin + "/hr-preview/video-interviews");
+      await peer.getByRole("button", { name: "Смотреть", exact: true }).click();
+      await peer.locator("dialog .iv-analysis").waitFor();
+      await btn("Удалить для всех").click();
+      await peer
+        .locator("dialog[open]")
+        .waitFor({ state: "detached", timeout: 9000 });
+      await peer.getByText("Библиотека пока пуста").waitFor();
+      await peer.close();
       await page.getByText("Пока нет записей вопросов").waitFor();
       await page.reload();
       await btn("Записи").click();
       await page.getByText("Пока нет записей вопросов").waitFor();
-      assert.equal(current.prompts[0].text, session.questions[0]);
-      assert.equal(current.prompts[0].clip, null);
+      assert.equal(current, undefined);
       await verify();
       await page.close();
       console.log("Public recording + library OK", width);

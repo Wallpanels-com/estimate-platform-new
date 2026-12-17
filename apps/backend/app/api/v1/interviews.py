@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
 from app.models.interview import Interview, VideoClip, VideoTemplate
+from app.services import interview_library
 from app.services import interview_media as media
 from app.services.page_access import can_use_recruitment_pilot
 
@@ -150,7 +151,8 @@ async def change(
     template = None
     if body.template_id:
         require_interview_pilot(user)
-        template = await db.get(VideoTemplate, body.template_id)
+        # Serialize invitation snapshots with removal of attached question videos.
+        template = await db.get(VideoTemplate, body.template_id, with_for_update=True)
         if (
             body.action != "invite"
             or not template
@@ -424,6 +426,8 @@ class Prompt(BaseModel):
 
 
 class Template(BaseModel):
+    # One-shot command, never part of an invitation or future edits.
+    remove_clips: list[UUID] = Field(default_factory=list, max_length=8, exclude=True)
     id: UUID
     vacancy_id: UUID
     revision: int = Field(ge=0)
@@ -444,6 +448,8 @@ class DraftPrompt(Prompt):
 class RecordingDraft(Template):
     # The first take can precede the title and the question text.
     draft: Literal[True]
+    # Only a new take confirmed in the recorder may start analysis before publication.
+    transcribe: bool = Field(default=False, strict=True, exclude=True)
     active: Literal[False]
     title: str = Field(max_length=120)
     prompts: list[DraftPrompt] = Field(min_length=1, max_length=8)
@@ -471,7 +477,8 @@ async def badge(db: AsyncSession = Depends(get_db), user=Depends(require_intervi
 
 
 @router.get(LIB)
-async def library(db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)):
+async def library(response: Response, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)):
+    response.headers.update(PRIVATE)
     templates = (
         await db.scalars(
             select(VideoTemplate).order_by(VideoTemplate.created_at.desc())
@@ -495,11 +502,13 @@ async def library(db: AsyncSession = Depends(get_db), user=Depends(require_inter
 
 @router.get(LIB + "/sessions")
 async def sessions(
+    response: Response,
     page: int = Query(1, ge=1),
     pending: bool = False,
     db: AsyncSession = Depends(get_db),
     user=Depends(require_interview_pilot),
 ):
+    response.headers.update(PRIVATE)
     query = (
         select(
             Candidate.id,
@@ -563,6 +572,27 @@ async def sessions(
     }
 
 
+@router.delete(LIB + "/{ident}", status_code=204)
+async def delete_template(
+    ident: UUID,
+    revision: int = Query(..., ge=1),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_interview_pilot),
+):
+    template = await db.get(VideoTemplate, ident, with_for_update=True)
+    if not template:
+        raise HTTPException(404, "Interview template unavailable.")
+    if template.revision != revision:
+        raise HTTPException(409, CONFLICT)
+    removed = interview_library.clips(template.details)
+    removed.update(await interview_library.detach(db, ident))
+    await db.delete(template)
+    retired = await interview_library.retire(db, removed)
+    await db.commit()
+    interview_library.unlink_retired(retired)
+    return Response(status_code=204, headers=PRIVATE)
+
+
 @router.post(LIB)
 async def save_template(
     request: Request, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
@@ -606,6 +636,9 @@ async def persist_template(db, request):
             else {}
         )
         details = data.model_dump(mode="json", exclude={"revision", "id", "vacancy_id"})
+        removed = {str(key) for key in data.remove_clips}
+        if not removed <= existing.keys():
+            raise HTTPException(409, CONFLICT)
         created = []
         try:
             for idx, prompt in enumerate(details["prompts"]):
@@ -618,11 +651,12 @@ async def persist_template(db, request):
                     )
                     if prompt["clip"] and not draft and template.details.get("draft"):
                         job = await db.get(VideoClip, UUID(prompt["clip"]), with_for_update=True)
-                        if not job or job.candidate_id or job.state != "draft":
+                        if not job or job.candidate_id:
                             raise HTTPException(409, CONFLICT)
                         job.prompt = prompt["text"]
-                        job.state = "queued"
-                        job.available = media.now()
+                        if job.state == "draft":
+                            job.state = "queued"
+                            job.available = media.now()
                     continue
                 mime = getattr(clip, "content_type", "").split(";")[0]
                 if (
@@ -640,14 +674,19 @@ async def persist_template(db, request):
                     while chunk := await clip.read(256 * 1024):
                         await stream.write(chunk)
                 prompt["clip"] = str(ident)
-                if draft:
-                    # Unpublished recordings must not enter the transcription queue.
+                if draft and not data.transcribe:
+                    # Older recorders didn't disclose pre-publication processing.
                     db.add(VideoClip(id=ident, candidate_id=None, prompt=prompt["text"],
                                      size=clip.size, mime=mime, state="draft", available=None, attempts=0))
                 else:
                     media.queue(db, ident, None, prompt["text"], clip.size, mime)
             if draft and not template and not created:
                 raise HTTPException(422, "A new draft requires a recording.")
+            retained = interview_library.clips(details)
+            if removed & retained:
+                raise HTTPException(409, CONFLICT)
+            if removed:
+                await interview_library.detach(db, data.id, removed)
             if not template:
                 template = VideoTemplate(id=data.id, created_at=media.now(), revision=0)
                 db.add(template)
@@ -655,12 +694,16 @@ async def persist_template(db, request):
             template.details = details
             template.revision += 1
             await db.flush()
+            # Replacements keep already issued snapshots. Explicit deletion
+            # above removes the recording from those snapshots as well.
+            retired = await interview_library.retire(db, existing.keys() - retained)
             result = template_info(template)
         except BaseException:
             for path in created:
                 path.unlink(missing_ok=True)
             raise
         await db.commit()
+        interview_library.unlink_retired(retired)
         media.wake()
         return result
 
@@ -668,7 +711,7 @@ async def persist_template(db, request):
 async def question_file(db, ident):
     clip = await db.get(VideoClip, ident)
     path = media.clip_path(None, ident)
-    if not clip or clip.candidate_id or not path.is_file():
+    if not clip or clip.candidate_id or not path.is_file() or not await interview_library.attached(db, ident):
         raise HTTPException(404, "Question video unavailable.")
     return FileResponse(path, media_type=clip.mime, headers=PRIVATE)
 
@@ -682,10 +725,11 @@ async def question_video(
 
 @router.get(LIB + "/clips/{ident}")
 async def analysis(
-    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
+    ident: UUID, response: Response, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
 ):
+    response.headers.update(PRIVATE)
     job = await db.get(VideoClip, ident)
-    if not job:
+    if not job or (job.candidate_id is None and not await interview_library.attached(db, ident)):
         raise HTTPException(404, "Recording unavailable.")
     return media.public_job(job)
 
@@ -695,8 +739,16 @@ async def retry_job(
     ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
 ):
     job = await db.get(VideoClip, ident, with_for_update=True)
-    if not job or job.state != "failed":
+    if not job or (job.candidate_id is None and not await interview_library.attached(db, ident)):
+        raise HTTPException(404, "Recording unavailable.")
+    if not settings.GROQ_API_KEY:
+        raise HTTPException(503, "Speech recognition unavailable.")
+    legacy_question = job.candidate_id is None and (
+        job.state == "draft" or (job.state == "ready" and job.transcript and not job.summary)
+    )
+    if job.state != "failed" and not legacy_question:
         raise HTTPException(409, CONFLICT)
+    job.summary = None
     job.state = "queued"
     job.attempts = 0
     job.available = media.now()

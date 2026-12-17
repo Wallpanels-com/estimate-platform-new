@@ -196,14 +196,14 @@ try {
     await page.locator(".lp-totals").waitFor();
     await check("Self");
     owner = false;
-    const prev = policyRequests;
+
     await page.goto(origin.origin + "/hr-preview/leave");
     await page.locator("h1").first().waitFor();
     assert.equal(await page.locator(".lp-team").count(), 0);
     await page.goto(origin.origin + "/employee-pilot/leave");
     await page.locator(".ep-metrics").waitFor();
-    assert.equal(await page.locator(".lp-panel").count(), 0);
-    assert.equal(policyRequests, prev);
+    await page.locator(".lp-totals").waitFor();
+
     operator = true;
     await page.goto(origin.origin + "/hr-preview/leave");
     await page.locator(".lp-title").click();
@@ -213,7 +213,7 @@ try {
     await page.keyboard.press("Escape");
     await page.goto(origin.origin + "/employee-pilot/leave");
     await page.locator(".ep-metrics").waitFor();
-    assert.equal(await page.locator(".lp-panel").count(), 0);
+    await page.locator(".lp-totals").waitFor();
     assert.deepEqual(errors, []);
     await page.close();
     console.log("Leave policy OK at", width);

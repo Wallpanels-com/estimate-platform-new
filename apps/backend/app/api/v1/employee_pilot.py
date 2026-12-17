@@ -83,7 +83,7 @@ async def act(command: EmployeeCommand, response: Response,
         inherited = {key: '' for key in ('display_name', 'phone', 'location', 'contact_email')
                      if getattr(command, key) == entry[key]}
         command = command.model_copy(update=inherited)
-    return project(await apply_command(db, user.id, command, leave_preview=can_use_owner_preview(user)), sections, entry)
+    return project(await apply_command(db, user.id, command, leave_preview='leave' in sections), sections, entry)
 
 
 def team_projection(user, records):
@@ -108,7 +108,7 @@ def team_projection(user, records):
             result['requests'].extend({
                 **r, 'person': dict(person), 'revision': record.revision,
                 'can_review': user.id != account.id or can_use_owner_preview(user),
-                'can_review_policy': can_use_hr_pilot(user) and can_use_owner_preview(account),
+                'can_review_policy': can_view_hr_preview(user, 'leave'),
             } for r in data['requests'] if not r.get('policy_versions') or can_use_hr_pilot(user))
         if sections and (documents or onboarding):
             if documents and 'documents' in sections:
@@ -159,7 +159,7 @@ async def review(account_id: UUID, command: Annotated[RequestReview | ChangeRevi
     if not account or account.deleted_at or not account.is_active:
         raise HTTPException(404, 'Сотрудник не найден.')
     await apply_command(db, account_id, command, actor=user.id,
-                        leave_preview=can_use_hr_pilot(user) and can_use_owner_preview(account))
+                        leave_preview=can_view_hr_preview(user, 'leave'))
     return Response(status_code=204, headers={'Cache-Control': 'private, no-store'})
 
 
@@ -204,7 +204,7 @@ async def task_image(image_id: UUID, user=Depends(get_current_user), db: AsyncSe
 @router.get('/leave-policy')
 async def leave_account(response: Response, year:int=Query(ge=2027,le=2200),
                         user=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
-    if not can_use_owner_preview(user) or 'leave' not in employee_sections(user):
+    if 'leave' not in employee_sections(user):
         raise HTTPException(403,'Нет доступа к отпускам.')
     response.headers['Cache-Control']='private, no-store'
     return await leave_policy.profile(db,user,year)
@@ -224,5 +224,5 @@ async def save_policy(body:leave_policy.Update,user=Depends(get_current_user),db
     if not can_use_hr_pilot(user) or not can_view_hr_preview(user,'leave'):
         raise HTTPException(403,'Нет доступа к политике отпусков.')
     if body.person and body.person!=user.id:
-        raise HTTPException(403,'В режиме предпросмотра доступны только собственные условия.')
+        raise HTTPException(403,'Можно менять только собственные условия.')
     return await leave_policy.save(db,user,body)

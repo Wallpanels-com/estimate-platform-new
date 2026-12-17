@@ -189,7 +189,6 @@ try {
       };
     }
     if (path.endsWith("/history")) {
-      assert.ok(preview);
       const older = u.searchParams.get("before") === "cursor";
       const when = (offset) =>
         new Date(Date.parse(sample.at) + offset * 1000).toISOString();
@@ -955,7 +954,9 @@ try {
   await p.reload();
   await p.waitForSelector(".cr-team");
   await p.waitForSelector(".cr-record");
-  assert.equal(await p.locator(".chart-copy,.cr-brief").count(), 0);
+  await p.locator(".chart-copy").first().waitFor();
+  await p.locator(".cr-strip button").nth(1).click();
+  await p.locator(".cr-drawer .cr-brief>button").first().waitFor();
   console.log("CRM reports checks passed", queries.length);
 
   assert.deepEqual(errors, []);

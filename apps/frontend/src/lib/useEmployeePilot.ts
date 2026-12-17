@@ -52,7 +52,7 @@ export function useEmployeePilot({
       const cached = client.getQueryData<EmployeeState>(key);
       if (!Number.isSafeInteger(data) || (cached && cached.revision >= data))
         return;
-      if (user?.owner_preview)
+      if (user?.employee_sections?.includes("leave"))
         void client.invalidateQueries({ queryKey: ["leave-policy", id] });
       void client.invalidateQueries({ queryKey: key, exact: true });
     };
@@ -63,7 +63,6 @@ export function useEmployeePilot({
     id,
     watch,
     user?.employee_sections,
-    user?.owner_preview,
   ]);
   const state = enabled ? query.data : undefined;
   const pendingCount = state?.requests.filter(needsReview).length ?? 0;

@@ -70,12 +70,8 @@ def is_hr_recruiter(user):
 
 
 def can_use_hr_pilot(user):
-    """The HR operator gets only HR tools covered by existing page grants."""
-    if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
-        return False
-    if can_use_owner_preview(user):
-        return True
-    return (is_hr_operator(user) or is_hr_recruiter(user)) and 'hr_workspace' in allowed_pages(user)
+    """Shared HR release. Each endpoint still checks its own section."""
+    return any(can_view_hr_preview(user, section) for section in HR_PREVIEW_SECTIONS)
 
 
 def can_use_recruitment_pilot(user):
@@ -234,11 +230,8 @@ async def authorize_request(user, db, request):
         if method != 'GET':
             raise HTTPException(405, 'Employee photos are read-only.')
         return
-    if (path.startswith(('/corporate/', '/hr/video-interviews', '/employee-pilot/leave-policy'))
-            or path == '/hr/reports') and not can_use_hr_pilot(user):
-        raise HTTPException(403, 'Private preview.')
     if path.startswith('/corporate/'):
-        if path.startswith('/corporate/mine/') and can_use_owner_preview(user) and 'documents' in employee_sections(user):
+        if path.startswith('/corporate/mine/') and 'documents' in employee_sections(user):
             return
         if path.startswith('/corporate/hr/') and can_view_hr_preview(user, 'documents'):
             return
@@ -249,8 +242,7 @@ async def authorize_request(user, db, request):
                     (path.endswith('/team') and method == 'GET')
                     or (path == '/employee-pilot/leave-policy' and method == 'PUT')):
                 return
-            if can_use_owner_preview(user) and (can_view_hr_preview(user, 'leave') or (
-                    method == 'GET' and 'leave' in employee_sections(user))):
+            if path == '/employee-pilot/leave-policy' and method == 'GET' and 'leave' in employee_sections(user):
                 return
             raise HTTPException(403, 'Нет доступа к политике отпусков.')
         if path == '/employee-pilot/team' and method == 'GET' and can_read_team(user):
@@ -324,7 +316,7 @@ async def authorize_request(user, db, request):
     if path.startswith('/auth/'):
         return  # Login/profile/password-self remain available even with no grants.
     if path == '/hr' or path.startswith('/hr/'):
-        if path == '/hr/reports' or path.startswith('/hr/video-interviews'):
+        if path in ('/hr/reports', '/hr/reports/cards') or path.startswith('/hr/video-interviews'):
             if can_view_hr_preview(user, 'recruitment'):
                 return
             raise HTTPException(403, 'Нет доступа к рекрутингу.')

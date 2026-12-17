@@ -8,6 +8,8 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_corporate import ReleaseCase
 from app.models.hr import Candidate, Vacancy
+from app.models.user import User
+from app.models.governance import AuditEvent
 from app.models.recruitment import Outgoing, Incoming
 from app.models.interview import Interview
 
@@ -41,7 +43,12 @@ class HRReportTests(ReleaseCase):
         self.assertTrue(jobs[-2]["muted"])
         self.assertTrue(all(j["count"] == 0 for j in jobs))
 
-    async def test_private_scope_and_ranges(self):
+    async def test_release_scope_and_ranges(self):
+        await self.call("hr/reports", params=self.period, account=self.other)
+        async with self.sessions.begin() as db:
+            (await db.get(User, self.other)).page_access = ["hr_workspace", "hr_preview_overview", "hr"]
+        await self.call("hr/reports/cards", account=self.other, code=403)
+        await self.call("hr/reports/cards", {"stages": ["review"]}, account=self.other, code=403)
         await self.call("hr/reports", params=self.period, account=self.other, code=403)
         for start, end in [
             ("2025-01-02", "2025-01-01"),
@@ -93,6 +100,8 @@ class HRReportTests(ReleaseCase):
             sent = add(a, "target", lo)
             waiting = add(a, "target", tomorrow)
             handled = add(b, "workua", last, "interview")
+            db.add(AuditEvent(entity="hr_candidates", entity_id=str(handled), actor_name="Test",
+                action="create", created_at=last, changes={"status":{"before":None,"after":"interview"}}))
             older = add(b, "djinni", prior)
             add(b, "target", after)
             await db.flush()
@@ -158,18 +167,18 @@ class HRReportTests(ReleaseCase):
         await self.seed()
         result = await self.report()
         self.assertEqual(
-            result["totals"], dict(new=3, processed=2, waiting=1, sent=1, replied=2, interviews=1)
+            result["totals"], {"status:new": 2, "status:interview": 1} | dict(new=3, processed=2, waiting=1, sent=1, replied=2, interviews=1)
         )
         self.assertEqual(
             result["daily"],
             [
-                dict(key="2025-03-30", new=1, processed=1, waiting=0, sent=1, replied=1, interviews=0),
-                dict(key="2025-03-31", new=2, processed=1, waiting=1, sent=1, replied=2, interviews=1),
+                {"status:new": 1} | dict(key="2025-03-30", new=1, processed=1, waiting=0, sent=1, replied=1, interviews=0),
+                {"status:new": 1, "status:interview": 1} | dict(key="2025-03-31", new=2, processed=2, waiting=1, sent=1, replied=2, interviews=1),
             ],
         )
-        for field in ("sources", "stages", "vacancies"):
+        for field in ("sources", "vacancies"):
             for metric, total in result["totals"].items():
-                self.assertEqual(sum(bucket[metric] for bucket in result[field]), total)
+                self.assertEqual(sum(bucket.get(metric, 0) for bucket in result[field]), total)
         self.assertNotIn("same@example.test", str(result))
         self.assertNotIn("Private", str(result))
         self.assertEqual({v["id"] for v in result["jobs"]}, {self.a, self.b})
@@ -179,7 +188,7 @@ class HRReportTests(ReleaseCase):
         await self.seed()
         self.assertEqual(
             (await self.report(vacancy=self.a, channel="target"))["totals"],
-            dict(new=2, processed=1, waiting=1, sent=1, replied=1, interviews=1),
+            {"status:new": 2} | dict(new=2, processed=1, waiting=1, sent=1, replied=1, interviews=1),
         )
         self.assertEqual(
             (await self.report(vacancy=self.b, channel="djinni"))["totals"],
@@ -188,13 +197,12 @@ class HRReportTests(ReleaseCase):
         self.assertFalse(any((await self.report(vacancy=self.a, channel="djinni"))["totals"].values()))
         self.assertEqual(
             (await self.report(vacancy=self.b))["totals"],
-            dict(new=1, processed=1, waiting=0, sent=0, replied=1, interviews=0),
+            {"status:interview": 1} | dict(new=1, processed=1, waiting=0, sent=0, replied=1, interviews=0),
         )
 
-    async def test_fall_back_hidden_and_current_handling(self):
+    async def test_fall_back_hidden_and_event_handling(self):
         # Both local 03:10 hours occur on Sunday 26 October. The following midnight
-        # is outside the selection. Candidates handled since Sunday are processed
-        # today, although that later message must not be counted on Sunday itself.
+        # is outside the selection. Monday processing must not change Sunday.
         async with self.sessions.begin() as db:
             job = uuid4()
             db.add(Vacancy(id=job, name="PM"))
@@ -228,9 +236,66 @@ class HRReportTests(ReleaseCase):
             )
         sunday = await self.report(start="2025-10-26", end="2025-10-26")
         self.assertEqual(
-            sunday["totals"], dict(new=2, processed=1, waiting=1, sent=0, replied=0, interviews=0)
+            sunday["totals"], {"status:sheet": 2} | dict(new=2, processed=0, waiting=2, sent=0, replied=0, interviews=0)
         )
         monday = await self.report(start="2025-10-27", end="2025-10-27")
         self.assertEqual(
-            monday["totals"], dict(new=0, processed=0, waiting=0, sent=1, replied=0, interviews=0)
+            monday["totals"], dict(new=0, processed=1, waiting=0, sent=1, replied=0, interviews=0)
         )
+
+    async def test_saved_cards_are_personal_and_validated(self):
+        path = "hr/reports/cards"
+        self.assertEqual(await self.call(path), [])
+        await self.call(path, {"stages":["review", "review", "interview"]})
+        self.assertEqual(await self.call(path), ["review", "interview"])
+        self.assertEqual(await self.call(path, account=self.other), [])
+        await self.call(path, {"stages":["invalid"]}, code=422)
+        self.assertEqual(await self.call(path), ["review", "interview"])
+        await self.call(path, {"stages":["interview"]})
+        self.assertEqual(await self.call(path), ["interview"])
+        self.assertEqual(await self.call(path, {"stages":[]}), [])
+
+    async def test_december_screening_uses_kyiv_change_date_not_arrival(self):
+        async with self.sessions.begin() as db:
+            job = Vacancy(name="Test")
+            db.add(job)
+            await db.flush()
+            ident = uuid4()
+            db.add(Candidate(id=ident, vacancy_id=job.id, name="Test", fingerprint=ident.hex,
+                             status="offer", created_at=utc("2025-12-15T11:18:00")))
+            def log(stamp, **changes):
+                db.add(AuditEvent(entity="hr_candidates", entity_id=str(ident), actor_name="Test",
+                    action="update", created_at=utc(stamp),
+                    changes={k:dict(before=a, after=b) for k,(a,b) in changes.items()}))
+            log("2025-12-16T22:00:00", status=("new","screening"))
+            log("2025-12-17T10:00:00", notes=("a","b"))
+            log("2025-12-17T10:01:00", extra_statuses=([],["review"]))
+            log("2025-12-17T10:02:00", extra_statuses=(["review"],[]))
+            log("2025-12-17T10:03:00", extra_statuses=([],["review"]))
+            log("2025-12-18T09:00:00", status=("screening","offer"), extra_statuses=(["review"],[]))
+        r = await self.report(start="2025-12-15", end="2025-12-18")
+        for metric, expected in {"status:screening":[0,0,1,0],"status:review":[0,0,1,0],
+                                 "new":[1,0,0,0],"processed":[0,0,1,1],"status:offer":[0,0,0,1]}.items():
+            self.assertEqual([d.get(metric,0) for d in r["daily"]], expected)
+            self.assertEqual(r["totals"][metric],1)
+        early = await self.report(start="2025-12-15",end="2025-12-15",stage="screening")
+        self.assertFalse(any(early["totals"].values()))
+        exact = await self.report(start="2025-12-17",end="2025-12-17",stage="screening")
+        self.assertEqual(exact["totals"]["new"],0)
+        self.assertEqual(exact["totals"]["status:screening"],1)
+        self.assertEqual(exact["stages"],[dict(key="screening",transitions=1)])
+
+    async def test_undated_legacy_status_is_never_backdated(self):
+        async with self.sessions.begin() as db:
+            job = Vacancy(name="Imported")
+            db.add(job)
+            await db.flush()
+            ident = uuid4()
+            db.add(Candidate(id=ident, vacancy_id=job.id, name="Legacy", fingerprint=ident.hex,
+                             status="offer", created_at=utc("2025-12-15T11:18:00")))
+            db.add(AuditEvent(entity="hr_candidates", entity_id=str(ident), actor_name="Test",
+                action="update", created_at=utc("2025-12-18T10:00:00"),
+                changes={"status":{"before":"screening", "after":"offer"}}))
+        report = await self.report(start="2025-12-15", end="2025-12-18")
+        self.assertNotIn("status:screening", report["totals"])
+        self.assertEqual(report["daily"][-1]["status:offer"], 1)

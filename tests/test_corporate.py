@@ -157,6 +157,8 @@ class CorporateTests(ReleaseCase):
         library = await self.doc("hr/list")
         self.assertEqual({x["family"] for x in library["items"]}, set(corporate.pdf.DEFAULTS))
         self.assertEqual([p["id"] for p in library["people"]], [str(self.owner)])
+        async with self.sessions.begin() as db:
+            (await db.get(User, self.other)).page_access = ["hr_workspace", "hr_preview_recruitment"]
         for path in (
             "hr/list",
             "mine/list",
@@ -193,7 +195,7 @@ class CorporateTests(ReleaseCase):
             pilot.email = "mariana"
             pilot.studio_pilot = True
         self.assertEqual((await self.doc("hr/list", account=self.other))["people"][0]["id"], str(self.other))
-        await self.doc("mine/list", account=self.other, code=403)
+        self.assertEqual((await self.doc("mine/list", account=self.other))["items"], [])
         tpl = await self.doc("hr/item/Offer")
         revision = {k: tpl[k] for k in ("title", "category", "fields")}
         owner = await self.doc("hr/item/Offer/revision", revision)
@@ -220,7 +222,9 @@ class CorporateTests(ReleaseCase):
             self.assertIn(token, text)
         await self.doc(path, code=404)
         await self.doc(path + "/action", {"action":"email"}, account=self.other, code=403)
-        await self.doc("hr/assign", {"ids":[draft["id"]]}, account=self.other, code=409)
+        await self.doc("hr/assign", {"ids":[draft["id"]]}, account=self.other)
+        self.assertEqual((await self.doc("mine/badge", account=self.other))["count"],1)
+        self.assertEqual((await self.doc("mine/badge"))["count"],0)
         self.smtp.assert_not_called()
         self.gmail.assert_not_called()
 
@@ -238,7 +242,7 @@ class CorporateTests(ReleaseCase):
         for bad in ({"sha": "wrong"}, {"consent": False}, {"png": drawing(True)}, {"png": "invalid"}):
             await self.doc(mine + "/action", sign | bad, 422)
         await self.doc(hr + "/action", sign, 409)
-        await self.doc(mine + "/action", sign, 403, account=self.other)
+        await self.doc(mine + "/action", sign, 404, account=self.other)
         signed = await self.doc(mine + "/action", sign)
         self.assertEqual(signed["status"], "signed")
         self.assertEqual([e["action"] for e in signed["history"]], ["prepare", "assign", "view", "sign"])

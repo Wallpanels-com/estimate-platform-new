@@ -194,6 +194,9 @@ class LibraryFlow(TestCase):
         self.assertEqual(store({**record, "active": True}).status_code, 422)
         altered = store(record, True).json()
         self.assertNotEqual(altered["prompts"][0]["clip"], first)
+        self.assertEqual(self.api.get(LIB + "/questions/" + first).status_code, 404)
+        self.assertEqual(self.api.get(LIB + "/clips/" + first).status_code, 404)
+        self.assertFalse(media.clip_path(None, first).exists())
         self.assertEqual(store(record).status_code, 409)
         altered.update(title="Design", active=True, draft=False)
         altered["prompts"][0]["text"] = "Describe your project"
@@ -205,6 +208,191 @@ class LibraryFlow(TestCase):
         entry, = self.api.get(LIB).json()
         self.assertFalse(entry["prompts"][0]["clip"])
         self.assertEqual(entry["prompts"][0]["text"], "Describe your project")
+
+    def test_delete_draft_is_atomic_and_revokes_playback(self):
+        client = self.api
+        draft = dict(
+            id=str(uuid4()), title="", revision=0, vacancy_id=str(self.job),
+            prompts=[dict(text="", seconds=2)], draft=True, active=False, transcribe=True,
+        )
+        clip = synthetic_clip()
+        response = client.post(LIB, files={
+            "manifest": (None, json.dumps(draft)),
+            "clip0": ("question.webm", clip, "video/webm"),
+        })
+        key = response.json()["prompts"][0]["clip"]
+        path = LIB + "/" + draft["id"] + "?revision=1"
+        with patch.object(api.AsyncSession, "commit", side_effect=RuntimeError("rollback")):
+            with self.assertRaisesRegex(RuntimeError, "rollback"):
+                client.delete(path)
+        self.assertEqual(client.get(LIB + "/questions/" + key).content, clip)
+        self.assertEqual(len(client.get(LIB).json()), 1)
+        other = uuid4()
+        with patch.object(self.profile, "id", other):
+            self.profile.page_access = ["hr_workspace", "hr_preview_recruitment"]
+            self.assertEqual(client.delete(path).status_code, 204)
+        self.assertEqual(client.get(LIB).json(), [])
+        self.assertEqual(client.get(LIB + "/questions/" + key).status_code, 404)
+        self.assertEqual(client.get(LIB + "/clips/" + key).status_code, 404)
+        self.assertFalse(media.clip_path(None, key).exists())
+        with patch.object(media, "transcribe") as speech:
+            self.assertFalse(client.portal.call(media.process_one))
+            speech.assert_not_called()
+
+    def test_cross_account_deletion_keeps_candidate_answers(self):
+        client = self.api
+        clip = synthetic_clip()
+        template = dict(
+            id=str(uuid4()), title="Two questions", revision=0, vacancy_id=str(self.job),
+            prompts=[dict(text="First?", seconds=2), dict(text="Second?", seconds=2)],
+        )
+        created = client.post(LIB, files={
+            "manifest": (None, json.dumps(template)),
+            "clip0": ("first.webm", clip, "video/webm"),
+            "clip1": ("second.webm", clip, "video/webm"),
+        }).json()
+        first, second = [p["clip"] for p in created["prompts"]]
+        info = client.post(self.staff, json={
+            "action": "invite", "template_id": template["id"], "template_revision": 1, "revision": 0,
+        }).json()
+        headers = {"X-Interview": info["invite"]}
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        answer = client.post("/interviews/0", headers={**headers, "Content-Type": "video/webm"}, content=clip)
+        self.assertEqual(answer.status_code, 201)
+        answer_id = client.get(self.staff).json()["clips"][0]
+
+        owner = self.profile.id
+        self.profile.id = uuid4()
+        self.profile.page_access = ["hr_workspace", "hr_preview_employees"]
+        path = LIB + "/" + template["id"]
+        self.assertEqual(client.delete(path + "?revision=1").status_code, 403)
+        self.profile.page_access = ["hr_workspace", "hr_preview_recruitment"]
+        self.assertEqual(client.get(LIB).json()[0]["prompts"], created["prompts"])
+        self.assertIn("no-store", client.get(LIB).headers["cache-control"])
+
+        def edit(remove):
+            payload = {**created, "remove_clips": [remove]}
+            return client.post(LIB, files={"manifest": (None, json.dumps(payload))})
+
+        self.assertEqual(edit(first).status_code, 409)  # still linked by this editor
+        created["prompts"][0].update(clip=None, seconds=0)
+        self.assertEqual(edit(answer_id).status_code, 409)  # not a question in this template
+        self.assertEqual(edit(first).status_code, 200)
+        self.assertEqual(client.delete(path + "?revision=1").status_code, 409)
+        self.assertEqual(client.get("/interviews", headers=headers).json()["videos"], [False, True])
+        self.assertEqual(client.get("/interviews/questions/0", headers=headers).status_code, 404)
+        self.assertEqual(client.get("/interviews/questions/1", headers=headers).content, clip)
+        self.assertEqual(client.delete(path + "?revision=2").status_code, 204)
+        self.assertEqual(client.get(LIB).json(), [])
+
+        self.profile.id = owner
+        self.assertEqual(client.get(LIB).json(), [])
+        self.assertEqual(client.delete(path + "?revision=2").status_code, 404)
+        self.assertEqual(edit(first).status_code, 409)  # stale open editor cannot recreate the draft
+        for key in (first, second):
+            self.assertEqual(client.get(LIB + "/questions/" + key).status_code, 404)
+            self.assertEqual(client.get(LIB + "/clips/" + key).status_code, 404)
+            self.assertEqual(client.post(LIB + "/clips/" + key + "/retry").status_code, 404)
+            self.assertFalse(media.clip_path(None, key).exists())
+        session = client.get("/interviews", headers=headers).json()
+        self.assertEqual(session["videos"], [False, False])
+        self.assertEqual(session["questions"], ["First?", "Second?"])
+        self.assertEqual(session["answered"], 1)
+        self.assertIsNone(client.get(LIB + "/sessions").json()["items"][0]["template_id"])
+        self.assertEqual(client.get(self.staff + "/0").content, clip)
+        self.assertEqual(client.get(LIB + "/clips/" + answer_id).status_code, 200)
+
+    def test_confirmed_take_has_transcript_before_summary_and_reuses_audio(self):
+        client = self.api
+        form = dict(id=str(uuid4()), revision=0, title="", vacancy_id=str(self.job),
+                    active=False, draft=True, transcribe=True, prompts=[dict(text="", seconds=2)])
+        result = client.post(LIB, files={
+            "manifest": (None, json.dumps(form)),
+            "clip0": ("test.webm", synthetic_clip(), "video/webm"),
+        }).json()
+        self.assertNotIn("transcribe", result)
+        clip = result["prompts"][0]["clip"]
+        url = LIB + "/clips/" + clip
+        self.assertEqual(client.get(url).json()["state"], "queued")
+        self.assertEqual(client.post(url + "/retry").status_code, 409)
+        calls, snapshots = [], []
+        quote = "Which tools did you use?"
+
+        async def provider(request):
+            calls.append(request.url.path.rsplit("/", 1)[-1])
+            if calls[-1] == "transcriptions":
+                self.assertIn(b"RIFF", request.content)
+                return httpx.Response(200, json={"language": "English", "segments": [
+                    {"start": 0, "end": 0.6, "text": "First question."},
+                    {"start": 0.7, "end": 1.9, "text": quote},
+                ]})
+            async with media.AsyncSessionLocal.begin() as db:
+                job = await db.get(api.VideoClip, api.UUID(clip))
+                snapshots.append((job.state, job.transcript))
+            if len(calls) == 2:
+                return httpx.Response(400, text="private provider message")
+            if len(calls) == 3:
+                return httpx.Response(429, headers={"Retry-After":"70"})
+            points = [
+                {"quote": quote, "ru": "Какие инструменты?", "en": "Which tools?"},
+                {"quote": "This was never said.", "ru": "Ошибка", "en": "Invalid"},
+            ]
+            return httpx.Response(200, json={"choices": [
+                {"message": {"content": json.dumps({"points": points})}}
+            ]})
+
+        factory = httpx.AsyncClient
+        with patch.object(media.httpx, "AsyncClient", lambda **kw: factory(
+            transport=httpx.MockTransport(provider), **kw
+        )):
+            self.assertTrue(client.portal.call(media.process_one))
+            response = client.get(url)
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            first = response.json()
+            self.assertEqual(first["state"], "failed")
+            self.assertEqual(first["reason"], "summary")
+            self.assertEqual(snapshots[0], ("processing", first["transcript"]))
+            self.assertEqual(first["transcript"]["segments"][1]["end"], 1.9)
+            self.assertNotIn("private provider message", response.text)
+            self.assertEqual(client.post(url + "/retry").status_code, 200)
+            self.assertTrue(client.portal.call(media.process_one))
+            delayed = client.get(url).json()
+            self.assertEqual((delayed["state"], delayed["reason"]), ("queued","rate_limit"))
+            self.assertEqual(delayed["transcript"], first["transcript"])
+            self.assertFalse(client.portal.call(media.process_one))
+            from datetime import timedelta
+            with patch.object(media,"now",return_value=media.now()+timedelta(seconds=75)):
+                self.assertTrue(client.portal.call(media.process_one))
+            result.update(title="Design", active=True, draft=False)
+            result["prompts"][0]["text"] = "Which tools?"
+            self.assertEqual(client.post(LIB, files={"manifest": (None, json.dumps(result))}).status_code, 200)
+            self.assertFalse(client.portal.call(media.process_one))
+        self.assertEqual(calls, ["transcriptions"] + ["completions"] * 3)
+        ready = client.get(url).json()
+        self.assertEqual(ready["state"], "ready")
+        self.assertEqual(ready["transcript"], first["transcript"])
+        self.assertEqual([p["start"] for p in ready["summary"]["points"]], [0.7])
+        self.assertEqual(client.post(url + "/retry").status_code, 409)
+
+    def test_legacy_take_requires_action_and_reports_no_speech(self):
+        form = dict(id=str(uuid4()), revision=0, title="", vacancy_id=str(self.job),
+                    active=False, draft=True, prompts=[dict(text="", seconds=2)])
+        item = self.api.post(LIB, files={
+            "manifest": (None, json.dumps(form)),
+            "clip0": ("test.webm", synthetic_clip(), "video/webm"),
+        }).json()
+        url = LIB + "/clips/" + item["prompts"][0]["clip"]
+        self.assertEqual(self.api.get(url).json()["state"], "draft")
+        self.assertFalse(self.api.portal.call(media.process_one))
+        with patch.object(api.settings, "GROQ_API_KEY", ""):
+            self.assertEqual(self.api.get(url).json()["state"], "disabled")
+            self.assertEqual(self.api.post(url + "/retry").status_code, 503)
+        self.assertEqual(self.api.post(url + "/retry").json()["state"], "queued")
+        factory = httpx.AsyncClient
+        silence = httpx.MockTransport(lambda _: httpx.Response(200, json={"segments": []}))
+        with patch.object(media.httpx, "AsyncClient", lambda **kw: factory(transport=silence, **kw)):
+            self.assertTrue(self.api.portal.call(media.process_one))
+        self.assertEqual(self.api.get(url).json()["reason"], "no_speech")
 
     def test_template_and_answer(self):
         client = self.api
@@ -359,9 +547,9 @@ class LibraryFlow(TestCase):
         ):
             for expected in (True, True, False):
                 self.assertEqual(client.portal.call(media.process_one), expected)
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)
         data = client.get(LIB + "/clips/" + answer).json()
         self.assertEqual(data["state"], "ready")
         self.assertEqual(data["transcript"]["segments"][0]["start"], 0.5)
         self.assertEqual(len(data["summary"]["points"]), 1)
-        self.assertIsNone(client.get(LIB + "/clips/" + question).json()["summary"])
+        self.assertEqual(client.get(LIB + "/clips/" + question).json()["summary"]["points"][0]["start"], 0.5)

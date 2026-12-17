@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { PlayCircle } from "lucide-react";
+import {
+  PlayCircle,
+  FileText,
+  ListChecks,
+  RefreshCw,
+  AudioLines,
+} from "lucide-react";
+import { useAuth } from "../lib/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_ORIGIN, TOKEN_KEY, request, post } from "../lib/api";
 import { tokenStorage } from "../lib/portal";
@@ -120,7 +127,11 @@ export function Recording({
           setUrl(src);
         }
       } catch {
-        if (!abort.signal.aborted) setFailed(true);
+        if (!abort.signal.aborted) {
+          setFailed(true);
+          if (clip && !link)
+            void cache.invalidateQueries({ queryKey: ["video-library"] });
+        }
       }
     }
     void load();
@@ -138,12 +149,12 @@ export function Recording({
       </ErrorNotice>
     );
   return url ? (
-    <>
+    <div className={clip && !link ? "iv-review" : "iv-playback"}>
       <video
         ref={player}
         onLoadedMetadata={(e) => {
           const video = e.currentTarget;
-          if (video.closest(".iv-takes"))
+          if (video.closest(".iv-takes,.iv-dialog,.iv-answer"))
             video.scrollIntoView({ block: "nearest", behavior: "instant" });
         }}
         className="iv-video"
@@ -164,11 +175,11 @@ export function Recording({
           seek={(time) => {
             if (!player.current) return;
             player.current.currentTime = time;
-            void player.current.play().catch(() => setFailed(true));
+            void player.current.play().catch(() => {});
           }}
         />
       )}
-    </>
+    </div>
   ) : (
     <Loading />
   );
@@ -195,11 +206,25 @@ export type InterviewTemplate = {
   completed: number;
   created_at: string;
 };
-export function useLibrary(enabled = true) {
+export function useLibrary(enabled = true, watching = false) {
+  const { user } = useAuth();
+  const cache = useQueryClient();
+  useEffect(() => {
+    if (!enabled || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("interview-updates");
+    channel.onmessage = () => {
+      for (const key of ["video-library", "hr-interview"])
+        void cache.invalidateQueries({ queryKey: [key] });
+    };
+    return () => channel.close();
+  }, [enabled, cache]);
   return useQuery({
     enabled,
-    queryKey: ["video-library"],
-    queryFn: () => request<InterviewTemplate[]>(libraryPath),
+    queryKey: ["video-library", user?.id],
+    queryFn: ({ signal }) =>
+      request<InterviewTemplate[]>(libraryPath, { signal, cache: "no-store" }),
+    refetchInterval: watching ? 4000 : 15000,
+    refetchOnWindowFocus: "always",
     gcTime: 0,
     staleTime: 10_000,
   });
@@ -211,12 +236,20 @@ export function duration(value: number) {
     String(Math.floor(value % 60)).padStart(2, "0")
   );
 }
-export function LibraryPreview({ value }: { value: InterviewTemplate }) {
+export function LibraryPreview({
+  value,
+  autoOpen = false,
+}: {
+  value: InterviewTemplate;
+  autoOpen?: boolean;
+}) {
   const ru = useI18n().language === "ru";
-  const [selected, show] = useState(-1);
+  const [selected, show] = useState(
+    autoOpen ? value.prompts.findIndex((p) => !!p.clip) : -1,
+  );
   return (
     <div className="iv-preview">
-      <h3>{value.title}</h3>
+      {!autoOpen && <h3>{value.title}</h3>}
       {value.description && <p>{value.description}</p>}
       {value.instructions && (
         <p className="iv-instructions">{value.instructions}</p>
@@ -225,7 +258,7 @@ export function LibraryPreview({ value }: { value: InterviewTemplate }) {
         <div key={i} className="iv-prompt">
           <div className="iv-line">
             <span className="iv-number">{i + 1}</span>
-            <strong>{text}</strong>
+            <strong>{text || (ru ? "Видеовопрос" : "Video question")}</strong>
             {clip && (
               <Button
                 aria-expanded={selected === i}
@@ -243,7 +276,8 @@ export function LibraryPreview({ value }: { value: InterviewTemplate }) {
           {clip && selected === i && (
             <Recording
               path={libraryPath + "/questions/" + clip}
-              clip={value.draft ? undefined : clip}
+              key={clip}
+              clip={clip}
             />
           )}
         </div>
@@ -254,11 +288,14 @@ export function LibraryPreview({ value }: { value: InterviewTemplate }) {
 
 type AnalysisData = {
   state: string;
+  reason?: string;
   transcript?: {
     language: string;
-    segments: { start: number; text: string }[];
+    segments: { start: number; end?: number; text: string }[];
   };
-  summary?: { points: { ru: string; en: string; quote: string }[] };
+  summary?: {
+    points: { ru: string; en: string; quote: string; start?: number }[];
+  };
 };
 function Analysis({
   clip,
@@ -273,110 +310,216 @@ function Analysis({
   const url = libraryPath + "/clips/" + clip;
   const query = useQuery({
     queryKey: ["iv-analysis", clip],
-    queryFn: () => request<AnalysisData>(url),
+    queryFn: ({ signal }) =>
+      request<AnalysisData>(url, { signal, cache: "no-store" }),
     retry: false,
     gcTime: 0,
     refetchInterval: (q) =>
       ["queued", "processing"].includes(q.state.data?.state || "")
-        ? 15000
+        ? q.state.data?.reason
+          ? 15000
+          : 3000
         : false,
   });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const data = query.data;
-  const current = data?.transcript?.segments.reduce(
-    (at, segment, i) => (segment.start <= position ? i : at),
+  const [summary, select] = useState(false);
+  const segments = data?.transcript?.segments || [];
+  const points = data?.summary?.points || [];
+  const current = segments.reduce(
+    (at, part, i) =>
+      part.start <= position && (part.end == null || position < part.end)
+        ? i
+        : at,
     -1,
   );
+  const t = (a: string, b: string) => (ru ? a : b);
+  const list = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    const parent = list.current;
+    const active = parent?.querySelector<HTMLElement>("[aria-current=time]");
+    if (!parent || !active || !follow.current) return;
+    if (
+      active.offsetTop < parent.scrollTop ||
+      active.offsetTop + active.offsetHeight >
+        parent.scrollTop + parent.clientHeight
+    )
+      parent.scrollTop = Math.max(0, active.offsetTop - 24);
+  }, [current, summary]);
   if (!data)
     return query.isError ? (
       <ErrorNotice retry={() => void query.refetch()}>
-        {ru ? "Не удалось получить разбор" : "Could not load analysis"}
+        {t("Не удалось получить разбор", "Could not load analysis")}
       </ErrorNotice>
     ) : (
       <Loading />
     );
+  const reasons: Record<string, string> = {
+    no_audio: t(
+      "В записи нет звука. Проверьте микрофон и перезапишите видео.",
+      "No audio. Check the microphone and record again.",
+    ),
+    no_speech: t(
+      "Речь не распознана. Проверьте запись и громкость микрофона.",
+      "No speech detected. Check the recording and microphone volume.",
+    ),
+    network: t(
+      "Не удалось связаться с сервисом распознавания.",
+      "The speech service did not respond.",
+    ),
+    rate_limit: t(
+      "Достигнут лимит сервиса. Повторите позже.",
+      "Service rate limit reached. Try again later.",
+    ),
+    disabled: t(
+      "Распознавание отключено администратором.",
+      "Transcription is disabled.",
+    ),
+    summary: t(
+      "Текст готов. Разбор не удалось завершить.",
+      "Transcript ready. Summary could not be completed.",
+    ),
+  };
+  const pending = ["queued", "processing"].includes(data.state);
+  const retry =
+    data.state === "failed" ||
+    data.state === "draft" ||
+    (!!segments.length && !data.summary && !pending);
+  async function run() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await post(url + "/retry", {});
+      await query.refetch();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <div className="iv-analysis">
-      {data.summary && (
-        <div>
-          <h4>{ru ? "Кратко об ответе" : "Answer summary"}</h4>
-          {!data.summary.points.length && (
-            <p>
-              {ru
-                ? "Недостаточно подтверждённых фактов."
-                : "Not enough verified details."}
-            </p>
-          )}
-          {data.summary.points.map((pt, i) => (
-            <div key={i}>
-              <p>{ru ? pt.ru : pt.en}</p>
-              <blockquote>{pt.quote}</blockquote>
-            </div>
-          ))}
+    <section className="iv-analysis">
+      <div className="iv-analysis-tabs">
+        <button
+          type="button"
+          aria-pressed={!summary}
+          onClick={() => select(false)}
+        >
+          <FileText size={16} />
+          {t("Расшифровка", "Transcript")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={summary}
+          onClick={() => select(true)}
+        >
+          <ListChecks size={17} />
+          {t("Разбор", "Summary")}
+        </button>
+      </div>
+      {(summary ? points.length : segments.length) > 0 && (
+        <div
+          className="iv-cues"
+          ref={list}
+          onWheel={() => (follow.current = false)}
+          onTouchMove={() => (follow.current = false)}
+        >
+          {summary
+            ? points.map((p, i) => (
+                <div key={i} className="iv-point">
+                  <strong>{ru ? p.ru : p.en}</strong>
+                  {p.start != null ? (
+                    <button type="button" onClick={() => seek(p.start!)}>
+                      <time>{duration(p.start)}</time>
+                      <span>{p.quote}</span>
+                    </button>
+                  ) : (
+                    <blockquote>{p.quote}</blockquote>
+                  )}
+                </div>
+              ))
+            : segments.map((part, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => {
+                    follow.current = true;
+                    seek(part.start);
+                  }}
+                  aria-current={current === i ? "time" : undefined}
+                >
+                  <time>{duration(part.start)}</time>
+                  <span>{part.text}</span>
+                </button>
+              ))}
         </div>
       )}
-      {data.transcript && (
-        <details open>
-          <summary>
-            {ru ? "Расшифровка" : "Transcript"} · {data.transcript.language}
-          </summary>
-          {data.transcript.segments.map((part, i) => (
-            <button
-              type="button"
-              key={i}
-              aria-current={current === i ? "time" : undefined}
-              onClick={() => seek(part.start)}
-            >
-              <time>{duration(part.start)}</time>
-              <span>{part.text}</span>
-            </button>
-          ))}
-        </details>
+      {pending && (
+        <p role="status" className="iv-processing">
+          <AudioLines size={22} />
+          {data.state === "queued" && data.reason
+            ? data.reason === "rate_limit"
+              ? t(
+                  "Сервис временно ограничил запросы. Повторим автоматически.",
+                  "Service rate limit reached. Retrying automatically.",
+                )
+              : t(
+                  "Сервис временно недоступен. Повторим автоматически.",
+                  "Service unavailable. Retrying automatically.",
+                )
+            : segments.length
+              ? t("Готовим разбор…", "Preparing summary…")
+              : t("Распознаём речь…", "Transcribing audio…")}
+        </p>
       )}
-      {data.state === "failed" ? (
-        <div className="iv-actions">
-          <span>
-            {ru
-              ? "Разбор недоступен. Запись сохранена."
-              : "Analysis unavailable. Video saved."}
-          </span>
-          <Button
-            busy={busy}
-            onClick={async () => {
-              setBusy(true);
-              setFailed(false);
-              try {
-                await post(url + "/retry", {});
-                await query.refetch();
-              } catch {
-                setFailed(true);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {ru ? "Повторить" : "Retry"}
+      {data.state === "disabled" && <p role="status">{reasons.disabled}</p>}
+      {data.state === "ready" &&
+        (summary ? !!data.summary && !points.length : !segments.length) && (
+          <p>
+            {summary
+              ? t(
+                  "Недостаточно информации для разбора.",
+                  "Not enough information to summarize.",
+                )
+              : reasons.no_speech}
+          </p>
+        )}
+      {retry && data.state !== "disabled" && (
+        <div className="iv-retry">
+          <p>
+            {data.state === "draft"
+              ? t(
+                  "Для расшифровки аудио будет передано в Groq.",
+                  "Audio will be sent to Groq for transcription.",
+                )
+              : reasons[data.reason || ""] ||
+                (segments.length
+                  ? reasons.summary
+                  : t(
+                      "Запись сохранена. Распознавание недоступно.",
+                      "Video saved. Transcription unavailable.",
+                    ))}
+          </p>
+          <Button busy={busy} onClick={() => void run()}>
+            <RefreshCw size={15} />
+            {data.state === "draft"
+              ? t("Расшифровать", "Transcribe")
+              : segments.length
+                ? t("Получить разбор", "Get summary")
+                : t("Повторить", "Retry")}
           </Button>
           {failed && (
             <ErrorNotice>
-              {ru ? "Проверьте подключение" : "Check your connection"}
+              {t(
+                "Не удалось начать обработку. Повторите позже.",
+                "Could not start processing. Try again later.",
+              )}
             </ErrorNotice>
           )}
         </div>
-      ) : (
-        data.state !== "ready" && (
-          <p className="iv-muted">
-            {data.state === "disabled"
-              ? ru
-                ? "ИИ не подключён"
-                : "AI disconnected"
-              : ru
-                ? "Подготовка расшифровки и разбора…"
-                : "Preparing transcript and analysis…"}
-          </p>
-        )
       )}
-    </div>
+    </section>
   );
 }

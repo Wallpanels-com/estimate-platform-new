@@ -79,6 +79,17 @@ body[data-portal-design="studio"] .hrr {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 12px;
   }
+  @media (min-width: 1151px) {
+    .hrr-metrics:has(> button:nth-child(7):last-child) {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+    .hrr-metrics:has(> button:nth-child(8):last-child) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .hrr-metrics:has(> button:is(:nth-child(9), :nth-child(10)):last-child) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
   .hrr-metrics button {
     position: relative;
     background: white;
@@ -241,7 +252,9 @@ body[data-portal-design="studio"] .hrr {
     border-radius: 50%;
     margin-right: 6px;
   }
-  .hrr-series + .hrr-series { margin-top: 12px; }
+  .hrr-series + .hrr-series {
+    margin-top: 12px;
+  }
   .hrr-plot {
     position: relative;
     min-width: 0;
@@ -315,5 +328,91 @@ body[data-portal-design="studio"] .hrr {
       right: 10px;
       width: 16px;
     }
+  }
+}
+body[data-portal-design="studio"] .hrr {
+  .hrr-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .hrr-tools > .choice {
+    width: min(235px, calc(100vw - 160px));
+    min-width: 0;
+  }
+  .hrr-add {
+    position: relative;
+    flex: none;
+  }
+  .hrr-add .choice,
+  .hrr-add .choice-trigger,
+  .hrr-edit {
+    width: 42px;
+    height: 42px;
+  }
+  .hrr-add .choice-trigger,
+  .hrr-edit {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #e4dfda;
+    background: white;
+    border-radius: 14px;
+    color: #302d2a;
+  }
+  .hrr-add .choice-trigger > * {
+    display: none;
+  }
+  .hrr-add > svg {
+    pointer-events: none;
+    position: absolute;
+    inset: 12px;
+    color: #984718;
+  }
+  .hrr-edit:disabled,
+  .hrr-add:has(:disabled) > svg {
+    opacity: 0.44;
+  }
+  .hrr-edit:enabled:hover,
+  .hrr-add .choice-trigger:enabled:hover,
+  .hrr-edit[aria-pressed="true"] {
+    background: #fff3e9;
+    border-color: #ddaa89;
+    color: #923f12;
+  }
+  .hrr-metrics button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .hrr-metrics button > svg {
+    width: 19px;
+    height: 19px;
+  }
+  .hrr-metrics .hrr-remove > svg {
+    background: #faeae5;
+    color: #913919;
+    border-radius: 50%;
+    padding: 4px;
+    width: 26px;
+    height: 26px;
+    top: 12px;
+    right: 12px;
+  }
+  .hrr-remove:hover {
+    background: #fffbf8;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hrr-metrics .hrr-remove > svg {
+      animation: hrr-nudge 0.55s ease-in-out infinite alternate;
+    }
+  }
+}
+@keyframes hrr-nudge {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg);
   }
 }

@@ -49,7 +49,7 @@ export default function CRMReports() {
 }
 function Workspace({ userId }: { userId: string }) {
   const s = useSalesText();
-  const preview = useAuth().user?.owner_preview === true;
+  const preview = useAuth().user?.crm_reports_enabled === true;
   const [tab, select] = useState(0),
     [days, range] = useState(1),
     [now, setNow] = useState(today);
@@ -652,7 +652,7 @@ function Pipeline(p: PanelProps) {
   );
 }
 function Communications(p: PanelProps) {
-  const preview = useAuth().user?.owner_preview === true;
+  const preview = useAuth().user?.crm_reports_enabled === true;
   const { s, r, open } = p;
   return (
     <>

@@ -29,7 +29,7 @@ class HRPreviewAccess(IsolatedAsyncioTestCase):
         u.name = "Viktoriia Recruiter"
         u.studio_pilot = True
         u.page_access = list(access.HR_PREVIEW_PAGES)
-        self.assertFalse(access.can_use_hr_pilot(u))
+        self.assertTrue(access.can_use_hr_pilot(u))
         u.hr_recruiter = True
         self.assertTrue(access.can_use_recruitment_pilot(u))
         self.assertTrue(await staff_files.reader(u))
@@ -43,17 +43,18 @@ class HRPreviewAccess(IsolatedAsyncioTestCase):
         self.assertFalse(await staff_files.reader(u))
         self.assertFalse(access.can_use_recruitment_pilot(u))
         u._portal_profile = {"pages": list(access.HR_PREVIEW_PAGES)}
-        self.assertFalse(access.can_use_hr_pilot(u))
+        self.assertTrue(access.can_use_hr_pilot(u))
         self.assertFalse(await staff_files.reader(u))
 
     async def test_hr_operator_pilot_respects_individual_grants(self):
         u = self.employee
+        u.page_access = list(access.HR_PREVIEW_PAGES)
         u.email = 'hr@wallpanels.com'
         u.studio_pilot = True
-        self.assertFalse(access.can_use_hr_pilot(u))
+        self.assertTrue(access.can_use_hr_pilot(u))
         u.email = 'mariana'
         u.studio_pilot = False
-        self.assertFalse(access.can_use_hr_pilot(u))
+        self.assertTrue(access.can_use_hr_pilot(u))
         u.studio_pilot = True
         self.assertTrue(access.can_use_hr_pilot(u))
         self.assertFalse(access.is_access_manager(u))
@@ -75,6 +76,9 @@ class HRPreviewAccess(IsolatedAsyncioTestCase):
             await access.authorize_request(u, None, self.request('/hr/reports'))
         u.email = 'different@example.test'
         u.page_access = list(access.PAGES)
+        self.assertTrue(access.can_use_hr_pilot(u))
+        await access.authorize_request(u, None, self.request('/hr/reports'))
+        u._portal_profile = {'module': 'other', 'pages': list(access.PAGES)}
         self.assertFalse(access.can_use_hr_pilot(u))
         with self.assertRaises(HTTPException):
             await access.authorize_request(u, None, self.request('/hr/reports'))

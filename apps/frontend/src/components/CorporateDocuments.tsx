@@ -187,7 +187,7 @@ export default function CorporateDocuments({
   const reading = mine && view !== "sign" && view !== "archive";
   const archive = mine && view === "archive";
   const mayAssign =
-    !!user?.owner_preview && !!user.employee_sections?.includes("documents");
+    !!user?.employee_sections?.includes("documents");
   const base = "/corporate/" + (mine ? "mine" : "hr");
   const [library, tab] = useState(!mine && !location.state?.email),
     [search, find] = useState<string>(location.state?.email || ""),
@@ -534,8 +534,8 @@ export default function CorporateDocuments({
                   <p>
                     {search && search === location.state?.email
                       ? word(
-                          "У этого адреса нет документов в вашем аккаунте. В пилоте получателем можете быть только вы.",
-                          "No documents for this email in your account. Only your own account can receive documents in this trial.",
+                          "У этого адреса нет документов в вашем аккаунте. Вы можете назначать документы только себе.",
+                          "No documents for this email in your account. You can assign documents to yourself only.",
                         )
                       : search || group
                         ? word(
@@ -569,8 +569,8 @@ export default function CorporateDocuments({
                   <h3>{word("Подготовить комплект", "Prepare a packet")}</h3>
                   <p>
                     {word(
-                      "Выберите шаблоны и заполните поля. Проверить PDF можно до назначения. В пилоте доступен только ваш аккаунт.",
-                      "Select templates and fill in the fields to review the PDFs. Only your account is available during the trial.",
+                      "Выберите шаблоны и заполните поля. Проверить PDF можно до назначения. Назначить документ можно только себе.",
+                      "Select templates and fill in the fields to review the PDFs. You can assign documents to yourself only.",
                     )}
                   </p>
                   {pack.map((r) => (

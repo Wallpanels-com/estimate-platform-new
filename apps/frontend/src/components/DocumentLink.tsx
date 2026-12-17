@@ -19,7 +19,6 @@ export function DocumentLink({
   const { user } = useAuth(),
     ru = useI18n().language === "ru";
   const enabled =
-    !!(user?.owner_preview || (!mine && user?.hr_preview_pilot)) &&
     canAccess(user, mine ? "employee_pilot_documents" : "hr_preview_documents");
   const count =
     useQuery({

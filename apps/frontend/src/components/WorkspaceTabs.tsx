@@ -40,7 +40,7 @@ function ActiveTabs() {
         "/corporate/" + (hr ? "hr" : "mine") + "/badge",
       ),
     enabled:
-      !!(user?.owner_preview || (hr && user?.hr_preview_pilot)) &&
+      (hr || pathname.startsWith("/employee-pilot/")) &&
       canAccess(user, hr ? "hr_preview_documents" : "employee_pilot_documents"),
     refetchInterval: 60000,
     staleTime: 30000,

@@ -110,3 +110,10 @@ class HiddenVacancy(Base):
     __tablename__ = 'hr_hidden_vacancies'
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
     vacancy_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('hr_vacancies.id', ondelete='CASCADE'), primary_key=True)
+
+
+class ReportCards(Base):
+    """Only personal display preferences. Status definitions belong to recruitment."""
+    __tablename__ = "hr_report_cards"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    stages: Mapped[list[str]] = mapped_column(JSON, nullable=False)
