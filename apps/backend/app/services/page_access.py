@@ -1,4 +1,5 @@
 """Owner-managed page grants; nullable grants preserve existing employee access."""
+from hashlib import sha256
 import re
 import uuid
 from fastapi import HTTPException
@@ -47,17 +48,26 @@ def can_use_owner_preview(user):
     return identity is None or (identity.get('owner') is True and identity.get('module') in (None, 'estimating'))
 
 
+# Same managed login as the original Studio cohort (0039). A newly
+# registered login or an external portal identity is never sufficient.
+_HR_OPERATOR = 'a410b5bf29327087f83e5a424c32316c8da82978be253494f15cb4be2aa76484'
+
+
+def is_hr_operator(user):
+    return (getattr(user, 'studio_pilot', False) is True
+            and getattr(user, 'is_active', False) is True
+            and not getattr(user, 'deleted_at', None)
+            and getattr(user, '_portal_profile', None) is None
+            and sha256((getattr(user, 'email', '') or '').strip().lower().encode()).hexdigest() == _HR_OPERATOR)
+
+
 def can_use_hr_pilot(user):
     """The HR operator gets only HR tools covered by existing page grants."""
     if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
         return False
     if can_use_owner_preview(user):
         return True
-    identity = getattr(user, '_portal_profile', None)
-    if identity is not None and identity.get('module') not in (None, 'estimating'):
-        return False
-    login = identity.get('login') if identity is not None else getattr(user, 'email', '')
-    return (login or '').strip().casefold() == 'hr@wallpanels.com' and 'hr_workspace' in allowed_pages(user)
+    return is_hr_operator(user) and 'hr_workspace' in allowed_pages(user)
 
 
 def can_use_recruitment_pilot(user):
@@ -227,7 +237,9 @@ async def authorize_request(user, db, request):
         raise HTTPException(403, 'Нет доступа к документам.')
     if path == '/employee-pilot' or path.startswith('/employee-pilot/'):
         if path in ('/employee-pilot/leave-policy', '/employee-pilot/leave-policy/team'):
-            if path.endswith('/team') and method == 'GET' and can_view_hr_preview(user, 'leave'):
+            if can_view_hr_preview(user, 'leave') and (
+                    (path.endswith('/team') and method == 'GET')
+                    or (path == '/employee-pilot/leave-policy' and method == 'PUT')):
                 return
             if can_use_owner_preview(user) and (can_view_hr_preview(user, 'leave') or (
                     method == 'GET' and 'leave' in employee_sections(user))):

@@ -180,8 +180,7 @@ export function RequestDetail({
         />
       ) : null}
       {applicant &&
-        user?.owner_preview &&
-        item.person?.id === user.id &&
+        (item.can_review_policy || (user?.owner_preview && item.person?.id === user.id)) &&
         item.can_review !== false &&
         item.status === "approved" &&
         !change && <Revoke item={item} act={act} busy={busy} />}
@@ -501,8 +500,7 @@ function ReviewControls({ item, act, busy }: ActionProps) {
           placeholder="Для отказа укажите причину"
         />
       </Field>
-      {user?.owner_preview &&
-        item.person?.id === user.id &&
+      {(item.can_review_policy || (user?.owner_preview && item.person?.id === user.id)) &&
         !change &&
         ["annual", "unpaid"].includes(item.type) && (
           <details className="lp-rules" open={item.manager_required}>

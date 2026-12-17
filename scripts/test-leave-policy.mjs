@@ -69,6 +69,7 @@ try {
     const errors = [];
     let update,
       owner = true,
+      operator = false,
       policyRequests = 0;
     page.setDefaultTimeout(6500);
     page.on("pageerror", (e) => {
@@ -90,6 +91,7 @@ try {
         return send({
           id: person.id,
           owner_preview: owner,
+          hr_preview_pilot: operator,
           email: "synthetic@example.test",
           is_active: true,
           role: "admin",
@@ -97,7 +99,7 @@ try {
           workspace_preview_enabled: true,
           studio_enabled: true,
           estimate_mode: "create",
-          can_manage_access: true,
+          can_manage_access: owner,
           hr_preview_sections: ["leave"],
           employee_pilot_enabled: true,
           employee_sections: ["leave"],
@@ -202,6 +204,16 @@ try {
     await page.locator(".ep-metrics").waitFor();
     assert.equal(await page.locator(".lp-panel").count(), 0);
     assert.equal(policyRequests, prev);
+    operator = true;
+    await page.goto(origin.origin + "/hr-preview/leave");
+    await page.locator(".lp-title").click();
+    await page.getByRole("button", { name: "Настроить правила" }).click();
+    await page.locator(".lp-form").waitFor();
+    await check("Operator");
+    await page.keyboard.press("Escape");
+    await page.goto(origin.origin + "/employee-pilot/leave");
+    await page.locator(".ep-metrics").waitFor();
+    assert.equal(await page.locator(".lp-panel").count(), 0);
     assert.deepEqual(errors, []);
     await page.close();
     console.log("Leave policy OK at", width);

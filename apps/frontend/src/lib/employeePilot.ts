@@ -29,6 +29,7 @@ export type EmployeeRequest = {
   exceptions?: string[];
   policy_notes?: string[];
   manager_required?: boolean;
+  can_review_policy?: boolean;
   approval?: string;
   half_day?: boolean;
   person?: import("./useHRTeam").TeamPerson;

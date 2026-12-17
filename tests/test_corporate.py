@@ -190,7 +190,8 @@ class CorporateTests(ReleaseCase):
     async def test_hr_preview_private_revisions_and_drafts(self):
         async with self.sessions.begin() as db:
             pilot = await db.get(User, self.other)
-            pilot.email = "hr@wallpanels.com"
+            pilot.email = "mariana"
+            pilot.studio_pilot = True
         self.assertEqual((await self.doc("hr/list", account=self.other))["people"][0]["id"], str(self.other))
         await self.doc("mine/list", account=self.other, code=403)
         tpl = await self.doc("hr/item/Offer")

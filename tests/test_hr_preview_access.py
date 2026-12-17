@@ -25,16 +25,27 @@ class HRPreviewAccess(IsolatedAsyncioTestCase):
     async def test_hr_operator_pilot_respects_individual_grants(self):
         u = self.employee
         u.email = 'hr@wallpanels.com'
+        u.studio_pilot = True
+        self.assertFalse(access.can_use_hr_pilot(u))
+        u.email = 'mariana'
+        u.studio_pilot = False
+        self.assertFalse(access.can_use_hr_pilot(u))
+        u.studio_pilot = True
+        self.assertTrue(access.can_use_hr_pilot(u))
+        self.assertFalse(access.is_access_manager(u))
         self.assertFalse(access.can_use_owner_preview(u))
         for url in ['/hr/reports', '/hr/video-interviews/library', '/corporate/hr/templates', '/employee-pilot/leave-policy/team']:
             await access.authorize_request(u, None, self.request(url))
         with self.assertRaises(HTTPException):
             await access.authorize_request(u, None, self.request('/corporate/mine/list'))
         self.assertTrue(access.can_use_recruitment_pilot(u))
-        for method in ['PUT','GET']:
-            with self.assertRaises(HTTPException):
-                await access.authorize_request(u, None, self.request('/employee-pilot/leave-policy', method))
+        policy = '/employee-pilot/leave-policy'
+        await access.authorize_request(u, None, self.request(policy, 'PUT'))
+        with self.assertRaises(HTTPException):
+            await access.authorize_request(u, None, self.request(policy))
         u.page_access = ['hr_workspace', 'hr_preview_documents']
+        with self.assertRaises(HTTPException):
+            await access.authorize_request(u, None, self.request(policy, 'PUT'))
         self.assertFalse(access.can_use_recruitment_pilot(u))
         with self.assertRaises(HTTPException):
             await access.authorize_request(u, None, self.request('/hr/reports'))

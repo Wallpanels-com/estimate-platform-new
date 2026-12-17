@@ -16,7 +16,7 @@ from app.services import hr_gmail as google
 from app.services.hr_preview import _timestamp
 from app.services.hr_preview_refresh import atomic_json, request_check
 from app.services.hr_preview_sources import EMPLOYEES_ID
-from app.services.page_access import can_view_hr_preview
+from app.services.page_access import can_view_hr_preview, is_hr_operator
 
 SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly'
 ENDPOINT = 'https://sheets.googleapis.com/v4/spreadsheets/' + EMPLOYEES_ID
@@ -31,14 +31,10 @@ def private(name):
 
 
 def operator(user):
-    if not can_view_hr_preview(user, 'employees'):
-        return False
-    identity = getattr(user, '_portal_profile', None)
-    login = identity.get('login') if identity else getattr(user, 'email', '')
-    return (login or '').strip().casefold() == google.SENDER
+    return is_hr_operator(user) and can_view_hr_preview(user, 'employees')
 
 
-def status(path, sources):
+def status(path, sources, *, request_refresh=True):
     source = next((s for s in sources if s.get('id') == EMPLOYEES_ID), {})
     last = _timestamp(source.get('last_success_at'))
     connected = private('grant').is_file()
@@ -49,7 +45,7 @@ def status(path, sources):
                  and source.get('sync_mode') == 'automatic' and timedelta(0) <= now - last < timedelta(minutes=7))
     result = dict(connected=connected, available=available, last=last.isoformat() if last else None,
                   fresh=fresh, reason=error)
-    if available and connected and Path(path).is_file() and error not in ('reconnect', 'rate_limit'):
+    if request_refresh and available and connected and Path(path).is_file() and error not in ('reconnect', 'rate_limit'):
         try:
             checked = Path(path).parent / 'employees.checked'
             if not checked.exists() or now.timestamp() - checked.stat().st_mtime >= 60:
@@ -57,6 +53,41 @@ def status(path, sources):
         except OSError:
             result.update(fresh=False, reason='network')
     return result
+
+
+async def check_readiness(path):
+    """Log deployment health without identities, file contents or a sync trigger."""
+    import asyncio
+    import logging
+    from sqlalchemy import select
+    from sqlalchemy.orm import load_only
+    from starlette.concurrency import run_in_threadpool
+    from app.core.database import AsyncSessionLocal
+    from app.services.hr_preview import get_section
+    from app.services.page_access import HR_PREVIEW_SECTIONS, can_use_hr_pilot
+    from app.services.staff_files import reader
+
+    def snapshot():
+        return status(path, get_section(path, 'employees')['sources'], request_refresh=False)
+
+    logger = logging.getLogger('uvicorn.error')
+    try:
+        async with asyncio.timeout(8):
+            async with AsyncSessionLocal() as db:
+                users = await db.scalars(select(User).options(load_only(
+                    User.id, User.email, User.studio_pilot, User.is_active, User.deleted_at, User.page_access
+                )).where(User.studio_pilot.is_(True), User.is_active.is_(True), User.deleted_at.is_(None)).limit(16))
+                actor = next((u for u in users if is_hr_operator(u)), None)
+                missing = [s for s in HR_PREVIEW_SECTIONS if not can_view_hr_preview(actor, s)]
+                pilot = can_use_hr_pilot(actor)
+                roster = operator(actor)
+                files = bool(actor and await reader(actor))
+            sync = await run_in_threadpool(snapshot)
+            logger.info('HR readiness pilot=%s missing=%s roster=%s files=%s available=%s connected=%s fresh=%s last=%s reason=%s',
+                        pilot, ','.join(missing) or 'none', roster, files, sync['available'], sync['connected'],
+                        sync['fresh'], sync['last'], sync['reason'])
+    except Exception as exc:
+        logger.warning('HR readiness unavailable (%s)', type(exc).__name__)
 
 
 def start(user):

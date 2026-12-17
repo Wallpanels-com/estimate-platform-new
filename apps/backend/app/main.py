@@ -50,6 +50,8 @@ async def lifespan(app: FastAPI):
     from app.services.hr_preview_worker import HRPreviewWorker
     hr_preview_worker = HRPreviewWorker.from_settings(settings)
     await hr_preview_worker.start()
+    from app.services.hr_roster_google import check_readiness
+    roster_probe = asyncio.create_task(check_readiness(hr_preview.snapshot_path()))
     from app.services.hr_avatars import warm_portraits
     from app.services.recruitment import sync_leads
     leads_task = asyncio.create_task(sync_leads()) if settings.HR_PREVIEW_SYNC_ENABLED else None
@@ -64,6 +66,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        roster_probe.cancel()
+        await asyncio.gather(roster_probe, return_exceptions=True)
         video_task.cancel()
         await asyncio.gather(video_task,return_exceptions=True)
         if inbox_task:

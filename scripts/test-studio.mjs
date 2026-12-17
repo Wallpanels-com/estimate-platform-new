@@ -191,7 +191,9 @@ try {
           workspace_preview_enabled: true,
           studio_enabled: true,
           estimate_mode: pilot ? "view" : "create",
-          can_manage_access: owner,
+          can_manage_access: owner && !registerState,
+          hr_preview_pilot: !!registerState,
+          owner_preview: false,
           hr_preview_sections: ["overview", "recruitment", "employees"],
           employee_pilot_enabled: true,
           employee_sections: ["tasks"],
@@ -723,10 +725,13 @@ try {
       last: "2026-12-11T11:00:00Z",
     };
     await page.reload();
-    await page.getByText("Нужен доступ к реестру").waitFor();
+    await page.getByText("Google Sheets не подключены").waitFor();
     await page
       .getByRole("button", { name: "Подключить Google Sheets" })
       .waitFor();
+    for (const path of ["video-interviews", "reports"]) {
+      await page.locator(`.design-tabs a[href="/hr-preview/${path}"]`).waitFor();
+    }
     await capture("roster");
     registerState = {
       connected: true,
@@ -748,6 +753,7 @@ try {
     await key("Escape");
     await go();
     await el(".hr-name").waitFor();
+    registerState = undefined;
     owner = false;
     requests.length = 0;
     // Switch the session in-place, like a sign-in in another tab.

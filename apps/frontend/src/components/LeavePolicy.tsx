@@ -340,6 +340,7 @@ export function PersonalLeave() {
 }
 export function TeamLeave() {
   const { user } = useAuth();
+  const canManage = !!(user?.owner_preview || user?.hr_preview_pilot);
   const [year, set] = useState(startYear);
   const [show, toggle] = useState(false);
   const [editor, edit] = useState<Person | "team" | null>(null);
@@ -348,7 +349,7 @@ export function TeamLeave() {
     queryKey: ["leave-policy", user?.id, "team", year],
     queryFn: ({ signal }) =>
       request<Team>(endpoint + "/team?year=" + year, { signal }),
-    enabled: show && !!(user?.owner_preview || user?.hr_preview_pilot),
+    enabled: show && canManage,
     staleTime: 15000,
     retry: 1,
   });
@@ -368,7 +369,7 @@ export function TeamLeave() {
         {show && (
           <>
             <Year year={year} set={set} />
-            {d && user?.owner_preview && (
+            {d && canManage && (
               <button className="lp-action" onClick={() => edit("team")}>
                 <Settings2 size={16} />
                 Настроить правила
@@ -424,7 +425,7 @@ export function TeamLeave() {
                   <button
                     className="lp-line"
                     key={p.id}
-                    disabled={!user?.owner_preview || p.id !== user?.id}
+                    disabled={!canManage || p.id !== user?.id}
                     onClick={() => edit(p)}
                   >
                     <span>
@@ -451,7 +452,7 @@ export function TeamLeave() {
                     <span>
                       {p.balance ? fmt(p.balance.annual.planned) : "—"}
                     </span>
-                    {user?.owner_preview && p.id === user?.id && (
+                    {canManage && p.id === user?.id && (
                       <ChevronRight size={14} />
                     )}
                   </button>

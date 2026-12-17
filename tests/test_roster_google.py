@@ -48,7 +48,7 @@ class RosterTest(IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(os.environ, STORAGE_PATH=temp.name))
         self.path = Path(temp.name) / 'snapshot.json'
         self.actor = SimpleNamespace(id=uuid4(), is_active=True, deleted_at=None, token_version=1,
-                                     email=roster.google.SENDER.upper(), page_access=['hr_workspace', 'hr_preview_employees'])
+                                     email='MARIANA', studio_pilot=True, page_access=['hr_workspace', 'hr_preview_employees'])
         self.db = SimpleNamespace(get=AsyncMock(return_value=self.actor))
         self.enterContext(patch.multiple(roster.settings, STORAGE_PATH=temp.name, HR_PREVIEW_SYNC_ENABLED=True,
                                          HR_GOOGLE_CLIENT_ID='fixture', HR_GOOGLE_CLIENT_SECRET='unused'))
@@ -75,6 +75,7 @@ class RosterTest(IsolatedAsyncioTestCase):
     def begin(self):
         params = parse_qs(urlsplit(roster.start(self.actor)).query)
         self.assertEqual(params['scope'][0].split(), ['openid', 'email', roster.SCOPE])
+        self.assertEqual(params['login_hint'], ['hr@wallpanels.com'])
         self.assertEqual(params['code_challenge_method'], ['S256'])
         return params['state'][0]
 
@@ -103,10 +104,9 @@ class RosterTest(IsolatedAsyncioTestCase):
             roster.start(self.actor)
         self.assertEqual(denied.exception.status_code, 403)
         self.actor._portal_profile.update(login=roster.google.SENDER, sub='test', version='1')
-        self.assertTrue(roster.operator(self.actor))
-        with patch('app.services.portal_identity.verify_identity', new=AsyncMock(return_value=self.actor)) as verify:
-            self.assertEqual(await roster.finish(self.db, self.begin(), 'ok'), 'connected')
-            verify.assert_awaited_once()
+        self.assertFalse(roster.operator(self.actor))
+        self.actor._portal_profile.update(login='mariana')
+        self.assertFalse(roster.operator(self.actor))
 
     async def test_actual_worker_publishes_success_then_preserves_snapshot_on_denial(self):
         self.assertEqual(await roster.finish(self.db, self.begin(), 'ok'), 'connected')
@@ -134,6 +134,15 @@ class RosterTest(IsolatedAsyncioTestCase):
         self.assertEqual(status['reason'], 'access')
         self.assertEqual(status['last'], data['sources'][0]['last_success_at'])
         self.assertFalse((directory/'employees.pending').exists())
+
+    async def test_readiness_probe_is_read_only(self):
+        await roster.finish(self.db, self.begin(), 'ok')
+        self.path.write_text('{}')
+        with patch.object(roster, 'request_check') as check:
+            report = roster.status(self.path, [], request_refresh=False)
+        self.assertTrue(report['connected'])
+        self.assertFalse(report['fresh'])
+        check.assert_not_called()
 
     def test_no_false_success_from_old_read_or_check_ticket(self):
         now = datetime.now(timezone.utc)

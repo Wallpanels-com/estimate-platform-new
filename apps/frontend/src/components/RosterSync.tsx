@@ -46,10 +46,10 @@ export function RosterSync({
           : "Sync not configured"
         : !sync.connected
           ? ru
-            ? "Нужен доступ к реестру"
-            : "Register access required"
+            ? "Google Sheets не подключены"
+            : "Google Sheets not connected"
           : reasons[sync.reason || ""] ||
-            (ru ? "Нет свежих данных" : "No recent update");
+            (ru ? "Google Sheets подключены, обновление ожидается" : "Google Sheets connected, update pending");
   const stamp =
     sync.last &&
     new Intl.DateTimeFormat(ru ? "ru" : "en-GB", {
@@ -94,6 +94,9 @@ export function RosterSync({
             {!fresh && (ru ? "Данные от " : "As of ")}
             {stamp}
           </time>
+        )}
+        {!fresh && sync.available && !failed && (!sync.connected || ["access", "reconnect"].includes(sync.reason || "")) && (
+          <span style={{ display: "block" }}>{ru ? "Аккаунт Google" : "Google account"} · hr@wallpanels.com</span>
         )}
         {error && <span role="alert">{error}</span>}
       </div>
