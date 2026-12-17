@@ -188,16 +188,18 @@ export function HRSourcePanel({
     >
       <header>
         <h2>Источники</h2>
-        <button
-          type="button"
-          className={variant + "-icon-button"}
-          aria-label="Проверить обновления"
-          title={loading ? "Идёт проверка" : "Проверить обновления"}
-          disabled={loading}
-          onClick={reload}
-        >
-          <RefreshCw size={16} />
-        </button>
+        {(data?.section !== "employees" || data.roster_sync) && (
+          <button
+            type="button"
+            className={variant + "-icon-button"}
+            aria-label="Проверить обновления"
+            title={loading ? "Идёт проверка" : "Проверить обновления"}
+            disabled={loading}
+            onClick={reload}
+          >
+            <RefreshCw size={16} />
+          </button>
+        )}
         <button
           type="button"
           className={variant + "-icon-button"}
@@ -396,7 +398,9 @@ export function HRSourceCatalog({
       }
     return map;
   }, [data.rows, countable]);
-  const errors = data.sources.filter(needsAttention).length;
+  const showSync =
+    variant === "hr3" || data.section !== "employees" || !!data.roster_sync;
+  const errors = showSync ? data.sources.filter(needsAttention).length : 0;
   const query = search.trim().toLocaleLowerCase();
   const matches = data.sources.filter(
     (source) =>
@@ -561,11 +565,12 @@ export function HRSourceCatalog({
                 </span>
                 <span
                   className={
-                    "hs-fresh" + (needsAttention(source) ? " hs-warning" : "")
+                    "hs-fresh" +
+                    (showSync && needsAttention(source) ? " hs-warning" : "")
                   }
                 >
-                  <span>{status}</span>
-                  {time && (
+                  {showSync && <span>{status}</span>}
+                  {showSync && time && (
                     <time
                       title="Последнее успешное обновление по Киеву"
                       dateTime={time}

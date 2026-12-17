@@ -240,6 +240,8 @@ async def authorize_request(user, db, request):
     if (method == 'GET' and re.fullmatch(r'/hr-preview/documents/files/[0-9a-f-]{36}', path)
             and can_view_hr_preview(user, 'documents')):
         return
+    if path == '/hr-preview/employees/connect' and method == 'POST' and can_view_hr_preview(user, 'employees'):
+        return  # HR operator and Google identity are checked separately in the route.
     if path == '/hr-preview/documents/index' and method == 'POST':
         require_manager(user)
         return

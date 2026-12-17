@@ -10,7 +10,7 @@ from cryptography.exceptions import InvalidTag
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
-from app.services import hr_avatars, miami_documents, staff_files
+from app.services import hr_roster_google as roster, hr_avatars, miami_documents, staff_files
 from app.models.staff_ops import StaffFile
 from sqlalchemy.orm import undefer
 
@@ -111,7 +111,7 @@ async def import_index(request: Request, user=Depends(get_current_user), db=Depe
     return {**result, 'has_access': can_view_hr_preview(reader, 'documents')}
 
 
-def section_response(path, section, include_photos, access=None, edits=(), viewer_id=None, owner=False, documents=None):
+def section_response(path, section, include_photos, access=None, edits=(), viewer_id=None, owner=False, documents=None, show_sync=False):
     # get_section already selects and sanitizes JSON primitives. Encode here,
     # outside the event loop, avoiding a second traversal of large registers.
     payload = project_section(path, section, edits)
@@ -119,6 +119,8 @@ def section_response(path, section, include_photos, access=None, edits=(), viewe
         payload = attach_documents(payload, viewer_id, owner)
         if documents is not None:
             payload = staff_files.project_documents(payload, path, *documents)
+    if section == 'employees' and show_sync:
+        payload['roster_sync'] = roster.status(path, payload['sources'])
     if section == 'employees' and include_photos and payload.get('rows'):
         portraits = hr_avatars.cached_portraits(payload['rows'])
         missing = hr_avatars.cached_missing(payload['rows'])
@@ -127,6 +129,13 @@ def section_response(path, section, include_photos, access=None, edits=(), viewe
         if missing:
             payload['missing_portraits'] = missing
     return JSONResponse(restrict_overview(payload, access), headers={'Cache-Control': 'private, no-store'})
+
+
+@router.post('/employees/connect')
+async def connect_employees(user=Depends(get_current_user)):
+    authorize(user, 'employees')
+    url = await run_in_threadpool(roster.start, user)
+    return JSONResponse({'url': url}, headers={'Cache-Control': 'private, no-store'})
 
 
 @router.get('/{section}')
@@ -144,7 +153,8 @@ async def read_section(request: Request, section: str, user=Depends(get_current_
         return JSONResponse(payload, headers={'Cache-Control': 'private, no-store'})
     return await run_in_threadpool(section_response, snapshot_path(), section,
                                    section == 'employees', grants(user), await roster_changes(request, section),
-                                   user.id, is_access_manager(user), documents)
+                                   user.id, is_access_manager(user), documents,
+                                   section == 'employees' and roster.operator(user))
 
 
 @router.get('/documents/files/{ident}')

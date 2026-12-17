@@ -127,6 +127,17 @@ async def google_callback(request: Request, db=Depends(get_db)):
     # One-time, server-held PKCE grant. The HR browser can differ from the owner's.
     params = request.query_params
     request.scope['query_string'] = b''
+    if params.get('state', '').startswith('roster.'):
+        from app.services import hr_roster_google as roster
+        result = await roster.finish(db, params['state'], '' if 'error' in params else params.get('code', ''))
+        if result == 'connected':
+            from app.api.v1.hr_preview import snapshot_path
+            from app.services.hr_preview_refresh import request_check
+            try:
+                request_check(snapshot_path(), 'employees')
+            except (OSError, ValueError):
+                result = 'delayed'
+        return RedirectResponse('/api/v1/hr/recruitment/google/result/roster-' + result, 303, headers=_PRIVATE)
     result = await gmail.finish(db, params.get('state', ''), '' if 'error' in params else params.get('code', ''))
     await db.commit()
     return RedirectResponse('/api/v1/hr/recruitment/google/result/' + result, 303, headers=_PRIVATE)
@@ -134,12 +145,24 @@ async def google_callback(request: Request, db=Depends(get_db)):
 
 @router.get('/google/result/{result}', include_in_schema=False)
 async def google_result(result: str):
-    message = _GOOGLE_RESULTS.get(result, _GOOGLE_RESULTS['failed'])
+    register = result.startswith('roster-')
+    title = 'Google Sheets' if register else 'Gmail'
+    messages = {
+        'connected': 'Реестр подключён. Вернитесь в «Сотрудники». После чтения таблицы там появится время обновления.',
+        'delayed': 'Подключение сохранено. Сборщик ещё не смог запустить проверку.',
+        'disabled': 'В проекте Google нужно включить Google Sheets API.',
+        'access': 'У HR нет доступа к реестру. Проверьте доступ к файлу в Google Sheets.',
+        'wrong': _GOOGLE_RESULTS['wrong'], 'expired': _GOOGLE_RESULTS['expired'],
+        'permission': 'Для обновления нужно разрешить чтение таблиц.',
+        'cancelled': 'Подключение отменено. Реестр не изменён.',
+        'failed': 'Подключить реестр не удалось. Повторите подключение в Estimate.',
+    } if register else _GOOGLE_RESULTS
+    message = messages.get(result.removeprefix('roster-'), messages['failed'])
     return HTMLResponse(f"""<!doctype html><html lang="ru"><meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>Estimate · Gmail</title><style>body{{font:17px/1.5 system-ui;color:#233c32;
+        <title>Estimate · {title}</title><style>body{{font:16px/1.55 system-ui;color:#262421;background:#f6f5f3;
         max-width:460px;margin:18vh auto;padding:24px}}h1{{font-size:24px}}</style>
-        <h1>Estimate · Gmail</h1><p>{message}</p></html>""", headers={
+        <h1>{title}</h1><p>{message}</p></html>""", headers={
             **_PRIVATE, 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"})
 
 

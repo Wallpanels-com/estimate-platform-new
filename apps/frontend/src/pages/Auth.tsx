@@ -1,14 +1,25 @@
 import { LanguageSwitch, useI18n } from "../lib/i18n";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { post, errorMessage } from "../lib/api";
+import { post, errorMessage, ApiError, request } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { Button, Field, ErrorNotice } from "../components/ui";
-import { Brand } from "../components/Shell";
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  UserRound,
+  LoaderCircle,
+} from "lucide-react";
+import "@fontsource-variable/onest";
+import "@fontsource-variable/manrope";
+import "./auth.css";
 import { useQuery } from "@tanstack/react-query";
-import { request } from "../lib/api";
+
 export default function Auth({ register = false }: { register?: boolean }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const ru = language === "ru";
+  const [visible, setVisible] = useState(false);
 
   const { token, signIn } = useAuth();
   const settings = useQuery({
@@ -20,7 +31,21 @@ export default function Auth({ register = false }: { register?: boolean }) {
   const [error, setError] = useState("");
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
     const form = new FormData(e.currentTarget);
+    const password = String(form.get("password") || "");
+    if (
+      register &&
+      ([...password].length < 12 ||
+        new TextEncoder().encode(password).length > 72)
+    ) {
+      setError(
+        ru
+          ? "Пароль должен содержать минимум 12 символов и занимать до 72 байт."
+          : "Use at least 12 characters and no more than 72 bytes.",
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -29,85 +54,128 @@ export default function Auth({ register = false }: { register?: boolean }) {
         Object.fromEntries(form),
       );
       signIn(data.access_token);
-      navigate(register ? "/onboarding" : "/");
+      navigate(register ? "/onboarding" : "/", { replace: true });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(
+        err instanceof ApiError && err.status === 401
+          ? ru
+            ? "Проверьте логин и пароль."
+            : "Check your login and password."
+          : err instanceof ApiError && err.status === 429
+            ? ru
+              ? "Слишком много попыток. Повторите через пять минут."
+              : "Too many attempts. Try again in five minutes."
+            : errorMessage(err),
+      );
     } finally {
       setBusy(false);
     }
   }
   if (token) return <Navigate to="/" replace />;
+  if (register && settings.isPending)
+    return <main className="entry" aria-busy="true" />;
   if (register && !settings.data?.self_registration)
     return <Navigate to="/login" replace />;
   return (
-    <main className="auth-page">
-      <div className="auth-story">
-        <Brand />
-        <div>
-          <div className="panel-lines" aria-hidden="true" />
-          <p className="auth-statement">
-            {t("Thoughtful spaces.")}
-            <br />
-            {t("Considered estimates.")}
-          </p>
-          <p>{t("From the first idea to the final detail.")}</p>
-        </div>
-        <small>WallPanels.com · By Verona Home</small>
+    <main className="entry">
+      <div className="entry-wall">
+        <img
+          src="/brand/wallpanels-verona-transparent.png"
+          width="2172"
+          height="724"
+          alt="WallPanels.com by Verona Home"
+        />
       </div>
-      <section className="auth-form">
-        <div className="auth-language">
-          <LanguageSwitch />
-        </div>
-        <Brand />
-        <div>
-          <h1>{register ? t("Create your account") : t("Welcome back")}</h1>
-          <p>
+      <section className="entry-panel" aria-labelledby="entry-heading">
+        <LanguageSwitch />
+        <form onSubmit={submit} aria-busy={busy} key={String(register)}>
+          <h1 id="entry-heading">
             {register
-              ? t("Prepare estimates with your team.")
-              : t("Sign in to your estimate workspace.")}
-          </p>
-        </div>
-        {error ? <ErrorNotice>{error}</ErrorNotice> : null}
-        <form onSubmit={submit}>
-          {register ? (
-            <Field label={t("Name")}>
-              <input name="name" autoComplete="name" required maxLength={120} />
-            </Field>
-          ) : null}
-          <Field label={t(register ? "Email" : "Login")}>
-            <input
-              type={register ? "email" : "text"}
-              name="email"
-              autoComplete="username"
-              spellCheck={false}
-              required
-            />
-          </Field>
-          <Field label={t("Password")}>
-            <input
-              type="password"
-              name="password"
-              autoComplete={register ? "new-password" : "current-password"}
-              required
-              minLength={register ? 8 : 1}
-            />
-          </Field>
-          <Button type="submit" variant="primary" busy={busy}>
+              ? t("Create your account")
+              : ru
+                ? "Вход в Estimate"
+                : "Sign in to Estimate"}
+          </h1>
+          {register && (
+            <div>
+              <label htmlFor="entry-name">{t("Name")}</label>
+              <input
+                id="entry-name"
+                name="name"
+                autoComplete="name"
+                required
+                maxLength={120}
+              />
+            </div>
+          )}
+          <div>
+            <label htmlFor="entry-login">
+              {register ? t("Email") : t("Login")}
+            </label>
+            <div className="entry-input">
+              <UserRound size={19} aria-hidden />
+              <input
+                id="entry-login"
+                name="email"
+                type={register ? "email" : "text"}
+                autoComplete="username"
+                spellCheck={false}
+                autoCapitalize="none"
+                required
+                maxLength={254}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="entry-password">{t("Password")}</label>
+            <div className="entry-input">
+              <LockKeyhole size={18} aria-hidden />
+              <input
+                id="entry-password"
+                name="password"
+                type={visible ? "text" : "password"}
+                autoComplete={register ? "new-password" : "current-password"}
+                required
+                minLength={register ? 12 : 1}
+              />
+              <button
+                type="button"
+                aria-controls="entry-password"
+                aria-label={
+                  visible
+                    ? ru
+                      ? "Скрыть пароль"
+                      : "Hide password"
+                    : ru
+                      ? "Показать пароль"
+                      : "Show password"
+                }
+                onClick={() => setVisible((v) => !v)}
+              >
+                {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+          </div>
+          {error && <div role="alert">{error}</div>}
+          <button type="submit" disabled={busy}>
             {register ? t("Create account") : t("Sign in")}
-          </Button>
+            {busy ? (
+              <LoaderCircle size={20} aria-hidden />
+            ) : (
+              <ArrowRight size={20} aria-hidden />
+            )}
+          </button>
+          {settings.data?.self_registration && (
+            <p>
+              {register
+                ? t("Already have an account?")
+                : t("New to WallPanels?")}{" "}
+              <Link to={register ? "/login" : "/register"}>
+                {register ? t("Sign in") : t("Create account")}
+              </Link>
+            </p>
+          )}
         </form>
-        {settings.data?.self_registration ? (
-          <p className="auth-switch">
-            {register ? t("Already have an account?") : t("New to WallPanels?")}{" "}
-            <Link to={register ? "/login" : "/register"}>
-              {register ? t("Sign in") : t("Create account")}
-            </Link>
-          </p>
-        ) : (
-          <p className="auth-switch">
-            {t("Ask a team member to create your account.")}
-          </p>
-        )}
       </section>
     </main>
   );

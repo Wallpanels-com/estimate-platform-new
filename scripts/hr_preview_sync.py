@@ -7,6 +7,7 @@ Run with the repository virtualenv. Raw records stay in ignored .local/hr-previe
 from __future__ import annotations
 
 import argparse
+import asyncio
 import base64
 import copy
 import io
@@ -388,7 +389,61 @@ def fetch_source(source, token=None):
     return result
 
 
-def select_sources(raw, groups, *, full=False, authenticated=False, clock=None):
+def roster_source(source, sheets):
+    if source['id'] != EMPLOYEES_ID:
+        raise ValueError('source_not_allowed')
+    result = copy.deepcopy(source)
+    tabs = {tab['sheet_id']: tab for tab in result['tabs']}
+    if not any(t['title'] == 'Main' for t in tabs.values()):
+        raise ValueError('tab_manifest_changed')
+    if len(sheets) != len(tabs) or {s['properties']['sheetId'] for s in sheets} != set(tabs):
+        raise ValueError('tab_manifest_changed')
+    stamp = now()
+    for sheet in sheets:
+        tab = tabs[sheet['properties']['sheetId']]
+        if sheet['properties']['title'] != tab['title']:
+            raise ValueError('tab_manifest_changed')
+        data = sheet.get('data') or [{}]
+        if len(data) != 1 or data[0].get('startRow') or data[0].get('startColumn'):
+            raise ValueError('tab_manifest_changed')
+        rows, links, formats = [], {}, {}
+        for i, item in enumerate(data[0].get('rowData', []), 1):
+            if i > 100000 or len(item.get('values', [])) > 2000:
+                raise ValueError('source_too_large')
+            row = []
+            for j, cell in enumerate(item.get('values', []), 1):
+                key = f'{i}:{j}'
+                fmt = cell.get('effectiveFormat', {}).get('numberFormat', {})
+                raw = cell.get('effectiveValue', {})
+                value = cell.get('formattedValue', raw.get('stringValue'))
+                if 'errorValue' in raw and tab['title'] == 'Main' and j <= 11:
+                    raise ValueError('invalid_register')
+                if fmt.get('type') in ('DATE', 'DATE_TIME') and 'numberValue' in raw:
+                    value = (date(1899, 12, 30) + timedelta(days=int(raw['numberValue']))).isoformat()
+                if value is not None and fmt.get('pattern'):
+                    formats[key] = fmt['pattern']
+                if cell.get('hyperlink'):
+                    links[key] = cell['hyperlink']
+                row.append(value)
+            while row and row[-1] is None:
+                row.pop()
+            rows.append(row)
+        while rows and not rows[-1]:
+            rows.pop()
+        protect_rows(tab, {'values': rows})
+        if tab['title'] == 'Main':
+            before = tab.get('values') or [[]]
+            if not rows or [norm(x) for x in rows[0][:11]] != [norm(x) for x in before[0][:11]]:
+                raise ValueError('tab_manifest_changed')
+            if not any(r and text(r[0]) for r in rows[1:]):
+                raise ValueError('empty_export')
+        tab.update(values=rows, links=links, number_formats=formats, read=True, read_at=stamp)
+    result.update(state='ready', checked_at=stamp, last_success_at=stamp, mode='sheets_readonly')
+    result.pop('error', None)
+    return result
+
+
+def select_sources(raw, groups, *, full=False, authenticated=False, clock=None, roster=False):
     """Prioritize two operational sheets. Rotate the oldest recruiting books in bounded batches."""
     current = clock or datetime.now(timezone.utc)
     priority, candidates = [], []
@@ -397,7 +452,8 @@ def select_sources(raw, groups, *, full=False, authenticated=False, clock=None):
         group = {EMPLOYEES_ID: 'employees', VACATIONS_ID: 'leave'}.get(ident, 'recruitment')
         if group not in groups or ident not in SOURCE_ALLOWLIST:
             continue
-        if not authenticated and (source.get('mode') == 'connector_readonly' or source.get('error') in ACCESS_ERRORS):
+        if not authenticated and not (roster and ident == EMPLOYEES_ID) and (
+                source.get('mode') in ('connector_readonly', 'sheets_readonly') or source.get('error') in ACCESS_ERRORS):
             continue
         checked = _timestamp(source.get('checked_at'))
         if checked and timedelta(0) <= current - checked < timedelta(seconds=CHECK_TTL):
@@ -410,23 +466,27 @@ def select_sources(raw, groups, *, full=False, authenticated=False, clock=None):
     return priority + [ident for _, ident in (candidates if full else candidates[:4])]
 
 
-def refresh(raw, token=None, selected=None):
+def refresh(raw, token=None, selected=None, roster=False):
     sources = raw.get('sources',[])
     indexed = {item['id']: item for item in sources}
     targets = [indexed[i] for i in selected] if selected is not None else sources
     def one(source):
         # The connector is a separate authenticated reader. Do not mark fresh private
         # data as failed just because an anonymous export cannot access the same file.
-        if not token and source.get('mode') == 'connector_readonly':
+        if not token and not (roster and source['id'] == EMPLOYEES_ID) and source.get('mode') == 'connector_readonly':
             last = _timestamp(source.get('last_success_at'))
             if last and datetime.now(timezone.utc) - last <= timedelta(days=1):
                 return source
         try:
+            if roster and source['id'] == EMPLOYEES_ID:
+                from app.services.hr_roster_google import read
+                return roster_source(source, asyncio.run(read()))
             return fetch_source(source,token)
         except (urllib.error.URLError, ValueError, OSError, KeyError) as exc:
             saved = copy.deepcopy(source)
             code = f'http_{exc.code}' if isinstance(exc,urllib.error.HTTPError) else type(exc).__name__
-            if isinstance(exc, ValueError) and str(exc) in {'tab_manifest_changed','empty_export','source_too_large'}:
+            if isinstance(exc, ValueError) and str(exc) in {'tab_manifest_changed','empty_export','source_too_large',
+                                                          'reconnect','http_401','http_403','http_404','http_429','network'}:
                 code = str(exc)
             saved.update(checked_at=now(),state='stale' if source.get('last_success_at') else 'unavailable',error=code)
             return saved
@@ -443,9 +503,16 @@ def refresh(raw, token=None, selected=None):
 def run_group(directory, groups, full, token):
     try:
         raw = json.loads((directory / 'raw.json').read_text())
-        selected = select_sources(raw, groups, full=full, authenticated=bool(token))
+        roster = False
+        if 'employees' in groups and not token:
+            # Public-only CLI runs need neither database settings nor Google credentials.
+            storage = Path(os.environ.get('STORAGE_PATH') or directory.parent)
+            if (storage / 'hr-private' / 'roster-grant.json').is_file():
+                from app.services.hr_roster_google import private
+                roster = private('grant').is_file()
+        selected = select_sources(raw, groups, full=full, authenticated=bool(token), roster=roster)
         if selected:
-            publish_automatic(directory, raw, refresh(raw, token, selected), build_snapshot)
+            publish_automatic(directory, raw, refresh(raw, token, selected, roster=roster), build_snapshot)
         elif not (directory / 'health.json').exists():
             publish_automatic(directory, raw, raw, build_snapshot)
     finally:

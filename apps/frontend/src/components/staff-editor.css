@@ -4,27 +4,27 @@ button.roster-action,
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 32px;
-  padding: 5px 12px;
+  min-height: 38px;
+  padding: 6px 16px;
   cursor: pointer;
-  color: #343a36;
+  color: var(--ink);
   background: #fff;
   font: 500 13px/1.4 var(--font-ui);
-  border: 1px solid #d4d9d5;
-  border-radius: 5px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
   white-space: nowrap;
 }
 button.roster-action:hover {
-  background: #f3f5f4;
+  background: var(--soft);
 }
 button.roster-action.roster-primary,
 .hrp-workspace button.roster-primary {
   color: white;
-  border-color: #2e3932;
-  background: #2e3932;
+  border-color: var(--ink);
+  background: var(--ink);
 }
 button.roster-action.roster-primary:hover {
-  background: #1f2822;
+  background: #393632;
 }
 button.roster-action:disabled {
   opacity: 0.6;
@@ -32,26 +32,26 @@ button.roster-action:disabled {
 }
 .roster-hired {
   font: 500 13px var(--font-ui);
-  color: #315744;
+  color: #80502c;
   white-space: nowrap;
 }
 dialog.roster-editor {
-  border: 1px solid #dfe4e1;
-  border-radius: 10px;
+  border: 0;
+  border-radius: var(--ds-radius, 22px);
   inset: 0;
-  width: min(620px, 95vw);
+  width: min(672px, calc(100vw - 24px));
   margin: auto;
   position: fixed;
   max-height: 92dvh;
   padding: 0;
   font: 400 14px/1.4 var(--font-ui);
-  color: #242a26;
-  box-shadow: 0 20px 64px #14241b20;
+  color: var(--ink);
+  box-shadow: 0 18px 72px #251c1526;
   background: white;
   overflow: auto;
 }
 .roster-editor::backdrop {
-  background: #19282055;
+  background: #1b18164a;
   backdrop-filter: blur(6px);
 }
 .roster-editor header,
@@ -59,31 +59,42 @@ dialog.roster-editor {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 22px;
+  padding: 16px var(--studio-pad, 22px);
   background: white;
   position: sticky;
-  z-index: 1;
+  z-index: 2;
 }
 .roster-editor header {
   top: 0;
-  border-bottom: 1px solid #e3e6e4;
+  padding-block: 20px 14px;
   justify-content: space-between;
 }
 .roster-editor h2 {
-  font: 600 18px/1.4 var(--font-ui);
+  font: 620 21px/1.4 var(--font-ui);
   margin: 0;
 }
 .roster-editor header button {
-  color: #424d47;
-  background: none;
+  color: var(--ink);
+  background: var(--soft);
+  border-radius: 50%;
   border: 0;
-  padding: 5px;
+  padding: 9px;
   display: flex;
   cursor: pointer;
 }
+.roster-editor header button:hover {
+  background: #ebe8e4;
+}
+.roster-editor button.roster-action.roster-primary {
+  min-width: 118px;
+}
+.roster-editor button.roster-action.roster-primary:hover {
+  background: #393632;
+}
 .roster-editor fieldset:not([hidden]) {
   margin: 0;
-  padding: 20px 22px;
+  padding: 8px var(--studio-pad, 22px) 12px;
+  min-width: 0;
   border: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -97,37 +108,37 @@ dialog.roster-editor {
   font: 500 13px/1.4 var(--font-ui);
   display: grid;
   gap: 6px;
-  color: #444c46;
+  color: #47423d;
   min-width: 0;
 }
-.roster-editor label:last-child {
+.roster-editor fieldset > label:last-of-type {
   grid-column: 1/-1;
 }
 .roster-editor input,
 .roster-editor .choice-trigger {
   width: 100%;
-  height: 36px;
-  padding: 6px 10px;
-  color: #202624;
-  border: 1px solid #cfd5d1;
-  border-radius: 5px;
+  height: 40px;
+  padding: 7px 12px;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   font: 400 14px/1.4 var(--font-ui);
   background: white;
   min-width: 0;
 }
 .roster-editor :focus-visible {
-  outline: 2px solid #54846e;
+  outline: 2px solid #6a635b;
   outline-offset: 2px;
 }
 .roster-editor footer {
   justify-content: flex-end;
-  border-top: 1px solid #e3e6e4;
+  padding-block: 12px 20px;
   bottom: 0;
 }
 .roster-editor .roster-archive {
   margin-right: auto;
   border-color: transparent;
-  padding-left: 0;
+  color: #923d28;
 }
 .roster-editor p {
   padding: 14px 22px;

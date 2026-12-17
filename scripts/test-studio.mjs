@@ -34,9 +34,55 @@ const jobs = Array.from({ length: 11 }, (_, i) => ({
   updated_at: person.updated_at,
 }));
 try {
+  const login = await browser.newPage();
+  login.setDefaultTimeout(5000);
+  let submits = 0;
+  await login.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin.origin) return route.abort();
+    if (url.pathname === "/api/v1/auth/settings")
+      return route.fulfill({ json: { self_registration: true } });
+    if (url.pathname === "/api/v1/auth/login") {
+      submits++;
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      return route.fulfill({
+        status: 401,
+        json: { detail: "Invalid credentials" },
+      });
+    }
+    return url.pathname.startsWith("/api/") ? route.abort() : route.continue();
+  });
+  await login.goto(origin.origin + "/login");
+  await login.getByRole("button", { name: "Русский" }).click();
+  await login.fill("#entry-login", "test");
+  await login.fill("#entry-password", "fixture");
+  await login.getByRole("button", { name: "Показать пароль" }).click();
+  assert.equal(await login.getAttribute("#entry-password", "type"), "text");
+  await login.getByRole("button", { name: "Скрыть пароль" }).click();
+  await login.locator("#entry-password").press("Enter");
+  await login.locator("#entry-password").press("Enter");
+  await login.getByText("Проверьте логин и пароль.").waitFor();
+  assert.equal(submits, 1);
+  await login.getByRole("button", { name: "English" }).click();
+  assert.equal(await login.inputValue("#entry-login"), "test");
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await login.setViewportSize({ width, height: 780 });
+    assert(
+      await login.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await login.goto(origin.origin + "/register");
+  assert.equal(
+    await login.locator("#entry-password").getAttribute("minlength"),
+    "12",
+  );
+  await login.close();
   for (const width of [1440, 1280, 1024, 768, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 920 } });
     page.setDefaultTimeout(5200);
+    let registerState;
     let first = false,
       sent = null,
       cv = null,
@@ -199,6 +245,7 @@ try {
       if (path === "/hr-preview/employees")
         return respond({
           section: "employees",
+          roster_sync: registerState,
           schema_version: 1,
           mode: "snapshot",
           summary: "Test",
@@ -428,7 +475,12 @@ try {
       if (process.env.STUDIO_SHOTS)
         await page.screenshot({
           animations: "disabled",
-          path: "/tmp/qa" + name + width + ".png",
+          path:
+            (process.env.STUDIO_SHOTS_DIR || "/tmp") +
+            "/qa" +
+            name +
+            width +
+            ".png",
         });
     };
     await el("tr[data-has-reply] .studio-reply").waitFor();
@@ -590,7 +642,48 @@ try {
       first = false;
     }
     await page.goto(origin.origin + "/hr-preview/employees");
-    await page.getByText("Нет доступа к таблице Google").waitFor();
+    await page.getByText("Test Person", { exact: true }).first().waitFor();
+    assert.equal(await page.locator(".roster-sync, .hrp-asof").count(), 0);
+    await capture("employees");
+    await page.getByRole("button", { name: "Добавить сотрудника" }).click();
+    const statusField = el(".roster-editor .choice-trigger");
+    await statusField.focus();
+    await key("Enter");
+    await page.locator('.roster-editor [role="listbox"]').waitFor();
+    await capture("staff-choice");
+    await key("Escape");
+    await page.waitForFunction(() =>
+      document.activeElement?.matches(".roster-editor .choice-trigger"),
+    );
+    await key("Escape");
+    await page.locator(".roster-editor").waitFor({ state: "detached" });
+    registerState = {
+      connected: false,
+      available: true,
+      fresh: false,
+      reason: "access",
+      last: "2026-12-11T11:00:00Z",
+    };
+    await page.reload();
+    await page.getByText("Нужен доступ к реестру").waitFor();
+    await page
+      .getByRole("button", { name: "Подключить Google Sheets" })
+      .waitFor();
+    await capture("roster");
+    registerState = {
+      connected: true,
+      available: true,
+      fresh: true,
+      last: new Date().toISOString(),
+    };
+    await page.reload();
+    await page.locator('.roster-sync[data-fresh="true"]').waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: "Подключить Google Sheets" })
+        .count(),
+      0,
+    );
     await page.getByText("Test Person", { exact: true }).first().click();
     await el(".staff-sheet[open]").waitFor();
     await capture("staff");

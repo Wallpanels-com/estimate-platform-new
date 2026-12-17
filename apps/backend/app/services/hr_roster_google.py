@@ -1,0 +1,152 @@
+"""Independent, read-only Google grant for the fixed employee register."""
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import secrets
+from urllib.parse import urlencode
+from uuid import UUID
+
+from cryptography.fernet import InvalidToken
+from fastapi import HTTPException
+import httpx
+
+from app.core.config import settings
+from app.models.user import User
+from app.services import hr_gmail as google
+from app.services.hr_preview import _timestamp
+from app.services.hr_preview_refresh import atomic_json, request_check
+from app.services.hr_preview_sources import EMPLOYEES_ID
+from app.services.page_access import can_view_hr_preview
+
+SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly'
+ENDPOINT = 'https://sheets.googleapis.com/v4/spreadsheets/' + EMPLOYEES_ID
+FIELDS = ('sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values('
+          'formattedValue,effectiveValue,hyperlink,effectiveFormat(numberFormat(type,pattern))))))')
+PREFIX = 'roster.'
+LIMIT = 12 * 1024 * 1024
+
+
+def private(name):
+    return Path(settings.STORAGE_PATH) / 'hr-private' / f'roster-{name}.json'
+
+
+def operator(user):
+    if not can_view_hr_preview(user, 'employees'):
+        return False
+    identity = getattr(user, '_portal_profile', None)
+    login = identity.get('login') if identity else getattr(user, 'email', '')
+    return (login or '').strip().casefold() == google.SENDER
+
+
+def status(path, sources):
+    source = next((s for s in sources if s.get('id') == EMPLOYEES_ID), {})
+    last = _timestamp(source.get('last_success_at'))
+    connected = private('grant').is_file()
+    available = settings.HR_PREVIEW_SYNC_ENABLED and google.configured()
+    now = datetime.now(timezone.utc)
+    error = source.get('error_code')
+    fresh = bool(settings.HR_PREVIEW_SYNC_ENABLED and last and not error and source.get('state') == 'ready'
+                 and source.get('sync_mode') == 'automatic' and timedelta(0) <= now - last < timedelta(minutes=7))
+    result = dict(connected=connected, available=available, last=last.isoformat() if last else None,
+                  fresh=fresh, reason=error)
+    if available and connected and Path(path).is_file() and error not in ('reconnect', 'rate_limit'):
+        try:
+            checked = Path(path).parent / 'employees.checked'
+            if not checked.exists() or now.timestamp() - checked.stat().st_mtime >= 60:
+                request_check(path, 'employees')
+        except OSError:
+            result.update(fresh=False, reason='network')
+    return result
+
+
+def start(user):
+    if not operator(user):
+        raise HTTPException(403, 'Подключение доступно только HR.')
+    if not (google.configured() and settings.HR_PREVIEW_SYNC_ENABLED):
+        raise HTTPException(409, 'Синхронизация Google Sheets не настроена.')
+    state = PREFIX + secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(48)
+    identity = getattr(user, '_portal_profile', None)
+    data = {'digest': google._digest(state), 'verifier': verifier,
+            'sub': str(user.id), 'ver': user.token_version}
+    if identity:
+        data.update(portal_sub=identity['sub'], portal_version=identity['version'],
+                    portal_module=identity.get('module'))
+    atomic_json(private('request'), google._cipher('roster-request').encrypt(json.dumps(data).encode()).decode())
+    return 'https://accounts.google.com/o/oauth2/v2/auth?' + urlencode({
+        'client_id': settings.HR_GOOGLE_CLIENT_ID, 'redirect_uri': settings.HR_GOOGLE_REDIRECT_URI,
+        'scope': f'openid email {SCOPE}', 'response_type': 'code', 'access_type': 'offline',
+        'login_hint': google.SENDER, 'prompt': 'consent', 'state': state,
+        'code_challenge': google._digest(verifier), 'code_challenge_method': 'S256',
+    })
+
+
+async def finish(db, state, code):
+    if not google.configured() or not settings.HR_PREVIEW_SYNC_ENABLED or len(state) > 128 or len(code) > 4096:
+        return 'expired'
+    try:
+        pending = json.loads(private('request').read_text())
+        data = json.loads(google._cipher('roster-request').decrypt(pending.encode(), ttl=google.TTL))
+        if not secrets.compare_digest(data['digest'], google._digest(state)):
+            return 'expired'
+        private('request').unlink()
+        if not code:
+            return 'cancelled'
+        if data.get('portal_sub'):
+            from app.services.portal_identity import verify_identity
+            user = await verify_identity(db, data)
+        else:
+            user = await db.get(User, UUID(data['sub']))
+        if not user or user.token_version != data['ver'] or not operator(user):
+            return 'expired'
+    except (HTTPException, OSError, InvalidToken, ValueError, KeyError, AttributeError):
+        return 'expired'
+    try:
+        async with google._client() as client:
+            response = await google._token(client, code=code, code_verifier=data['verifier'],
+                                           redirect_uri=settings.HR_GOOGLE_REDIRECT_URI, grant_type='authorization_code')
+            response.raise_for_status()
+            tokens = response.json()
+            if SCOPE not in tokens.get('scope', '').split() or not tokens.get('refresh_token'):
+                return 'permission'
+            headers = {'Authorization': 'Bearer ' + tokens['access_token']}
+            profile = (await client.get(google.INFO, headers=headers)).raise_for_status().json()
+            if profile.get('email_verified') is not True or profile.get('email', '').casefold() != google.SENDER:
+                return 'wrong'
+            # Check the exact file before replacing any existing credential.
+            check = await client.get(ENDPOINT, headers=headers, params={'fields': 'spreadsheetId'})
+            if check.status_code == 403 and 'SERVICE_DISABLED' in check.text:
+                return 'disabled'
+            if check.status_code != 200 or check.json().get('spreadsheetId') != EMPLOYEES_ID:
+                return 'access'
+            atomic_json(private('grant'), google._cipher('roster-grant').encrypt(tokens['refresh_token'].encode()).decode())
+            return 'connected'
+    except (OSError, httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError):
+        return 'failed'
+
+
+async def read():
+    try:
+        packed = json.loads(private('grant').read_text())
+        refresh = google._cipher('roster-grant').decrypt(packed.encode()).decode()
+    except (InvalidToken, OSError, ValueError, AttributeError):
+        raise ValueError('reconnect') from None
+    try:
+        async with google._client() as client:
+            response = await google._token(client, refresh_token=refresh, grant_type='refresh_token')
+            if response.status_code in (400, 401):
+                raise ValueError('reconnect')
+            response.raise_for_status()
+            headers = {'Authorization': 'Bearer ' + response.json()['access_token']}
+            async with client.stream('GET', ENDPOINT, headers=headers, params={'fields': FIELDS}) as res:
+                if res.status_code in (401, 403, 404, 429):
+                    raise ValueError('http_' + str(res.status_code))
+                res.raise_for_status()
+                body = bytearray()
+                async for block in res.aiter_bytes():
+                    if len(body) + len(block) > LIMIT:
+                        raise ValueError('source_too_large')
+                    body.extend(block)
+                return json.loads(body)['sheets']
+    except httpx.HTTPError:
+        raise ValueError('network') from None

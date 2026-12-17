@@ -1176,3 +1176,27 @@
   font-size: 18px;
   line-height: 1.4;
 }
+
+.hrp-header:has(.roster-sync) { flex-wrap: wrap; }
+.hrp-header .roster-sync {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+  color: #91451d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.hrp-header .roster-sync[data-fresh="true"] { color: #176349; }
+.roster-sync time, .roster-sync [role="alert"] { display:block; color:#655e59; }
+.hrp-header .roster-sync button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #292623;
+  background: white;
+  border: 1px solid #dedad6;
+  border-radius: 20px;
+  padding: 8px 12px;
+}
+.hrp-header .roster-sync button:hover { border-color: #958a81; }

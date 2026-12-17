@@ -683,6 +683,7 @@ try {
   await page.goto(origin);
   await page.locator(".estimate-row").first().waitFor();
   const warmCount = paymentReads;
+  await page.locator('#main-navigation a[href="/payments"]').hover();
   await page.waitForTimeout(1400); // Owner prefetch includes a deliberately slow 700 ms response.
   assert.ok(paymentReads > warmCount, "Owner warms Payments before navigation");
   const loadedCount = paymentReads;

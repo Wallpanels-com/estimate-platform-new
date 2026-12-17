@@ -177,6 +177,7 @@ SOURCE_PROBLEMS = {
     'too_large': 'Файл слишком большой',
     'rate_limit': 'Google ограничил частоту чтения',
     'network': 'Нет связи с Google',
+    'reconnect': 'Требуется повторный вход в Google',
     'read_failed': 'Ошибка чтения таблицы',
     'delayed': 'Нет обновлений за сутки',
 }
@@ -189,7 +190,8 @@ def _source_health(item, clock, captured):
         state = 'ready'
     error = item.get('error')
     code = {
-        'http_401': 'access', 'http_403': 'access', 'http_429': 'rate_limit',
+        'http_401': 'access', 'http_403': 'access', 'http_404': 'access',
+        'network': 'network', 'reconnect': 'reconnect', 'http_429': 'rate_limit',
         'tab_manifest_changed': 'changed_tabs', 'empty_export': 'empty_export',
         'source_too_large': 'too_large', 'URLError': 'network', 'TimeoutError': 'network',
     }.get(error) if isinstance(error, str) else None

@@ -32,6 +32,13 @@ export type PreviewMetric = {
   detail?: string;
 };
 export type HRPreviewData = {
+  roster_sync?: {
+    connected: boolean;
+    available: boolean;
+    fresh: boolean;
+    last: string | null;
+    reason?: string | null;
+  };
   can_upload_files?: boolean;
   employee_folder_url?: string;
   office?: "main" | "miami";

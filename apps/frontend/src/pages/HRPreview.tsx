@@ -1,3 +1,4 @@
+import { RosterSync } from "../components/RosterSync";
 import {DocumentLink} from "../components/DocumentLink";
 import { useStudio } from "../components/studioContext";
 import {
@@ -287,6 +288,7 @@ function PreviewWorkspace({
       : hrQuery(user?.id, section, user?.hr_preview_sections, miami)),
     refetchInterval: section === "employees" ? 30000 : 300_000,
     refetchOnReconnect: true,
+    refetchOnWindowFocus: section === "employees",
     enabled: !!user?.hr_preview_sections?.includes(section),
   });
   const sync = useHRSync("hr-preview", section, query.data);
@@ -562,21 +564,27 @@ function PreviewWorkspace({
         )}
         {section !== "overview" && (
           <>
-            <span className="hrp-asof">
-              {miamiFiles ? null : miami && data?.as_of ? (
-                <span className={data.stale ? "hs-warning" : undefined}>
-                  {data.stale ? "Последние данные" : "Проверено"}{" "}
-                  {previewDate(data.as_of, true)}
-                </span>
-              ) : sync.failed ? (
-                <span className="hs-warning">Нет связи с обновлением</span>
-              ) : (
-                <SourceStatus
-                  data={data}
-                  checkedAt={sync.progress?.checked_at}
-                />
-              )}
-            </span>
+            {section === "employees" ? (
+              !miami && query.data?.roster_sync && (
+                <RosterSync sync={query.data.roster_sync} failed={query.isError || query.isPaused} />
+              )
+            ) : (
+              <span className="hrp-asof">
+                {miamiFiles ? null : miami && data?.as_of ? (
+                  <span className={data.stale ? "hs-warning" : undefined}>
+                    {data.stale ? "Последние данные" : "Проверено"}{" "}
+                    {previewDate(data.as_of, true)}
+                  </span>
+                ) : sync.failed ? (
+                  <span className="hs-warning">Нет связи с обновлением</span>
+                ) : (
+                  <SourceStatus
+                    data={data}
+                    checkedAt={sync.progress?.checked_at}
+                  />
+                )}
+              </span>
+            )}
             <div className="hrp-header-actions">
               {section === "employees" && (
                 <button

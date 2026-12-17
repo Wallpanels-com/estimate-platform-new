@@ -27,7 +27,7 @@ export function hrQuery(
         `/hr-preview/${section}${miamiFiles ? "?office=miami" : ""}`,
         { signal },
       ),
-    staleTime: 60_000,
+    staleTime: section === "employees" ? 30_000 : 60_000,
     retry: 1,
   };
 }
