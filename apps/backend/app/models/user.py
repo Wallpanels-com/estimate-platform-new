@@ -17,6 +17,7 @@ class User(Base):
     page_access: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     estimate_mode: Mapped[str | None] = mapped_column(String(6), nullable=True)
     estimate_slot: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    hr_recruiter: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False, nullable=False)
     studio_pilot: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False, nullable=False)
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False)

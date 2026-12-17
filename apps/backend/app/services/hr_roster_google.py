@@ -64,7 +64,7 @@ async def check_readiness(path):
     from starlette.concurrency import run_in_threadpool
     from app.core.database import AsyncSessionLocal
     from app.services.hr_preview import get_section
-    from app.services.page_access import HR_PREVIEW_SECTIONS, can_use_hr_pilot
+    from app.services.page_access import HR_PREVIEW_SECTIONS, can_use_hr_pilot, is_hr_recruiter
     from app.services.staff_files import reader
 
     def snapshot():
@@ -74,10 +74,19 @@ async def check_readiness(path):
     try:
         async with asyncio.timeout(8):
             async with AsyncSessionLocal() as db:
-                users = await db.scalars(select(User).options(load_only(
-                    User.id, User.email, User.studio_pilot, User.is_active, User.deleted_at, User.page_access
-                )).where(User.studio_pilot.is_(True), User.is_active.is_(True), User.deleted_at.is_(None)).limit(16))
+                users = (await db.scalars(select(User).options(load_only(
+                    User.id, User.email, User.studio_pilot, User.hr_recruiter, User.is_active, User.deleted_at, User.page_access
+                )).where(User.studio_pilot.is_(True), User.is_active.is_(True), User.deleted_at.is_(None)).limit(16))).all()
                 actor = next((u for u in users if is_hr_operator(u)), None)
+                recruiter = next((u for u in users if is_hr_recruiter(u)), None)
+                if recruiter:
+                    logger.info('Recruiter HR readiness pilot=%s matching_sections=%s files=%s roster_owner=%s',
+                                can_use_hr_pilot(recruiter),
+                                all(can_view_hr_preview(actor, s) == can_view_hr_preview(recruiter, s)
+                                    for s in HR_PREVIEW_SECTIONS),
+                                await reader(recruiter), operator(recruiter))
+                else:
+                    logger.info('Recruiter HR readiness unavailable')
                 missing = [s for s in HR_PREVIEW_SECTIONS if not can_view_hr_preview(actor, s)]
                 pilot = can_use_hr_pilot(actor)
                 roster = operator(actor)

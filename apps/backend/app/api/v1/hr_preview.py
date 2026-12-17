@@ -153,7 +153,7 @@ async def read_section(request: Request, section: str, user=Depends(get_current_
         return JSONResponse(payload, headers={'Cache-Control': 'private, no-store'})
     return await run_in_threadpool(section_response, snapshot_path(), section,
                                    section == 'employees', grants(user), await roster_changes(request, section),
-                                   user.id, is_access_manager(user), documents,
+                                   user.id, is_access_manager(user) or documents is not None, documents,
                                    section == 'employees' and roster.operator(user))
 
 

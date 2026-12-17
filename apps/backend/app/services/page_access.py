@@ -61,13 +61,21 @@ def is_hr_operator(user):
             and sha256((getattr(user, 'email', '') or '').strip().lower().encode()).hexdigest() == _HR_OPERATOR)
 
 
+def is_hr_recruiter(user):
+    return (getattr(user, 'hr_recruiter', False) is True
+            and getattr(user, 'studio_pilot', False) is True
+            and getattr(user, 'is_active', False) is True
+            and not getattr(user, 'deleted_at', None)
+            and getattr(user, '_portal_profile', None) is None)
+
+
 def can_use_hr_pilot(user):
     """The HR operator gets only HR tools covered by existing page grants."""
     if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
         return False
     if can_use_owner_preview(user):
         return True
-    return is_hr_operator(user) and 'hr_workspace' in allowed_pages(user)
+    return (is_hr_operator(user) or is_hr_recruiter(user)) and 'hr_workspace' in allowed_pages(user)
 
 
 def can_use_recruitment_pilot(user):

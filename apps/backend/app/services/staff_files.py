@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.models.staff_ops import StaffFile
 from app.services.hr_documents import ID, is_document_reader
 from app.services.hr_preview import get_section
-from app.services.page_access import can_view_hr_preview, is_access_manager
+from app.services.page_access import can_view_hr_preview, is_access_manager, is_hr_recruiter
 from app.services.staff_ops import roster_rows, saved_edits
 
 FILE_LIMIT = 25 * 1024 * 1024
@@ -27,7 +27,7 @@ BATCH_LIMIT = 100 * 1024 * 1024
 
 async def reader(user):
     return can_view_hr_preview(user, 'documents') and await run_in_threadpool(
-        is_document_reader, user.id, is_access_manager(user))
+        is_document_reader, user.id, is_access_manager(user) or is_hr_recruiter(user))
 
 
 def configured():
