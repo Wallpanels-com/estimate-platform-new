@@ -186,6 +186,22 @@ def signature(uri):
         raise HTTPException(422, "Draw a visible signature")
 
 
+def text_lines(text, field):
+    """Only use the verified extra headroom above the short Offer blanks."""
+    width, size = field["width"], field["height"]
+    measure = lambda value: pdfmetrics.stringWidth(value, FONT, size)
+    if (
+        field["key"] in ("name", "role")
+        and field in DEFAULTS["Offer"][2]
+        and measure(text) > width * 1.3
+        and " " in text
+    ):
+        parts = [(text[:i], text[i+1:]) for i, ch in enumerate(text) if ch == " "]
+        lines = min(parts, key=lambda pair: max(map(measure, pair)))
+        return lines, 8
+    return [text], size
+
+
 def render(raw, fields, values, proof=None):
     src = PdfReader(io.BytesIO(raw))
     out = PdfWriter()
@@ -205,7 +221,9 @@ def render(raw, fields, values, proof=None):
             text = values.get(k, "").strip()
             if not text or any(ord(ch) < 32 for ch in text):
                 raise HTTPException(422, "Missing field / Заполните поле " + k)
-            scale = min(1, w / max(1, pdfmetrics.stringWidth(text, FONT, h)))
+            lines, size = text_lines(text, f)
+            length = max(pdfmetrics.stringWidth(line, FONT, size) for line in lines)
+            scale = min(1, w / max(1, length))
             if scale < 0.48:
                 raise HTTPException(
                     422, "Text too long / Слишком длинное значение — " + k
@@ -213,8 +231,9 @@ def render(raw, fields, values, proof=None):
             c.saveState()
             c.translate(x, y)
             c.scale(scale, 1)
-            c.setFont(FONT, h)
-            c.drawString(0, 0, text)
+            c.setFont(FONT, size)
+            for index, line in enumerate(lines):
+                c.drawString(0, (size + 1) * (len(lines) - index - 1), line)
             c.restoreState()
         c.showPage()
         c.save()

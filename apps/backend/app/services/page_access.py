@@ -47,6 +47,23 @@ def can_use_owner_preview(user):
     return identity is None or (identity.get('owner') is True and identity.get('module') in (None, 'estimating'))
 
 
+def can_use_hr_pilot(user):
+    """The HR operator gets only HR tools covered by existing page grants."""
+    if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
+        return False
+    if can_use_owner_preview(user):
+        return True
+    identity = getattr(user, '_portal_profile', None)
+    if identity is not None and identity.get('module') not in (None, 'estimating'):
+        return False
+    login = identity.get('login') if identity is not None else getattr(user, 'email', '')
+    return (login or '').strip().casefold() == 'hr@wallpanels.com' and 'hr_workspace' in allowed_pages(user)
+
+
+def can_use_recruitment_pilot(user):
+    return can_use_hr_pilot(user) and can_view_hr_preview(user, 'recruitment')
+
+
 def employee_sections(user):
     if not getattr(user, 'is_active', False) or getattr(user, 'deleted_at', None):
         return []
@@ -200,18 +217,20 @@ async def authorize_request(user, db, request):
             raise HTTPException(405, 'Employee photos are read-only.')
         return
     if (path.startswith(('/corporate/', '/hr/video-interviews', '/employee-pilot/leave-policy'))
-            or path == '/hr/reports') and not can_use_owner_preview(user):
+            or path == '/hr/reports') and not can_use_hr_pilot(user):
         raise HTTPException(403, 'Private preview.')
     if path.startswith('/corporate/'):
-        if path.startswith('/corporate/mine/') and 'documents' in employee_sections(user):
+        if path.startswith('/corporate/mine/') and can_use_owner_preview(user) and 'documents' in employee_sections(user):
             return
         if path.startswith('/corporate/hr/') and can_view_hr_preview(user, 'documents'):
             return
         raise HTTPException(403, 'Нет доступа к документам.')
     if path == '/employee-pilot' or path.startswith('/employee-pilot/'):
         if path in ('/employee-pilot/leave-policy', '/employee-pilot/leave-policy/team'):
-            if can_view_hr_preview(user, 'leave') or (
-                    method == 'GET' and path == '/employee-pilot/leave-policy' and 'leave' in employee_sections(user)):
+            if path.endswith('/team') and method == 'GET' and can_view_hr_preview(user, 'leave'):
+                return
+            if can_use_owner_preview(user) and (can_view_hr_preview(user, 'leave') or (
+                    method == 'GET' and 'leave' in employee_sections(user))):
                 return
             raise HTTPException(403, 'Нет доступа к политике отпусков.')
         if path == '/employee-pilot/team' and method == 'GET' and can_read_team(user):

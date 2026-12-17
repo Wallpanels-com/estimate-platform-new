@@ -1,6 +1,6 @@
 // Browser regression against a local frontend with synthetic responses.
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
@@ -18,7 +18,8 @@ try {
     deviceScaleFactor: 0.78,
   });
   p.setDefaultTimeout(6000);
-  let preview = true;
+  let preview = true,
+    newReply = false;
   let empty = false,
     fail = false;
   let errors = [],
@@ -169,6 +170,75 @@ try {
         alerts: [sample],
       };
     }
+    if (path.endsWith("/history")) {
+      assert.ok(preview);
+      const older = u.searchParams.get("before") === "cursor";
+      const when = (offset) =>
+        new Date(Date.parse(sample.at) + offset * 1000).toISOString();
+      json = {
+        before: older ? null : "cursor",
+        checked: sample.at,
+        events: older
+          ? [
+              {
+                ref: "prior",
+                role: "sales",
+                at: when(-86400),
+                text: "Prior message",
+                outbound: true,
+                actor: "user0",
+                channel: "EMAIL",
+              },
+            ]
+          : [
+              {
+                ref: "workflow",
+                role: "automation",
+                at: when(-1000),
+                text: "Request received.",
+                outbound: true,
+                channel: "SMS",
+              },
+              {
+                ref: "question",
+                role: "client",
+                at: when(-700),
+                text: "What time can you call?",
+                channel: "SMS",
+              },
+              {
+                ref: "answer",
+                role: "sales",
+                at: when(-400),
+                text: "I will call at 10.",
+                outbound: true,
+                actor: "user1",
+                channel: "SMS",
+              },
+              {
+                ref: "call1",
+                role: "recording",
+                at: sample.at,
+                text: "",
+                audio: true,
+                seconds: 39,
+                delivery: "completed",
+                outbound: true,
+              },
+              ...(newReply
+                ? [
+                    {
+                      ref: "response",
+                      role: "client",
+                      at: when(300),
+                      text: "New message",
+                      channel: "SMS",
+                    },
+                  ]
+                : []),
+            ],
+      };
+    }
     if (path.endsWith("/brief")) {
       assert.equal(u.searchParams.get("thread_id"), "th");
       assert.equal(u.searchParams.get("contact_id"), "c1");
@@ -214,7 +284,13 @@ try {
               contact_owner: "user1",
             }
           : sample;
-      json = { items: [item], total: 1 };
+      json = {
+        items: [
+          item,
+          { ...item, name: "Another contact", cid: "c2", thread: "th2" },
+        ],
+        total: 2,
+      };
     }
     if (path.endsWith("/crm-reports")) {
       if (fail) return r.fulfill({ status: 503, json: { detail: "Offline" } });
@@ -235,6 +311,11 @@ try {
         async write(items) {
           const png = await items[0].getType("image/png");
           const image = await createImageBitmap(png);
+          window.png = await new Promise((resolve) => {
+            const f = new FileReader();
+            f.onload = () => resolve(f.result);
+            f.readAsDataURL(png);
+          });
           window.copied = { w: image.width, h: image.height, size: png.size };
           image.close();
         },
@@ -265,6 +346,37 @@ try {
     await p.screenshot({ path: dir + "/" + name + ".png" });
   };
   await shot("overview");
+  // Exercise the actual clipboard item at each density. Verify the PNG is
+  // independent of viewport width and includes the last row and measure.
+  for (const count of [1, 2, 3, 6, 7, 1]) {
+    const chart = p.locator(".cr-plot");
+    await chart.locator(".choice-trigger").click();
+    const menu = p.locator(".cr-picker:visible");
+    const choices = menu.getByRole("option");
+    assert.equal(await choices.count(), 7);
+    for (let i = 0; i < 7; i++) {
+      const item = choices.nth(i);
+      if (((await item.getAttribute("aria-selected")) === "true") !== i < count)
+        await item.click();
+    }
+    await menu.locator(".cr-apply").click();
+    await p.evaluate(() => (window.copied = null));
+    await chart.locator(".chart-copy").click();
+    await p.waitForFunction(
+      () => window.copied?.w > 1500 && window.copied?.h > 500,
+    );
+    const png = await p.evaluate(() => window.png);
+    await writeFile(
+      dir + "/comparison-" + count + ".png",
+      Buffer.from(png.split(",")[1], "base64"),
+    );
+    const geometry = await p
+      .locator(".cr-name")
+      .evaluateAll((names) =>
+        names.every((n) => n.scrollWidth <= n.clientWidth + 1),
+      );
+    assert.ok(geometry);
+  }
   for (const selector of [".cr-plot", ".cr-conversion"]) {
     await p.evaluate(() => (window.copied = null));
     await p
@@ -454,6 +566,29 @@ try {
     }),
   );
   assert.ok((await modal.innerText()).includes("Jessica Taylor"));
+  await modal.locator(".cr-inbox button").last().click();
+  await modal
+    .locator(".cr-record-title")
+    .getByText("Another contact")
+    .waitFor();
+  await modal.locator(".cr-inbox button").first().click();
+  await modal.locator(".cr-record-title").getByText(sample.name).waitFor();
+  await modal
+    .locator(".cr-bubble[data-side=left]")
+    .getByText("What time can you call?")
+    .waitFor();
+  await modal
+    .locator(".cr-bubble[data-side=right]")
+    .getByText("I will call at 10.")
+    .waitFor();
+  await modal
+    .locator(".cr-bubble[data-side=system]")
+    .getByText("Request received.")
+    .waitFor();
+  await shot("conversation");
+  await modal.locator(".cr-previous").click();
+  await modal.getByText("Prior message").waitFor();
+  assert.equal(await modal.locator(".cr-bubble").count(), 5);
   await modal.locator(".cr-review:not(.cr-brief)>button").click();
   await modal.getByText("Возможно, ответила голосовая почта").waitFor();
   await modal.getByText("Discussed the kitchen.").waitFor();
@@ -464,6 +599,14 @@ try {
   await modal.locator(".cr-cite").first().click();
   await modal.locator(".cr-evidence:visible").getByText(sample.text).waitFor();
   await shot("fixed");
+  newReply = true;
+  await modal.locator(".cr-live-head button").click();
+  await modal.getByText("New message").waitFor();
+  await modal
+    .getByText("NEW LEAD → CONTACTED LEAD")
+    .waitFor({ state: "hidden" });
+  assert.equal(await modal.locator(".cr-bubble").count(), 6);
+  newReply = false;
   await checkSearch();
   await close();
   await p.locator(".cr-reset").click();

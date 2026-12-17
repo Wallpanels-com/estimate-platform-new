@@ -237,3 +237,69 @@ class Evidence(IsolatedAsyncioTestCase):
                 self.assertNotIn("stage", response)
             self.assertNotIn("example.test", str(model.await_args_list))
             self.assertNotIn("12125550100", str(model.await_args_list))
+
+    async def test_history_is_scoped_paginated_and_has_no_automatic_ai(self):
+        rows = [
+            self.message,
+            {**self.message, "id": "notice", "direction": "outbound",
+             "source": "workflow", "body": "We received the request."},
+            {**self.message, "id": "seller", "direction": "outbound",
+             "source": "app", "userId": "agent", "attachments": [
+                 "https://storage.googleapis.com/photo.jpg",
+                 "https://example.com/test.png", "javascript:alert(1)",
+             ]},
+            {**self.message, "id": "elsewhere", "contactId": "wrong"},
+            {**self.message, "id": "private", "messageType": "TYPE_INTERNAL_COMMENT"},
+        ]
+        page = {"messages": {"messages": rows, "nextPage": True, "lastMessageId": "cursor"}}
+        with (
+            patch.object(brief.GhlClient, "get", return_value=page) as get,
+            patch.object(brief, "_speech") as audio,
+            patch.object(brief, "_groq") as model,
+        ):
+            result = await brief.history(self.book, "c", "thread")
+            self.assertEqual(result["before"], "cursor")
+            events = result["events"]
+            self.assertEqual([e["role"] for e in events], ["client", "automation", "sales"])
+            self.assertEqual(events[-1]["actor"], "agent")
+            self.assertEqual(events[-1]["files"], ["https://storage.googleapis.com/photo.jpg"])
+            prev = await brief.history(self.book, "c", "thread", "cursor")
+            self.assertIsNone(prev["before"])
+            self.assertEqual(get.await_args.args[1]["lastMessageId"], "cursor")
+            model.assert_not_awaited()
+            audio.assert_not_awaited()
+            for args in (("c", "thread", "../"), ("other", "thread", ""), ("c", "wrong", "")):
+                with self.assertRaises(HTTPException):
+                    await brief.history(self.book, *args)
+            self.book.preview = False
+            with self.assertRaises(HTTPException):
+                await brief.history(self.book, "c", "thread")
+            self.assertEqual(get.await_count, 2)
+
+    async def test_older_call_must_be_verified_and_transcript_reused(self):
+        from app.services.sales.report_transcript import _require_call
+        call = {**self.message, "id": "old", "messageType": "TYPE_CALL",
+                "status": "completed", "meta": {"call": {"duration": 49}}}
+        pages = [{"messages": {"messages": rows}} for rows in ([call], [self.message])]
+        with (
+            patch.object(brief.GhlClient, "get", side_effect=pages),
+            patch.object(brief, "_speech") as transcribe,
+            patch.object(brief, "_groq", return_value=self.groq),
+        ):
+            with self.assertRaises(HTTPException):
+                await brief.brief(self.book, "c", "thread", "ru", "old")
+            with self.assertRaises(HTTPException):
+                _require_call(self.book, "old", "c")
+            history = await brief.history(self.book, "c", "thread", "prior")
+            self.assertEqual(history["events"][0]["seconds"], 49)
+            _require_call(self.book, "old", "c")
+            with self.assertRaises(HTTPException):
+                _require_call(self.book, "old", "wrong")
+            brief._remember((loc(), "audio", "old"), "I paid for the library design.")
+            result = await brief.brief(self.book, "c", "thread", "ru", "old")
+            transcribe.assert_not_awaited()
+            self.assertEqual(len(result["events"]), 2)
+            self.assertNotIn("stage", result)
+            self.book.preview = False
+            with self.assertRaises(HTTPException):
+                _require_call(self.book, "old", "c")

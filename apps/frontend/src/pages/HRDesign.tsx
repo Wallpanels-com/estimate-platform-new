@@ -1117,6 +1117,7 @@ function DetailDrawer({
       className="hr3-drawer"
       aria-labelledby="hr3-detail-title"
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close();
       }}

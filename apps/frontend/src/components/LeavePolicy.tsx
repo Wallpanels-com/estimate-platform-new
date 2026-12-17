@@ -101,7 +101,7 @@ const startYear = Math.max(2027, Number(employeeToday().slice(0, 4)));
 const fmt = (v: number | string) =>
   Number(v).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 const contracts = {
-  unset: "Условия не заданы",
+  unset: "Расчёт не настроен",
   fixed: "Фиксированная ставка",
   hourly: "Почасовая оплата",
   external: "Отдельный учёт",
@@ -126,7 +126,7 @@ const captions: Record<string, string> = {
   vacation_delta: "Поправка отпуска",
   sick_delta: "Поправка больничных",
   published: "Опубликовано",
-  contract: "Тип договора",
+  contract: "Расчёт отпуска",
   paid: "Оплачиваемый отпуск",
   hired: "Начало работы",
   holidays_paid: "Оплачиваемые праздники",
@@ -183,8 +183,7 @@ function Rules({ p }: { p: Policy }) {
           Учёт с 1 января по 31 декабря. Выходные (
           {p.weekends.map((i) => weekdays[i]).join(", ") || "нет"}) и
           утверждённые праздники не списываются. Неиспользованные дни отпуска и
-          больничные не переносятся, компенсация не начисляется. Обязательные
-          требования закона и особые условия договора учитываются отдельно.
+          больничные не переносятся, компенсация не начисляется.
         </p>
         <p>
           На ставке — {fmt(p.fixed)} оплачиваемых рабочих дней в год, по{" "}
@@ -291,10 +290,10 @@ export function PersonalLeave() {
   const d = q.data;
   const { user } = useAuth();
   return (
-    <section className="lp-panel" aria-label="Баланс дней">
+    <section className="lp-panel" aria-label="Отпуск и больничные за год">
       <div className="lp-top">
         <h2>
-          <CalendarDays size={19} /> Баланс дней
+          <CalendarDays size={19} /> Отпуск и больничные за год
         </h2>
         {user?.hr_preview_sections?.includes("leave") && (
           <a className="lp-action" href="/hr-preview/leave">
@@ -327,10 +326,10 @@ export function PersonalLeave() {
           ) : (
             <p>
               {!d.policy.published
-                ? "Правила ещё на согласовании. Баланс не рассчитывается."
+                ? "HR пока не включил расчёт за этот год. Подать заявку можно без баланса."
                 : d.terms.contract === "external"
-                  ? "Баланс ведётся отдельно по условиям договора."
-                  : "HR ещё не подтвердил условия договора."}
+                  ? "HR ведёт учёт дней отдельно от Estimate."
+                  : "Для расчёта HR нужно указать вашу дату начала работы и тип оплаты."}
             </p>
           )}
           <Rules p={d.policy} />
@@ -349,7 +348,7 @@ export function TeamLeave() {
     queryKey: ["leave-policy", user?.id, "team", year],
     queryFn: ({ signal }) =>
       request<Team>(endpoint + "/team?year=" + year, { signal }),
-    enabled: show && !!user?.owner_preview,
+    enabled: show && !!(user?.owner_preview || user?.hr_preview_pilot),
     staleTime: 15000,
     retry: 1,
   });
@@ -369,7 +368,7 @@ export function TeamLeave() {
         {show && (
           <>
             <Year year={year} set={set} />
-            {d && (
+            {d && user?.owner_preview && (
               <button className="lp-action" onClick={() => edit("team")}>
                 <Settings2 size={16} />
                 Настроить правила
@@ -388,11 +387,10 @@ export function TeamLeave() {
         ) : (
           <>
             <p>
-              {d.policy.published ? "Действует для вас" : "Проект"} ·{" "}
-              {d.people.filter((p) => p.balance).length} из {d.people.length}{" "}
-              сотрудников с балансом. Учитываются одобренные заявки Estimate и
-              поправки HR. До общего запуска редактировать можно только свои
-              условия.
+              {d.policy.published ? "Расчёт включён" : "Расчёт пока выключен"}.
+              Баланс рассчитан для {d.people.filter((p) => p.balance).length} из{" "}
+              {d.people.length} сотрудников. Учитываются одобренные заявки и
+              поправки HR.
             </p>
             <Rules p={d.policy} />
             <label className="lp-search">
@@ -426,7 +424,7 @@ export function TeamLeave() {
                   <button
                     className="lp-line"
                     key={p.id}
-                    disabled={p.id !== user?.id}
+                    disabled={!user?.owner_preview || p.id !== user?.id}
                     onClick={() => edit(p)}
                   >
                     <span>
@@ -453,7 +451,9 @@ export function TeamLeave() {
                     <span>
                       {p.balance ? fmt(p.balance.annual.planned) : "—"}
                     </span>
-                    {p.id === user?.id && <ChevronRight size={14} />}
+                    {user?.owner_preview && p.id === user?.id && (
+                      <ChevronRight size={14} />
+                    )}
                   </button>
                 ))}
             </div>
@@ -605,7 +605,7 @@ function Editor({
         (initial === "team" ? "Правила отпусков" : initial.name) + " · " + year
       }
       busy={busy}
-      error={err}
+      error=""
       close={close}
     >
       <form
@@ -621,7 +621,7 @@ function Editor({
         {t && initial !== "team" ? (
           <>
             {initial.balance && <Totals b={initial.balance} />}
-            <Field label="Условия договора">
+            <Field label="Как рассчитывать дни отпуска">
               <Select
                 value={t.contract}
                 onChange={(e) =>
@@ -684,7 +684,7 @@ function Editor({
                   {field("vacation_delta")}
                   {field("sick_delta")}
                 </div>
-                <Field label="Особые условия для сотрудника">
+                <Field label="Комментарий для сотрудника">
                   <textarea
                     maxLength={1000}
                     rows={3}
@@ -700,111 +700,124 @@ function Editor({
             <p>
               {p.published
                 ? "Изменения применятся только в вашем аккаунте."
-                : "Проверьте праздники и условия договора. Сейчас расчёт можно подключить только к вашему аккаунту."}
+                : "Укажите лимиты и выходные. Пока вы не примените правила, баланс не изменится."}
             </p>
-            <h3>Дни в году</h3>
-            <div className="lp-grid">
-              {field("fixed")}
-              {field("hourly")}
-              {field("sick")}
-              {field("hourly_sick")}
-            </div>
-            <h3>Начисление и использование</h3>
-            <div className="lp-grid">
-              {field("monthly")}
-              {field("wait", false, true)}
-              {field("month_limit", true)}
-              {field("consecutive", false, true)}
-              {field("certificate", false, true)}
-            </div>
-            <h3>Срок подачи заявки</h3>
-            <div className="lp-grid">
-              {field("short_notice", false, true)}
-              {field("medium_notice", false, true)}
-              {field("long_notice", false, true)}
-            </div>
-            <h3>Типы отсутствия</h3>
-            <div className="lp-tags">
-              {(Object.keys(leaveTypes) as LeaveType[]).map((k) => (
+            <section className="lp-part">
+              <h3>Лимиты на год, дней</h3>
+              <div className="lp-grid">
+                {field("fixed")}
+                {field("hourly")}
+                {field("sick")}
+                {field("hourly_sick")}
+              </div>
+            </section>
+            <section className="lp-part">
+              <h3>Начисление и использование</h3>
+              <div className="lp-grid">
+                {field("monthly")}
+                {field("wait", false, true)}
+                {field("month_limit", true)}
+                {field("consecutive", false, true)}
+                {field("certificate", false, true)}
+              </div>
+            </section>
+            <section className="lp-part">
+              <h3>За сколько дней подать заявку</h3>
+              <div className="lp-grid">
+                {field("short_notice", false, true)}
+                {field("medium_notice", false, true)}
+                {field("long_notice", false, true)}
+              </div>
+            </section>
+            <section className="lp-part">
+              <h3>Доступные виды отсутствия</h3>
+              <div className="lp-tags">
+                {(Object.keys(leaveTypes) as LeaveType[]).map((k) => (
+                  <button
+                    type="button"
+                    key={k}
+                    aria-pressed={p.enabled.includes(k)}
+                    onClick={() =>
+                      setP({
+                        ...p,
+                        enabled: p.enabled.includes(k)
+                          ? p.enabled.filter((i) => i !== k)
+                          : [...p.enabled, k],
+                      })
+                    }
+                  >
+                    {leaveTypes[k]}
+                  </button>
+                ))}
+              </div>
+              <label className="lp-check">
+                <input
+                  type="checkbox"
+                  checked={p.half_days}
+                  onChange={(e) => setP({ ...p, half_days: e.target.checked })}
+                />
+                Разрешить заявки на половину дня
+              </label>
+            </section>
+            <section className="lp-part">
+              <h3>Выходные и праздники</h3>
+              <div className="lp-tags">
+                {weekdays.map((label, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-pressed={p.weekends.includes(i)}
+                    onClick={() =>
+                      setP({
+                        ...p,
+                        weekends: p.weekends.includes(i)
+                          ? p.weekends.filter((d) => d !== i)
+                          : [...p.weekends, i],
+                      })
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <Field label="Праздники компании">
+                <StudioInput
+                  type="date"
+                  min={year + "-01-01"}
+                  max={year + "-12-31"}
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                />
+              </Field>
+              <div className="lp-tags">
                 <button
                   type="button"
-                  key={k}
-                  aria-pressed={p.enabled.includes(k)}
-                  onClick={() =>
-                    setP({
-                      ...p,
-                      enabled: p.enabled.includes(k)
-                        ? p.enabled.filter((i) => i !== k)
-                        : [...p.enabled, k],
-                    })
-                  }
+                  disabled={!day || p.holidays.includes(day)}
+                  onClick={() => {
+                    setP({ ...p, holidays: [...p.holidays, day].sort() });
+                    setDay("");
+                  }}
                 >
-                  {leaveTypes[k]}
+                  <Plus size={15} />
+                  Добавить дату
                 </button>
-              ))}
-            </div>
-            <label className="lp-check">
-              <input
-                type="checkbox"
-                checked={p.half_days}
-                onChange={(e) => setP({ ...p, half_days: e.target.checked })}
-              />
-              Разрешить заявки на половину дня
-            </label>
-            <h3>Нерабочие дни</h3>
-            <div className="lp-tags">
-              {weekdays.map((label, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-pressed={p.weekends.includes(i)}
-                  onClick={() =>
-                    setP({
-                      ...p,
-                      weekends: p.weekends.includes(i)
-                        ? p.weekends.filter((d) => d !== i)
-                        : [...p.weekends, i],
-                    })
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <Field label="Праздники компании">
-              <StudioInput
-                type="date"
-                min={year + "-01-01"}
-                max={year + "-12-31"}
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-              />
-            </Field>
-            <div className="lp-tags">
-              <button
-                type="button"
-                disabled={!day || p.holidays.includes(day)}
-                onClick={() => {
-                  setP({ ...p, holidays: [...p.holidays, day].sort() });
-                  setDay("");
-                }}
-              >
-                <Plus size={15} />
-                Добавить дату
-              </button>
-              {p.holidays.map((d) => (
-                <button
-                  type="button"
-                  key={d}
-                  onClick={() =>
-                    setP({ ...p, holidays: p.holidays.filter((x) => x !== d) })
-                  }
-                >
-                  {previewDate(d)}
-                  <X size={14} />
-                </button>
-              ))}
-            </div>
+                {p.holidays.map((d) => (
+                  <button
+                    type="button"
+                    key={d}
+                    onClick={() =>
+                      setP({
+                        ...p,
+                        holidays: p.holidays.filter((x) => x !== d),
+                      })
+                    }
+                  >
+                    {previewDate(d)}
+                    <X size={14} />
+                  </button>
+                ))}
+              </div>
+            </section>
             <Field label="Дополнительные правила для сотрудников">
               <textarea
                 rows={4}
@@ -815,7 +828,7 @@ function Editor({
             </Field>
           </>
         )}
-        <Field label="Основание изменения для истории HR">
+        <Field label="Что изменилось и почему">
           <textarea
             rows={2}
             maxLength={500}
@@ -825,6 +838,11 @@ function Editor({
           />
         </Field>
         <div className="ep-form-footer">
+          {err && (
+            <div className="ep-feedback ep-feedback--error" role="alert">
+              {err}
+            </div>
+          )}
           <button
             type="button"
             className="ep-button"

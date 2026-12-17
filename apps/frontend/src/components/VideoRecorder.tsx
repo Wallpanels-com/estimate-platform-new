@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Camera, Circle, RotateCcw, Send, Square } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice } from "./ui";
@@ -9,10 +9,12 @@ export function VideoRecorder({
   save,
   canPreview = true,
   staff = false,
+  onClose,
 }: {
   save: (blob: Blob, seconds: number) => Promise<void>;
   canPreview?: boolean;
   staff?: boolean;
+  onClose?: () => void;
 }) {
   const { language } = useI18n();
   const ru = language === "ru";
@@ -28,6 +30,7 @@ export function VideoRecorder({
   const [time, setTime] = useState(0);
   const [error, setError] = useState("");
   const video = useRef<HTMLVideoElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const mounted = useRef(false);
@@ -36,6 +39,18 @@ export function VideoRecorder({
   const meter = useRef<HTMLMeterElement>(null);
   const start = useRef(0);
   const duration = useRef(0);
+  useLayoutEffect(() => {
+    if (!staff && phase === "idle" && !error) return;
+    // Keep the camera and its actions together even when the stream replaces
+    // a one-line button near the bottom of a long form.
+    const actions = controls.current;
+    if (!actions) return;
+    const area = actions.closest(".iv-prompt") ?? actions.parentElement;
+    const height =
+      actions.closest(".modal-body")?.clientHeight ?? window.innerHeight;
+    const target = area && area.clientHeight + 24 <= height ? area : actions;
+    target.scrollIntoView({ behavior: "instant", block: "nearest" });
+  }, [phase, url, error, staff]);
   useEffect(() => {
     if (phase === "idle") return;
     function warn(e: BeforeUnloadEvent) {
@@ -116,11 +131,14 @@ export function VideoRecorder({
         return;
       }
       stream.current = access;
+      video.current.muted = true;
       video.current.srcObject = access;
       await video.current.play();
+      if (!mounted.current || stream.current !== access) return;
       setClip(undefined);
       setPhase("preview");
     } catch {
+      if (!mounted.current) return;
       release();
       setPhase(clip ? "review" : "idle");
       setError(
@@ -224,9 +242,10 @@ export function VideoRecorder({
   const review = phase === "review" || phase === "upload";
   const remaining = limit - time;
   return (
-    <>
+    <div className="iv-recorder">
       <video
-        className="iv-video"
+        className="iv-video iv-camera"
+        aria-label={ru ? "Предпросмотр камеры" : "Camera preview"}
         ref={video}
         hidden={review || phase === "idle"}
         muted
@@ -234,7 +253,13 @@ export function VideoRecorder({
         autoPlay
       />
       {review && canPreview && url && (
-        <video className="iv-video" playsInline src={url} controls />
+        <video
+          className="iv-video"
+          aria-label={ru ? "Просмотр записи" : "Review recording"}
+          playsInline
+          src={url}
+          controls
+        />
       )}
       {review && !canPreview && (
         <p role="status">
@@ -251,20 +276,13 @@ export function VideoRecorder({
         </p>
       )}
       {phase === "preview" && (
-        <p className="iv-muted">
-          {ru
-            ? "Проверьте кадр и скажите пару слов."
-            : "Check your framing and say a few words."}
-        </p>
-      )}
-      {phase === "preview" && (
         <label className="iv-meter">
-          {ru ? "Микрофон" : "Microphone"}
+          {ru ? "Скажите пару слов" : "Test your microphone"}
           <meter ref={meter} min={0} max={100} value={0} />
         </label>
       )}
       {error && <ErrorNotice>{error}</ErrorNotice>}
-      <div className="iv-actions">
+      <div className="iv-actions" ref={controls}>
         {phase === "idle" || phase === "waiting" ? (
           <Button
             variant="primary"
@@ -280,14 +298,16 @@ export function VideoRecorder({
               <Circle size={15} fill="currentColor" />
               {ru ? "Начать запись" : "Start recording"}
             </Button>
-            <Button
-              onClick={() => {
-                release();
-                setPhase("idle");
-              }}
-            >
-              {ru ? "Отмена" : "Cancel"}
-            </Button>
+            {!onClose && (
+              <Button
+                onClick={() => {
+                  release();
+                  setPhase("idle");
+                }}
+              >
+                {ru ? "Отмена" : "Cancel"}
+              </Button>
+            )}
           </>
         ) : review ? (
           <>
@@ -329,7 +349,15 @@ export function VideoRecorder({
             </strong>
           </>
         )}
+        {onClose &&
+          phase !== "upload" &&
+          phase !== "stopping" &&
+          phase !== "recording" && (
+            <Button variant="ghost" onClick={onClose}>
+              {ru ? "Закрыть камеру" : "Close camera"}
+            </Button>
+          )}
       </div>
-    </>
+    </div>
   );
 }

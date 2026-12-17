@@ -211,6 +211,7 @@ export function StaffEditor({
       ref={ref}
       aria-labelledby="roster-editor-title"
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
         e.stopPropagation();
         e.preventDefault();
         if (!busy) close();

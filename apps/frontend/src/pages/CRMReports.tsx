@@ -16,12 +16,18 @@ import { useAuth } from "../lib/auth";
 import { request } from "../lib/api";
 import { useSalesText } from "../components/sales/shared";
 import { Activity, Strip, Team, Bars } from "../components/crm/Charts";
-import { Drawer, RecordItem, type View } from "../components/crm/Details";
+import {
+  Drawer,
+  RecordItem,
+  recordKey,
+  type View,
+} from "../components/crm/Details";
 import {
   today,
   offset,
   date,
   duration,
+  elapsed,
   label,
   num,
   pct,
@@ -87,7 +93,7 @@ function Workspace({ userId }: { userId: string }) {
         : days === 0
           ? 300000
           : 30000
-      : view || last < now
+      : last < now || view?.metric === "report"
         ? false
         : days === 0 || Date.parse(last) - Date.parse(first) > 90 * 86400000
           ? 90000
@@ -152,7 +158,17 @@ function Workspace({ userId }: { userId: string }) {
       ]
         .filter(Boolean)
         .join(" · ");
-  const props = r && { r, s, open, metrics, setMetrics, query, copyPeriod };
+  const props = r && {
+    r,
+    s,
+    open,
+    metrics,
+    setMetrics,
+    query,
+    copyPeriod,
+    review: (initial: string) =>
+      show({ metric: "signals", person: people, initial }),
+  };
   const focus = (id: string) => {
     toggle(true);
     choose([id]);
@@ -266,7 +282,7 @@ function Workspace({ userId }: { userId: string }) {
           />
           {filtered && (
             <button
-              className="cr-reset"
+              className={preview ? "cr-reset cr-clear" : "cr-reset"}
               aria-label={s("Сбросить фильтры", "Clear filters")}
               title={s("Сбросить фильтры", "Clear filters")}
               onClick={() => {
@@ -277,6 +293,7 @@ function Workspace({ userId }: { userId: string }) {
               }}
             >
               <X size={16} />
+              {preview && s("Сбросить", "Reset")}
             </button>
           )}
         </div>
@@ -297,6 +314,40 @@ function Workspace({ userId }: { userId: string }) {
           </div>
         )}
       </div>
+      {preview && filtered && (
+        <div className="cr-applied">
+          {people.map((id) => (
+            <button
+              key={id}
+              onClick={() => {
+                const ids = people.filter((x) => x !== id);
+                choose(ids);
+                toggle(ids.length === 1);
+              }}
+            >
+              {managerOptions.find((o) => o.value === id)?.label || id}
+              <X size={13} />
+            </button>
+          ))}
+          {sources.map((id) => (
+            <button
+              key={id}
+              onClick={() => setSources(sources.filter((x) => x !== id))}
+            >
+              {sourceOptions.find((o) => o.value === id)?.label || id}
+              <X size={13} />
+            </button>
+          ))}
+          {pipeline && (
+            <button onClick={() => setPipe("")}>
+              {pipeline === "PIPELINE"
+                ? s("Основная", "Main pipeline")
+                : pipeline}
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      )}
       {!valid ? (
         <p role="alert">
           {s("Проверьте даты периода", "Check the date range")}
@@ -390,6 +441,29 @@ function Workspace({ userId }: { userId: string }) {
                     "Current state of active cards. Reasons may overlap.",
                   )}
                 />
+                {preview && r.team.some((m) => m.metrics.issues) && (
+                  <section className="cr-panel">
+                    <h2>
+                      {s(
+                        "Карточки на проверку по менеджерам",
+                        "Deals to review by manager",
+                      )}
+                    </h2>
+                    {r.team
+                      .filter((m) => m.metrics.issues)
+                      .sort((a, b) => b.metrics.issues - a.metrics.issues)
+                      .map((m) => (
+                        <button
+                          className="cr-kv"
+                          key={m.id}
+                          onClick={() => open("issues", m.id)}
+                        >
+                          {personName(r, m.id, s)}
+                          <b>{num(m.metrics.issues)}</b>
+                        </button>
+                      ))}
+                  </section>
+                )}
                 <Alerts {...props} />
               </div>
             </>
@@ -478,7 +552,13 @@ function Conversion({ r, s, open, copyPeriod }: PanelProps) {
     </section>
   );
 }
-function Alerts({ r, s, open, query }: PanelProps & { query: string }) {
+function Alerts({
+  r,
+  s,
+  open,
+  query,
+  review,
+}: PanelProps & { query: string; review: (initial: string) => void }) {
   return (
     <section className="cr-panel">
       <div className="cr-heading">
@@ -490,7 +570,11 @@ function Alerts({ r, s, open, query }: PanelProps & { query: string }) {
       {r.alerts.length ? (
         <div className="cr-alerts">
           {r.alerts.map((h, i) => (
-            <RecordItem key={h.cid + h.at + i} {...{ h, r, s, query }} />
+            <RecordItem
+              review={() => review(recordKey(h))}
+              key={h.cid + h.at + i}
+              {...{ h, r, s, query }}
+            />
           ))}
         </div>
       ) : (
@@ -565,15 +649,24 @@ function Pipeline(p: PanelProps) {
   );
 }
 function Communications(p: PanelProps) {
+  const preview = useAuth().user?.owner_preview === true;
   const { s, r, open } = p;
   return (
     <>
       <section className="cr-panel">
         <div className="cr-heading">
           <h2>{s("Переписки", "Conversations")}</h2>
-          <button onClick={() => open("replies")}>
-            {s("Медиана ответа", "Median reply")} · {duration(r.totals.median)}
-          </button>
+          {preview ? (
+            <button className="cr-btn" onClick={() => open("method")}>
+              {s("Проверка CRM", "CRM check")}{" "}
+              {r.meta.last ? date(r.meta.last, s) : "—"}
+            </button>
+          ) : (
+            <button onClick={() => open("replies")}>
+              {s("Медиана ответа", "Median reply")} ·{" "}
+              {duration(r.totals.median)}
+            </button>
+          )}
         </div>
         <p>
           {s(
@@ -581,12 +674,66 @@ function Communications(p: PanelProps) {
             "First incoming message to a manual reply in the period. Automated messages do not count as replies.",
           )}
         </p>
+        {preview && (
+          <>
+            <p>
+              {s(
+                "Типичное время — медиана. Половина ответов быстрее или равна этому времени. Ожидание рассчитано на конец выбранного периода, для сегодняшнего дня — на момент загрузки.",
+                "Typical reply time is the median. Half of replies took this long or less. Pending messages are counted at period end or the latest snapshot for today.",
+              )}
+            </p>
+            <div className="cr-entries">
+              {[
+                [
+                  "replies",
+                  s("Типичное время ответа", "Typical reply time"),
+                  elapsed(r.totals.median, s),
+                ],
+                [
+                  "replies",
+                  s("Среднее время ответа", "Average reply time"),
+                  elapsed(r.totals.average, s),
+                ],
+                [
+                  "waiting",
+                  s("Диалоги без ответа", "Awaiting reply"),
+                  num(r.totals.waiting),
+                ],
+                [
+                  "longest",
+                  label("longest", s, r),
+                  elapsed(r.totals.longest, s),
+                ],
+                [
+                  "unanswered",
+                  label("unanswered", s, r),
+                  num(r.totals.unanswered),
+                ],
+                [
+                  "last_activity",
+                  label("last_activity", s, r),
+                  r.totals.last_activity
+                    ? date(
+                        new Date(r.totals.last_activity * 1000).toISOString(),
+                        s,
+                      )
+                    : "—",
+                ],
+              ].map(([k, title, value]) => (
+                <button className="cr-kv" key={title} onClick={() => open(k)}>
+                  {title}
+                  <b>{value}</b>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <div className="cr-grid">
           {[
             "dialogs",
             "incoming",
             "messages",
-            "waiting",
+            ...(preview ? [] : ["waiting"]),
             "comments",
             "internal",
             "automated",

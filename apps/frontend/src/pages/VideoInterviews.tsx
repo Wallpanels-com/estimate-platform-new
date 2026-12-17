@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
@@ -406,6 +406,30 @@ function Editor({
   const [preview, show] = useState<string>();
   const [dirty, mark] = useState(false);
   const [error, fail] = useState("");
+  const formRef = useRef<HTMLDivElement>(null);
+  const previousCount = useRef(prompts.length);
+  const activeCamera = useRef<string>();
+  useLayoutEffect(() => {
+    const list = formRef.current?.querySelectorAll<HTMLElement>(".iv-prompt");
+    if (!list) return;
+    if (prompts.length > previousCount.current) {
+      const last = list[list.length - 1];
+      last?.querySelector("textarea")?.focus({ preventScroll: true });
+      last?.scrollIntoView({ block: "nearest" });
+    } else if (!recording && activeCamera.current) {
+      const index = prompts.findIndex((p) => p.key === activeCamera.current);
+      list[index]
+        ?.querySelector<HTMLButtonElement>(".iv-actions button")
+        ?.focus({ preventScroll: true });
+      list[index]?.scrollIntoView({ block: "nearest" });
+    }
+    previousCount.current = prompts.length;
+    activeCamera.current = recording;
+  }, [prompts.length, recording]);
+  useLayoutEffect(() => {
+    if (error)
+      formRef.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
+  }, [error]);
   function exit() {
     if (
       !busy &&
@@ -466,7 +490,7 @@ function Editor({
   }
   return (
     <Modal
-      className="iv-dialog"
+      className="iv-dialog iv-template"
       wide
       dismissible={!busy}
       title={
@@ -480,7 +504,11 @@ function Editor({
       }
       onClose={exit}
     >
-      <div className="modal-body iv-form" onChange={() => mark(true)}>
+      <div
+        ref={formRef}
+        className="modal-body iv-form"
+        onChange={() => mark(true)}
+      >
         <fieldset disabled={busy}>
           <div className="iv-fields">
             <label>
@@ -586,19 +614,15 @@ function Editor({
                 onChange={(e) => change(key, { text: e.target.value })}
               />
               {recording === key ? (
-                <>
-                  <VideoRecorder
-                    staff
-                    save={async (file, seconds) => {
-                      change(key, { file, seconds, clip: null });
-                      record(undefined);
-                      show(key);
-                    }}
-                  />
-                  <Button variant="ghost" onClick={() => record(undefined)}>
-                    {ru ? "Закрыть камеру" : "Close camera"}
-                  </Button>
-                </>
+                <VideoRecorder
+                  staff
+                  onClose={() => record(undefined)}
+                  save={async (file, seconds) => {
+                    change(key, { file, seconds, clip: null });
+                    record(undefined);
+                    show(key);
+                  }}
+                />
               ) : (
                 <div className="iv-actions">
                   <Button
@@ -620,6 +644,8 @@ function Editor({
                   {(file || clip) && (
                     <>
                       <Button
+                        disabled={!!recording}
+                        aria-expanded={preview === key}
                         onClick={() => show(preview === key ? undefined : key)}
                       >
                         <Eye size={16} />

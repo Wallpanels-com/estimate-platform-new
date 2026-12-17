@@ -31,15 +31,30 @@ NEXT = re.compile(
 )
 
 
+def _verified_history_call(book, message_id, contact_id):
+    if not getattr(book, "preview", False):
+        return False
+    from .report_brief import _cached
+
+    thread = book.threads.get(contact_id)
+    if not thread or book.identity(contact_id) is None:
+        return False
+    item = _cached((loc(), "verified", contact_id, thread[0], message_id))
+    return bool(item and item["role"] == "recording" and not item.get("voice"))
+
+
 def _require_call(book, message_id, contact_id):
     if (
         not ID.fullmatch(loc())
         or not ID.fullmatch(message_id)
         or not ID.fullmatch(contact_id)
         or book.meta.get("location") != loc()
-        or not any(
-            h.ref == message_id and h.cid == contact_id
-            for h in book.rows.get("answered", ())
+        or (
+            not _verified_history_call(book, message_id, contact_id)
+            and not any(
+                h.ref == message_id and h.cid == contact_id
+                for h in book.rows.get("answered", ())
+            )
         )
     ):
         raise HTTPException(404, "Call not found in this report.", headers=PRIVATE)
@@ -140,9 +155,27 @@ async def transcript(db, book, message_id, contact_id):
         if payload.get("contactId") == contact_id and payload.get("id") == message_id:
             cached = payload.get("segments")
     await db.rollback()  # Release the read transaction before network I/O.
+
+    def share(result):
+        if getattr(book, "preview", False) and result["segments"]:
+            from .report_brief import _remember
+
+            _remember(
+                (loc(), "audio", message_id),
+                " ".join(e["text"] for e in result["segments"])[:12000],
+            )
+        return result
+
     if cached:
         result = _normalize(cached, "sales_control")
         if result["segments"]:
+            return share(result)
+    if getattr(book, "preview", False):
+        from .report_brief import _cached
+
+        if shared := _cached((loc(), "audio", message_id)):
+            result = _normalize({"text": shared}, "history")
+            result["truncated"] = len(shared) >= 12000
             return result
     client = GhlClient()
     try:
@@ -150,7 +183,7 @@ async def transcript(db, book, message_id, contact_id):
         payload = await client.get(
             f"/conversations/locations/{loc()}/messages/{message_id}/transcription"
         )
-        return _normalize(payload, "highlevel")
+        return share(_normalize(payload, "highlevel"))
     except GhlError as exc:
         return _result(
             {

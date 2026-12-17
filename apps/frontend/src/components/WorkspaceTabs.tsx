@@ -26,7 +26,9 @@ function ActiveTabs() {
     queryKey: ["interview-badge", user?.id],
     queryFn: () => request<{ pending: number }>("/hr/video-interviews/badge"),
     enabled:
-      !!user?.owner_preview && hr && canAccess(user, "hr_preview_recruitment"),
+      !!(user?.owner_preview || user?.hr_preview_pilot) &&
+      hr &&
+      canAccess(user, "hr_preview_recruitment"),
     refetchInterval: 60000,
     staleTime: 30000,
     retry: false,
@@ -38,7 +40,7 @@ function ActiveTabs() {
         "/corporate/" + (hr ? "hr" : "mine") + "/badge",
       ),
     enabled:
-      !!user?.owner_preview &&
+      !!(user?.owner_preview || (hr && user?.hr_preview_pilot)) &&
       canAccess(user, hr ? "hr_preview_documents" : "employee_pilot_documents"),
     refetchInterval: 60000,
     staleTime: 30000,
@@ -54,7 +56,8 @@ function ActiveTabs() {
   };
   const pages = hr
     ? HR_PREVIEW_PAGES.flatMap<Tab>((p) =>
-        user?.owner_preview && p.section === "recruitment"
+        (user?.owner_preview || user?.hr_preview_pilot) &&
+        p.section === "recruitment"
           ? [
               p,
               {

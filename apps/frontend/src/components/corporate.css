@@ -74,14 +74,14 @@ body[data-portal-design="studio"] .corp {
     grid-template-columns: minmax(0, 1fr) minmax(305px, 32%);
   }
   .co-review {
-    grid-template-columns: minmax(0, 1fr) minmax(315px, 34%);
+    grid-template-columns: minmax(0, 1fr) minmax(350px, 35%);
     padding: 0 20px 10px;
     align-items: stretch;
   }
   .co-nav {
-    margin-block: 14px;
+    margin-block: 0;
   }
-  button:not(.choice *) {
+  button:not(.choice *, .studio-date *) {
     border: 1px solid #e4dfda;
     color: #29251e;
     background: white;
@@ -99,10 +99,10 @@ body[data-portal-design="studio"] .corp {
       color 0.15s,
       border-color 0.15s;
   }
-  button:not(.choice *):hover {
+  button:not(.choice *, .studio-date *):hover {
     border-color: #a6978a;
   }
-  button.co-primary,
+  button.co-primary:not(.choice *),
   .co-nav button[aria-pressed="true"],
   .co-line button[aria-pressed="true"] {
     background: #252420;
@@ -113,13 +113,14 @@ body[data-portal-design="studio"] .corp {
     opacity: 0.53;
     cursor: default;
   }
-  button.co-open {
+  button.co-open:not(.choice *) {
     border: 0;
     background: none;
     padding: 15px 0;
     text-align: left;
     flex: 1;
     min-width: 0;
+    overflow-wrap: anywhere;
     gap: 14px;
   }
   .co-open span {
@@ -228,7 +229,53 @@ body[data-portal-design="studio"] .corp {
     justify-content: center;
     line-height: 1;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     pointer-events: none;
+  }
+  .co-placement {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) 72px 36px;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.35;
+    font-weight: 520;
+    font-variant-numeric: tabular-nums;
+    &.co-columns {
+      color: #736c65;
+      font-size: 12px;
+      text-align: center;
+      span:nth-child(2) {
+        text-align: left;
+      }
+    }
+    button:not(.choice *, .studio-date *) {
+      padding: 6px;
+      min-height: 36px;
+      border: 0;
+      color: #736c65;
+    }
+    button:not(.choice *, .studio-date *):hover {
+      color: #a53f20;
+      background: #fff3ed;
+    }
+    input[type="number"]:not(.choice *) {
+      width: 100%;
+      padding: 8px;
+      text-align: center;
+    }
+  }
+  .co-value {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .co-value .studio-date {
+    width: 100%;
+  }
+  .co-review > .co-fields > * {
+    flex-shrink: 0;
   }
   .co-id {
     display: inline-grid;
@@ -285,6 +332,9 @@ body[data-portal-design="studio"] .corp {
       height: auto;
       overflow: visible;
     }
+    .co-pages > .co-line {
+      position: static;
+    }
     .co-review {
       padding: 0 10px 12px;
     }
@@ -293,6 +343,72 @@ body[data-portal-design="studio"] .corp {
     }
     .co-row .co-open span {
       flex-basis: 65%;
+    }
+  }
+}
+
+body[data-portal-design="studio"] {
+  a.co-entry,
+  .co-mine-tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 15px;
+    border-radius: 22px;
+    border: 1px solid #e8e4df;
+    background: white;
+    color: #302e2b;
+    font: 550 13px/1.35 var(--font-ui);
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.15s;
+    &:hover {
+      border-color: #a59a8d;
+    }
+    &[aria-current="page"],
+    &[aria-pressed="true"] {
+      color: white;
+      background: #252420;
+      border-color: #252420;
+    }
+  }
+  :not(.roster-nav) > a.co-entry {
+    margin-block: 12px;
+  }
+  .co-mine-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+    b {
+      font-variant-numeric: tabular-nums;
+      font-weight: 630;
+    }
+  }
+}
+
+body[data-portal-design="studio"] .corp {
+  input:not([type="checkbox"], [type="file"], .choice *):focus-visible {
+    border-color: #625950;
+    outline: 2px solid #3e383024;
+    outline-offset: 1px;
+  }
+  .co-value > input {
+    width: 100%;
+  }
+  @media (min-width: 1040px) {
+    .co-two {
+      grid-template-columns: minmax(0, 1fr) minmax(460px, 46%);
+    }
+    .co-panel .co-fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: end;
+      > :not(.co-value) {
+        grid-column: 1/-1;
+      }
     }
   }
 }

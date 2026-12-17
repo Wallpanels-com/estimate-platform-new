@@ -26,6 +26,38 @@ type Outreach = {
   revision: number;
   template_revision: number;
 };
+
+function fromCV(point: Evidence) {
+  return point.question?.startsWith("CV · ");
+}
+
+function SourceExcerpt({ point }: { point: Evidence }) {
+  const ru = useI18n().language === "ru";
+  const resume = fromCV(point);
+  return (
+    <div className="review-source">
+      {!resume && point.question && (
+        <div>
+          <small>{ru ? "Вопрос" : "Question"}</small>
+          <p>{point.question}</p>
+        </div>
+      )}
+      <div>
+        <small>
+          {resume
+            ? ru
+              ? "Цитата из резюме"
+              : "CV excerpt"
+            : ru
+              ? "Ответ кандидата"
+              : "Candidate’s answer"}
+        </small>
+        <blockquote>{point.answer}</blockquote>
+      </div>
+    </div>
+  );
+}
+
 export default function CandidateAI({
   onProfile,
   name,
@@ -220,12 +252,12 @@ export default function CandidateAI({
                       <details className="cv-evidence">
                         <summary>
                           {ru ? "На чём основан разбор" : "Review sources"}
+                          <ChevronDown size={14} aria-hidden="true" />
                         </summary>
                         {review.content.summary_sources.map((item, i) => (
-                          <div key={i}>
+                          <div key={i} className="review-fact">
                             <strong>{tr(item.text)}</strong>
-                            <small>{item.question}</small>
-                            <blockquote>{item.answer}</blockquote>
+                            <SourceExcerpt point={item} />
                           </div>
                         ))}
                       </details>
@@ -250,7 +282,10 @@ export default function CandidateAI({
                   ["Limitations stated by the candidate", review.content.gaps],
                 ] as [string, Evidence[]][]
               ).map(([title, points], idx) => (
-                <section key={title}>
+                <section
+                  key={title}
+                  className={idx ? "review-limits" : "review-strengths"}
+                >
                   <h4>
                     {!legacyMessage ? (
                       idx ? (
@@ -267,21 +302,27 @@ export default function CandidateAI({
                         <li key={i}>
                           <p>{tr(point.text)}</p>
                           {studio ? (
-                            <>
-                              {" "}
-                              {point.answer && (
-                                <details className="candidate-answer">
-                                  <summary>
-                                    {t("Application evidence")}
-                                    <ChevronDown size={14} aria-hidden="true" />
-                                  </summary>
-                                  {point.question && (
-                                    <p>{tr(point.question)}</p>
-                                  )}
-                                  <blockquote>{tr(point.answer)}</blockquote>
-                                </details>
-                              )}
-                            </>
+                            point.answer && (
+                              <details className="candidate-answer">
+                                <summary>
+                                  {fromCV(point)
+                                    ? ru
+                                      ? "Из резюме"
+                                      : "From CV"
+                                    : t("Application evidence")}
+                                  <ChevronDown size={14} aria-hidden="true" />
+                                </summary>
+                                <SourceExcerpt
+                                  point={{
+                                    ...point,
+                                    question: fromCV(point)
+                                      ? point.question
+                                      : tr(point.question),
+                                    answer: tr(point.answer),
+                                  }}
+                                />
+                              </details>
+                            )
                           ) : (
                             <>
                               {" "}

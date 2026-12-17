@@ -233,7 +233,57 @@ body[data-portal-design="studio"] {
     box-shadow: none;
   }
   dialog.ep-dialog:has(.lp-form) {
-    width: min(660px, calc(100vw - 24px));
+    width: min(730px, calc(100vw - 24px));
+    display: flex;
+    flex-direction: column;
+    max-height: min(890px, calc(100dvh - 44px));
+    overflow: hidden;
+    > header {
+      flex: none;
+    }
+    .ep-dialog-body {
+      padding-bottom: 0;
+      overflow: auto;
+      min-height: 0;
+      scroll-padding: 20px 0 98px;
+      overscroll-behavior: contain;
+    }
+    .lp-part {
+      padding: 16px 18px;
+      background: #faf8f6;
+      border-radius: 16px;
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+    }
+    .lp-part h3 {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: -0.25px;
+    }
+    .lp-part .ep-field > span {
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .ep-form-footer {
+      position: sticky;
+      bottom: -1px;
+      z-index: 2;
+      justify-content: flex-end;
+      background: #fff;
+      padding: 14px 0 18px;
+      margin: 0;
+    }
+    .ep-form-footer [role="alert"] {
+      width: 100%;
+      max-height: 14vh;
+      overflow: auto;
+    }
+    @media (max-height: 500px), (max-width: 540px) {
+      .ep-form-footer {
+        position: static;
+      }
+    }
     max-width: none;
   }
   .lp-form {

@@ -42,6 +42,7 @@ class UserOut(BaseModel):
     studio_enabled: bool = False
     page_access: list[str] | None = None
     owner_preview: bool = False
+    hr_preview_pilot: bool = False
     can_manage_access: bool = False
     presentation_notes_enabled: bool = False
     photo_pair_trial_enabled: bool = False

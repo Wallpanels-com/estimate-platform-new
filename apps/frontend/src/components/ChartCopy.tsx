@@ -1,3 +1,4 @@
+import { reportImage, type ReportImage } from "./reportImage";
 import { useRef, useState, type ReactNode } from "react";
 import { Copy, Check, Download } from "lucide-react";
 import { useI18n } from "../lib/i18n";
@@ -7,12 +8,12 @@ export default function ChartCopy({
   title,
   period,
   children,
-  values,
+  data,
 }: {
   title: string;
   period: string;
   children: ReactNode;
-  values?: string;
+  data?: ReportImage;
 }) {
   const ref = useRef<HTMLDivElement>(null),
     { language } = useI18n();
@@ -21,8 +22,9 @@ export default function ChartCopy({
     busy = useRef(false);
   async function generate() {
     const node = ref.current!;
-    const { toCanvas } = await import("html-to-image");
     await document.fonts.ready;
+    if (data) return reportImage(data, period, ru);
+    const { toCanvas } = await import("html-to-image");
     const width = Math.max(360, node.scrollWidth),
       height = node.scrollHeight;
     const scale = Math.min(
@@ -69,11 +71,10 @@ export default function ChartCopy({
     const head = "bold 20px Arial",
       sub = "14px Arial",
       a = wrap(title, head),
-      b = wrap(period, sub),
-      f = values ? wrap(values, sub) : [];
+      b = wrap(period, sub);
     const top = 38 + a.length * 26 + b.length * 20;
     canvas.width = Math.ceil((width + 48) * scale);
-    canvas.height = Math.ceil((height + top + 34 + f.length * 20) * scale);
+    canvas.height = Math.ceil((height + top + 34) * scale);
     c.scale(scale, scale);
     c.fillStyle = "#fff";
     c.fillRect(0, 0, width + 48, canvas.height / scale);
@@ -84,7 +85,7 @@ export default function ChartCopy({
     c.font = sub;
     b.forEach((l, i) => c.fillText(l, 24, 35 + a.length * 26 + i * 20, width));
     c.drawImage(img, 24, top, width, height);
-    f.forEach((l, i) => c.fillText(l, 24, top + height + 22 + i * 20, width));
+
     return new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject()), "image/png"),
     );

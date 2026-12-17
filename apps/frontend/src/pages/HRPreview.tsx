@@ -242,6 +242,8 @@ function Cell({
   );
 }
 
+const CorporateDocuments = lazy(() => import("../components/CorporateDocuments"));
+
 export default function HRPreview({
   section: suppliedSection,
 }: {
@@ -276,6 +278,9 @@ function PreviewWorkspace({
   const studio = useStudio();
   const { language: locale } = useLocale();
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const hasLibrary = section === "documents" && !!(user?.owner_preview || user?.hr_preview_pilot);
+  const library = hasLibrary && params.get("view") === "corporate";
   const [editor, setEditor] = useState<PreviewRow | null>(null);
   const query = useQuery<HRPreviewData>({
     ...(miami && section === "employees"
@@ -289,9 +294,9 @@ function PreviewWorkspace({
     refetchInterval: section === "employees" ? 30000 : 300_000,
     refetchOnReconnect: true,
     refetchOnWindowFocus: section === "employees",
-    enabled: !!user?.hr_preview_sections?.includes(section),
+    enabled: !library && !!user?.hr_preview_sections?.includes(section),
   });
-  const sync = useHRSync("hr-preview", section, query.data);
+  const sync = useHRSync("hr-preview", section, library ? undefined : query.data);
   const { state: pilot } = useHRTeam();
   const [selection, setSelection] = useState<{ id: string } | null>(null);
   const data = useMemo(
@@ -313,7 +318,6 @@ function PreviewWorkspace({
   const [view, setView] = useState<"table" | "board" | "calendar" | "history">(
     section === "leave" ? "calendar" : "table",
   );
-  const [params, setParams] = useSearchParams();
   const miamiFiles = section === "documents" && miami;
   const [unassigned, setUnassigned] = useState(false);
   const isMap = section === "employees" && params.get("view") === "map";
@@ -562,7 +566,7 @@ function PreviewWorkspace({
             <h1 id="hrp-page-title">{details.title}</h1>
           </>
         )}
-        {section !== "overview" && (
+        {section !== "overview" && !library && (
           <>
             {section === "employees" ? (
               !miami && query.data?.roster_sync && (
@@ -634,23 +638,22 @@ function PreviewWorkspace({
         )}
       </header>
       <WorkspaceTabs />
-      {(section==="documents"||section==="onboarding")&&<DocumentLink/>}
       {(section === "employees" ||
-        (section === "documents" && (miami || data?.can_view_staff_files))) && (
+        (section === "documents" && (hasLibrary || miami || data?.can_view_staff_files))) && (
         <div className="roster-nav">
           <div
             className="roster-office"
             role="group"
             aria-label="Реестр сотрудников"
           >
-            <button aria-pressed={!miami} onClick={() => switchOffice(false)}>
+            <button aria-pressed={!library && !miami} onClick={() => switchOffice(false)}>
               {studio ? (
                 <> {locale === "ru" ? "Общий реестр" : "All employees"}</>
               ) : (
                 <> Общий реестр</>
               )}
             </button>
-            <button aria-pressed={miami} onClick={() => switchOffice(true)}>
+            <button aria-pressed={!library && miami} onClick={() => switchOffice(true)}>
               {studio ? (
                 <>
                   {" "}
@@ -661,7 +664,8 @@ function PreviewWorkspace({
               )}
             </button>
           </div>
-          {miamiFiles && !!data?.unassigned?.length && (
+          {hasLibrary && <DocumentLink active={library} />}
+          {!library && miamiFiles && !!data?.unassigned?.length && (
             <div
               className="hrp-view-switch hrp-employee-views"
               role="group"
@@ -715,6 +719,11 @@ function PreviewWorkspace({
           )}
         </div>
       )}
+      {library ? (
+        <Suspense fallback={<div role="status">{locale === "ru" ? "Загрузка…" : "Loading…"}</div>}>
+          <CorporateDocuments />
+        </Suspense>
+      ) : (<>
       {sourceOpen && (
         <HRSourcePanel
           readings={sync.progress?.readings}
@@ -728,7 +737,7 @@ function PreviewWorkspace({
           }}
         />
       )}
-      {section==="leave"&&studio&&user?.owner_preview&&user.hr_preview_sections?.includes("leave")&&<TeamLeave/>}
+      {section==="leave"&&studio&&(user?.owner_preview||user?.hr_preview_pilot)&&user.hr_preview_sections?.includes("leave")&&<TeamLeave/>}
       {section === "leave" && (
         <div className="hrp-data-heading">
           <div
@@ -1180,6 +1189,7 @@ function PreviewWorkspace({
           close={() => setEditor(null)}
         />
       )}
+      </>)}
     </section>
   );
 }
@@ -1720,6 +1730,7 @@ function DetailDrawer({
       className={person ? "hrp-drawer staff-sheet" : "hrp-drawer"}
       aria-labelledby="hrp-detail-title"
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close();
       }}

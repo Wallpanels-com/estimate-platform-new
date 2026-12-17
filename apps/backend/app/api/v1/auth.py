@@ -87,7 +87,8 @@ def user_profile(user: User) -> UserOut:
     profile = UserOut.model_validate(user)
     from app.services.page_access import profile_pages, is_access_manager, studio_enabled, estimate_mode
     profile.page_access = profile_pages(user)
-    from app.services.page_access import can_use_owner_preview
+    from app.services.page_access import can_use_owner_preview, can_use_hr_pilot
+    profile.hr_preview_pilot = can_use_hr_pilot(user)
     profile.owner_preview = can_use_owner_preview(user)
     profile.can_manage_access = is_access_manager(user)
     # Compatibility field for the released interface; not an authorization grant.

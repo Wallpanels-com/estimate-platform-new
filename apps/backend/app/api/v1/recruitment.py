@@ -212,9 +212,9 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
     outgoing = [outgoing_message(row) for row in items]
     # A quoted email may contain a still-valid personal pilot link. Keep mail history
     # readable without exposing that credential to other users of the shared mailbox.
-    from app.services.page_access import can_use_owner_preview
+    from app.services.page_access import can_use_recruitment_pilot
     mail = outgoing + replies
-    if not can_use_owner_preview(user) and any('/interview#' in (m.get('body') or '') + (m.get('subject') or '') for m in mail):
+    if not can_use_recruitment_pilot(user) and any('/interview#' in (m.get('body') or '') + (m.get('subject') or '') for m in mail):
         from app.models.interview import Interview
         interview = await db.get(Interview, ident)
         if interview and interview.invited_at:

@@ -1957,15 +1957,24 @@ function CandidateCard({
     <div className="hr-contact-flags">
       <MapPin size={16} />
       <span>
-        {c.contact_flags
-          .map((f) =>
-            t(
-              f === "phone_plus7"
-                ? "Phone +7 — confirm location"
-                : "Email .ru — confirm location",
-            ),
-          )
-          .join(" · ")}
+        <strong>
+          {language === "ru"
+            ? "Уточните местонахождение кандидата"
+            : "Confirm the candidate’s location"}
+        </strong>
+        <span>
+          {c.contact_flags
+            .map((flag) =>
+              flag === "phone_plus7"
+                ? language === "ru"
+                  ? "телефон +7"
+                  : "+7 phone number"
+                : language === "ru"
+                  ? "почта .ru"
+                  : ".ru email",
+            )
+            .join(", ")}
+        </span>
         <small>
           {t(
             "Contact details do not establish citizenship or residence and do not affect priority.",

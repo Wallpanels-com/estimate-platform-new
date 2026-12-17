@@ -60,12 +60,12 @@ export function useHRTeam(watch = false, badgeOnly = false) {
     if (!watch || !allowed || !window.BroadcastChannel) return;
     const bus = new window.BroadcastChannel("estimate:employee-pilot:" + id);
     bus.onmessage = () => {
-      if (user?.owner_preview)
+      if (user?.owner_preview || user?.hr_preview_pilot)
         void client.invalidateQueries({ queryKey: ["leave-policy", id] });
       void client.invalidateQueries({ queryKey: ["hr-team", id] });
     };
     return () => bus.close();
-  }, [allowed, watch, client, id, user?.owner_preview]);
+  }, [allowed, watch, client, id, user?.owner_preview, user?.hr_preview_pilot]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sending = useRef(false);

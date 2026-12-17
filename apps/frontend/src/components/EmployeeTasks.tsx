@@ -7,7 +7,7 @@ import { TaskBoard } from "./TaskBoard";
 import { useAuth } from "../lib/auth";
 import { useQuery } from "@tanstack/react-query";
 import { request } from "../lib/api";
-import { Columns3, List, Trash2 } from "lucide-react";
+import { Plus, Columns3, List, Trash2 } from "lucide-react";
 import { lazy, Suspense, useState, type FormEvent } from "react";
 import { CheckCircle2, Flag, Pencil, Search } from "lucide-react";
 import Select from "./Select";
@@ -51,6 +51,7 @@ function useColleaguePhotos(enabled: boolean) {
 
 export function Tasks({
   tasks: allTasks,
+  create,
   outgoing,
   setOutgoing,
   act,
@@ -58,12 +59,30 @@ export function Tasks({
   edit,
 }: Common & {
   tasks: EmployeeTask[];
+  create: () => void;
   edit: Edit;
   outgoing: boolean;
   setOutgoing: (value: boolean) => void;
 }) {
   const { user } = useAuth();
   useColleaguePhotos(outgoing);
+  const { language } = useI18n();
+  const action = (
+    <button
+      type="button"
+      onClick={create}
+      className="ep-button ep-button--primary kb-create"
+    >
+      <Plus size={16} />
+      {language === "ru"
+        ? outgoing
+          ? "Поручить задачу"
+          : "Новая задача"
+        : outgoing
+          ? "Assign task"
+          : "New task"}
+    </button>
+  );
   const key = "estimate.board." + user?.id;
   const [board, setBoard] = useState(
     () => localStorage.getItem(key) !== "list",
@@ -144,6 +163,7 @@ export function Tasks({
       </div>
       {board ? (
         <TaskBoard
+          action={action}
           outgoing={outgoing}
           tasks={tasks.filter(matches)}
           act={act}
@@ -154,6 +174,7 @@ export function Tasks({
       ) : (
         <>
           <div className="ep-toolbar ep-task-toolbar">
+            {action}
             <div className="ep-tabs" role="group" aria-label="Фильтр задач">
               {tabs.map(({ value, label, count }) => (
                 <button

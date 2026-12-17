@@ -1313,3 +1313,11 @@ a.ep-metric:focus-visible span {
 .ep-workspace .ep-header-actions{gap:10px}
 .ep-workspace .ept-boxes button { padding:9px 12px; }
 .ep-workspace .ept-boxes button[aria-pressed=true] {color:#1e3227;border-bottom-color:#315e47}
+
+.kb-lane > button.kb-create {
+  width: 100%;
+  min-height: 39px;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 6px;
+}

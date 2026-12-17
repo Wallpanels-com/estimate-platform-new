@@ -21,7 +21,7 @@ const person = {
   status: "new",
   notes: "",
   version: 1,
-  contact_flags: [],
+  contact_flags: ["phone_plus7", "email_ru"],
   score: null,
   evidence: [],
   updated_at: new Date().toISOString(),
@@ -102,9 +102,21 @@ try {
                 },
               ]
             : [],
-          strengths: [],
+          strengths: [
+            {
+              text: "Опыт работы в команде.",
+              question: "Как проходили проекты?",
+              answer: "В команде из пяти специалистов.",
+            },
+          ],
           experience: "",
-          gaps: [],
+          gaps: [
+            {
+              text: "Только удалённая работа.",
+              question: "Предпочтения по формату работы?",
+              answer: "Рассматриваю только удалённую работу.",
+            },
+          ],
           message_uk: "Hello",
         },
         message_draft: "Hello",
@@ -296,7 +308,19 @@ try {
         });
       if (path === "/hr/candidates/applicant/ai") return respond(review());
       if (path === "/hr/candidates/applicant/files")
-        return respond(cv ? [cv] : []);
+        return respond(
+          cv
+            ? [
+                cv,
+                {
+                  id: "file-two",
+                  name: "Portfolio-" + "project".repeat(20) + ".pdf",
+                  size: 6321,
+                },
+                { id: "file-three", name: "Image.jpg", size: 2178 },
+              ]
+            : [],
+        );
       if (first && path.endsWith("/mail/applicant"))
         return respond({
           sender: "hr@example.test",
@@ -624,7 +648,41 @@ try {
         .waitFor();
       await el(".cv-evidence summary").click();
       await el(".cv-evidence blockquote").waitFor();
+      assert.equal(
+        await el(".cv-evidence .review-source small").innerText(),
+        "Цитата из резюме",
+      );
+      for (const area of [".review-strengths", ".review-limits"]) {
+        const disclosure = el(area + " .candidate-answer summary");
+        await disclosure.press("Enter");
+        await el(area + " .review-source blockquote").waitFor();
+        assert.deepEqual(
+          await page.locator(area + " .review-source small").allTextContents(),
+          ["Вопрос", "Ответ кандидата"],
+        );
+      }
+      assert(
+        await el(".rc-profile").evaluate(
+          (d) => !d.scrollTop && d.scrollWidth <= d.clientWidth,
+        ),
+      );
       await capture("cv");
+      await page.getByRole("tab", { name: /Анкета/ }).click();
+      await el(".hr-contact-flags").waitFor();
+      assert.equal(await page.locator(".hr-file-list > div").count(), 3);
+      assert(
+        await el(".rc-profile-scroll").evaluate((panel) => {
+          const files = panel.querySelector(".hr-candidate-files");
+          const alert = panel.querySelector(".hr-contact-flags");
+          return (
+            panel.scrollWidth <= panel.clientWidth &&
+            alert.getBoundingClientRect().top -
+              files.getBoundingClientRect().bottom >=
+              12
+          );
+        }),
+      );
+      await capture("application");
       await page.getByRole("tab", { name: /Почта/ }).click();
       await page
         .getByRole("button", { name: "Отправить", exact: true })

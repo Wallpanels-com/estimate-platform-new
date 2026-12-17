@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, Query
 from sqlalchemy import select, union_all, literal, exists, func, case, DateTime
 from app.api.deps import get_current_user
 from app.core.database import get_db
@@ -57,8 +57,9 @@ async def reports(
     start: date,
     end: date,
     response: Response,
-    vacancy: UUID | None = None,
-    channel: str | None = None,
+    vacancy: list[UUID] | None = Query(None, max_length=100),
+    channel: list[str] | None = Query(None, max_length=100),
+    stage: list[str] | None = Query(None, max_length=100),
     db=Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -110,9 +111,11 @@ async def reports(
         handled,
     ).join(ev, Candidate.id == ev.c.cid)
     if vacancy:
-        q = q.where(Candidate.vacancy_id == vacancy)
+        q = q.where(Candidate.vacancy_id.in_(vacancy))
     if channel:
-        q = q.where(Candidate.channel == channel)
+        q = q.where(Candidate.channel.in_(channel))
+    if stage:
+        q = q.where(Candidate.status.in_(stage))
     rows = await db.execute(q)
     result = summarize(rows, start, end)
     result["jobs"] = [

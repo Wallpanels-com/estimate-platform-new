@@ -130,7 +130,7 @@ async def _groq(route, **kwargs):
     return {}
 
 
-def _voice(attachments):
+def _attachment(attachments, pattern):
     for item in attachments if isinstance(attachments, list) else ():
         raw = item.get("url") if isinstance(item, dict) else item
         if not isinstance(raw, str) or len(raw) > 4096:
@@ -146,16 +146,24 @@ def _voice(attachments):
             ):
                 continue
             if re.search(
-                r"\.(mp3|ogg|oga|m4a|wav|opus|webm|aac)$", url.path, re.IGNORECASE
+                pattern, url.path, re.IGNORECASE
             ):
                 return raw
         except ValueError:
             continue
 
 
+def _voice(attachments):
+    return _attachment(attachments, r"\.(mp3|ogg|oga|m4a|wav|opus|webm|aac)$")
+
+
+def _audio_key(event):
+    return (loc(), "audio", event["ref"])
+
+
 async def _speech(c, event):
     ident = event["ref"]
-    key = (loc(), "audio", ident)
+    key = _audio_key(event)
     cached = _cached(key)
     if cached is not None:
         return cached
@@ -222,7 +230,7 @@ async def _speech(c, event):
     return _remember(key, result) if result else ""
 
 
-def _events(raw, cid, thread, robots):
+def _events(raw, cid, thread, robots, *, history=False):
     events = {}
     for row in raw:
         if (
@@ -234,12 +242,16 @@ def _events(raw, cid, thread, robots):
             continue
         ident = row.get("id") or ""
         at = stamp(row.get("dateAdded"))
-        if not at or not ID.fullmatch(ident) or ident in robots:
+        if not at or not isinstance(ident, str) or not ID.fullmatch(ident) or (ident in robots and not history):
             continue
         inbound = row.get("direction") == "inbound"
-        if not inbound and (
-            row.get("direction") != "outbound" or row.get("source") not in MANUAL
-        ):
+        if not inbound and row.get("direction") != "outbound":
+            continue
+        automated = ident in robots or row.get("source") in (
+            "workflow", "campaign", "bulk", "bulk_actions", "automation", "api",
+            "bot", "conversation_ai", "voice_ai",
+        )
+        if not inbound and row.get("source") not in MANUAL and not history:
             continue
         channel = (row.get("messageType") or "").removeprefix("TYPE_")
         status = row.get("status")
@@ -250,16 +262,33 @@ def _events(raw, cid, thread, robots):
             "channel": channel,
             "text": "",
         }
+        if history:
+            item.update(
+                outbound=not inbound,
+                actor=row.get("userId") if not automated and not inbound else None,
+                delivery=status,
+            )
+            if not inbound and row.get("source") not in MANUAL:
+                item["role"] = "automation" if automated else "unknown"
         if channel in ("CALL", "VOICEMAIL"):
             call = (row.get("meta") or {}).get("call") or {}
-            if channel == "CALL" and (call.get("status") or status) not in (
+            if history:
+                duration = str(call.get("duration") or 0)
+                item.update(
+                    seconds=int(float(duration)) if re.fullmatch(r"\d{1,8}(?:\.\d+)?", duration) else 0,
+                    delivery=call.get("status") or status,
+                    automated=automated,
+                )
+            if not history and channel == "CALL" and (call.get("status") or status) not in (
                 "completed",
                 "connected",
                 "voicemail",
             ):
                 continue
             item["role"] = "recording"
-            item["audio"] = True
+            item["audio"] = not history or (
+                not automated and item["delivery"] in ("completed", "connected", "voicemail")
+            )
         elif channel in CHANNELS and status not in BAD:
             body = str(row.get("body") or "")[:16000]
             body = re.split(
@@ -270,17 +299,26 @@ def _events(raw, cid, thread, robots):
             item["text"] = " ".join(unescape(re.sub(r"<[^>]+>", " ", body)).split())[
                 :2400
             ]
-            if SERVICE.search(item["text"]):
+            if item["text"] == "[internal]" or SERVICE.search(item["text"]):
                 continue
             voice = _voice(row.get("attachments"))
             if voice:
                 item.update(voice=voice, audio=True)
-            if not item["text"] and not voice:
+            if history:
+                files = row.get("attachments")
+                item["files"] = list(dict.fromkeys(
+                    url for f in (files[:12] if isinstance(files, list) else ())
+                    if (url := _attachment([f], r"\.(png|jpe?g|webp|gif|pdf|xlsx?|docx?)$"))
+                ))
+            if not item["text"] and not voice and not item.get("files"):
                 continue
+            # A workflow notification must never be sent to speech analysis.
+            if not inbound and row.get("source") not in MANUAL:
+                item["audio"] = False
         else:
             continue
         events[ident] = item
-    return sorted(events.values(), key=lambda e: e["at"])[-25:]
+    return sorted(events.values(), key=lambda e: e["at"])[-50 if history else -25:]
 
 
 def _validate(raw, records, stages, current, lang):
@@ -486,7 +524,7 @@ async def _analyze(events, current, stages, lang):
     )
 
 
-async def brief(book, cid, thread, lang):
+def _require_thread(book, cid, thread):
     if not book.preview:
         raise HTTPException(403, "Private CRM preview.", headers=PRIVATE)
     pair = book.threads.get(cid)
@@ -502,6 +540,46 @@ async def brief(book, cid, thread, lang):
         raise HTTPException(
             404, "Conversation not found in this report.", headers=PRIVATE
         )
+
+
+async def history(book, cid, thread, before=""):
+    """Only the selected conversation. No AI, transcription or media requests."""
+    _require_thread(book, cid, thread)
+    params = {"limit": 50}
+    if before:
+        if not ID.fullmatch(before):
+            raise HTTPException(422, "Invalid cursor.", headers=PRIVATE)
+        params["lastMessageId"] = before
+    async with _GATE:
+        c = GhlClient()
+        try:
+            data = (await c.get(f"/conversations/{thread}/messages", params))["messages"]
+            events = _events(data["messages"], cid, thread, book.voice, history=True)
+            for e in events:
+                if not e.get("audio"):
+                    continue
+                # A previous call may be outside this report's dates. Only admit
+                # a reference actually returned by the verified CRM conversation.
+                _remember((loc(), "verified", cid, thread, e["ref"]), e.copy())
+                if transcript := _cached(_audio_key(e)):
+                    e["transcript"] = transcript
+            cursor = data.get("lastMessageId") if data.get("nextPage") else None
+            if cursor == before or not ID.fullmatch(cursor or ""):
+                cursor = None
+            return dict(events=events, before=cursor, checked=now())
+        except (GhlError, KeyError, ValueError, TypeError, httpx.HTTPError) as exc:
+            raise HTTPException(502, "Conversation unavailable.", headers=PRIVATE) from exc
+        finally:
+            await c.close()
+
+
+async def brief(book, cid, thread, lang, audio_ref=""):
+    _require_thread(book, cid, thread)
+    selected = None
+    if audio_ref:
+        selected = _cached((loc(), "verified", cid, thread, audio_ref))
+        if not selected:
+            raise HTTPException(404, "Refresh conversation first.", headers=PRIVATE)
     oid, _ = book.identity(cid)
     deal = book.deals.get(oid, {})
     current = deal.get("stage", "")
@@ -521,14 +599,26 @@ async def brief(book, cid, thread, lang):
                 "messages"
             ]
             events = _events(data["messages"], cid, thread, book.voice)
+            timeline = _events(data["messages"], cid, thread, book.voice, history=True)
+            through = timeline[-1]["at"] if timeline else None
+            if events and any(
+                e["at"] > events[-1]["at"] and not e.get("automated")
+                and e["role"] != "automation" for e in timeline
+            ):
+                stages = {}
+            if selected and not any(e["ref"] == audio_ref for e in events):
+                events.append(selected.copy())
+                events.sort(key=lambda e: e["at"])
+                # Older evidence can inform a summary, never a stage change.
+                stages = {}
             audio = [e for e in events if e.get("audio")]
             # The latest call and latest voice note; disclose omissions.
             seen = set()
             for e in reversed(audio):
                 category = bool(e.get("voice"))
-                transcript = ""
-                if category not in seen:
-                    seen.add(category)
+                transcript = _cached(_audio_key(e)) or ""
+                wanted = e["ref"] == audio_ref if selected else category not in seen
+                if wanted and not transcript:
                     try:
                         transcript = await asyncio.wait_for(_speech(c, e), timeout=35)
                     except (
@@ -539,7 +629,11 @@ async def brief(book, cid, thread, lang):
                         TypeError,
                     ):
                         pass
+                if wanted:
+                    seen.add(category)
                 e["missing"] = not transcript
+                if not transcript:
+                    e["reason"] = "unavailable" if wanted else "not_requested"
                 if transcript:
                     e["text"] = (e["text"] + " " + transcript).strip()
             result = await _analyze(events, current, stages, lang)
@@ -547,7 +641,8 @@ async def brief(book, cid, thread, lang):
                 **result,
                 events=events,
                 current=current,
-                more=bool(data.get("nextPage")) or len(events) == 25,
+                through=through,
+                more=bool(data.get("nextPage")) or len(events) >= 25,
             )
         except (GhlError, KeyError, ValueError, TypeError) as e:
             raise HTTPException(

@@ -357,7 +357,7 @@ body[data-portal-design="studio"] {
 }
 
 body[data-portal-design="studio"] {
-  :is(.rc-board, .rc-profile) .cr-picker {
+  :is(.rc-board, .rc-profile, .hrr) .cr-picker {
     button {
       background: white;
       font: inherit;
@@ -388,7 +388,7 @@ body[data-portal-design="studio"] {
       border-color: #9a9692;
     }
   }
-  :is(.rc-board, .rc-profile) .cr-multi .choice-trigger > span :is(img, svg) {
+  :is(.rc-board, .rc-profile, .hrr) .cr-multi .choice-trigger > span :is(img, svg) {
     vertical-align: middle;
     margin-right: 7px;
   }
@@ -1375,15 +1375,189 @@ body[data-portal-design="studio"] dialog.modal.rc-profile {
   .cv-review .hr-file-list>div>span {flex:1 1 160px;overflow-wrap:anywhere;}
 }
 
-body[data-portal-design="studio"] dialog.rc-profile .hr-ai .rc-summary details.cv-evidence {
-  background:transparent;
-  border:0;
-  padding:0;
-  margin-top:12px;
-  font-size:13px;
-  overflow-wrap:anywhere;
-  summary {color:#8b4621;cursor:pointer;font-weight:550;}
-  > div {display:grid;gap:5px;margin:16px 0 0;}
-  small {color:var(--muted);white-space:pre-line;font-size:12px;}
-  blockquote {margin:0;padding-left:12px;border-left:2px solid #e7b89b;white-space:pre-line;}
+body[data-portal-design="studio"]
+  dialog.modal.hr-review-modal.rc-profile[open] {
+  .hr-candidate-contact .rc-identity {
+    max-width: min(100%, 28em);
+    color: #494542;
+    .hr-contact {
+      color: inherit;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: start;
+    }
+  }
+  .hr-candidate-files:not(.cv-review) {
+    margin: 0 0 14px;
+    .hr-file-list > div:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+  }
+  .hr-file-list > div > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .hr-file-list small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .hr-contact-flags {
+    align-items: flex-start;
+    background: #fff7ed;
+    color: #783c1b;
+    border-radius: 16px;
+    padding: 15px 20px;
+    line-height: 1.5;
+    font-size: 14px;
+    svg {
+      margin-top: 2px;
+    }
+    strong {
+      font-weight: 590;
+    }
+    span > span {
+      margin-left: 10px;
+      color: #875738;
+      display: inline-block;
+    }
+    small {
+      font-size: 13px;
+      margin-top: 3px;
+      color: #675246;
+    }
+  }
+  .studio-application-info .hr-answers dl > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow-wrap: anywhere;
+  }
+  .hr-ai {
+    /* Anchor the screen-reader heading inside the scrolling panel. */
+    position: relative;
+    --source-accent: #934517;
+    --source-line: #e5bea2;
+    .hr-ai-evidence-grid {
+      gap: 16px;
+      align-items: start;
+    }
+    .hr-ai-evidence-grid > section {
+      padding: 18px;
+      gap: 14px;
+      border-radius: 16px;
+      background: #fff8f1;
+      border: 1px solid #f4e5d7;
+      h4 {
+        font-size: 15px;
+        line-height: 1.4;
+      }
+      h4 svg {
+        color: var(--source-accent);
+        width: 19px;
+        height: 19px;
+      }
+      li > p {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      li + li {
+        border-top: 1px solid #32241112;
+        padding-top: 12px;
+      }
+    }
+    .hr-ai-evidence-grid > .review-strengths {
+      --source-accent: #325c86;
+      --source-line: #a6bfd5;
+      background: #f5f9fd;
+      border-color: #e1eaf2;
+    }
+    .hr-ai-overview,
+    .review-fact,
+    .review-source,
+    .review-source > div,
+    li {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .review-fact {
+      margin-top: 12px;
+      display: grid;
+      gap: 6px;
+      font-size: 14px;
+      strong {
+        font-weight: 550;
+      }
+    }
+    details:is(.candidate-answer, .cv-evidence) {
+      background: transparent;
+      padding: 0;
+      margin: 4px 0 0;
+      font-size: 13px;
+      summary {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: fit-content;
+        min-height: 26px;
+        color: var(--source-accent);
+        cursor: pointer;
+        font-weight: 550;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      &[open] summary svg {
+        transform: rotate(180deg);
+      }
+    }
+    .review-source {
+      margin-top: 6px;
+      display: grid;
+      gap: 9px;
+      padding-inline-start: 13px;
+      border-inline-start: 2px solid var(--source-line);
+      small {
+        display: block;
+        font-size: 12px;
+        font-weight: 550;
+        color: var(--source-accent);
+        margin-bottom: 2px;
+      }
+      p,
+      blockquote {
+        margin: 0;
+        padding: 0;
+        border: none;
+        color: #413d39;
+        white-space: pre-wrap;
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 1.5;
+      }
+    }
+  }
+  @media (max-width: 800px) {
+    .hr-candidate-contact .hr-card-priority + .rc-identity {
+      max-width: calc(100% - 52px);
+    }
+    .hr-ai .hr-ai-evidence-grid,
+    .studio-application-info .hr-answers dl > div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hr-ai .hr-ai-evidence-grid > section {
+      padding: 14px;
+    }
+    .hr-contact-flags {
+      padding: 14px;
+    }
+    .hr-contact-flags span > span {
+      display: block;
+      margin: 4px 0;
+    }
+  }
 }

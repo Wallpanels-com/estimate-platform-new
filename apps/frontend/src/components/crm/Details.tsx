@@ -1,3 +1,4 @@
+import "./dialogue.css";
 import Brief from "./Brief";
 import { useAuth } from "../../lib/auth";
 import Share from "./Share";
@@ -27,6 +28,8 @@ import {
   date,
   personName,
   duration,
+  elapsed,
+  today,
   num,
   pct,
   partial,
@@ -37,13 +40,45 @@ export function RecordItem({
   r,
   s,
   query,
+  selected = false,
+  review,
 }: {
+  selected?: boolean;
+  review?: () => void;
   h: Item;
   r: Report;
   s: Text;
   query: string;
 }) {
   const preview = useAuth().user?.owner_preview === true;
+  const [localHighlight, setHighlight] = useState("");
+  const advice: Record<string, string> = {
+    missing: s(
+      "Заполните отмеченные поля в сделке.",
+      "Fill in the missing fields on the deal.",
+    ),
+    flag_missing: s(
+      "Проверьте отметку QUALIFIED в сделке.",
+      "Check the QUALIFIED field on the deal.",
+    ),
+    date_missing: s(
+      "Сверьте дату квалификации с историей этапов.",
+      "Verify the qualification date against stage history.",
+    ),
+    skipped: s(
+      "Сверьте квалификацию с историей сделки.",
+      "Verify qualification in the deal history.",
+    ),
+    unassigned: s(
+      "Назначьте ответственного за сделку.",
+      "Assign a deal owner.",
+    ),
+    no_reason: s(
+      "Укажите причину закрытия сделки.",
+      "Record why the deal was closed.",
+    ),
+  };
+  const issues = h.kind.split("|").filter((k) => advice[k]);
   const link = (kind: "contact" | "conversation" | "opportunity", id: string) =>
     ghlLink(r.meta.location, kind, id);
   const status = (key: string) =>
@@ -81,6 +116,16 @@ export function RecordItem({
     h.kind === "current"
       ? s("Карточка сделки", "Deal details")
       : label(h.kind, s, r);
+  const recording = (h.call_ref || last?.ref) && (
+    <CallReview
+      key={h.call_ref || last?.ref}
+      id={h.call_ref || last!.ref}
+      onHighlight={setHighlight}
+      cid={h.cid}
+      query={query}
+      s={s}
+    />
+  );
   return (
     <article className="cr-record">
       <div className="cr-record-title">
@@ -90,9 +135,34 @@ export function RecordItem({
       <div className="cr-line">
         <span>{event}</span>
         {h.delivery && <span>{h.delivery}</span>}
-        {h.seconds > 0 && <b>{duration(h.seconds)}</b>}
+        {h.seconds > 0 && (
+          <b>{selected ? elapsed(h.seconds, s) : duration(h.seconds)}</b>
+        )}
       </div>
-      {h.text && <div className="cr-excerpt">{h.text}</div>}
+      {h.text && !(selected && h.checks && issues.includes("missing")) && (
+        <div className="cr-excerpt">{h.text}</div>
+      )}
+      {selected && issues.length > 0 && (
+        <div className="cr-next">
+          {issues.map((k) => (
+            <p key={k}>{advice[k]}</p>
+          ))}
+        </div>
+      )}
+      {selected && h.checks && (issues.length > 0 || isCurrent) && (
+        <ul className="cr-check-fields">
+          {h.checks.map((f, i) => (
+            <li key={i} data-filled={f.filled}>
+              <span>{f.label}</span>
+              <b>
+                {f.filled
+                  ? s("Заполнено", "Complete")
+                  : s("Не указано", "Missing")}
+              </b>
+            </li>
+          ))}
+        </ul>
+      )}
       <dl className="cr-facts">
         {actor && (!isCurrent || deal?.owner || !owner) && (
           <>
@@ -179,25 +249,13 @@ export function RecordItem({
           </>
         )}
       </dl>
-      {(h.call_ref || last?.ref) && (
-        <CallReview
-          key={h.call_ref || last?.ref}
-          id={h.call_ref || last!.ref}
-          cid={h.cid}
-          query={query}
-          s={s}
-        />
-      )}
-      {preview && h.thread && h.cid && (
-        <Brief
-          key={h.thread}
-          thread={h.thread}
-          cid={h.cid}
-          s={s}
-          query={query}
-        />
-      )}
+      {!selected && recording}
       <div className="cr-links">
+        {preview && review && (
+          <button className="cr-btn" onClick={review}>
+            {s("Разобрать", "Review")}
+          </button>
+        )}
         {h.cid && (
           <a
             href={link("contact", h.cid)}
@@ -232,6 +290,20 @@ export function RecordItem({
           </a>
         ))}
       </div>
+      {selected && recording}
+      {preview && selected && h.thread && h.cid && (
+        <Brief
+          key={h.thread}
+          thread={h.thread}
+          cid={h.cid}
+          s={s}
+          query={query}
+          r={r}
+          name={h.name}
+          call={h.call_ref || last?.ref}
+          localHighlight={localHighlight}
+        />
+      )}
     </article>
   );
 }
@@ -242,7 +314,9 @@ export function Items({
   person,
   query,
   userId,
+  initial = "",
 }: {
+  initial?: string;
   r: Report;
   s: Text;
   metric: string;
@@ -250,6 +324,8 @@ export function Items({
   query: string;
   userId: string;
 }) {
+  const preview = useAuth().user?.owner_preview === true;
+  const [chosen, pick] = useState(initial);
   const [page, setPage] = useState(1),
     [term, setTerm] = useState("");
   const [q, search] = useState("");
@@ -276,8 +352,29 @@ export function Items({
         90000,
       ),
     staleTime: 10000,
+    refetchInterval:
+      preview && params.get("last") === today()
+        ? Date.parse(params.get("last")!) - Date.parse(params.get("first")!) >
+          90 * 86400000
+          ? 90000
+          : 16000
+        : false,
   });
   const data = result.data;
+  const keyFor = (h: Item) =>
+    ["dialogs", "waiting", "longest"].includes(metric)
+      ? [h.cid, h.thread].join(":")
+      : recordKey(h);
+  const current =
+    data?.items.find((h) => keyFor(h) === chosen) || data?.items[0];
+  useEffect(() => {
+    if (!preview || !data) return;
+    if (page > 1 && !data.items.length)
+      setPage(Math.max(1, Math.ceil(data.total / 40)));
+    if (current && keyFor(current) !== chosen) pick(keyFor(current));
+  }, [data, preview, current, chosen, page]);
+  const period = ["waiting", "longest", "replies"].includes(metric);
+
   return (
     <>
       <div className="cr-list-tools">
@@ -285,7 +382,11 @@ export function Items({
           <Search size={16} aria-hidden="true" />
           <input
             type="search"
-            placeholder={s("Клиент или фраза", "Client or text")}
+            placeholder={
+              preview
+                ? s("Поиск", "Search")
+                : s("Клиент или фраза", "Client or text")
+            }
             aria-label={s("Поиск", "Search")}
             maxLength={120}
             value={term}
@@ -294,14 +395,36 @@ export function Items({
             }}
           />
         </label>
-        {data && <span>{num(data.total)}</span>}
+        {data && (
+          <span>
+            {preview ? <>{s("Всего", "Total")} </> : null}
+            {num(data.total)}
+          </span>
+        )}
+        {preview && data && (
+          <button
+            className="cr-btn"
+            disabled={result.isFetching}
+            onClick={() => void result.refetch()}
+          >
+            {s("Обновить", "Refresh")}
+          </button>
+        )}
       </div>
+      {result.isError && data && (
+        <p role="alert">
+          {s(
+            "Обновление не удалось. Показаны последние данные.",
+            "Update failed. Showing the previous results.",
+          )}
+        </p>
+      )}
       <div
-        className="cr-scroll"
+        className={preview ? "cr-scroll cr-split" : "cr-scroll"}
         aria-busy={term !== q || result.isFetching}
         key={page + ":" + q}
       >
-        {result.isError ? (
+        {result.isError && !data ? (
           <button className="cr-btn" onClick={() => result.refetch()}>
             {s("Повторить загрузку", "Retry")}
           </button>
@@ -313,6 +436,33 @@ export function Items({
           <div className="cr-empty">
             {s("Нет подходящих записей", "No matching records")}
           </div>
+        ) : preview && current ? (
+          <>
+            <div
+              className="cr-inbox"
+              aria-label={s("События отчёта", "Report events")}
+            >
+              {data.items.map((h, i) => (
+                <button
+                  key={keyFor(h) + i}
+                  onClick={() => pick(keyFor(h))}
+                  aria-pressed={keyFor(h) === keyFor(current)}
+                >
+                  <strong>{h.name}</strong>
+                  <span>
+                    {label(h.kind === "current" ? metric : h.kind, s, r)}
+                    {h.seconds > 0 || period
+                      ? " · " + elapsed(h.seconds, s)
+                      : ""}
+                  </span>
+                  <time>{date(h.at, s)}</time>
+                </button>
+              ))}
+            </div>
+            <div className="cr-selected" key={keyFor(current)}>
+              <RecordItem selected h={current} {...{ r, s, query }} />
+            </div>
+          </>
         ) : (
           data.items.map((h, i) => (
             <RecordItem
@@ -430,7 +580,14 @@ export function Method({ r, s }: { r: Report; s: Text }) {
   );
 }
 
-export type View = { metric: string; person: string[]; bucket?: string };
+export const recordKey = (h: Item) =>
+  [h.cid, h.at, h.ref, h.kind, h.deals[0]?.id, h.actor].join(":");
+export type View = {
+  metric: string;
+  person: string[];
+  bucket?: string;
+  initial?: string;
+};
 export function Drawer({
   view,
   close,
@@ -448,6 +605,7 @@ export function Drawer({
   period: string;
   userId: string;
 }) {
+  const preview = useAuth().user?.owner_preview === true;
   const bucket = view?.bucket;
   const range =
     bucket?.length === 13
@@ -473,7 +631,11 @@ export function Drawer({
         <Dialog.Backdrop className="cr-overlay" />
         <Dialog.Popup
           className={
-            "cr-drawer crm" + (metric === "report" ? " studio-report" : "")
+            "cr-drawer crm" +
+            (preview && !["method", "report"].includes(metric)
+              ? " cr-pilot"
+              : "") +
+            (metric === "report" ? " studio-report" : "")
           }
           aria-describedby={undefined}
         >
@@ -509,6 +671,7 @@ export function Drawer({
           ) : metric ? (
             <Items
               key={metric + person}
+              initial={view?.initial}
               {...{ r, s, metric, person, userId }}
               query={
                 bucket ? query + "&bucket=" + encodeURIComponent(bucket) : query

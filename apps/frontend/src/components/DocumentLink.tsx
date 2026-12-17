@@ -1,19 +1,26 @@
 import { Link } from "react-router-dom";
-import { Files } from "lucide-react";
+import { FileText, FileSignature } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
+import { canAccess } from "../lib/access";
 import { useQuery } from "@tanstack/react-query";
 import { request } from "../lib/api";
+import "./corporate.css";
 
 export function DocumentLink({
   email,
   mine = false,
+  active,
 }: {
   email?: string;
   mine?: boolean;
+  active?: boolean;
 }) {
   const { user } = useAuth(),
     ru = useI18n().language === "ru";
+  const enabled =
+    !!(user?.owner_preview || (!mine && user?.hr_preview_pilot)) &&
+    canAccess(user, mine ? "employee_pilot_documents" : "hr_preview_documents");
   const count =
     useQuery({
       queryKey: ["corporate-badge", user?.id, !mine],
@@ -21,31 +28,35 @@ export function DocumentLink({
         request<{ count: number }>(
           "/corporate/" + (mine ? "mine" : "hr") + "/badge",
         ),
-      enabled: !!user?.owner_preview,
+      enabled: enabled && email === undefined,
       staleTime: 30000,
       retry: false,
     }).data?.count || 0;
-  if (!user?.owner_preview || (mine && !count)) return null;
+  if (!enabled || (mine && !count) || (email !== undefined && !email?.trim()))
+    return null;
   return (
     <Link
-      className="btn btn-secondary"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 8,
-        marginBlock: 10,
-      }}
+      className="co-entry"
+      aria-current={active ? "page" : undefined}
       state={{ email }}
-      to={mine ? "/employee-pilot/documents" : "/hr-preview/documents/library"}
+      to={
+        mine
+          ? "/employee-pilot/documents?view=sign"
+          : "/hr-preview/documents?view=corporate"
+      }
     >
-      <Files size={17} />
+      {mine ? <FileSignature size={17} /> : <FileText size={17} />}
       {mine
         ? ru
           ? "Документы на подпись"
           : "Pending signatures"
-        : ru
-          ? "Корпоративные документы"
-          : "Corporate documents"}
+        : email
+          ? ru
+            ? "Найти документы по email"
+            : "Find documents by email"
+          : ru
+            ? "Корпоративные документы"
+            : "Corporate documents"}
       {!!count && !email && <b className="studio-count">{count}</b>}
     </Link>
   );

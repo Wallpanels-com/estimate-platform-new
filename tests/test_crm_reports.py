@@ -148,6 +148,40 @@ class Reports(TestCase):
             },
         )
 
+    def test_preview_metrics_follow_period_and_ignore_automation(self):
+        self.b.preview = True
+        self.msg(1, "SMS", "inbound", text="Please send a quote")
+        self.msg(2, "SMS", source="workflow", text="Message received")
+        self.msg(4, "SMS", text="Of course")
+        self.msg(5, "SMS", "inbound", text="Can I get a revised quote?")
+        self.msg(12, "SMS", text="Sending it now")
+        self.msg(13, "SMS", "inbound", text="What does it cost?")
+        self.msg(15, "SMS", "inbound", text="How much for two?")
+        self.msg(17, "SMS", source="workflow", text="Thanks")
+        self.b.finish()
+        totals = self.b.summary()["totals"]
+        self.assertEqual(totals["median"], 300)
+        self.assertEqual(totals["average"], 300)
+        self.assertEqual(totals["waiting"], 1)
+        self.assertEqual(totals["unanswered"], 2)
+        self.assertEqual(totals["longest"], (1440-13)*60)
+        self.assertEqual(totals["last_activity"], int((START+timedelta(minutes=12)).timestamp()))
+        self.assertEqual(page_of(self.b, "unanswered", "", 1, "")["total"], 2)
+        self.assertEqual(page_of(self.b, "longest", "", 1, "")["total"], 1)
+        self.assertEqual(page_of(self.b, "last_activity", "agent", 1, "")["total"], 1)
+        self.assertIsNone(self.b.summary("another")["totals"]["last_activity"])
+
+    def test_preview_form_checklist_uses_matching_form(self):
+        self.b.preview = True
+        self.b.fields = {k: k for form in FORMS for k in form}
+        self.b.labels = {k: k.title() for k in self.b.fields}
+        self.b.deals["o"]["fields"] = {k: "x" for k in FORMS[1] if k != "budget"}
+        self.qualify()
+        self.b.finish()
+        item = page_of(self.b, "missing", "", 1, "")["items"][0]
+        self.assertEqual(len(item["checks"]), len(FORMS[1]))
+        self.assertEqual([f["label"] for f in item["checks"] if not f["filled"]], ["Budget"])
+
     def test_chart_segments_match_new_york_dates_and_keep_the_manager(self):
         self.msg(1)
         self.msg(60, author="other")

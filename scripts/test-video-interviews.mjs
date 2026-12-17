@@ -21,23 +21,28 @@ const session = {
   questions: ["Как организуете работу?"],
   answered: 0,
   preview: true,
-  videos: [false],
+  videos: [true],
 };
 const lib = "/hr/video-interviews";
 const errors = [];
 try {
-  for (const width of [1320, 390]) {
+  for (const [width, height] of [
+    [1320, 880],
+    [1280, 600],
+    [390, 740],
+  ]) {
     const page = await browser.newPage({
-      viewport: { width, height: 880 },
+      viewport: { width, height },
       serviceWorkers: "block",
     });
     let answer,
+      prompt,
       mime,
       viewed = false;
     let granted = false,
       saved = false,
       delivered = 0;
-    page.setDefaultTimeout(4500);
+    page.setDefaultTimeout(10000);
     const capture = async (name) => {
       if (process.env.QA_VIDEO_PATH) await page.waitForTimeout(425);
       if (process.env.QA_VIDEO_PATH)
@@ -67,7 +72,14 @@ try {
           return route.fulfill({ status: 204 });
         }
         if (path === lib) {
-          saved = req.postDataBuffer().length > 2000;
+          const form = await new Response(req.postDataBuffer(), {
+            headers: { "Content-Type": req.headers()["content-type"] },
+          }).formData();
+          prompt = form.get("clip0");
+          saved =
+            prompt?.size > 1024 &&
+            JSON.parse(form.get("manifest")).prompts[0].text ===
+              session.questions[0];
           return reply({});
         }
         if (path === "/hr/candidates/candidate/interview") {
@@ -143,6 +155,11 @@ try {
         );
       if (path === lib + "/badge") return reply({ pending: 0 });
       if (path === "/interviews") return reply(session);
+      if (path === "/interviews/questions/0" && granted)
+        return route.fulfill({
+          body: Buffer.from(await prompt.arrayBuffer()),
+          contentType: prompt.type,
+        });
       if (path === "/hr/vacancies/j/candidates")
         return reply({
           items: [
@@ -190,12 +207,99 @@ try {
       return reply([]);
     });
     const btn = (name) => page.getByRole("button", { name, exact: true });
-    const flow = async () => {
+    // Playwright click can silently scroll a clipped target into view. Check
+    // actual hit testing and clipping before using it.
+    const exposed = async (target) => {
+      await target.waitFor();
+      const state = await target.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const body = el.closest(".modal-body")?.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.left + r.width / 2,
+          r.top + r.height / 2,
+        );
+        return {
+          label: el.getAttribute("aria-label") || el.textContent,
+          visible:
+            r.top >= (body?.top ?? 0) - 1 &&
+            r.bottom <= (body?.bottom ?? innerHeight) + 1 &&
+            r.left >= 0 &&
+            r.right <= innerWidth &&
+            el.contains(hit),
+          bounds: [r.top, r.bottom, body?.top, body?.bottom],
+        };
+      });
+      assert(state.visible, JSON.stringify(state));
+    };
+    const camera = page.locator("video.iv-camera");
+    const videoFrames = async (video) => {
+      await exposed(video);
+      await video.evaluate(async (el) => {
+        if (!el.srcObject) {
+          el.muted = true;
+          await el.play();
+        }
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(
+            () => reject(Error("No decoded frame")),
+            4000,
+          );
+          el.requestVideoFrameCallback(() => {
+            clearTimeout(timeout);
+            if (!el.videoWidth || !el.videoHeight) reject(Error("Empty video"));
+            else resolve();
+          });
+        });
+        if (!el.srcObject) el.pause();
+      });
+    };
+    const startCamera = async () => {
+      await exposed(btn("Проверить камеру и микрофон"));
       await btn("Проверить камеру и микрофон").click();
-      await btn("Начать запись").click();
-      await btn("Остановить").waitFor();
-      await page.waitForTimeout(1350);
-      await btn("Остановить").click();
+      await exposed(btn("Начать запись"));
+      await videoFrames(camera);
+    };
+    const flow = async (staff) => {
+      if (staff) {
+        await page.evaluate(() => {
+          const media = navigator.mediaDevices;
+          const get = media.getUserMedia;
+          media.getUserMedia = async () => {
+            media.getUserMedia = get;
+            throw new DOMException("Permission denied", "NotAllowedError");
+          };
+        });
+        await btn("Проверить камеру и микрофон").click();
+        await exposed(page.getByText(/Проверьте доступ к камере/));
+      }
+      await startCamera();
+      await capture(staff ? "camera" : "public-camera");
+      if (staff) {
+        const stream = await camera.evaluateHandle((el) => el.srcObject);
+        await btn("Закрыть камеру").click();
+        await exposed(btn("Записать видео"));
+        assert(
+          await stream.evaluate((s) =>
+            s.getTracks().every((t) => t.readyState === "ended"),
+          ),
+        );
+        await stream.dispose();
+        await btn("Записать видео").click();
+        await startCamera();
+      }
+      const record = async () => {
+        await btn("Начать запись").click();
+        await exposed(btn("Остановить"));
+        await page.waitForTimeout(1350);
+        await btn("Остановить").click();
+        await exposed(btn(staff ? "Использовать запись" : "Отправить ответ"));
+        await videoFrames(page.locator(".iv-recorder video[controls]"));
+      };
+      await record();
+      await btn("Перезаписать").click();
+      await exposed(btn("Начать запись"));
+      await videoFrames(camera);
+      await record();
     };
     const verify = async () =>
       assert(
@@ -218,9 +322,23 @@ try {
         await page.keyboard.press("Escape");
         assert(await control.evaluate((el) => document.activeElement === el));
       }
+      const body = page.locator(".iv-dialog .modal-body");
+      await body.hover();
+      await page.mouse.wheel(0, 1600);
+      await page.waitForFunction(() => {
+        const el = document.querySelector(".iv-dialog .modal-body");
+        return el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+      });
+      await exposed(btn("Добавить вопрос"));
+      await btn("Добавить вопрос").click();
+      await exposed(page.locator('[aria-label="Вопрос 2"]'));
+      await exposed(btn("Записать видео").last());
+      await btn("Удалить вопрос").last().click();
+      await exposed(btn("Записать видео"));
       await btn("Записать видео").click();
-      await flow();
+      await flow(true);
       await btn("Использовать запись").click();
+      await exposed(btn("Сохранить"));
       await btn("Сохранить").click();
       await btn("Пригласить").waitFor();
       assert(saved);
@@ -248,7 +366,9 @@ try {
       await verify();
       await page.getByRole("checkbox").check();
       await consent.click();
-      await flow();
+      await videoFrames(page.locator(".iv-portal article > video"));
+      await btn("Проверить камеру и микрофон").scrollIntoViewIfNeeded();
+      await flow(false);
       await btn("Отправить ответ").click();
       await page.getByText(/Ответ не отправлен/).waitFor();
       await btn("Отправить ответ").click();

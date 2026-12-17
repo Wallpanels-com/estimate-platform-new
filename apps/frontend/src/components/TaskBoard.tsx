@@ -138,7 +138,9 @@ function Lane({
   open,
   busy,
   search,
+  action,
 }: {
+  action: React.ReactNode;
   col: (typeof columns)[number];
   items: Card[];
   moving?: Card;
@@ -163,6 +165,7 @@ function Lane({
         {col.title}
         <span>{items.length}</span>
       </h2>
+      {col.id === "todo" && action}
       {(done ? items.slice(0, limit) : items).map((task) => (
         <Tile
           key={task.id}
@@ -205,7 +208,9 @@ export function TaskBoard({
   edit,
   busy,
   search,
+  action,
 }: {
+  action: React.ReactNode;
   tasks: Card[];
   act: EmployeeAct;
   edit: (task: EmployeeTask) => void;
@@ -298,6 +303,7 @@ export function TaskBoard({
         <div className="kb-board" data-moving={!!moving}>
           {columns.map((col) => (
             <Lane
+              action={action}
               key={col.id + String(search) + String(outgoing)}
               col={col}
               items={ordered

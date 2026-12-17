@@ -1,7 +1,7 @@
 """Private document library. Immutable template revisions and individual signing envelopes."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from email.message import EmailMessage
 from email.utils import make_msgid
 import hmac
@@ -22,7 +22,7 @@ from app.models.user import User
 from app.models.corporate import Document
 from app.services import corporate_pdf as pdf
 from app.services.employee_directory import directory_entry
-from app.services.page_access import employee_sections, can_use_owner_preview
+from app.services.page_access import employee_sections, can_use_owner_preview, can_use_hr_pilot
 
 router = APIRouter(prefix="/corporate")
 Scope = Literal["hr", "mine"]
@@ -125,9 +125,7 @@ async def lookup(db, user, scope, key, lock=False):
         ident = UUID(key)
     except ValueError:
         raise HTTPException(404)
-    query = select(Document).where(Document.id == ident)
-    if scope == "mine":
-        query = query.where(Document.recipient == user.id, Document.status != "draft")
+    query = select(Document).where(Document.id == ident, visible(scope, user))
     row = await db.scalar(query.with_for_update() if lock else query)
     if not row:
         raise HTTPException(404)
@@ -154,10 +152,13 @@ async def flush(db):
 
 
 def visible(scope, user):
-    return (
-        (Document.recipient == user.id) & (Document.status != "draft")
-        if scope == "mine"
-        else True
+    if scope == "mine":
+        return (Document.recipient == user.id) & (Document.status != "draft")
+    # HR pilot participants share the original templates, never each other's
+    # saved revisions, uploads, drafts, or signed personal documents.
+    return (Document.recipient == user.id) | (
+        (Document.status == "template") &
+        (Document.meta["history"][0]["account"].as_string() == str(user.id))
     )
 
 
@@ -177,6 +178,10 @@ async def badge(scope: Scope, db=Depends(get_db), user=Depends(get_current_user)
             )
         )
     }
+
+
+def can_prepare(person, actor):
+    return bool(person and person.id == actor.id and can_use_hr_pilot(actor))
 
 
 def eligible(person, actor):
@@ -209,7 +214,7 @@ async def library(scope: Scope, db=Depends(get_db), user=Depends(get_current_use
                 )
             )
         ).all():
-            if not eligible(u, user):
+            if not can_prepare(u, user):
                 continue
             try:
                 info = await run(directory_entry, u.id, u.email) or {}
@@ -240,7 +245,7 @@ async def upload(
             "source": await run(pdf.store, raw),
         }
     row = Document(
-        family=pdf.digest(raw),
+        family=pdf.digest(raw if can_use_owner_preview(user) else user.id.bytes + raw),
         revision=1,
         status="template",
         meta=dict(
@@ -294,10 +299,17 @@ async def revision(
         for orig in pdf.DEFAULTS.get(base.family, (None, None, []))[2]
     ):
         raise HTTPException(422, "Укажите расположение обязательных полей")
+    versions = select(func.max(Document.revision)).where(
+        Document.family == base.family, Document.status == "template"
+    )
+    if (await db.scalar(versions.where(visible("hr", user))) or 1) > base.revision:
+        raise HTTPException(409, "Откройте последнюю версию шаблона.")
+    # (family, revision) is globally unique, even for private revisions.
+    latest = await db.scalar(versions) or 1
     files = base.meta["files"] or {"original": await run(pdf.store, file(base))}
     row = Document(
         family=base.family,
-        revision=base.revision + 1,
+        revision=latest + 1,
         status="template",
         meta={
             **data.model_dump(),
@@ -330,7 +342,7 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
     items = []
     for uid in sorted(set(data.recipients)):
         target = await db.get(User, uid, with_for_update=True)
-        if not eligible(target, user):
+        if not can_prepare(target, user):
             raise HTTPException(403, "Private preview")
         for tpl in templates:
             fields = tpl.meta["fields"]
@@ -348,6 +360,16 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
                     else target.name or target.email
                 ),
             }
+            for key in {field["key"] for field in fields}:
+                if key in ("date", "start"):
+                    try:
+                        date.fromisoformat(values.get(key, ""))
+                    except ValueError:
+                        raise HTTPException(422, "Проверьте дату оффера и дату начала работы.") from None
+                if key in ("trialUSD", "monthlyUSD") and not re.fullmatch(
+                    r"\d{1,8}(?:\.\d{1,2})?", values.get(key, "")
+                ):
+                    raise HTTPException(422, "Проверьте сумму в долларах.")
             async with LIMIT:
                 raw = await run(file, tpl)
                 prepared = await run(pdf.render, raw, fields, values)
@@ -381,6 +403,38 @@ async def item(
     scope: Scope, key: str, db=Depends(get_db), user=Depends(get_current_user)
 ):
     return details(await lookup(db, user, scope, key))
+
+
+class PreviewValues(BaseModel):
+    values: dict[str, str] = Field(max_length=60)
+
+
+@router.post("/hr/item/{key}/preview/{page}")
+async def preview(
+    key: str,
+    page: int,
+    data: PreviewValues,
+    db=Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Render entered values with the final PDF engine without storing a draft."""
+    template = await lookup(db, user, "hr", key)
+    if template.status != "template" or template.family == "W-8BEN":
+        raise HTTPException(409)
+    if not 1 <= page <= len(template.meta["sizes"]):
+        raise HTTPException(404)
+    if any(len(v) > 200 for v in data.values.values()):
+        raise HTTPException(422)
+    placements = [
+        f for f in template.meta["fields"]
+        if f["page"] == page and data.values.get(f["key"], "").strip()
+    ]
+    async with LIMIT:
+        raw = await run(file, template)
+        if placements:
+            raw = await run(pdf.render, raw, placements, data.values)
+        image = await run(pdf.preview, raw, page)
+    return Response(image, media_type="image/png", headers={"Cache-Control":"private, no-store"})
 
 
 @router.get("/{scope}/item/{key}/page/{page}")

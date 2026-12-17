@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   UserPlus,
@@ -13,8 +13,12 @@ import { useI18n } from "../lib/i18n";
 import { request, errorMessage } from "../lib/api";
 import { useHRStatuses, defaultStatuses, statusLabel } from "../lib/hrStatuses";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
-import { channels } from "../components/IntakeControls";
-import Select from "../components/Select";
+import { channels, SourceIcon } from "../components/IntakeControls";
+import { Filter } from "../components/crm/Filter";
+import { CandidateStatusMark } from "../components/HRStatusSelect";
+import { scaleLinear } from "d3-scale";
+import { line, curveMonotoneX } from "d3-shape";
+import { BriefcaseBusiness, RotateCcw } from "lucide-react";
 import DatePicker from "../components/sales/DatePicker";
 import { Loading, ErrorNotice } from "../components/ui";
 import ChartCopy from "../components/ChartCopy";
@@ -74,8 +78,10 @@ export default function HRReports() {
   const [preset, pick] = useState(7),
     [from, setFrom] = useState(day(kyiv(), -6)),
     [to, setTo] = useState(kyiv()),
-    [job, choose] = useState(""),
-    [source, filter] = useState(""),
+    [jobs, choose] = useState<string[]>([]),
+    [sources, filter] = useState<string[]>([]),
+    [stages, setStages] = useState<string[]>([]),
+    [expanded, expand] = useState<Record<string, boolean>>({}),
     [chosen, set] = useState<Metric[]>(["new", "sent", "replied"]),
     [hover, point] = useState(-1);
   const today = kyiv(),
@@ -83,8 +89,9 @@ export default function HRReports() {
     end = preset === -1 ? to : preset === 0 ? day(today, -1) : today;
   const valid = !!start && !!end && start <= end && day(start, 365) >= end;
   const params = new URLSearchParams({ start, end });
-  if (job) params.set("vacancy", job);
-  if (source) params.set("channel", source);
+  jobs.forEach((v) => params.append("vacancy", v));
+  sources.forEach((v) => params.append("channel", v));
+  stages.forEach((v) => params.append("stage", v));
   const report = useQuery({
     queryKey: ["hr-report", user?.id, params.toString()],
     queryFn: ({ signal }) =>
@@ -96,19 +103,41 @@ export default function HRReports() {
   });
   const statuses = useHRStatuses(),
     d = report.data;
+  const lastData = useRef<Report>();
+  useLayoutEffect(() => {
+    if (d) lastData.current = d;
+  }, [d]);
+  const available = d || lastData.current;
+  const stageName = (id: string) =>
+    id === "sheet"
+      ? s("Из таблицы", "Imported")
+      : statusLabel(statuses.data || defaultStatuses, id, language);
+  const plot = useRef<HTMLDivElement>(null);
+  const [width, resize] = useState(800);
+  useLayoutEffect(() => {
+    const node = plot.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() =>
+      resize(Math.max(160, node.clientWidth)),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [!!d]);
   const date = (key: string) => key.split("-").reverse().join(".");
   const sourceName = (key: string) =>
     key === "manual"
       ? s("Вручную", "Manual")
       : key === "other"
         ? s("Другое", "Other")
-        : channels[key] || key;
-  const jobName = (id: string) => d?.jobs.find((j) => j.id === id)?.name || id;
+        : channels[key === "workua" ? "work" : key] || key;
+  const jobName = (id: string) =>
+    available?.jobs.find((j) => j.id === id)?.name || id;
   const context = [
     date(start) + " – " + date(end),
     s("Киев", "Kyiv"),
-    job && jobName(job),
-    source && sourceName(source),
+    jobs.map(jobName).join(", "),
+    sources.map(sourceName).join(", "),
+    stages.map(stageName).join(", "),
   ]
     .filter(Boolean)
     .join("  /  ");
@@ -117,42 +146,97 @@ export default function HRReports() {
   const title = s("Динамика по дням", "Daily activity");
   const data = d?.daily || [],
     max = peak(data);
-  const pos = (i: number) =>
-    data.length === 1 ? 400 : 20 + (760 * i) / (data.length - 1);
-  const y = (v: number) => 186 - (160 * v) / max;
+  const left = Math.max(34, String(max).length * 8 + 14),
+    right = width - 22;
+  const x = scaleLinear([0, Math.max(1, data.length - 1)], [left, right]);
+  const pos = (i: number) => (data.length === 1 ? (left + right) / 2 : x(i));
+  const y = scaleLinear([0, max], [205, 16]).nice(4);
+  const dates = Math.max(
+    2,
+    Math.min(data.length, Math.floor((right - left) / 85) + 1),
+  );
+  const ticks = [
+    ...new Set(
+      Array.from({ length: dates }, (_, i) =>
+        Math.round((i * (data.length - 1)) / (dates - 1)),
+      ),
+    ),
+  ];
   const groups = (title: string, rows: Row[], name: (v: string) => string) => {
     const sorted = [...rows]
       .sort((a, b) => b[chosen[0]] - a[chosen[0]])
       .filter((r) => chosen.some((m) => r[m]));
     const high = peak(sorted);
+    const limit = 5;
+    const shown = expanded[title] ? sorted : sorted.slice(0, limit);
     return (
       <section className="hrr-panel">
-        <ChartCopy title={title} period={context}>
+        <ChartCopy
+          title={title}
+          period={context}
+          data={{
+            heading: title,
+            dimension: title,
+            series: chosen.map((m) => ({
+              label: label(m),
+              color: colors[metrics.indexOf(m)],
+            })),
+            rows: sorted.map((row) => ({
+              name: name(row.key),
+              values: chosen.map((m) => row[m]),
+            })),
+          }}
+        >
           <h2 data-copy-title="">{title}</h2>
           {legend}
-          {sorted.map((row) => (
+          {shown.map((row) => (
             <div
               key={row.key}
               className="hrr-row"
               tabIndex={0}
               title={chosen.map((m) => label(m) + " " + row[m]).join(" / ")}
             >
-              <strong>{name(row.key)}</strong>
-              {chosen.map((m) => (
-                <div className="hrr-track" key={m}>
-                  <div>
-                    <i
-                      style={{
-                        width: (100 * row[m]) / high + "%",
-                        background: colors[metrics.indexOf(m)],
-                      }}
-                    />
+              <strong>
+                {rows === d?.sources ? (
+                  <SourceIcon id={row.key === "workua" ? "work" : row.key} />
+                ) : rows === d?.stages ? (
+                  <CandidateStatusMark status={row.key} />
+                ) : null}
+                {name(row.key)}
+              </strong>
+              <div className="hrr-values">
+                {chosen.map((m) => (
+                  <div
+                    className="hrr-track"
+                    key={m}
+                    aria-label={label(m) + " " + row[m]}
+                  >
+                    <div>
+                      <i
+                        style={{
+                          width: (100 * row[m]) / high + "%",
+                          background: colors[metrics.indexOf(m)],
+                        }}
+                      />
+                    </div>
+                    <b>{row[m]}</b>
                   </div>
-                  <b>{row[m]}</b>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           ))}
+          {sorted.length > limit && (
+            <button
+              data-copy-control=""
+              className="hrr-more"
+              onClick={() => expand((e) => ({ ...e, [title]: !e[title] }))}
+              aria-expanded={!!expanded[title]}
+            >
+              {expanded[title]
+                ? s("Свернуть", "Show less")
+                : s("Показать все", "Show all") + " (" + sorted.length + ")"}
+            </button>
+          )}
           {!sorted.length && (
             <p>
               {s("По выбранным метрикам нет событий", "No matching events")}
@@ -215,30 +299,57 @@ export default function HRReports() {
             />
           </>
         )}
-        <Select
-          value={job}
-          aria-label={s("Вакансия", "Vacancy")}
-          onChange={(e) => choose(e.target.value)}
-        >
-          <option value="">{s("Все вакансии", "All vacancies")}</option>
-          {d?.jobs.map((j) => (
-            <option key={j.id} value={j.id}>
-              {j.name}
-            </option>
-          ))}
-        </Select>
-        <Select
-          value={source}
-          aria-label={s("Источник", "Source")}
-          onChange={(e) => filter(e.target.value)}
-        >
-          <option value="">{s("Все источники", "All sources")}</option>
-          {d?.channels.map((c) => (
-            <option key={c} value={c}>
-              {sourceName(c)}
-            </option>
-          ))}
-        </Select>
+        <Filter
+          label={s("Вакансия", "Vacancy")}
+          all={s("Все вакансии", "All vacancies")}
+          values={jobs}
+          change={choose}
+          options={(available?.jobs || []).map((j) => ({
+            label: j.name,
+            value: j.id,
+            icon: <BriefcaseBusiness size={16} />,
+          }))}
+        />
+        <Filter
+          label={s("Источник", "Source")}
+          all={s("Все источники", "All sources")}
+          values={sources}
+          change={filter}
+          options={(available?.channels || []).map((value) => ({
+            value,
+            label: sourceName(value),
+            icon: <SourceIcon id={value === "workua" ? "work" : value} />,
+          }))}
+        />
+        <Filter
+          label={s("Статус кандидата", "Candidate status")}
+          all={s("Все статусы", "All statuses")}
+          values={stages}
+          change={setStages}
+          options={[
+            ...new Set([
+              ...(statuses.data || defaultStatuses).map((a) => a.key),
+              "sheet",
+            ]),
+          ].map((value) => ({
+            value,
+            label: stageName(value),
+            icon: <CandidateStatusMark status={value} />,
+          }))}
+        />
+        {!!(jobs.length + sources.length + stages.length) && (
+          <button
+            className="hrr-more"
+            onClick={() => {
+              choose([]);
+              filter([]);
+              setStages([]);
+            }}
+          >
+            <RotateCcw size={14} />
+            {s("Сбросить", "Reset")}
+          </button>
+        )}
       </div>
       {!valid ? (
         <p>{s("Выберите период до 366 дней", "Choose up to 366 days")}</p>
@@ -286,57 +397,74 @@ export default function HRReports() {
             )}
           </details>
           <section className="hrr-panel">
-            <ChartCopy
-              title={title}
-              period={context}
-              values={data
-                .map(
-                  (r) =>
-                    date(r.key).slice(0, 5) +
-                    "  " +
-                    chosen.map((m) => r[m]).join("/"),
-                )
-                .join("   ·   ")}
-            >
+            <ChartCopy title={title} period={context}>
               <h2 data-copy-title="">{title}</h2>
               <p data-copy-title="">{context}</p>
               {legend}
-              <div className="hrr-plot" onMouseLeave={() => point(-1)}>
-                <svg
-                  viewBox="0 0 800 210"
-                  preserveAspectRatio="none"
-                  aria-label={title}
-                  role="img"
-                >
-                  {[0, 0.5, 1].map((p) => (
+              <div
+                ref={plot}
+                className="hrr-plot"
+                onMouseLeave={() => point(-1)}
+              >
+                <svg width={width} height="242" aria-label={title} role="img">
+                  {y
+                    .ticks(4)
+                    .filter(Number.isInteger)
+                    .map((v) => (
+                      <g key={v}>
+                        <line
+                          x1={left}
+                          x2={right}
+                          y1={y(v)}
+                          y2={y(v)}
+                          stroke="#eae7e5"
+                          strokeDasharray={v ? "3 5" : undefined}
+                        />
+                        <text x={left - 12} y={y(v) + 4} textAnchor="end">
+                          {v}
+                        </text>
+                      </g>
+                    ))}
+                  {ticks.map(
+                    (i) =>
+                      data[i] && (
+                        <text key={i} x={pos(i)} y="232" textAnchor="middle">
+                          {date(data[i].key).slice(0, 5)}
+                        </text>
+                      ),
+                  )}
+                  {data[hover] && (
                     <line
-                      x1="20"
-                      x2="780"
-                      key={p}
-                      y1={y(max * p)}
-                      y2={y(max * p)}
-                      stroke="#eae7e5"
-                      strokeDasharray="4 4"
+                      data-copy-control=""
+                      x1={pos(hover)}
+                      x2={pos(hover)}
+                      y1={12}
+                      y2={205}
+                      stroke="#bcb5ad"
+                      strokeDasharray="3 3"
                     />
-                  ))}
+                  )}
                   {chosen.map((m) => (
                     <g key={m} stroke={colors[metrics.indexOf(m)]} fill="white">
-                      <polyline
-                        points={data
-                          .map((r, i) => pos(i) + "," + y(r[m]))
-                          .join(" ")}
+                      <path
+                        d={
+                          line<Row>()
+                            .x((_, i) => pos(i))
+                            .y((r) => y(r[m]))
+                            .curve(curveMonotoneX)(data) || ""
+                        }
                         fill="none"
-                        strokeWidth={2.4}
-                        strokeLinejoin="round"
-                        vectorEffect="non-scaling-stroke"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
                       />
                       {data.map((r, i) =>
-                        data.length <= 31 || i === hover ? (
+                        data.length <= Math.min(31, width / 18) ||
+                        i === hover ? (
                           <circle
                             key={i}
                             cx={pos(i)}
                             cy={y(r[m])}
-                            r={i === hover ? 5 : 3}
+                            r={i === hover ? 5 : 3.6}
                             strokeWidth="2"
                           />
                         ) : null,
@@ -344,12 +472,19 @@ export default function HRReports() {
                     </g>
                   ))}
                 </svg>
-                <span>{max}</span>
-                <span>0</span>
-                <div className="hrr-hits">
+                <div
+                  className="hrr-hits"
+                  style={{ left, right: width - right }}
+                >
                   {data.map((r, i) => (
                     <button
-                      key={i}
+                      key={r.key}
+                      style={{
+                        flexGrow:
+                          data.length > 1 && (i === 0 || i === data.length - 1)
+                            ? 0.5
+                            : 1,
+                      }}
                       onFocus={() => point(i)}
                       onMouseEnter={() => point(i)}
                       onClick={() => point(i)}
@@ -362,8 +497,11 @@ export default function HRReports() {
                   <div
                     role="tooltip"
                     style={{
-                      left: Math.max(0, Math.min(100, pos(hover) / 8)) + "%",
-                      transform: "translateX(-" + pos(hover) / 8 + "%)",
+                      left:
+                        Math.max(0, Math.min(100, (100 * pos(hover)) / width)) +
+                        "%",
+                      transform:
+                        "translateX(-" + (100 * pos(hover)) / width + "%)",
                     }}
                   >
                     <strong>{date(data[hover].key)}</strong>
@@ -374,18 +512,6 @@ export default function HRReports() {
                     ))}
                   </div>
                 )}
-              </div>
-              <div className="hrr-dates">
-                {data
-                  .filter(
-                    (r, i) =>
-                      !i ||
-                      i === data.length - 1 ||
-                      i === Math.floor(data.length / 2),
-                  )
-                  .map((r) => (
-                    <span key={r.key}>{date(r.key)}</span>
-                  ))}
               </div>
             </ChartCopy>
           </section>

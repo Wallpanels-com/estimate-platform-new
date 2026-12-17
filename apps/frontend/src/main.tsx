@@ -57,9 +57,6 @@ const QuickEstimate = lazy(code.QuickEstimate);
 const Staff = lazy(code.Staff);
 const InterviewPortal = lazy(() => import("./pages/InterviewPortal"));
 const HR = lazy(code.HR);
-const CorporateDocuments = lazy(
-  () => import("./components/CorporateDocuments"),
-);
 const HRReports = lazy(() => import("./pages/HRReports"));
 const VideoInterviews = lazy(() => import("./pages/VideoInterviews"));
 const HRPreview = lazy(code.HRPreview);
@@ -137,8 +134,8 @@ function App() {
               path="hr-preview/documents/library"
               element={
                 <PageGate page="hr_preview_documents">
-                  {user?.owner_preview ? (
-                    <CorporateDocuments />
+                  {(user?.owner_preview || user?.hr_preview_pilot) ? (
+                    <Navigate to="/hr-preview/documents?view=corporate" replace />
                   ) : (
                     <Navigate to="/" replace />
                   )}
@@ -149,7 +146,7 @@ function App() {
               path="hr-preview/reports"
               element={
                 <PageGate page="hr_preview_recruitment">
-                  {user?.owner_preview ? (
+                  {(user?.owner_preview || user?.hr_preview_pilot) ? (
                     <HRReports />
                   ) : (
                     <Navigate to="/" replace />
@@ -161,7 +158,7 @@ function App() {
               path="hr-preview/video-interviews"
               element={
                 <PageGate page="hr_preview_recruitment">
-                  {user?.owner_preview ? (
+                  {(user?.owner_preview || user?.hr_preview_pilot) ? (
                     <VideoInterviews />
                   ) : (
                     <Navigate to="/" replace />

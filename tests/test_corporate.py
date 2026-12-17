@@ -187,6 +187,42 @@ class CorporateTests(ReleaseCase):
         self.smtp.assert_not_called()
         self.gmail.assert_not_called()
 
+    async def test_hr_preview_private_revisions_and_drafts(self):
+        async with self.sessions.begin() as db:
+            pilot = await db.get(User, self.other)
+            pilot.email = "hr@wallpanels.com"
+        self.assertEqual((await self.doc("hr/list", account=self.other))["people"][0]["id"], str(self.other))
+        await self.doc("mine/list", account=self.other, code=403)
+        tpl = await self.doc("hr/item/Offer")
+        revision = {k: tpl[k] for k in ("title", "category", "fields")}
+        owner = await self.doc("hr/item/Offer/revision", revision)
+        private = await self.doc("hr/item/Offer/revision", revision, account=self.other)
+        await self.doc("hr/item/" + private["id"], code=404)
+        await self.doc("hr/item/" + owner["id"], account=self.other, code=404)
+        batch = self.batch([private["id"]], self.other)
+        batch["values"].update(date="2032-02-30")
+        await self.doc("hr/prepare", batch, account=self.other, code=422)
+        batch["values"].update(date="2032-02-29", name="Alexandra Example-Surname", role="Senior Interior Architect")
+        preview = "hr/item/" + private["id"] + "/preview/1"
+        payload = {"values": batch["values"]}
+        await self.doc(preview, payload, code=404)
+        image = await self.doc(preview, payload, account=self.other)
+        self.assertTrue(image.startswith(b"\x89PNG"))
+        self.assertTrue(all(row["status"] == "template" for row in
+                            (await self.doc("hr/list", account=self.other))["items"]))
+        (draft,) = await self.doc("hr/prepare", batch, account=self.other)
+        path = "hr/item/" + draft["id"]
+        raw = await self.doc(path + "/file/original", account=self.other)
+        self.assertEqual(image, corporate.pdf.preview(raw, 1))
+        text = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(raw)).pages)
+        for token in ("Alexandra", "Example-Surname", "Senior", "Architect", "2032-02-29", "2500", "3000"):
+            self.assertIn(token, text)
+        await self.doc(path, code=404)
+        await self.doc(path + "/action", {"action":"email"}, account=self.other, code=403)
+        await self.doc("hr/assign", {"ids":[draft["id"]]}, account=self.other, code=409)
+        self.smtp.assert_not_called()
+        self.gmail.assert_not_called()
+
     async def test_signature_and_evidence(self):
         (row,) = await self.doc("hr/prepare", self.batch(["NDA"]))
         uid = row["id"]

@@ -17,7 +17,7 @@ from app.services.employee_assignments import assignments, save_assignment
 from app.services.employee_directory import directory_entry, with_directory
 from app.services.employee_pilot import read_state, apply_command, envelope
 from app.services.page_access import (
-    employee_sections, can_view_hr_preview, can_use_owner_preview, can_read_team,
+    employee_sections, can_view_hr_preview, can_use_owner_preview, can_read_team, can_use_hr_pilot,
 )
 
 router = APIRouter(prefix='/employee-pilot', tags=['Employee pilot'])
@@ -212,7 +212,7 @@ async def leave_account(response: Response, year:int=Query(ge=2027,le=2200),
 @router.get('/leave-policy/team')
 async def leave_team(response: Response,year:int=Query(ge=2027,le=2200),
                      user=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
-    if not can_use_owner_preview(user) or not can_view_hr_preview(user,'leave'):
+    if not can_use_hr_pilot(user) or not can_view_hr_preview(user,'leave'):
         raise HTTPException(403,'Нет доступа к политике отпусков.')
     response.headers['Cache-Control']='private, no-store'
     return await leave_policy.dashboard(db,year)

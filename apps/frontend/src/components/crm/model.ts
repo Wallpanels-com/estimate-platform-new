@@ -2,6 +2,7 @@ export type Text = (ru: string, en: string) => string;
 export type Metrics = Record<string, number>;
 export type Member = { id: string; metrics: Metrics };
 export type Item = {
+  checks?: { label: string; filled: boolean }[];
   contact_owner?: string;
   call_ref?: string;
   last_call?: { ref: string; actor: string; seconds: number; at: string };
@@ -86,6 +87,16 @@ const numbers = new Intl.NumberFormat("ru");
 export const num = (v: number) => numbers.format(v || 0);
 export const pct = (a: number, b: number) =>
   b ? ((100 * (a || 0)) / b).toFixed(1).replace(/\.0$/, "") + "%" : "—";
+export function elapsed(n: number, s: Text) {
+  if (n == null) return "—";
+  return [
+    n >= 3600 ? Math.floor(n / 3600) + s(" ч", " h") : "",
+    n >= 60 ? (Math.floor(n / 60) % 60) + s(" мин", " min") : "",
+    n % 60 || n < 60 ? (n % 60) + s(" с", " sec") : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 export const duration = (n: number) =>
   n == null
     ? "—"
@@ -148,6 +159,12 @@ export const labels = (s: Text): Record<string, string> => ({
   messages: s("Ручные сообщения", "Manual messages"),
   incoming: s("От клиентов", "From customers"),
   dialogs: s("Переписки", "Conversations"),
+  longest: s("Самое долгое ожидание", "Longest wait"),
+  unanswered: s("Сообщения без ответа", "Unanswered messages"),
+  last_activity: s(
+    "Последний звонок или сообщение менеджера",
+    "Last outbound call or manual message",
+  ),
   waiting: s("Ждут ответа", "Awaiting reply"),
   replies: s("Ответы менеджеров", "Human replies"),
   automated: s("Авторассылки", "Automated sends"),

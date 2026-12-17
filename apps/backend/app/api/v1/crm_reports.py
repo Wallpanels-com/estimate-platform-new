@@ -59,6 +59,13 @@ def detail(b, h):
             topic=topic(latest.text), customer=latest.basis == "owner", at=latest.at
         )
     booking = b.bookings.get(h.ref, {})
+    extra = {}
+    if b.preview and h.oid in b.checks and h.basis == "current":
+        values = b.deals[h.oid]["fields"]
+        extra["checks"] = [
+            {"label": b.labels.get(k, k), "filled": k in values}
+            for k in b.checks[h.oid]
+        ]
     deals = [b.deals[k] for k in ([h.oid] if h.oid else b.by_contact.get(h.cid, []))]
     return dict(
         at=h.at,
@@ -88,6 +95,7 @@ def detail(b, h):
         appointment=booking.get("startTime"),
         host=booking.get("assignedUserId"),
         ref=h.ref,
+        **extra,
         deals=[
             {
                 k: d[k]
@@ -395,6 +403,7 @@ async def brief(
     contact_id: str = Query(..., min_length=1, max_length=128),
     thread_id: str = Query(..., min_length=1, max_length=128),
     lang: str = Query(..., pattern="^(ru|en)$"),
+    audio_ref: str = Query("", pattern=r"^[A-Za-z0-9_-]{0,128}$"),
     b=Depends(report),
     db=Depends(get_db),
 ):
@@ -402,4 +411,20 @@ async def brief(
 
     await db.rollback()
     response.headers.update(report_transcript.PRIVATE)
-    return await report_brief.brief(b, contact_id, thread_id, lang)
+    return await report_brief.brief(b, contact_id, thread_id, lang, audio_ref)
+
+
+@router.get("/history", dependencies=[Depends(require_preview)])
+async def history(
+    response: Response,
+    contact_id: str = Query(..., min_length=1, max_length=128),
+    thread_id: str = Query(..., min_length=1, max_length=128),
+    before: str = Query("", pattern=r"^[A-Za-z0-9_-]{0,128}$"),
+    b=Depends(report),
+    db=Depends(get_db),
+):
+    from app.services.sales import report_brief
+
+    await db.rollback()
+    response.headers.update(report_transcript.PRIVATE)
+    return await report_brief.history(b, contact_id, thread_id, before)

@@ -626,6 +626,8 @@ export function Dialog({
       className="ep-dialog"
       aria-labelledby={labelId}
       onCancel={(e) => {
+        // Chrome also dispatches cancel from a dismissed file picker.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         if (!busy) close();
       }}

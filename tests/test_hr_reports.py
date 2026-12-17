@@ -35,6 +35,13 @@ class HRReportTests(ReleaseCase):
         self.assertFalse(any(result["totals"].values()))
         self.assertEqual(result["daily"][59]["key"], "2024-02-29")
 
+    async def test_multi_filters_intersect_and_do_not_double_count(self):
+        await self.seed()
+        r = await self.report(vacancy=[self.a, self.b], channel=["target", "workua"], stage=["new", "interview"])
+        self.assertEqual(r["totals"]["new"], 3)
+        r = await self.report(vacancy=[self.a, self.b], channel=["workua"], stage=["new"])
+        self.assertEqual(r["totals"]["new"], 0)
+
     async def seed(self):
         # Kyiv jumps from UTC+2 to UTC+3 on March 30. Two local dates span just 47 hours.
         lo = utc("2025-03-29T22:00:00")

@@ -44,7 +44,8 @@ function InterviewEditor({
   templateId,
 }: Props) {
   const [selection, select] = useState(templateId || "");
-  const owner = !!useAuth().user?.owner_preview;
+  const { user } = useAuth();
+  const owner = !!(user?.owner_preview || user?.hr_preview_pilot);
   const library = useLibrary(owner);
   const templates =
     library.data?.filter((t) => t.active && t.vacancy_id === vacancyId) ?? [];

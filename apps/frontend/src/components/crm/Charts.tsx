@@ -79,8 +79,8 @@ type ChartProps = PanelProps & {
   last: string;
 };
 
-function Ranking({ r, s, open, metrics: keys }: ChartProps) {
-  const rows = r.team
+function rankedRows(r: PanelProps["r"], keys: string[]) {
+  return r.team
     .filter((row) => keys.some((k) => row.metrics[k] > 0))
     .sort((a, b) => {
       for (const key of keys) {
@@ -89,6 +89,9 @@ function Ranking({ r, s, open, metrics: keys }: ChartProps) {
       }
       return a.id.localeCompare(b.id);
     });
+}
+function Ranking({ r, s, open, metrics: keys }: ChartProps) {
+  const rows = rankedRows(r, keys);
   if (!rows.length)
     return (
       <div className="cr-empty">
@@ -153,7 +156,7 @@ function Ranking({ r, s, open, metrics: keys }: ChartProps) {
             key={id}
             data-peak={metrics[keys[0]] === peak}
             style={{
-              minWidth: Math.max(58, keys.length * width) + "px",
+              minWidth: Math.max(92, keys.length * width) + "px",
               maxWidth: Math.max(112, keys.length * 58) + "px",
             }}
           >
@@ -213,24 +216,33 @@ export function Activity({
           keys.map((k) => label(k, s, r)).join(", ")
         }
         period={p.copyPeriod || ""}
-        values={
-          !p.copyPeriod
-            ? undefined
-            : (time
-                ? timeline(r, p.first, p.last)
-                : r.team.map((m) => ({
-                    title: personName(r, m.id, s),
-                    values: m.metrics,
-                  }))
-              )
-                .filter((row) => keys.some((k) => row.values[k]))
-                .map(
-                  (row) =>
-                    row.title +
-                    "  " +
-                    keys.map((k) => num(row.values[k])).join(" / "),
-                )
-                .join("   ·   ")
+        data={
+          p.copyPeriod
+            ? {
+                heading: time
+                  ? s("Динамика", "Activity")
+                  : s("Сравнение менеджеров", "Manager comparison"),
+                dimension: time
+                  ? p.first === p.last
+                    ? s("Время", "Time")
+                    : s("Период", "Period")
+                  : s("Менеджер", "Manager"),
+                series: keys.map((key) => ({
+                  label: label(key, s, r),
+                  color: palette[key],
+                  total: r.totals[key] || 0,
+                })),
+                rows: time
+                  ? timeline(r, p.first, p.last).map((t) => ({
+                      name: t.title,
+                      values: keys.map((k) => t.values[k] || 0),
+                    }))
+                  : rankedRows(r, keys).map((m) => ({
+                      name: personName(r, m.id, s),
+                      values: keys.map((k) => m.metrics[k] || 0),
+                    })),
+              }
+            : undefined
         }
       >
         {keys.length === 1 ? (

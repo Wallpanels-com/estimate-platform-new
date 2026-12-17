@@ -1,6 +1,7 @@
 export type NumberValue = number | string | null;
 export interface User {
   owner_preview?: boolean;
+  hr_preview_pilot?: boolean;
   zone_ranges_enabled?: boolean;
   presentation_notes_enabled?: boolean;
   photo_pair_trial_enabled?: boolean;

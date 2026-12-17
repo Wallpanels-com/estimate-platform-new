@@ -75,6 +75,8 @@ class Ledger:
         self.handoffs = defaultdict(list)
         self.voice = set()
         self.pending = {}
+        self.pending_rows = defaultdict(list)
+        self.checks = {}
         self.identifiers = {}
         self.last = {}
         self.hints = {}
@@ -323,6 +325,7 @@ class Ledger:
                         and signal(last.text, True, "NEW LEAD") == "call_hint"
                     ):
                         self.pending.pop(key, None)
+                        self.pending_rows.pop(key, None)
                 if not inbound:
                     self.add("connections", hit)
                     self.reached.setdefault((cid, actor), hit)
@@ -380,7 +383,10 @@ class Ledger:
                 "pause",
             ):
                 self.pending.pop(thread, None)
+                self.pending_rows.pop(thread, None)
             else:
+                if self.preview:
+                    self.pending_rows[thread].append(hit)
                 self.pending.setdefault(thread, hit)
         elif direction == "outbound":
             if source not in MANUAL or not author or status in BAD:
@@ -388,6 +394,7 @@ class Ledger:
                 return
             self.add("messages", hit)
             self.add("channel_" + channel, hit)
+            self.pending_rows.pop(thread, None)
             first = self.pending.pop(thread, None)
             if first:
                 self.add(
@@ -546,6 +553,8 @@ class Ledger:
         for thread, hit in self.last.items():
             self.add("dialogs", hit)
             if thread in self.pending:
+                if self.preview:
+                    self.rows["unanswered"].extend(self.pending_rows[thread])
                 self.add(
                     "waiting",
                     hit._replace(
@@ -580,9 +589,15 @@ class Ledger:
                 self.add("checked", h)
                 if all(k in self.fields.values() for group in FORMS for k in group):
                     absent = missing(values)
+                    if self.preview:
+                        # Hold only a shared form reference. Materialize field
+                        # status for the visible detail page, never the whole CRM.
+                        self.checks[oid] = max(
+                            FORMS, key=lambda keys: sum(k in values for k in keys)
+                        )
                     if absent:
                         issues.append("missing")
-                        h = h._replace(text=", ".join(self.labels[k] for k in absent))
+                        h = h._replace(text=", ".join(self.labels.get(k, k) for k in absent))
                 if stage == QUALIFIED and not marked:
                     issues.append("flag_missing")
                 if marked and not observed:
@@ -606,6 +621,7 @@ class Ledger:
                 step = self.steps.get((h.oid, key))
                 if step and h.at <= step[1] < self.end:
                     self.add("cohort_" + key, h._replace(at=step[1], kind=key))
+        self.pending_rows.clear()
         self.pending.clear()
         self.reached.clear()
         self.missed.clear()
@@ -614,6 +630,17 @@ class Ledger:
         self.handoffs.clear()
 
     def hits(self, metric, person=""):
+        if self.preview and metric in ("longest", "last_activity"):
+            if metric == "longest":
+                candidates = self.hits("waiting", person)
+                return sorted(candidates, key=lambda h: h.seconds, reverse=True)[:1]
+            selected = selection(person)
+            latest = max(
+                (h for key in ("messages", "calls") for h in self.rows.get(key, ())
+                 if h.owner != UNKNOWN and (not selected or h.owner in selected)),
+                key=lambda h: h.at, default=None,
+            )
+            return [latest] if latest else []
         if metric == "unconfirmed_qualification":
             # Match the ring's scope. Two managers can reach the same contact,
             # but only the last caller before qualification receives credit.
@@ -661,6 +688,12 @@ class Ledger:
             trend[local.date().isoformat()]["reached"] += 1
             hours[local.hour]["reached"] += 1
         totals["median"] = int(median(replies)) if replies else None
+        if self.preview:
+            latest = self.hits("last_activity", selected)
+            longest = self.hits("longest", selected)
+            totals["average"] = round(sum(replies) / len(replies)) if replies else None
+            totals["last_activity"] = int(latest[0].at.timestamp()) if latest else None
+            totals["longest"] = longest[0].seconds if longest else None
         totals["seconds"] = sum(h.seconds for h in self.hits("answered", person))
         return dict(
             totals=totals,

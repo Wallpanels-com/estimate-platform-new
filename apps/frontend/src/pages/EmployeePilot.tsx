@@ -219,15 +219,6 @@ function Workspace({ section }: { section: EmployeeSection }) {
                 )}
               </div>
             )}
-          {section === "tasks" && (assignmentsOnly || state) && (
-            <button
-              className="ep-button ep-button--primary"
-              onClick={() => open({ kind: "task" })}
-            >
-              <Plus size={16} />
-              {outgoing || assignmentsOnly ? "Поручить задачу" : "Новая задача"}
-            </button>
-          )}
           {section === "leave" && state && (
             <button
               className="ep-button ep-button--primary"
@@ -247,7 +238,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
         </div>
       </header>
       <WorkspaceTabs />
-      {user?.owner_preview && has("documents") && (section==="documents"?<CorpLoad fallback={null}><CorporateDocuments mine/></CorpLoad>:["tasks","overview","onboarding"].includes(section)&&<DocumentLink mine/>)}
+      {user?.owner_preview && has("documents") && section === "overview" && <DocumentLink mine />}
       {notice && (
         <div className="ep-feedback ep-feedback--success" role="status">
           <Check size={15} />
@@ -271,6 +262,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
             setOutgoing={setOutgoing}
             {...common}
             key={`${outgoing}-${createdTasks}`}
+            create={() => open({ kind: "task" })}
             edit={(task) => open({ kind: "task", task })}
           />
         ) : (
@@ -329,6 +321,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
               setOutgoing={setOutgoing}
               {...common}
               key={`${outgoing}-${createdTasks}`}
+              create={() => open({ kind: "task" })}
               edit={(task) => open({ kind: "task", task })}
             />
           )}
@@ -507,7 +500,7 @@ function Overview({
         {has("documents") && (
           <Metric
             label={
-              language === "en" ? "Unread documents" : "Документов к прочтению"
+              language === "en" ? "Unread guides" : "Памятки к прочтению"
             }
             value={unread.length}
             section="documents"
@@ -858,11 +851,12 @@ function Documents({
   documents: EmployeeDocument[];
   open: (id: string) => void;
 }) {
-  return (
-    <>
-      <SectionHeading title="Памятки" />
+  const { user } = useAuth();
+  const { language } = useLocale();
+  const ru = language === "ru";
+  const list = (items: EmployeeDocument[]) => (
       <div className="ep-documents">
-        {documents.map((item) => (
+        {items.map((item) => (
           <button
             key={item.id}
             className="ep-document-row"
@@ -873,8 +867,8 @@ function Documents({
               <strong>{item.title}</strong>
               <small>
                 {item.acknowledged_at
-                  ? `Прочитано ${previewDate(item.acknowledged_at)}`
-                  : "К прочтению"}
+                  ? `${ru ? "Прочитано" : "Read"} ${previewDate(item.acknowledged_at)}`
+                  : (ru ? "Открыть и подтвердить прочтение" : "Open and acknowledge")}
               </small>
             </span>
             {item.acknowledged_at ? (
@@ -885,6 +879,20 @@ function Documents({
           </button>
         ))}
       </div>
+  );
+  if (user?.owner_preview) {
+    const unread = documents.filter(item => !item.acknowledged_at);
+    const read = documents.filter(item => item.acknowledged_at);
+    return (
+      <CorpLoad fallback={<p role="status">{ru ? "Загрузка…" : "Loading…"}</p>}>
+        <CorporateDocuments mine guides={{ unread: list(unread), read: list(read), unreadCount: unread.length, readCount: read.length }} />
+      </CorpLoad>
+    );
+  }
+  return (
+    <>
+      <SectionHeading title="Памятки" />
+      {list(documents)}
       <section className="ep-personal-documents">
         <SectionHeading title="Личные документы" />
         <p className="ep-empty-inline">Документов пока нет</p>

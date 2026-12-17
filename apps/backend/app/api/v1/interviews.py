@@ -21,7 +21,7 @@ from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
 from app.models.interview import Interview, VideoClip, VideoTemplate
 from app.services import interview_media as media
-from app.services.page_access import can_use_owner_preview
+from app.services.page_access import can_use_recruitment_pilot
 
 router = APIRouter(tags=["Video interviews"])
 STAFF = "/hr/candidates/{candidate_id}/interview"
@@ -80,16 +80,16 @@ async def authorized(db: AsyncSession, request: Request, *, required=None, lock=
     return row, role
 
 
-def owner_only(user=Depends(get_current_user)):
-    if not can_use_owner_preview(user):
-        raise HTTPException(403, "Owner preview only.")
+def require_interview_pilot(user=Depends(get_current_user)):
+    if not can_use_recruitment_pilot(user):
+        raise HTTPException(403, "Interview preview is restricted.")
     return user
 
 
 def check_interview_access(row, user):
     # invited_at is populated exclusively for sessions issued in the private pilot.
     if row and row.invited_at:
-        owner_only(user)
+        require_interview_pilot(user)
 
 
 def summary(row: Interview | None):
@@ -148,7 +148,7 @@ async def change(
     candidate = await application(db, candidate_id, True)
     template = None
     if body.template_id:
-        owner_only(user)
+        require_interview_pilot(user)
         template = await db.get(VideoTemplate, body.template_id)
         if (
             body.action != "invite"
@@ -161,7 +161,7 @@ async def change(
         body.questions = [p["text"] for p in template.details["prompts"]]
     row = await db.get(Interview, candidate_id, with_for_update=True)
     check_interview_access(row, user)
-    if (row and can_use_owner_preview(user) and not row.invited_at
+    if (row and can_use_recruitment_pilot(user) and not row.invited_at
             and body.action == "invite" and (row.answers or (row.invite_nonce and row.invite_until and row.invite_until > datetime.now(UTC)))):
         raise HTTPException(409, "Existing interview in progress. Use a different application for testing.")
     if row is None:
@@ -184,7 +184,7 @@ async def change(
         if not row.answers and (body.questions or template):
             row.template_id = template.id if template else None
             row.invitation = template.details if template else None
-            row.invited_at = now if can_use_owner_preview(user) else None
+            row.invited_at = now if can_use_recruitment_pilot(user) else None
             row.opened_at = row.sent_at = row.started_at = None
         row.invite_nonce = uuid4()
         row.invite_until = now + timedelta(days=7)
@@ -288,7 +288,7 @@ async def staff_video(
 async def reviewed(
     candidate_id: UUID,
     db: AsyncSession = Depends(get_db),
-    user=Depends(owner_only),
+    user=Depends(require_interview_pilot),
 ):
     row = await db.get(Interview, candidate_id, with_for_update=True)
     if not row:
@@ -446,7 +446,7 @@ def template_info(t):
 
 
 @router.get(LIB + "/badge")
-async def badge(db: AsyncSession = Depends(get_db), user=Depends(owner_only)):
+async def badge(db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)):
     return {
         "pending": await db.scalar(
             select(func.count())
@@ -457,7 +457,7 @@ async def badge(db: AsyncSession = Depends(get_db), user=Depends(owner_only)):
 
 
 @router.get(LIB)
-async def library(db: AsyncSession = Depends(get_db), user=Depends(owner_only)):
+async def library(db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)):
     templates = (
         await db.scalars(
             select(VideoTemplate).order_by(VideoTemplate.created_at.desc())
@@ -484,7 +484,7 @@ async def sessions(
     page: int = Query(1, ge=1),
     pending: bool = False,
     db: AsyncSession = Depends(get_db),
-    user=Depends(owner_only),
+    user=Depends(require_interview_pilot),
 ):
     query = (
         select(
@@ -551,7 +551,7 @@ async def sessions(
 
 @router.post(LIB)
 async def save_template(
-    request: Request, db: AsyncSession = Depends(get_db), user=Depends(owner_only)
+    request: Request, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
 ):
     length = request.headers.get("content-length", "")
     if not length.isdigit() or int(length) > MAX_BYTES * 8 + 128 * 1024:
@@ -641,14 +641,14 @@ async def question_file(db, ident):
 
 @router.get(LIB + "/questions/{ident}")
 async def question_video(
-    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(owner_only)
+    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
 ):
     return await question_file(db, ident)
 
 
 @router.get(LIB + "/clips/{ident}")
 async def analysis(
-    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(owner_only)
+    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
 ):
     job = await db.get(VideoClip, ident)
     if not job:
@@ -658,7 +658,7 @@ async def analysis(
 
 @router.post(LIB + "/clips/{ident}/retry")
 async def retry_job(
-    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(owner_only)
+    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
 ):
     job = await db.get(VideoClip, ident, with_for_update=True)
     if not job or job.state != "failed":

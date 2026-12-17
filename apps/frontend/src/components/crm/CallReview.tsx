@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { AudioLines, ChevronDown } from "lucide-react";
-import { authorizedBlob, request } from "../../lib/api";
+import { ApiError, authorizedBlob, request } from "../../lib/api";
 import { recognize } from "./speech";
 import { duration, type Text } from "./model";
 
@@ -29,14 +29,17 @@ export function CallReview({
   cid,
   id,
   query,
+  onHighlight,
   s,
 }: {
   cid: string;
   id: string;
   query: string;
+  onHighlight?: (text: string) => void;
   s: Text;
 }) {
   const [shown, setShown] = useState(false);
+  const [saved, setSaved] = useState<Result>();
   return (
     <div className="cr-review">
       <button aria-expanded={shown} onClick={() => setShown(!shown)}>
@@ -44,20 +47,28 @@ export function CallReview({
         {s("Запись и расшифровка", "Recording and transcript")}
         <ChevronDown size={14} />
       </button>
-      {shown && <Playback {...{ cid, id, query, s }} />}
+      {shown && (
+        <Playback {...{ cid, id, query, s, onHighlight, saved, setSaved }} />
+      )}
     </div>
   );
 }
 
 function Playback({
+  saved,
+  setSaved,
   cid,
   id,
   query,
+  onHighlight,
   s,
 }: {
   cid: string;
   id: string;
   query: string;
+  onHighlight?: (text: string) => void;
+  saved?: Result;
+  setSaved: (result: Result) => void;
   s: Text;
 }) {
   const args = new URLSearchParams(query);
@@ -66,8 +77,10 @@ function Playback({
   args.set("contact_id", cid);
   const suffix = args.toString();
   const [phase, setPhase] = useState<Phase>("loading");
-  const [result, setResult] = useState<Result>();
-  const [local, setLocal] = useState(false);
+  const [result, setResult] = useState<Result | undefined>(saved);
+  const [audioStatus, setAudioStatus] = useState(0);
+  const [reason, setReason] = useState("");
+  const [local, setLocal] = useState(!!saved);
   const [url, setUrl] = useState("");
   const sound = useRef<Blob>();
   const audio = useRef<HTMLAudioElement>(null);
@@ -77,6 +90,13 @@ function Playback({
     alive.current = true;
     const controller = new AbortController();
     ongoing.current = controller;
+    if (saved) {
+      setPhase("ready");
+      return () => {
+        alive.current = false;
+        ongoing.current?.abort();
+      };
+    }
     request<Result & { status: string }>(
       "/crm-reports/transcript?" + suffix,
       { signal: controller.signal, cache: "no-store" },
@@ -87,10 +107,16 @@ function Playback({
         if (data.status === "available" && data.segments?.length) {
           setResult(data);
           setPhase("ready");
-        } else setPhase("missing");
+        } else {
+          setReason(data.status);
+          setPhase("missing");
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setPhase("missing");
+        if (!controller.signal.aborted) {
+          setPhase("missing");
+          setReason("error");
+        }
       });
     return () => {
       alive.current = false;
@@ -131,11 +157,15 @@ function Playback({
         if (!data.segments.length) throw Error();
         setResult(data);
         setLocal(true);
+        setSaved(data);
+        onHighlight?.(data.summary || data.segments[0].text);
       }
       setPhase("ready");
-    } catch {
-      if (alive.current && ctrl === ongoing.current)
+    } catch (error) {
+      if (alive.current && ctrl === ongoing.current) {
+        setAudioStatus(error instanceof ApiError ? error.status : 0);
         setPhase(ctrl.signal.aborted ? "missing" : "failed");
+      }
     } finally {
       if (running === ctrl) running = undefined;
     }
@@ -143,7 +173,23 @@ function Playback({
   const messages: Record<Phase, string> = {
     loading: s("Ищем расшифровку…", "Checking for a transcript…"),
     audio: s("Загружаем запись…", "Loading recording…"),
-    missing: s("Готовая расшифровка недоступна.", "No transcript available."),
+    missing:
+      reason === "denied"
+        ? s(
+            "CRM закрыла доступ к тексту звонка.",
+            "CRM denied transcript access.",
+          )
+        : reason === "limited"
+          ? s("CRM временно ограничила запросы.", "CRM rate limit reached.")
+          : reason === "error"
+            ? s(
+                "Не удалось проверить расшифровку.",
+                "Could not check the transcript.",
+              )
+            : s(
+                "В CRM нет готовой расшифровки.",
+                "No transcript was returned by CRM.",
+              ),
     model: s(
       "Загрузка модели в браузер…",
       "Loading the model in this browser…",
@@ -152,15 +198,33 @@ function Playback({
       "Распознаём речь на этом устройстве…",
       "Transcribing on this device…",
     ),
-    failed: url
-      ? s(
-          "Речь распознать не удалось. Проверьте запись.",
-          "Could not transcribe. Check the recording.",
-        )
-      : s(
-          "Запись недоступна. Попробуйте позже.",
-          "Recording unavailable. Try again later.",
-        ),
+    failed:
+      audioStatus === 404
+        ? s(
+            "CRM не вернула запись. Обновите переписку и проверьте ещё раз.",
+            "CRM returned no recording. Refresh the chat and try again.",
+          )
+        : audioStatus === 403
+          ? s("Нет доступа к записи.", "Recording access denied.")
+          : audioStatus === 413
+            ? s(
+                "Запись больше 25 МБ. Откройте её в CRM.",
+                "Recording exceeds 25 MB. Open it in CRM.",
+              )
+            : audioStatus === 429
+              ? s(
+                  "CRM ограничила запросы. Повторите позже.",
+                  "CRM rate limit reached. Try later.",
+                )
+              : url
+                ? s(
+                    "Речь распознать не удалось. Проверьте запись.",
+                    "Could not transcribe. Check the recording.",
+                  )
+                : s(
+                    "Запись недоступна. Попробуйте позже.",
+                    "Recording unavailable. Try again later.",
+                  ),
     ready: "",
   };
   return (
