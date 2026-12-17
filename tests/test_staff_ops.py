@@ -111,10 +111,10 @@ class StaffOps(unittest.TestCase):
         form = {'data': '{"data":{"name":"Sample"}}'}
         files = [('files', ('../../cv.txt', b'private contents')), ('files', ('test.svg', b'<svg/>'))]
         url = '/staff-office/miami/documents'
-        with patch.object(staff_files.settings, 'HR_DOCUMENT_KEY', 'de' * 32), patch.object(
-                staff_files, 'is_document_reader', return_value=False) as permit:
+        with patch.object(staff_files.settings, 'HR_DOCUMENT_KEY', 'de' * 32):
+            self.actor.page_access.remove('hr_preview_employees')
             self.assertEqual(self.client.post(url, data=form, files=files).status_code, 403)
-            permit.return_value = True
+            self.actor.page_access.append('hr_preview_employees')
             with patch.object(staff_files, 'FILE_LIMIT', 5):
                 self.assertEqual(self.client.post(url, data=form, files=files).status_code, 413)
             self.assertEqual(self.db.query(RosterEdit).count(), 0)
@@ -131,13 +131,49 @@ class StaffOps(unittest.TestCase):
             self.assertIn('no-store', content.headers['cache-control'])
             self.assertEqual(content.headers['x-content-type-options'], 'nosniff')
             self.assertTrue(self.client.get(path + '?preview=true').headers['content-type'].startswith('text/plain'))
-            permit.return_value = False
+            self.actor.page_access.remove('hr_preview_employees')
             self.assertEqual(self.client.get(path).status_code, 403)
             self.assertEqual(self.client.get(path + '?preview=true').status_code, 403)
-            permit.return_value = True
+            self.actor.page_access.append('hr_preview_employees')
             self.actor.page_access.remove('hr_preview_documents')
             self.assertEqual(self.client.get(path).status_code, 403)
             self.assertEqual(self.client.post(url, data=form, files=files).status_code, 403)
+
+    def test_attach_only_equal_section_access_both_offices(self):
+        from app.services.page_access import HR_PREVIEW_PAGES
+        self.actor.page_access = list(HR_PREVIEW_PAGES)
+        files = [('files', ('offer.pdf', b'confidential'))]
+        with patch.object(staff_files.settings, 'HR_DOCUMENT_KEY', 'ab' * 32):
+            for office in ('miami', 'main'):
+                source = self.fixture[office]
+                source['rows'][0].update(email='legacy invalid field', phone='555')
+                row, = project_staff(source, [], office)['rows']
+                url = f'/staff-office/{office}/documents'
+                form = {'key': row['staff_key'], 'data': json.dumps({
+                    'stamp': row['staff_stamp'], 'version': row['staff_version']})}
+                for email, recruiter in [('hr@wallpanels.com', False), ('recruiter@example.test', True),
+                                         ('other@example.test', False)]:
+                    self.actor.id = uuid4()
+                    self.actor.studio_pilot = not email.startswith('other')
+                    self.actor.email = email
+                    self.actor.hr_recruiter = recruiter
+                    result = self.client.post(url, data=form, files=files)
+                    self.assertEqual(result.status_code, 200, result.text)
+                    record = self.db.get(RosterEdit, row['staff_key'])
+                    self.assertEqual((record.changes, record.version), ({}, 0))
+                    self.assertEqual(record.baseline['email'], 'legacy invalid field')
+                    for f in self.db.query(StaffFile).filter_by(roster_key=row['staff_key']):
+                        path = f'/hr-preview/documents/files/{f.id}'
+                        self.assertEqual(self.client.get(path).content, b'confidential')
+                self.assertEqual(self.db.query(StaffFile).filter_by(roster_key=row['staff_key']).count(), 3)
+                source['rows'][0]['department'] = 'Changed'
+                self.assertEqual(self.client.post(url, data=form, files=files).status_code, 409)
+                for page in ['hr_workspace', 'hr_preview_documents', 'hr_preview_employees']:
+                    self.actor.page_access.remove(page)
+                    self.assertEqual(self.client.post(url, data=form, files=files).status_code, 403)
+                    self.assertEqual(self.client.get(path).status_code, 403)
+                    self.actor.page_access.append(page)
+                self.assertEqual(self.db.query(StaffFile).filter_by(roster_key=row['staff_key']).count(), 3)
 
     def test_matching_staff_docs_does_not_use_name_alone(self):
         from app.services.staff_ops import source_identity
@@ -177,12 +213,12 @@ class StaffOps(unittest.TestCase):
         ]}
         other = {'root': index['root'], 'groups': [index['groups'].pop()]}
         with patch.object(staff_files.settings, 'HR_MIAMI_DOCUMENTS_UNASSIGNED', json.dumps(other)), patch.object(
-                staff_files, 'is_document_reader', return_value=False) as permit, patch.object(
                 miami_documents, 'read_miami', return_value=self.fixture['miami']) as load, patch.object(
                 staff_files.settings, 'HR_MIAMI_DOCUMENTS_INDEX', json.dumps(index)):
+            self.actor.page_access.remove('hr_preview_employees')
             self.assertEqual(self.client.get(path).status_code, 403)
             load.assert_not_called()
-            permit.return_value = True
+            self.actor.page_access.append('hr_preview_employees')
             self.assertEqual(self.change(person, data={'name': 'Renamed'}).status_code, 200)
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)

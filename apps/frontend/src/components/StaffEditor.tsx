@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hrQuery } from "../lib/hrQuery";
-import { Paperclip, Archive, ArchiveRestore, UserPlus, X } from "lucide-react";
+import { StaffFilePicker } from "./StaffFilePicker";
+import { Archive, ArchiveRestore, UserPlus, X } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { errorMessage, patch, post, request } from "../lib/api";
 import { previewText, type PreviewRow } from "../lib/hrPreview";
@@ -102,9 +103,8 @@ export function StaffEditor({
   const [failure, setFailure] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
-  const picker = useRef<HTMLInputElement>(null);
   const documents = useQuery({
-    ...hrQuery(user?.id, "documents", user?.hr_preview_sections),
+    ...hrQuery(user?.id, "documents", user?.hr_preview_sections, office === "miami"),
     enabled: !!user?.hr_preview_sections?.includes("documents"),
   });
   const updating = !!seed.staff_key;
@@ -285,61 +285,7 @@ export function StaffEditor({
           {field("end_date", "Дата окончания", "date")}
           {field("working_hours", "Рабочее время")}
           {documents.data?.can_upload_files && (
-            <div className="roster-docs">
-              <input
-                hidden
-                ref={picker}
-                type="file"
-                multiple
-                onChange={(e) => {
-                  const chosen = Array.from(e.currentTarget.files || []);
-                  e.currentTarget.value = "";
-                  const next = files.concat(
-                    chosen.filter(
-                      (f) =>
-                        !files.some(
-                          (g) =>
-                            g.name === f.name &&
-                            g.size === f.size &&
-                            g.lastModified === f.lastModified,
-                        ),
-                    ),
-                  );
-                  if (next.some((f) => !f.size || f.size > 25 * 1024 * 1024))
-                    return setFailure(
-                      "Выберите непустые файлы до 25 МБ каждый.",
-                    );
-                  if (next.reduce((n, f) => n + f.size, 0) >= 100 * 1024 * 1024)
-                    return setFailure("Разделите загрузку на части до 100 МБ.");
-                  setFailure("");
-                  setFiles(next);
-                }}
-              />
-              <div>
-                <button
-                  type="button"
-                  className="roster-action"
-                  onClick={() => picker.current?.click()}
-                >
-                  <Paperclip size={16} />
-                  Прикрепить документы
-                </button>
-                <span>До 25 МБ на файл</span>
-              </div>
-              {files.map((file, i) => (
-                <div key={i}>
-                  <span>{file.name}</span>
-                  <button
-                    className="roster-action"
-                    type="button"
-                    aria-label={"Убрать " + file.name}
-                    onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
+            <StaffFilePicker files={files} setFiles={setFiles} setFailure={setFailure} />
           )}
         </fieldset>
         {failure && <p role="alert">{failure}</p>}

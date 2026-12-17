@@ -142,10 +142,7 @@ async def create(office: Office, body: NewStaff, user=Depends(staff_access), db:
     return {'key': key}
 
 
-@router.patch('/{office}/{key}')
-async def edit(office: Office, key: str, body: StaffChange, user=Depends(staff_access), db: AsyncSession = Depends(get_db)):
-    if (body.archived is None) == (body.data is None):
-        raise HTTPException(422, 'Выберите одно действие.')
+async def locked_employee(office, key, body, db):
     source = await run_in_threadpool(read_office, office)
     await lock_roster(db)
     records = await saved_edits(db, office)
@@ -157,6 +154,14 @@ async def edit(office: Office, key: str, body: StaffChange, user=Depends(staff_a
     if row['staff_version'] != body.version or row['staff_stamp'] != body.stamp:
         raise HTTPException(409, 'Карточка уже изменена. Откройте её заново.')
     item = next((e for e in records if e.key == key), None)
+    return item, row, rows
+
+
+@router.patch('/{office}/{key}')
+async def edit(office: Office, key: str, body: StaffChange, user=Depends(staff_access), db: AsyncSession = Depends(get_db)):
+    if (body.archived is None) == (body.data is None):
+        raise HTTPException(422, 'Выберите одно действие.')
+    item, row, rows = await locked_employee(office, key, body, db)
     before = fields(row)
     if not item:
         item = RosterEdit(key=key, office=office, changes={}, archived=False, version=0)
@@ -208,7 +213,17 @@ async def save_with_documents(office: Office, request: Request, user=Depends(sta
         if key:
             if not isinstance(key, str) or body.archived is not None:
                 raise HTTPException(422, 'Проверьте данные сотрудника.')
-            saved = await edit(office, key, body, user, db)
+            if body.data is not None:
+                saved = await edit(office, key, body, user, db)
+            else:
+                # Attachment only. Do not round-trip or validate legacy sheet
+                # fields as edits, and do not invalidate a concurrent editor.
+                item, row, _ = await locked_employee(office, key, body, db)
+                if not item:
+                    db.add(RosterEdit(key=key, office=office, changes={}, archived=False,
+                                      baseline=fields(row), version=0, updated_by=user.id))
+                    await db.flush()
+                saved = {'key': key}
         else:
             saved = await create(office, body, user, db)
         # Same transaction as the roster edit. A failed upload cancels the entire change.

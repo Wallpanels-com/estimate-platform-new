@@ -12,13 +12,12 @@ from zipfile import ZipFile, ZIP_STORED, ZIP_DEFLATED
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import HTTPException
 from sqlalchemy import select
-from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.models.staff_ops import StaffFile
-from app.services.hr_documents import ID, is_document_reader
+from app.services.hr_documents import ID
 from app.services.hr_preview import get_section
-from app.services.page_access import can_view_hr_preview, is_access_manager, is_hr_recruiter
+from app.services.page_access import can_view_hr_preview, is_access_manager
 from app.services.staff_ops import roster_rows, saved_edits
 
 FILE_LIMIT = 25 * 1024 * 1024
@@ -26,8 +25,10 @@ BATCH_LIMIT = 100 * 1024 * 1024
 
 
 async def reader(user):
-    return can_view_hr_preview(user, 'documents') and await run_in_threadpool(
-        is_document_reader, user.id, is_access_manager(user) or is_hr_recruiter(user))
+    # Private personnel files require both pages. Corporate documents alone
+    # do not grant access to the personnel archive or external portal profiles.
+    return (can_view_hr_preview(user, 'employees') and can_view_hr_preview(user, 'documents')
+            and (getattr(user, '_portal_profile', None) is None or is_access_manager(user)))
 
 
 def configured():

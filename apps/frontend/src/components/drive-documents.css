@@ -163,3 +163,25 @@ dialog.hrp-drawer:has(.drive-view) {
 .drive-staff .drive-tools strong {
   min-width: 0;
 }
+
+.drive-staff .drive-tools,
+.drive-staff .roster-docs > div {
+  flex-wrap: wrap;
+}
+.drive-staff .roster-docs {
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  padding: 0;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.drive-staff .roster-docs > div {
+  color: var(--muted);
+}
+.drive-staff .roster-docs > div span {
+  min-width: 0;
+  flex: 1;
+}
+.drive-staff .roster-docs .roster-primary {
+  justify-self: start;
+}

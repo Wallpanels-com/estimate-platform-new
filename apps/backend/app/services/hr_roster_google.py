@@ -65,7 +65,7 @@ async def check_readiness(path):
     from app.core.database import AsyncSessionLocal
     from app.services.hr_preview import get_section
     from app.services.page_access import HR_PREVIEW_SECTIONS, can_use_hr_pilot, is_hr_recruiter
-    from app.services.staff_files import reader
+    from app.services.staff_files import reader, configured as uploads_configured
 
     def snapshot():
         return status(path, get_section(path, 'employees')['sources'], request_refresh=False)
@@ -76,15 +76,22 @@ async def check_readiness(path):
             async with AsyncSessionLocal() as db:
                 users = (await db.scalars(select(User).options(load_only(
                     User.id, User.email, User.studio_pilot, User.hr_recruiter, User.is_active, User.deleted_at, User.page_access
-                )).where(User.studio_pilot.is_(True), User.is_active.is_(True), User.deleted_at.is_(None)).limit(16))).all()
+                )).where(User.is_active.is_(True), User.deleted_at.is_(None)))).all()
+                hr_users = [u for u in users if can_use_hr_pilot(u)]
+                eligible = sum(can_view_hr_preview(u, 'employees') and can_view_hr_preview(u, 'documents')
+                               for u in hr_users)
+                permitted = sum([await reader(u) for u in hr_users]) if uploads_configured() else 0
+                logger.info('HR staff document access accounts=%d both_pages=%d uploads=%d',
+                            len(hr_users), eligible, permitted)
                 actor = next((u for u in users if is_hr_operator(u)), None)
                 recruiter = next((u for u in users if is_hr_recruiter(u)), None)
                 if recruiter:
-                    logger.info('Recruiter HR readiness pilot=%s matching_sections=%s files=%s roster_owner=%s',
+                    recruiter_files = await reader(recruiter)
+                    logger.info('Recruiter HR readiness pilot=%s matching_sections=%s files=%s roster_owner=%s uploads=%s',
                                 can_use_hr_pilot(recruiter),
                                 all(can_view_hr_preview(actor, s) == can_view_hr_preview(recruiter, s)
                                     for s in HR_PREVIEW_SECTIONS),
-                                await reader(recruiter), operator(recruiter))
+                                recruiter_files, operator(recruiter), recruiter_files and uploads_configured())
                 else:
                     logger.info('Recruiter HR readiness unavailable')
                 missing = [s for s in HR_PREVIEW_SECTIONS if not can_view_hr_preview(actor, s)]
@@ -92,8 +99,8 @@ async def check_readiness(path):
                 roster = operator(actor)
                 files = bool(actor and await reader(actor))
             sync = await run_in_threadpool(snapshot)
-            logger.info('HR readiness pilot=%s missing=%s roster=%s files=%s available=%s connected=%s fresh=%s last=%s reason=%s',
-                        pilot, ','.join(missing) or 'none', roster, files, sync['available'], sync['connected'],
+            logger.info('HR readiness pilot=%s missing=%s roster=%s files=%s uploads=%s available=%s connected=%s fresh=%s last=%s reason=%s',
+                        pilot, ','.join(missing) or 'none', roster, files, files and uploads_configured(), sync['available'], sync['connected'],
                         sync['fresh'], sync['last'], sync['reason'])
     except Exception as exc:
         logger.warning('HR readiness unavailable (%s)', type(exc).__name__)

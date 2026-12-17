@@ -9,7 +9,9 @@ import {
   FolderOpen,
   Link2,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { StaffFilePicker } from "./StaffFilePicker";
+import { useI18n } from "../lib/i18n";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hrQuery } from "../lib/hrQuery";
 import { safePreviewUrl, type PreviewRow } from "../lib/hrPreview";
 import { useAuth } from "../lib/auth";
@@ -223,6 +225,74 @@ export function DriveDocuments({ row }: { row: PreviewRow }) {
   );
 }
 
+function AttachFiles({
+  employee,
+  miami,
+}: {
+  employee: PreviewRow;
+  miami: boolean;
+}) {
+  const { user } = useAuth();
+  const client = useQueryClient();
+  const ru = useI18n().language === "ru";
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [saved, setSaved] = useState(false);
+  async function upload() {
+    if (!files.length || busy) return;
+    const form = new FormData();
+    form.append("key", String(employee.staff_key));
+    form.append(
+      "data",
+      JSON.stringify({
+        version: employee.staff_version,
+        stamp: employee.staff_stamp,
+      }),
+    );
+    files.forEach((file) => form.append("files", file));
+    setBusy(true);
+    setFailure("");
+    try {
+      await request(
+        `/staff-office/${miami ? "miami" : "main"}/documents`,
+        { method: "POST", body: form },
+        180000,
+      );
+      setFiles([]);
+      setSaved(true);
+      await client.invalidateQueries({
+        queryKey: ["hr-preview", user?.id, "documents"],
+      });
+    } catch (e) {
+      setFailure(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <StaffFilePicker
+        files={files}
+        setFiles={(next) => {
+          setSaved(false);
+          setFiles(next);
+        }}
+        setFailure={setFailure}
+        busy={busy}
+        save={upload}
+      />
+      {failure ? (
+        <p role="alert">{failure}</p>
+      ) : (
+        saved && (
+          <p role="status">{ru ? "Документы сохранены" : "Documents saved"}</p>
+        )
+      )}
+    </>
+  );
+}
+
 export function StaffDocuments({
   employee,
   miami,
@@ -235,6 +305,7 @@ export function StaffDocuments({
   const query = useQuery({
     ...hrQuery(user?.id, "documents", user?.hr_preview_sections, miami),
     enabled: allowed && !!employee.staff_key,
+    refetchOnMount: "always",
   });
   if (!allowed || !employee.staff_key) return null;
   if (query.isLoading) return <p role="status">Загрузка документов…</p>;
@@ -272,6 +343,13 @@ export function StaffDocuments({
         <h3>Документы</h3>
         {match && <FolderLink row={match} />}
       </div>
+      {query.data?.can_upload_files && (
+        <AttachFiles
+          key={"attach-" + String(employee.staff_key)}
+          employee={employee}
+          miami={miami}
+        />
+      )}
       {match ? (
         <DriveDocuments key={String(employee.staff_key)} row={match} />
       ) : (

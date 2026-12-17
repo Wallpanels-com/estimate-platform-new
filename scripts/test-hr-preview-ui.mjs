@@ -74,6 +74,8 @@ const source = {
 const people = Array.from({ length: 31 }, (_, i) => ({
   id: `person-${i}`,
   staff_key: `main-${i}`,
+  staff_version: 0,
+  staff_stamp: "original",
   name: `Person ${String(i).padStart(2, "0")}`,
   title: "Designer",
   department: i < 15 ? "Design" : "Sales",
@@ -263,6 +265,13 @@ globalThis.fetch = async (url, options = {}) => {
   if (options.method && options.method !== "GET") writes.push(options.method);
   reads.push({ url, user: globalThis.hrTestUser.id });
   const key = String(url).split("/").at(-1);
+  if (url === "/api/v1/staff-office/main/documents" && options.method === "POST") {
+    assert.deepEqual(JSON.parse(options.body.get("data")), {version: 0, stamp: "original"});
+    assert.equal(options.body.get("key"), "main-0");
+    assert.equal(options.body.get("files").name, "Attachment.pdf");
+    payloads.documents.rows[0].local_files = [{id: "upload", name: "Attachment.pdf"}];
+    return new Response(JSON.stringify({ key: "main-0" }));
+  }
   if (url === "/api/v1/staff-office/miami/usa1" && options.method === "PATCH") {
     const action = JSON.parse(options.body);
     assert.equal(action.stamp, "example");
@@ -787,6 +796,22 @@ try {
   assert.deepEqual(writes, ["PATCH", "PATCH", "POST"]);
   await click("Общий реестр");
   assert.ok(!document.querySelector("tbody").textContent.includes("New hire"));
+  globalThis.hrTestUser = { ...user, id: "regular-hr" };
+  payloads.documents.can_upload_files = true;
+  await render("employees");
+  await act(async () => document.querySelector(".hrp-row-button").click());
+  await settle();
+  const input = document.querySelector(".drive-staff input[type=file]");
+  assert.ok(input);
+  Object.defineProperty(input, "files", {value: [new window.File(["example"], "Attachment.pdf")]});
+  await act(async () => input.dispatchEvent(new Event("change", {bubbles: true})));
+  await click("Remove Attachment.pdf");
+  assert.equal(writes.length, 3);
+  await act(async () => input.dispatchEvent(new Event("change", {bubbles: true})));
+  await click("Save documents");
+  assert.equal(writes.length, 4);
+  assert.ok(document.querySelector(".drive-staff .drive-file[aria-label='Attachment.pdf']"));
+  assert.ok(document.querySelector("dialog").open);
   await act(async () => root.unmount());
   client.clear();
   console.log(

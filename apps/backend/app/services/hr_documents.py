@@ -44,16 +44,6 @@ def save_index(snapshot, folders, reader_id):
     return {'folders': len(clean), 'files': count}
 
 
-def is_document_reader(viewer_id, owner):
-    if owner:
-        return True
-    try:
-        index = json.loads(index_path().read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return False
-    return bool(viewer_id and str(viewer_id) == index.get('reader_id'))
-
-
 def attach_documents(payload, viewer_id, owner):
     try:
         index = json.loads(index_path().read_text(encoding='utf-8'))
