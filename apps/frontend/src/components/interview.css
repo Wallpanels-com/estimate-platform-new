@@ -996,3 +996,272 @@ dialog.modal.iv-dialog.iv-delete {
   color: #8a411e;
   font: 520 14px/1.5 var(--font-ui);
 }
+
+.iv-toolbar > .button {
+  border-radius: 30px;
+  margin-inline-start: auto;
+}
+.iv-toolbar .iv-consent {
+  margin-inline-start: auto;
+}
+.iv-template .iv-basics .iv-optional {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.iv-optional .iv-hint,
+.iv-footnote {
+  color: var(--muted);
+  font: 400 13px/1.4 var(--font-ui);
+}
+.iv-footnote {
+  margin-right: auto;
+}
+.iv-workbench {
+  display: grid;
+  grid-template-columns: minmax(174px, 23%) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+.iv-outline {
+  display: grid;
+  gap: 4px;
+  position: sticky;
+  top: 0;
+  min-width: 0;
+}
+.iv-outline button {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  align-items: center;
+  background: transparent;
+  color: #57504a;
+  border: 0;
+  text-align: left;
+  font: 510 14px/1.35 var(--font-ui);
+  border-radius: 11px;
+  min-width: 0;
+  cursor: pointer;
+  transition:
+    color 0.14s,
+    background-color 0.14s;
+}
+.iv-outline button span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.iv-outline button :is(svg, small) {
+  flex: none;
+}
+.iv-outline small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.iv-outline button:hover:enabled {
+  background: #faf6f2;
+}
+.iv-outline button[aria-current="step"] {
+  color: #873d15;
+  background: #fcecdc;
+}
+.iv-outline .iv-new-block {
+  margin-top: 6px;
+  color: var(--ink);
+  font-weight: 580;
+}
+.iv-outline button:disabled {
+  cursor: default;
+  opacity: 0.64;
+}
+.iv-template .iv-workbench .iv-prompt {
+  padding: 0;
+  background: transparent;
+  gap: 14px;
+  min-width: 0;
+}
+.iv-workbench .iv-prompt > .iv-line {
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.iv-workbench .iv-shift {
+  display: flex;
+}
+.iv-workbench .iv-line .button {
+  padding: 7px;
+  min-width: 32px;
+}
+.iv-workbench .iv-segments {
+  padding: 3px;
+}
+.iv-workbench .iv-segments button {
+  padding: 6px 11px;
+  font-size: 13px;
+}
+.iv-workbench .iv-prompt > input {
+  font-weight: 530;
+}
+.iv-workbench .iv-prompt textarea {
+  line-height: 1.5;
+}
+.iv-workbench .iv-actions .button {
+  border-radius: 24px;
+}
+.iv-workbench .iv-review {
+  margin: 0;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+.iv-correct {
+  display: grid;
+  gap: 10px;
+}
+.iv-correct label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.iv-correct label button {
+  border: none;
+  background: none;
+  padding: 8px 0;
+  cursor: pointer;
+  font: 500 13px var(--font-ui);
+  color: #924017;
+}
+.iv-workbench .iv-analysis .iv-actions .button {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.iv-workbench .iv-analysis-tabs {
+  gap: 10px;
+}
+.iv-script {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 400;
+}
+.iv-portal:has(.iv-stage) {
+  max-width: 1080px;
+}
+.iv-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 3vw, 36px);
+}
+.iv-text {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.iv-text :is(h1, h2, p) {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.iv-text p {
+  line-height: 1.6;
+}
+.iv-response .iv-text {
+  grid-column: 2;
+  grid-row: 1;
+}
+.iv-question-copy {
+  overflow: auto;
+  max-height: 46dvh;
+  padding-right: 8px;
+}
+.iv-question-copy p {
+  margin-top: 16px;
+}
+.iv-text progress {
+  width: 100%;
+  height: 5px;
+  accent-color: #b85627;
+}
+.iv-stage .iv-actions .button,
+.iv-pilot article > .button {
+  border-radius: 24px;
+}
+.iv-pilot article > .button {
+  justify-self: start;
+}
+.iv-stage .iv-video {
+  margin: 0;
+  display: block;
+}
+.iv-stage .iv-recorder .iv-video[hidden] {
+  display: none;
+}
+.iv-device-select {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+@media (max-width: 940px) {
+  .iv-workbench .iv-review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 740px) {
+  .iv-workbench,
+  .iv-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .iv-response .iv-text {
+    grid-column: 1;
+  }
+  .iv-question-copy {
+    max-height: 31dvh;
+  }
+  .iv-workbench {
+    padding-top: 12px;
+  }
+  .iv-outline {
+    display: flex;
+    overflow: auto;
+    position: static;
+  }
+  .iv-outline button {
+    flex: none;
+    max-width: 70%;
+    padding: 10px;
+  }
+  .iv-outline .iv-new-block {
+    margin: 0;
+  }
+  .iv-workbench .iv-line .iv-segments {
+    order: 3;
+  }
+  .iv-footnote {
+    display: none;
+  }
+  .iv-template .iv-recorder .iv-actions .button {
+    white-space: normal;
+  }
+}
+.iv-preparation {
+  margin: 12px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #924017;
+}
+@media (max-width: 480px) {
+  .iv-workbench .iv-prompt > .iv-actions {
+    gap: 4px;
+  }
+  .iv-workbench .iv-prompt > .iv-actions .button {
+    padding-inline: 8px;
+    gap: 5px;
+    font-size: 13px;
+  }
+}

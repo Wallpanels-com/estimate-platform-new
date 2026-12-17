@@ -9,6 +9,10 @@ import {
   Eye,
   Pencil,
   Plus,
+  ArrowUp,
+  ArrowDown,
+  Hand,
+  MessageCircle,
   Send,
   Trash2,
   Video,
@@ -157,20 +161,10 @@ export default function VideoInterviews() {
     <div className="hrp-workspace iv-library">
       <header className="hrp-header">
         <h1>{ru ? "Видеоинтервью" : "Video interviews"}</h1>
-        <Button
-          variant="primary"
-          disabled={!jobs.data?.some((j) => !j.archived)}
-          onClick={() =>
-            edit(newTemplate(jobs.data!.find((j) => !j.archived)!.id))
-          }
-        >
-          <Plus size={17} />
-          {ru ? "Создать интервью" : "Create interview"}
-        </Button>
       </header>
       <WorkspaceTabs />
       <div className="iv-panel">
-        <div className="iv-line">
+        <div className="iv-line iv-toolbar">
           <div className="iv-segments">
             <button
               type="button"
@@ -207,6 +201,16 @@ export default function VideoInterviews() {
               {ru ? "Ждут просмотра" : "To review"}
             </label>
           )}
+          <Button
+            variant="primary"
+            disabled={!jobs.data?.some((j) => !j.archived)}
+            onClick={() =>
+              edit(newTemplate(jobs.data!.find((j) => !j.archived)!.id))
+            }
+          >
+            <Plus size={17} />
+            {ru ? "Создать интервью" : "Create interview"}
+          </Button>
         </div>
         {jobs.isError || library.isError ? (
           <ErrorNotice
@@ -280,7 +284,10 @@ export default function VideoInterviews() {
                   </div>
                   <dl>
                     {[
-                      [ru ? "Вопросов" : "Questions", t.prompts.length],
+                      [
+                        ru ? "Вопросов" : "Questions",
+                        t.prompts.filter((p) => p.kind !== "welcome").length,
+                      ],
                       [ru ? "Отправлено" : "Sent", t.sent],
                       [ru ? "Завершено" : "Completed", t.completed],
                     ].map(([l, n]) => (
@@ -485,7 +492,9 @@ async function storeTemplate(
       remove_clips,
       transcribe: prompts.some((p) => "file" in p && !!p.file),
       active: draft ? false : item.active,
-      prompts: prompts.map(({ text, clip, seconds }) => ({
+      prompts: prompts.map(({ text, clip, seconds, kind, name }) => ({
+        kind,
+        name,
         text,
         clip,
         seconds,
@@ -526,6 +535,15 @@ function DeleteDialog({
   const ru = useI18n().language === "ru";
   const { template, index } = target;
   const all = index === undefined || template.prompts.length === 1;
+  const block = index === undefined ? undefined : template.prompts[index];
+  const empty =
+    block &&
+    !block.text.trim() &&
+    (block.kind === "welcome" || !block.name?.trim());
+  const pause =
+    !!empty &&
+    block.kind !== "welcome" &&
+    !template.prompts.some((p, i) => i !== index && p.kind !== "welcome");
   const client = useQueryClient(),
     notice = useNotice();
   const [busy, setBusy] = useState(false);
@@ -540,9 +558,13 @@ function DeleteDialog({
         );
       else
         await storeTemplate(
-          template,
-          template.prompts.map((p, i) =>
-            i === index ? { ...p, clip: null, seconds: 0 } : p,
+          pause ? { ...template, active: false } : template,
+          template.prompts.flatMap((p, i) =>
+            i !== index
+              ? [p]
+              : empty && !pause
+                ? []
+                : [{ ...p, clip: null, seconds: 0 }],
           ),
           !!template.draft,
           [template.prompts[index].clip!],
@@ -602,9 +624,17 @@ function DeleteDialog({
             ? ru
               ? "Интервью и все его видеовопросы исчезнут из библиотеки и записей у всей команды."
               : "The interview and its question videos will be deleted from the library and recordings for everyone."
-            : ru
-              ? "Этот ролик будет удалён у всей команды. Текст вопроса и остальные записи сохранятся."
-              : "This recording will be removed for everyone. Question text and other recordings will remain."}
+            : pause
+              ? ru
+                ? "Запись будет удалена у всей команды. Интервью станет неактивным, пока вы не добавите вопрос и не включите его в настройках."
+                : "This recording will be deleted for everyone. Add a question and reactivate the interview in settings before inviting candidates."
+              : empty
+                ? ru
+                  ? "Запись и пустой блок будут удалены у всей команды. Остальные блоки сохранятся."
+                  : "The recording and empty block will be removed for everyone. Other blocks will remain."
+                : ru
+                  ? "Этот ролик будет удалён у всей команды. Текст вопроса и остальные записи сохранятся."
+                  : "This recording will be removed for everyone. Question text and other recordings will remain."}
         </p>
         {!template.draft && (
           <p>
@@ -677,7 +707,7 @@ function Recordings({
               </button>
               <div>
                 <strong>
-                  {p.text || (ru ? "Вопрос " : "Question ") + (index + 1)}
+                  {p.name || p.text || (ru ? "Блок " : "Block ") + (index + 1)}
                 </strong>
                 <div className="iv-take-meta">
                   <span>{t.title || (ru ? "Без названия" : "Untitled")}</span>
@@ -751,7 +781,11 @@ function Editor({
   );
   const [busy, saveBusy] = useState(false);
   const [recording, record] = useState<string>();
-  const [preview, show] = useState<string>();
+  const [preview, show] = useState<string | undefined>(() =>
+    focusClip ? prompts.find((p) => p.clip === focusClip)?.key : undefined,
+  );
+  const [correcting, setCorrecting] = useState(false);
+  const locked = !!recording || correcting;
   const [dirty, mark] = useState(false);
   const [error, fail] = useState("");
   const [deleting, ask] = useState<Deletion>();
@@ -779,33 +813,43 @@ function Editor({
     }
   }, [latest, item, busy]);
   const formRef = useRef<HTMLDivElement>(null);
+  const [step, go] = useState(() =>
+    Math.max(
+      0,
+      value.prompts.findIndex((p) => !!focusClip && p.clip === focusClip),
+    ),
+  );
+  const t = (a: string, b: string) => (ru ? a : b);
+  const welcome = prompts[0].kind === "welcome";
+  const questionCount = prompts.length - Number(welcome);
+  const label = (i: number) =>
+    prompts[i].kind === "welcome"
+      ? t("Приветствие", "Welcome")
+      : t("Блок ", "Block ") + (i + 1);
+  const blank = prompts.findIndex(
+    (p) =>
+      !p.text.trim() &&
+      !p.clip &&
+      !p.file &&
+      !(p.kind !== "welcome" && p.name?.trim()),
+  );
+  function move(to: number) {
+    const next = [...prompts];
+    [next[step], next[to]] = [next[to], next[step]];
+    update(next);
+    go(to);
+    mark(true);
+  }
+  function add() {
+    update([...prompts, { text: "", seconds: 0, key: crypto.randomUUID() }]);
+    go(prompts.length);
+    mark(true);
+  }
   useLayoutEffect(() => {
-    if (!focusClip) return;
-    const index = value.prompts.findIndex((p) => p.clip === focusClip);
-    const row =
-      formRef.current?.querySelectorAll<HTMLElement>(".iv-prompt")[index];
-    row?.querySelector("textarea")?.focus({ preventScroll: true });
-    row?.scrollIntoView({ block: "center" });
-  }, [focusClip, value]);
-  const previousCount = useRef(prompts.length);
-  const activeCamera = useRef<string>();
-  useLayoutEffect(() => {
-    const list = formRef.current?.querySelectorAll<HTMLElement>(".iv-prompt");
-    if (!list) return;
-    if (prompts.length > previousCount.current) {
-      const last = list[list.length - 1];
-      last?.querySelector("textarea")?.focus({ preventScroll: true });
-      last?.scrollIntoView({ block: "nearest" });
-    } else if (!recording && activeCamera.current) {
-      const index = prompts.findIndex((p) => p.key === activeCamera.current);
-      list[index]
-        ?.querySelector<HTMLButtonElement>(".iv-actions button")
-        ?.focus({ preventScroll: true });
-      list[index]?.scrollIntoView({ block: "nearest" });
-    }
-    previousCount.current = prompts.length;
-    activeCamera.current = recording;
-  }, [prompts.length, recording]);
+    formRef.current
+      ?.querySelector<HTMLElement>(".iv-outline [aria-current]")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [step]);
   useLayoutEffect(() => {
     if (error)
       formRef.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
@@ -813,7 +857,7 @@ function Editor({
   function exit() {
     if (
       !busy &&
-      (!(dirty || recording) ||
+      (!(dirty || locked) ||
         window.confirm(
           ru ? "Закрыть без сохранения?" : "Discard unsaved changes?",
         ))
@@ -821,20 +865,39 @@ function Editor({
       close();
   }
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !correcting) return;
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
       e.returnValue = "";
     }
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, correcting]);
   function change(key: string, patch: Partial<EditPrompt>) {
     mark(true);
     update((prev) => prev.map((p) => (p.key === key ? { ...p, ...patch } : p)));
   }
   async function save() {
-    if (busy || recording) return;
+    if (busy || locked) return;
+    if (!questionCount) {
+      fail(
+        t(
+          "Добавьте блок с вопросом для кандидата.",
+          "Add a question for the candidate.",
+        ),
+      );
+      return;
+    }
+    if (blank !== -1) {
+      go(blank);
+      fail(
+        t(
+          "Добавьте видео или текст в блок.",
+          "Add a video or text to the block.",
+        ),
+      );
+      return;
+    }
     saveBusy(true);
     fail("");
     try {
@@ -860,7 +923,7 @@ function Editor({
             ? "Изменить интервью"
             : "Edit interview"
           : ru
-            ? "Новое интервью"
+            ? "Создать интервью"
             : "Create interview"
       }
       onClose={exit}
@@ -871,9 +934,10 @@ function Editor({
         onChange={() => mark(true)}
       >
         <fieldset disabled={busy}>
-          <div className="iv-fields">
-            <label>
-              {ru ? "Название" : "Title"}
+          <div className="iv-fields iv-basics">
+            <label className="iv-optional">
+              {t("Название", "Title")}{" "}
+              <span className="iv-hint">{t("Необязательно", "Optional")}</span>
               <input
                 value={item.title}
                 maxLength={120}
@@ -966,238 +1030,347 @@ function Editor({
               }}
             />
           )}
-          {item.draft && (
-            <p className="iv-muted">
-              {ru
-                ? "Видео уже в «Записях». Чтобы открыть интервью для приглашений, заполните название и вопросы, затем нажмите «Сохранить»."
-                : "Video saved in Recordings. Add the title and questions, then save the interview to enable invitations."}
-            </p>
-          )}
-          {prompts.map(({ text, clip, key, file }, i) => (
-            <div className="iv-prompt" key={key}>
-              <div className="iv-line">
-                <strong>
-                  {ru ? "Вопрос" : "Question"} {i + 1}
-                </strong>
-                {prompts.length > 1 && (
-                  <Button
-                    variant="ghost"
-                    aria-label={ru ? "Удалить вопрос" : "Remove question"}
-                    disabled={!!recording}
+          <div className="iv-workbench">
+            <nav
+              className="iv-outline"
+              aria-label={t("Блоки интервью", "Interview blocks")}
+            >
+              {prompts.map((p, i) => {
+                const Icon = p.kind === "welcome" ? Hand : MessageCircle;
+                return (
+                  <button
+                    type="button"
+                    key={p.key}
+                    aria-current={i === step ? "step" : undefined}
+                    disabled={locked}
                     onClick={() => {
-                      if (clip) {
-                        if (
-                          !window.confirm(
-                            ru
-                              ? "При сохранении вопрос и видео будут удалены для всех. В выданных приглашениях останется только текст этого вопроса. Продолжить?"
-                              : "Saving removes this question and video for everyone. Existing invitations will keep the text of this question only. Continue?",
-                          )
-                        )
-                          return;
-                        setRemoved([...removed, clip]);
-                      }
-                      mark(true);
-                      update(prompts.filter((p) => p.key !== key));
+                      go(i);
+                      fail("");
+                      show(p.clip || p.file ? p.key : undefined);
                     }}
                   >
-                    <X size={16} />
-                  </Button>
-                )}
-              </div>
-              <textarea
-                aria-label={(ru ? "Вопрос " : "Question ") + (i + 1)}
-                maxLength={500}
-                rows={2}
-                placeholder={
-                  ru
-                    ? "Текст вопроса для кандидата"
-                    : "Question text for the candidate"
-                }
-                value={text}
-                onChange={(e) => change(key, { text: e.target.value })}
-              />
-              {recording === key ? (
-                <VideoRecorder
-                  staff
-                  deferred={!!item.revision && !item.draft}
-                  onClose={() => record(undefined)}
-                  save={async (file, seconds) => {
-                    if (!item.revision || item.draft) {
-                      saveBusy(true);
-                      try {
-                        const next = prompts.map((p) =>
-                          p.key === key
-                            ? { ...p, file, seconds, clip: null }
-                            : p,
-                        );
-                        const draft = await storeTemplate(
-                          item,
-                          next,
-                          true,
-                          removed,
-                        );
-                        setRemoved([]);
-                        publishUpdate();
-                        set({
-                          ...item,
-                          id: draft.id,
-                          revision: draft.revision,
-                          draft: true,
-                          prompts: draft.prompts,
-                        });
-                        update(
-                          draft.prompts.map((p, index) => ({
-                            ...p,
-                            key: next[index].key,
-                          })),
-                        );
-                        mark(false);
-                        await client.invalidateQueries({
-                          queryKey: ["video-library"],
-                        });
-                        notice(
-                          ru
-                            ? "Видео добавлено в «Записи»"
-                            : "Added to Recordings",
-                        );
-                      } catch (err) {
-                        throw new Error(errorMessage(err));
-                      } finally {
-                        saveBusy(false);
-                      }
-                    } else {
-                      change(key, { file, seconds, clip: null });
-                    }
-                    record(undefined);
-                    show(key);
-                  }}
-                />
-              ) : (
-                <div className="iv-actions">
-                  <Button
-                    variant={file || clip ? "secondary" : "primary"}
-                    disabled={!!recording}
-                    onClick={() => {
-                      show(undefined);
-                      record(key);
-                    }}
-                  >
-                    <Video size={16} />
-                    {file || clip
-                      ? ru
-                        ? "Перезаписать"
-                        : "Retake"
-                      : ru
-                        ? "Записать видео"
-                        : "Record video"}
-                  </Button>
-                  {!(file || clip) && (
-                    <span className="iv-muted">
-                      {ru ? "До 2 минут" : "Up to 2 minutes"}
-                    </span>
-                  )}
-                  {(file || clip) && (
-                    <>
-                      <Button
-                        disabled={!!recording}
-                        aria-expanded={preview === key}
-                        onClick={() => show(preview === key ? undefined : key)}
-                      >
-                        <Eye size={16} />
-                        {preview === key
-                          ? ru
-                            ? "Свернуть"
-                            : "Hide"
-                          : ru
-                            ? "Посмотреть"
-                            : "Watch"}
-                      </Button>
+                    <Icon size={16} />
+                    <span>{p.name?.trim() || label(i)}</span>
+                    {p.clip || p.file ? (
+                      <small>{duration(p.seconds)}</small>
+                    ) : null}
+                  </button>
+                );
+              })}
+              {prompts.length < 8 && (
+                <button
+                  type="button"
+                  className="iv-new-block"
+                  onClick={add}
+                  disabled={locked}
+                >
+                  <Plus size={16} />
+                  {t("Добавить блок", "Add block")}
+                </button>
+              )}
+            </nav>
+            {prompts.map(({ text, clip, key, file, name, kind }, i) =>
+              i !== step ? null : (
+                <div className="iv-prompt" key={key}>
+                  <div className="iv-line">
+                    <strong>
+                      {t("Блок ", "Block ")}
+                      {i + 1}
+                    </strong>
+                    {i === 0 && (
+                      <div className="iv-segments">
+                        {(["question", "welcome"] as const).map((v) => (
+                          <button
+                            type="button"
+                            key={v}
+                            aria-pressed={(kind || "question") === v}
+                            disabled={locked}
+                            onClick={() => {
+                              change(key, { kind: v });
+                              fail("");
+                            }}
+                          >
+                            {v === "welcome"
+                              ? t("Приветствие", "Welcome")
+                              : t("Вопрос", "Question")}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {prompts.length > 1 && (
+                      <div className="iv-shift">
+                        <Button
+                          variant="ghost"
+                          aria-label={t("Выше", "Move up")}
+                          disabled={locked || i <= Number(welcome)}
+                          onClick={() => move(i - 1)}
+                        >
+                          <ArrowUp size={16} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          aria-label={t("Ниже", "Move down")}
+                          disabled={
+                            locked ||
+                            i === prompts.length - 1 ||
+                            kind === "welcome"
+                          }
+                          onClick={() => move(i + 1)}
+                        >
+                          <ArrowDown size={16} />
+                        </Button>
+                      </div>
+                    )}
+                    {prompts.length > 1 && (
                       <Button
                         variant="ghost"
-                        aria-label={ru ? "Убрать запись" : "Remove recording"}
-                        disabled={!!recording}
+                        aria-label={t("Удалить блок", "Remove block")}
+                        disabled={locked}
                         onClick={() => {
                           if (clip) {
                             if (
-                              dirty &&
                               !window.confirm(
                                 ru
-                                  ? "Закрыть без сохранения изменений и перейти к удалению записи?"
-                                  : "Discard unsaved changes and proceed to deletion?",
+                                  ? "При сохранении вопрос и видео будут удалены для всех. В выданных приглашениях останется только текст этого вопроса. Продолжить?"
+                                  : "Saving removes this question and video for everyone. Existing invitations will keep the text of this question only. Continue?",
                               )
                             )
                               return;
-                            ask({
-                              template: item,
-                              index: item.prompts.findIndex(
-                                (p) => p.clip === clip,
-                              ),
-                            });
-                            return;
+                            setRemoved([...removed, clip]);
                           }
-                          change(key, {
-                            file: undefined,
-                            clip: null,
-                            seconds: 0,
-                          });
+                          mark(true);
+                          go(Math.max(0, i - 1));
+                          update(prompts.filter((p) => p.key !== key));
                         }}
                       >
-                        <Trash2 size={16} />
+                        <X size={16} />
                       </Button>
-                    </>
+                    )}
+                  </div>
+                  {kind === "welcome" && (
+                    <p className="iv-muted">
+                      {t(
+                        "Кандидат увидит приветствие до вопросов. Отвечать на него не нужно.",
+                        "Shown before the questions. No answer required.",
+                      )}
+                    </p>
                   )}
-                </div>
-              )}
-              {file && (
-                <p className="iv-pending-save" role="status">
-                  {ru
-                    ? "Нажмите «Сохранить», чтобы заменить запись и запустить расшифровку."
-                    : "Select Save to replace the recording and start transcription."}
-                </p>
-              )}
-              {preview === key &&
-                (file ? (
-                  <LocalPreview file={file} />
-                ) : clip ? (
-                  <Recording
-                    path={libraryPath + "/questions/" + clip}
-                    key={clip}
-                    clip={clip}
+                  <input
+                    aria-label={t("Название блока", "Block title")}
+                    placeholder={t("Название блока", "Block title")}
+                    maxLength={120}
+                    value={name || ""}
+                    onChange={(e) => change(key, { name: e.target.value })}
                   />
-                ) : null)}
-            </div>
-          ))}
-          {prompts.length < 8 && (
-            <Button
-              disabled={!!recording}
-              onClick={() => {
-                mark(true);
-                update([
-                  ...prompts,
-                  { text: "", seconds: 0, key: crypto.randomUUID() },
-                ]);
-              }}
-            >
-              <Plus size={16} />
-              {ru ? "Добавить вопрос" : "Add question"}
-            </Button>
-          )}
+                  <textarea
+                    aria-label={t("Текст блока ", "Block text ") + (i + 1)}
+                    maxLength={5000}
+                    rows={3}
+                    placeholder={
+                      kind === "welcome"
+                        ? t("Текст приветствия", "Welcome message")
+                        : t(
+                            "Вопрос или описание ситуации",
+                            "Question or scenario",
+                          )
+                    }
+                    value={text}
+                    onChange={(e) => {
+                      fail("");
+                      change(key, { text: e.target.value });
+                    }}
+                  />
+                  {recording === key ? (
+                    <VideoRecorder
+                      staff
+                      deferred={!!item.revision && !item.draft}
+                      onClose={() => record(undefined)}
+                      save={async (file, seconds) => {
+                        if (!item.revision || item.draft) {
+                          saveBusy(true);
+                          try {
+                            const next = prompts.map((p) =>
+                              p.key === key
+                                ? { ...p, file, seconds, clip: null }
+                                : p,
+                            );
+                            const draft = await storeTemplate(
+                              item,
+                              next,
+                              true,
+                              removed,
+                            );
+                            setRemoved([]);
+                            publishUpdate();
+                            set({
+                              ...item,
+                              id: draft.id,
+                              revision: draft.revision,
+                              draft: true,
+                              prompts: draft.prompts,
+                            });
+                            update(
+                              draft.prompts.map((p, index) => ({
+                                ...p,
+                                key: next[index].key,
+                              })),
+                            );
+                            mark(false);
+                            await client.invalidateQueries({
+                              queryKey: ["video-library"],
+                            });
+                            notice(
+                              ru
+                                ? "Видео добавлено в «Записи»"
+                                : "Added to Recordings",
+                            );
+                          } catch (err) {
+                            throw new Error(errorMessage(err));
+                          } finally {
+                            saveBusy(false);
+                          }
+                        } else {
+                          change(key, { file, seconds, clip: null });
+                        }
+                        record(undefined);
+                        show(key);
+                      }}
+                    />
+                  ) : (
+                    <div className="iv-actions">
+                      <Button
+                        variant={file || clip ? "secondary" : "primary"}
+                        disabled={locked}
+                        onClick={() => {
+                          show(undefined);
+                          record(key);
+                        }}
+                      >
+                        <Video size={16} />
+                        {file || clip
+                          ? ru
+                            ? "Перезаписать"
+                            : "Retake"
+                          : ru
+                            ? "Записать видео"
+                            : "Record video"}
+                      </Button>
+                      {!(file || clip) && (
+                        <span className="iv-muted">
+                          {ru ? "До 3 минут" : "Up to 3 minutes"}
+                        </span>
+                      )}
+                      {(file || clip) && (
+                        <>
+                          <Button
+                            disabled={locked}
+                            aria-expanded={preview === key}
+                            onClick={() =>
+                              show(preview === key ? undefined : key)
+                            }
+                          >
+                            <Eye size={16} />
+                            {preview === key
+                              ? ru
+                                ? "Свернуть"
+                                : "Hide"
+                              : ru
+                                ? "Посмотреть"
+                                : "Watch"}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            aria-label={
+                              ru ? "Убрать запись" : "Remove recording"
+                            }
+                            disabled={locked}
+                            onClick={() => {
+                              if (clip) {
+                                if (
+                                  dirty &&
+                                  !window.confirm(
+                                    ru
+                                      ? "Закрыть без сохранения изменений и перейти к удалению записи?"
+                                      : "Discard unsaved changes and proceed to deletion?",
+                                  )
+                                )
+                                  return;
+                                ask({
+                                  template: item,
+                                  index: item.prompts.findIndex(
+                                    (p) => p.clip === clip,
+                                  ),
+                                });
+                                return;
+                              }
+                              change(key, {
+                                file: undefined,
+                                clip: null,
+                                seconds: 0,
+                              });
+                            }}
+                          >
+                            <Trash2 size={16} />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {file && (
+                    <p className="iv-pending-save" role="status">
+                      {ru
+                        ? "Нажмите «Сохранить», чтобы заменить запись и запустить расшифровку."
+                        : "Select Save to replace the recording and start transcription."}
+                    </p>
+                  )}
+                  {preview === key &&
+                    (file ? (
+                      <LocalPreview file={file} />
+                    ) : clip ? (
+                      <Recording
+                        path={libraryPath + "/questions/" + clip}
+                        key={clip}
+                        onEditing={setCorrecting}
+                        useText={(next) => {
+                          if (
+                            !text.trim() ||
+                            window.confirm(
+                              t(
+                                "Заменить текст блока расшифровкой?",
+                                "Replace block text with this transcript?",
+                              ),
+                            )
+                          )
+                            change(key, { text: next });
+                        }}
+                        clip={clip}
+                      />
+                    ) : null)}
+                </div>
+              ),
+            )}
+          </div>
         </fieldset>
         {error && <ErrorNotice>{error}</ErrorNotice>}
       </div>
       <footer className="modal-footer">
+        <span className="iv-footnote">
+          {correcting ? (
+            t("Сохраните текст расшифровки", "Save the transcript first")
+          ) : (
+            <>
+              {item.draft ? t("Видео в записях · ", "Video saved · ") : ""}
+              {t("Вопросов", "Questions")} · {questionCount}
+            </>
+          )}
+        </span>
         <Button onClick={exit} disabled={busy}>
           {ru ? "Отмена" : "Cancel"}
         </Button>
         <Button
           variant="primary"
           busy={busy}
-          disabled={
-            !!recording ||
-            stale ||
-            !item.title.trim() ||
-            prompts.some((p) => !p.text.trim())
-          }
+          disabled={locked || stale}
           onClick={() => void save()}
         >
           {ru ? "Сохранить" : "Save"}

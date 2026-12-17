@@ -1,17 +1,25 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Camera, Circle, RotateCcw, Send, Square } from "lucide-react";
+import Select from "./Select";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice } from "./ui";
 
-const limit = 120;
+const limit = 180;
+export type Devices = { videoinput?: string; audioinput?: string };
 
 export function VideoRecorder({
   save,
+  prompt,
+  onTest,
+  devices,
   canPreview = true,
   staff = false,
   deferred = false,
   onClose,
 }: {
+  prompt?: React.ReactNode;
+  devices?: Devices;
+  onTest?: (devices: Devices) => void;
   save: (blob: Blob, seconds: number) => Promise<void>;
   canPreview?: boolean;
   staff?: boolean;
@@ -29,6 +37,23 @@ export function VideoRecorder({
     | "review"
     | "upload"
   >("idle");
+  const [prep, setPrep] = useState<number | null>(null);
+  useEffect(() => {
+    if (!prep || phase !== "idle") return;
+    const timer = window.setTimeout(() => setPrep(prep - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [prep, phase]);
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  const [selected, select] = useState<Devices>(devices || {});
+  const [countdown, count] = useState(0);
+  useEffect(() => {
+    if (!countdown) return;
+    const timer = window.setTimeout(() => {
+      if (countdown === 1) record();
+      count(countdown - 1);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
   const [time, setTime] = useState(0);
   const [error, setError] = useState("");
   const video = useRef<HTMLVideoElement>(null);
@@ -119,7 +144,8 @@ export function VideoRecorder({
     }, 250);
     return () => clearInterval(timer);
   }, [phase]);
-  async function preview() {
+  async function preview(next: Devices = selected) {
+    release();
     setError("");
     setTime(0);
     setPhase("waiting");
@@ -128,11 +154,14 @@ export function VideoRecorder({
         throw Error();
       const access = await navigator.mediaDevices.getUserMedia({
         video: {
+          deviceId: next.videoinput ? { ideal: next.videoinput } : undefined,
           width: { ideal: 960 },
           height: { ideal: 540 },
           facingMode: "user",
         },
-        audio: true,
+        audio: next.audioinput
+          ? { deviceId: { ideal: next.audioinput } }
+          : true,
       });
       if (!mounted.current || !video.current) {
         access.getTracks().forEach((t) => t.stop());
@@ -143,6 +172,16 @@ export function VideoRecorder({
       video.current.srcObject = access;
       await video.current.play();
       if (!mounted.current || stream.current !== access) return;
+      if (onTest) {
+        select({
+          videoinput: access.getVideoTracks()[0]?.getSettings().deviceId,
+          audioinput: access.getAudioTracks()[0]?.getSettings().deviceId,
+        });
+        void navigator.mediaDevices
+          .enumerateDevices?.()
+          .then(setInputs)
+          .catch(() => {});
+      }
       setClip(undefined);
       setPhase("preview");
     } catch {
@@ -214,7 +253,7 @@ export function VideoRecorder({
           return;
         }
         duration.current = Math.min(
-          120,
+          limit,
           Math.max(1, Math.round((Date.now() - start.current) / 1000)),
         );
         setClip(blob);
@@ -253,6 +292,26 @@ export function VideoRecorder({
   const remaining = limit - time;
   return (
     <div className="iv-recorder">
+      {phase === "idle" && prompt && (
+        <div
+          onEndedCapture={() => setPrep(60)}
+          onPlayCapture={() => setPrep(null)}
+        >
+          {prompt}
+          {prep !== null && (
+            <p className="iv-preparation">
+              {prep
+                ? (ru ? "Подготовка · " : "Preparation · ") +
+                  Math.floor(prep / 60) +
+                  ":" +
+                  String(prep % 60).padStart(2, "0")
+                : ru
+                  ? "Можно отвечать, когда будете готовы"
+                  : "Answer when you’re ready"}
+            </p>
+          )}
+        </div>
+      )}
       <video
         className="iv-video iv-camera"
         aria-label={ru ? "Предпросмотр камеры" : "Camera preview"}
@@ -278,11 +337,11 @@ export function VideoRecorder({
             : "Recording ready to send."}
         </p>
       )}
-      {phase === "idle" && !staff && (
+      {phase === "idle" && !staff && !onTest && (
         <p className="iv-muted">
           {ru
-            ? "До 2 минут на ответ. Отправленные ответы сохраняются, черновик остаётся здесь до закрытия страницы."
-            : "Up to 2 minutes per answer. Submitted answers are saved. Closing this page discards unsent recordings."}
+            ? "До 3 минут на ответ. Отправленные ответы сохраняются, черновик остаётся здесь до закрытия страницы."
+            : "Up to 3 minutes per answer. Submitted answers are saved. Closing this page discards unsent recordings."}
         </p>
       )}
       {phase === "preview" && (
@@ -290,6 +349,39 @@ export function VideoRecorder({
           {ru ? "Скажите пару слов" : "Test your microphone"}
           <meter ref={meter} min={0} max={100} value={0} />
         </label>
+      )}
+      {onTest && phase === "preview" && (
+        <div className="iv-device-select">
+          {(["videoinput", "audioinput"] as const).map((kind) => {
+            const options = inputs.filter((d) => d.kind === kind && d.deviceId);
+            const title =
+              kind === "videoinput"
+                ? ru
+                  ? "Камера"
+                  : "Camera"
+                : ru
+                  ? "Микрофон"
+                  : "Microphone";
+            return (
+              options.length > 1 && (
+                <Select
+                  key={kind}
+                  aria-label={title}
+                  value={selected[kind] || ""}
+                  onChange={(e) =>
+                    void preview({ ...selected, [kind]: e.target.value })
+                  }
+                >
+                  {options.map((d, i) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label || title + " " + (i + 1)}
+                    </option>
+                  ))}
+                </Select>
+              )
+            );
+          })}
+        </div>
       )}
       {staff && review && (
         <p className="iv-muted iv-transcription-note">
@@ -311,11 +403,37 @@ export function VideoRecorder({
             onClick={() => void preview()}
           >
             <Camera size={17} />
-            {ru ? "Проверить камеру и микрофон" : "Check camera & microphone"}
+            {devices
+              ? ru
+                ? "Ответить"
+                : "Answer now"
+              : ru
+                ? "Проверить камеру и микрофон"
+                : "Check camera & microphone"}
           </Button>
+        ) : phase === "preview" && onTest ? (
+          <Button
+            variant="primary"
+            onClick={() => {
+              release();
+              onTest(selected);
+            }}
+          >
+            {ru ? "Перейти к вопросам" : "Continue to questions"}
+          </Button>
+        ) : countdown ? (
+          <>
+            <strong role="status">
+              {ru ? "До записи" : "Recording in"} · {countdown}
+            </strong>
+            <Button onClick={() => count(0)}>{ru ? "Отмена" : "Cancel"}</Button>
+          </>
         ) : phase === "preview" ? (
           <>
-            <Button variant="primary" onClick={record}>
+            <Button
+              variant="primary"
+              onClick={() => (staff ? record() : count(3))}
+            >
               <Circle size={15} fill="currentColor" />
               {ru ? "Начать запись" : "Start recording"}
             </Button>
@@ -373,7 +491,8 @@ export function VideoRecorder({
         {onClose &&
           phase !== "upload" &&
           phase !== "stopping" &&
-          phase !== "recording" && (
+          phase !== "recording" &&
+          !countdown && (
             <Button variant="ghost" onClick={onClose}>
               {ru ? "Закрыть камеру" : "Close camera"}
             </Button>

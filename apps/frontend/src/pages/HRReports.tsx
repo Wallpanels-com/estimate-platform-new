@@ -401,42 +401,6 @@ export default function HRReports() {
               icon: <CandidateStatusMark status={value} />,
             }))}
           />
-          <div className="hrr-add">
-            <Select
-              actionLabel={s("Добавить статус", "Add status")}
-              aria-label={s("Добавить статус", "Add status")}
-              menuWidth={290}
-              disabled={
-                !cards.data ||
-                save.isPending ||
-                !remaining.length ||
-                saved.length >= 100
-              }
-              value=""
-              onChange={(event) =>
-                save.mutate([...saved, event.currentTarget.value])
-              }
-              renderIcon={(key) => <CandidateStatusMark status={key} />}
-            >
-              <option value="">—</option>
-              {remaining.map((key) => (
-                <option key={key} value={key}>
-                  {stageName(key)}
-                </option>
-              ))}
-            </Select>
-            <Plus size={18} aria-hidden />
-          </div>
-          <button
-            className="hrr-edit"
-            disabled={!saved.length || save.isPending}
-            aria-pressed={editing}
-            aria-label={s("Изменить карточки", "Edit cards")}
-            title={s("Изменить карточки", "Edit cards")}
-            onClick={() => edit(!editing)}
-          >
-            {editing ? <Check size={17} /> : <Pencil size={16} />}
-          </button>
         </div>
         {!!(jobs.length + sources.length + stages.length) && (
           <button
@@ -472,47 +436,88 @@ export default function HRReports() {
         <Loading />
       ) : (
         <>
-          <div className="hrr-metrics">
-            {metrics.map((m, i) => {
-              const Icon = icons[i],
-                on = chosen.includes(m),
-                removable = editing && m.startsWith("status:");
-              return (
-                <button
-                  aria-pressed={removable ? undefined : on}
-                  aria-label={
-                    removable
-                      ? s("Убрать карточку ", "Remove card ") + label(m)
-                      : undefined
+          <div className="hrr-summary">
+            <div className="hrr-metrics">
+              {metrics.map((m, i) => {
+                const Icon = icons[i],
+                  on = chosen.includes(m),
+                  removable = editing && m.startsWith("status:");
+                return (
+                  <button
+                    aria-pressed={removable ? undefined : on}
+                    aria-label={
+                      removable
+                        ? s("Убрать карточку ", "Remove card ") + label(m)
+                        : undefined
+                    }
+                    className={removable ? "hrr-remove" : undefined}
+                    disabled={removable && save.isPending}
+                    key={m}
+                    style={{ borderColor: on ? color(m) : "transparent" }}
+                    onClick={() =>
+                      removable
+                        ? save.mutate(saved.filter((k) => k !== m.slice(7)))
+                        : set(
+                            on
+                              ? chosen.length === 1
+                                ? chosen
+                                : chosen.filter((v) => v !== m)
+                              : [...chosen, m],
+                          )
+                    }
+                  >
+                    {removable ? (
+                      <X size={18} aria-hidden />
+                    ) : Icon ? (
+                      <Icon size={19} style={{ color: color(m) }} />
+                    ) : (
+                      <CandidateStatusMark status={m.slice(7)} />
+                    )}
+                    <b>{d.totals[m] ?? 0}</b>
+                    <span>{label(m)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="hrr-card-tools">
+              <div className="hrr-add">
+                <Select
+                  actionLabel={s("Добавить статус", "Add status")}
+                  aria-label={s("Добавить статус", "Add status")}
+                  menuWidth={290}
+                  sideAnchor=".hrr-card-tools"
+                  disabled={
+                    !cards.data ||
+                    save.isPending ||
+                    !remaining.length ||
+                    saved.length >= 100
                   }
-                  className={removable ? "hrr-remove" : undefined}
-                  disabled={removable && save.isPending}
-                  key={m}
-                  style={{ borderColor: on ? color(m) : "transparent" }}
-                  onClick={() =>
-                    removable
-                      ? save.mutate(saved.filter((k) => k !== m.slice(7)))
-                      : set(
-                          on
-                            ? chosen.length === 1
-                              ? chosen
-                              : chosen.filter((v) => v !== m)
-                            : [...chosen, m],
-                        )
+                  value=""
+                  onChange={(event) =>
+                    save.mutate([...saved, event.currentTarget.value])
                   }
+                  renderIcon={(key) => <CandidateStatusMark status={key} />}
                 >
-                  {removable ? (
-                    <X size={18} aria-hidden />
-                  ) : Icon ? (
-                    <Icon size={19} style={{ color: color(m) }} />
-                  ) : (
-                    <CandidateStatusMark status={m.slice(7)} />
-                  )}
-                  <b>{d.totals[m] ?? 0}</b>
-                  <span>{label(m)}</span>
-                </button>
-              );
-            })}
+                  <option value="">—</option>
+                  {remaining.map((key) => (
+                    <option key={key} value={key}>
+                      {stageName(key)}
+                    </option>
+                  ))}
+                </Select>
+                <Plus size={18} aria-hidden />
+              </div>
+              <button
+                className="hrr-edit"
+                disabled={!saved.length || save.isPending}
+                aria-pressed={editing}
+                aria-label={s("Изменить карточки", "Edit cards")}
+                title={s("Изменить карточки", "Edit cards")}
+                onClick={() => edit(!editing)}
+              >
+                {editing ? <Check size={17} /> : <Pencil size={16} />}
+              </button>
+            </div>
           </div>
           <details>
             <summary>

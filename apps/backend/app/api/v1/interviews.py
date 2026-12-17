@@ -32,7 +32,7 @@ MAX_BYTES = 32 * 1024 * 1024
 PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 CONFLICT = "Interview changed. Refresh and try again."
 Question = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)
 ]
 
 
@@ -162,7 +162,8 @@ async def change(
             or template.vacancy_id != candidate.vacancy_id
         ):
             raise HTTPException(409, CONFLICT)
-        body.questions = [p["text"] for p in template.details["prompts"]]
+        body.questions = [p["text"] or p.get("name") or f"#{i + 1}"
+                          for i, p in enumerate(answer_prompts(template.details))]
     row = await db.get(Interview, candidate_id, with_for_update=True)
     check_interview_access(row, user)
     if (row and can_use_recruitment_pilot(user) and not row.invited_at
@@ -206,6 +207,11 @@ async def change(
     return summary(row)
 
 
+def answer_prompts(details):
+    # Existing invitations have no kind. Their answer indices must never change.
+    return [p for p in (details or {}).get("prompts", []) if p.get("kind") != "welcome"]
+
+
 async def public_status(db, row, role):
     candidate = await application(db, row.candidate_id)
     title = await db.scalar(
@@ -220,12 +226,18 @@ async def public_status(db, row, role):
     if row.invited_at:
         result["consent_required"] = True
     if row.invitation:
+        prompts = answer_prompts(row.invitation)
+        welcome = next((p for p in row.invitation["prompts"] if p.get("kind") == "welcome"), None)
+        if welcome and (welcome["text"] or welcome.get("clip")):
+            result["welcome"] = {"name": welcome.get("name", ""), "text": welcome["text"],
+                                 "video": bool(welcome.get("clip"))}
         result.update(
+            blocks=[{"name": p.get("name", ""), "text": p["text"]} for p in prompts],
             title=row.invitation["title"],
             description=row.invitation["description"],
             instructions=row.invitation["instructions"],
             preview=row.invitation["preview"],
-            videos=[bool(p.get("clip")) for p in row.invitation["prompts"]],
+            videos=[bool(p.get("clip")) for p in prompts],
         )
     if role == "viewer":
         result["name"] = candidate.name
@@ -420,9 +432,11 @@ LIB = "/hr/video-interviews"
 
 
 class Prompt(BaseModel):
-    text: Question
+    kind: Literal["question", "welcome"] = "question"
+    name: str = Field(default="", max_length=120)
+    text: str = Field(default="", max_length=5000)
     clip: UUID | None = None
-    seconds: int = Field(ge=0, le=121, default=0)
+    seconds: int = Field(ge=0, le=180, default=0)
 
 
 class Template(BaseModel):
@@ -432,17 +446,13 @@ class Template(BaseModel):
     vacancy_id: UUID
     revision: int = Field(ge=0)
     title: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
-    ]
+        str, StringConstraints(strip_whitespace=True, max_length=120)
+    ] = ""
     description: str = Field(max_length=1000, default="")
     instructions: str = Field(max_length=1500, default="")
     prompts: list[Prompt] = Field(min_length=1, max_length=8)
     preview: bool = True
     active: bool = True
-
-
-class DraftPrompt(Prompt):
-    text: str = Field(max_length=500)
 
 
 class RecordingDraft(Template):
@@ -451,8 +461,6 @@ class RecordingDraft(Template):
     # Only a new take confirmed in the recorder may start analysis before publication.
     transcribe: bool = Field(default=False, strict=True, exclude=True)
     active: Literal[False]
-    title: str = Field(max_length=120)
-    prompts: list[DraftPrompt] = Field(min_length=1, max_length=8)
 
 
 def template_info(t):
@@ -623,7 +631,8 @@ async def persist_template(db, request):
             raise HTTPException(
                 422, "Check the interview title, questions and settings."
             ) from None
-        if not await db.get(Vacancy, data.vacancy_id):
+        vacancy = await db.get(Vacancy, data.vacancy_id)
+        if not vacancy:
             raise HTTPException(404, "Vacancy not found.")
         template = await db.get(VideoTemplate, data.id, with_for_update=True)
         if (template.revision if template else 0) != data.revision:
@@ -636,6 +645,17 @@ async def persist_template(db, request):
             else {}
         )
         details = data.model_dump(mode="json", exclude={"revision", "id", "vacancy_id"})
+        if not draft and not details["title"]:
+            details["title"] = vacancy.name[:120]
+        blocks = details["prompts"]
+        if any(p["kind"] == "welcome" for p in blocks[1:]) or (not draft and not answer_prompts(details)):
+            raise HTTPException(422, "Only the first block may be a welcome. Add at least one question.")
+        for i, p in enumerate(blocks):
+            p["name"] = p["name"].strip()
+            p["text"] = p["text"].strip()
+            if not draft and (data.active or not data.remove_clips) and not (p["text"] or p["clip"] or fields.get("clip" + str(i)) or
+                                  (p["kind"] == "question" and p["name"])):
+                raise HTTPException(422, "Each block needs a recording or text.")
         removed = {str(key) for key in data.remove_clips}
         if not removed <= existing.keys():
             raise HTTPException(409, CONFLICT)
@@ -734,6 +754,40 @@ async def analysis(
     return media.public_job(job)
 
 
+class TranscriptChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=0)
+    lines: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]] = Field(
+        min_length=1, max_length=500)
+
+
+@router.post(LIB + "/clips/{ident}/transcript")
+async def correct_transcript(ident: UUID, body: TranscriptChange, response: Response,
+                             db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)):
+    response.headers.update(PRIVATE)
+    job = await db.get(VideoClip, ident, with_for_update=True)
+    if not job or job.candidate_id is not None or not await interview_library.attached(db, ident):
+        raise HTTPException(404, "Recording unavailable.")
+    original = job.transcript or {}
+    segments = original.get("segments", [])
+    if not segments or original.get("revision", 0) != body.revision or len(segments) != len(body.lines):
+        raise HTTPException(409, CONFLICT)
+    if sum(map(len, body.lines)) > 30000:
+        raise HTTPException(422, "Transcript too long.")
+    if body.lines != [s["text"] for s in segments]:
+        job.transcript = {**original, "revision": body.revision + 1,
+                          "segments": [{**s, "text": line} for s, line in zip(segments, body.lines)]}
+        # Invalidate old quotes and any in-flight worker lease. Only the updated
+        # transcript goes to summarization, never another audio upload.
+        job.summary = job.lease = None
+        job.attempts = 0
+        job.state = "queued"
+        job.available = media.now()
+        await db.commit()
+        media.wake()
+    return media.public_job(job)
+
+
 @router.post(LIB + "/clips/{ident}/retry")
 async def retry_job(
     ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
@@ -760,7 +814,13 @@ async def retry_job(
 @router.get(PUBLIC + "/questions/{index}")
 async def question(index: int, request: Request, db: AsyncSession = Depends(get_db)):
     row, _ = await authorized(db, request)
-    prompts = (row.invitation or {}).get("prompts", [])
+    if index == -1:
+        welcome = next((p for p in (row.invitation or {}).get("prompts", [])
+                        if p.get("kind") == "welcome"), None)
+        if not welcome or not welcome.get("clip"):
+            raise HTTPException(404, "Welcome unavailable.")
+        return await question_file(db, UUID(welcome["clip"]))
+    prompts = answer_prompts(row.invitation)
     if not 0 <= index < len(prompts) or not prompts[index].get("clip"):
         raise HTTPException(404, "Question video unavailable.")
     return await question_file(db, UUID(prompts[index]["clip"]))

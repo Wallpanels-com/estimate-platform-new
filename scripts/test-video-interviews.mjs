@@ -21,6 +21,8 @@ const session = {
   questions: ["Как организуете работу?"],
   answered: 0,
   preview: true,
+  blocks: [{ name: "Личный вклад", text: "Как организуете работу?" }],
+  welcome: { name: "Начало", text: "Добро пожаловать!", video: true },
   videos: [true],
 };
 const lib = "/hr/video-interviews";
@@ -60,6 +62,7 @@ try {
       localStorage.setItem("wallpanels.token", "synthetic");
       localStorage.setItem("wallpanels.ui-language", "ru");
     });
+    let edited;
     const mock = async (route) => {
       const req = route.request(),
         url = new URL(req.url());
@@ -76,6 +79,12 @@ try {
         return route.fulfill({ status: 204 });
       }
       if (req.method() === "POST") {
+        if (path.startsWith(lib + "/clips/") && path.endsWith("/transcript")) {
+          const body = req.postDataJSON();
+          assert.equal(body.revision, 0);
+          edited = body.lines[0];
+          return reply({});
+        }
         if (path === "/hr/candidates/candidate/interview/reviewed") {
           viewed = true;
           return route.fulfill({ status: 204 });
@@ -101,6 +110,7 @@ try {
             completed: 1,
             created_at: "2026-10-01",
           };
+          if (!manifest.draft && !current.title) current.title = job.name;
           saved = !manifest.draft && !!current.prompts[0].clip;
           return reply(current);
         }
@@ -172,8 +182,9 @@ try {
           state: "ready",
           transcript: {
             language: "ru",
+            revision: edited ? 1 : 0,
             segments: [
-              { start: 0, end: 0.6, text: "Расскажите о себе" },
+              { start: 0, end: 0.6, text: edited || "Расскажите о себе" },
               { start: 0.6, end: 1.2, text: "и вашем опыте." },
             ],
           },
@@ -190,7 +201,10 @@ try {
         });
       if (path === lib + "/badge") return reply({ pending: 0 });
       if (path === "/interviews") return reply(session);
-      if (path === "/interviews/questions/0" && granted)
+      if (
+        path === "/interviews/questions/-1" ||
+        (path === "/interviews/questions/0" && granted)
+      )
         return route.fulfill({
           body: Buffer.from(await prompt.arrayBuffer()),
           contentType: prompt.type,
@@ -289,9 +303,9 @@ try {
         if (!el.srcObject) el.pause();
       });
     };
-    const startCamera = async () => {
-      await exposed(btn("Проверить камеру и микрофон"));
-      await btn("Проверить камеру и микрофон").click();
+    const startCamera = async (staff) => {
+      await exposed(btn(staff ? "Проверить камеру и микрофон" : "Ответить"));
+      await btn(staff ? "Проверить камеру и микрофон" : "Ответить").click();
       await exposed(btn("Начать запись"));
       await videoFrames(camera);
     };
@@ -308,7 +322,7 @@ try {
         await btn("Проверить камеру и микрофон").click();
         await exposed(page.getByText(/Проверьте доступ к камере/));
       }
-      await startCamera();
+      await startCamera(staff);
       await capture(staff ? "camera" : "public-camera");
       if (staff) {
         const stream = await camera.evaluateHandle((el) => el.srcObject);
@@ -322,7 +336,7 @@ try {
         );
         await stream.dispose();
         await reopen.click();
-        await startCamera();
+        await startCamera(staff);
       }
       const record = async () => {
         await btn("Начать запись").click();
@@ -347,8 +361,18 @@ try {
     try {
       await page.goto(origin.origin + "/hr-preview/video-interviews");
       await btn("Создать интервью").click();
-      await page.getByPlaceholder("Название интервью").fill(session.title);
-      await page.locator('[aria-label="Вопрос 1"]').fill(session.questions[0]);
+      await btn("Приветствие").click();
+      await page.getByLabel("Название блока").fill("Приветствие команды");
+      await btn("Добавить блок").click();
+      await page.getByLabel("Название блока").fill("Задача");
+      await btn("Удалить блок").click();
+      await btn("Вопрос").click();
+      await page.getByLabel("Название блока").fill("Личный вклад");
+      if (width !== 1280)
+        await page.getByPlaceholder("Название интервью").fill(session.title);
+      await page
+        .locator('[aria-label="Текст блока 1"]')
+        .fill(session.questions[0]);
       await capture("editor");
       await verify();
       const control = page.locator(".iv-fields [role=combobox]").first();
@@ -366,11 +390,11 @@ try {
         const el = document.querySelector(".iv-dialog .modal-body");
         return el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
       });
-      await exposed(btn("Добавить вопрос"));
-      await btn("Добавить вопрос").click();
-      await exposed(page.locator('[aria-label="Вопрос 2"]'));
+      await exposed(btn("Добавить блок"));
+      await btn("Добавить блок").click();
+      await exposed(page.locator('[aria-label="Текст блока 2"]'));
       await exposed(btn("Записать видео").last());
-      await btn("Удалить вопрос").last().click();
+      await btn("Удалить блок").last().click();
       await exposed(btn("Записать видео"));
       await btn("Записать видео").click();
       await flow(true);
@@ -383,7 +407,20 @@ try {
       await page.getByText("Опыт работы").waitFor();
       await btn("Расшифровка").click();
       await capture("speech");
-      await page.getByText(/Видео уже в/).waitFor();
+      await btn("Исправить текст").click();
+      await page.getByLabel("Фраза 1").fill("Проверка");
+      await page.locator(".iv-correct").getByText("Отмена").click();
+      await btn("Исправить текст").click();
+      await page.getByLabel("Фраза 1").fill("Расскажите о работе");
+      assert.ok(await btn("Сохранить").isDisabled());
+      await btn("Сохранить текст").click();
+      await page.getByText("Расскажите о работе", { exact: true }).waitFor();
+      await btn("Вставить в блок").click();
+      assert.equal(
+        await page.getByLabel("Текст блока 1").inputValue(),
+        "Расскажите о работе и вашем опыте.",
+      );
+      await page.getByText(/Видео в записях/).waitFor({ state: "attached" });
       if (width === 1280) {
         await page.reload();
         await btn("Записи").click();
@@ -441,15 +478,21 @@ try {
       await capture("email");
       await verify();
       await page.goto(origin.origin + "/interview#synthetic");
-      const consent = btn("Перейти к вопросам");
+      const consent = btn("Продолжить");
+      await page.getByText("Добро пожаловать!").waitFor();
+      await videoFrames(page.locator(".iv-portal article .iv-playback video"));
       await consent.waitFor();
       assert(await consent.isDisabled());
       await capture("consent");
       await verify();
       await page.getByRole("checkbox").check();
       await consent.click();
+      await btn("Проверить камеру и микрофон").click();
+      await videoFrames(camera);
+      await btn("Перейти к вопросам").click();
+      await page.getByText("Личный вклад").waitFor();
       await videoFrames(page.locator(".iv-portal article .iv-playback video"));
-      await btn("Проверить камеру и микрофон").scrollIntoViewIfNeeded();
+      await btn("Ответить").scrollIntoViewIfNeeded();
       await flow(false);
       await btn("Отправить ответ").click();
       await page.getByText(/Ответ не отправлен/).waitFor();

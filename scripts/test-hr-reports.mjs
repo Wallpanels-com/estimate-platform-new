@@ -307,6 +307,21 @@ try {
     await plus.press("Enter");
     const search = page.locator(".hrr-add input[type=search]");
     await search.waitFor();
+    await page.waitForTimeout(250);
+    const a = await plus.boundingBox(),
+      b = await pencil.boundingBox();
+    const menu = await page.locator(".hrr-add .choice-menu").boundingBox();
+    assert.ok(
+      a.y + a.height <= b.y &&
+        Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 2,
+    );
+    assert.ok(menu.x >= 0 && menu.x + menu.width < a.x);
+    const y = (a.y + b.y + b.height - menu.height) / 2;
+    assert.ok(
+      Math.abs(menu.y - Math.max(12, Math.min(780 - menu.height - 12, y))) < 3,
+      JSON.stringify({ a, b, menu }),
+    );
+    await shot("add" + width);
     const box = await search.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= width);
     await search.press("Escape");

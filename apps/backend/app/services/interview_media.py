@@ -96,7 +96,7 @@ async def extract_audio(video, mime):
         "-map",
         "0:a:0",
         "-t",
-        "121",
+        "181",
         "-ac",
         "1",
         "-ar",
@@ -114,7 +114,7 @@ async def extract_audio(video, mime):
         if process.returncode is None:
             process.kill()
             await process.wait()
-    if process.returncode or not 8000 < len(raw) < 4_000_000:
+    if process.returncode or not 8000 < len(raw) <= 181 * 32000:
         raise SpeechError("no_audio")
     # A streamed WAV from FFmpeg has an open-ended length. Write the real
     # duration for decoders that seek by the declared number of frames.

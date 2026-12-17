@@ -331,6 +331,29 @@ body[data-portal-design="studio"] .hrr {
   }
 }
 body[data-portal-design="studio"] .hrr {
+  .hrr-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42px;
+    align-items: center;
+    gap: 12px;
+  }
+  .hrr-card-tools {
+    display: grid;
+    align-content: center;
+    gap: 8px;
+  }
+  @media (max-width: 520px) {
+    .hrr-summary {
+      gap: 8px;
+    }
+    .hrr-summary .hrr-metrics {
+      gap: 8px;
+    }
+    .hrr-summary .hrr-metrics button {
+      padding: 12px 8px;
+      overflow-wrap: anywhere;
+    }
+  }
   .hrr-tools {
     display: flex;
     align-items: center;

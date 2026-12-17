@@ -4,7 +4,7 @@ import { CheckCircle } from "lucide-react";
 import { API_ORIGIN } from "../lib/api";
 import { LanguageSwitch, useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, Loading } from "../components/ui";
-import { VideoRecorder } from "../components/VideoRecorder";
+import { VideoRecorder, type Devices } from "../components/VideoRecorder";
 import { InterviewPlayer, Recording } from "../components/InterviewPlayer";
 
 type Session = {
@@ -18,6 +18,8 @@ type Session = {
   description?: string;
   instructions?: string;
   videos?: boolean[];
+  welcome?: { name: string; text: string; video: boolean };
+  blocks?: { name: string; text: string }[];
   preview?: boolean;
 };
 
@@ -50,6 +52,7 @@ function SessionPage({ token }: { token: string }) {
   const ru = language === "ru";
   const [data, setData] = useState<Session>();
   const [failure, setFailure] = useState<number>();
+  const [devices, ready] = useState<Devices>();
   const [accepted, accept] = useState(false);
   const [checked, check] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -90,8 +93,9 @@ function SessionPage({ token }: { token: string }) {
   const i = data?.answered ?? 0;
   const hasVideo = !!(
     data?.role === "invite" &&
-    data.videos?.[i] &&
-    (!data.consent_required || accepted)
+    (accepted
+      ? data.videos?.[i]
+      : data.welcome?.video || (!data.consent_required && data.videos?.[i]))
   );
   useEffect(() => {
     if (!hasVideo) return;
@@ -103,10 +107,13 @@ function SessionPage({ token }: { token: string }) {
       try {
         const latest = await query(token, controller.signal);
         // Never reset recording state or advance the question because of a background refresh.
-        if (!controller.signal.aborted && !latest.videos?.[i])
+        if (
+          !controller.signal.aborted &&
+          (!latest.videos?.[i] || !latest.welcome?.video)
+        )
           setData((previous) =>
             previous && previous.answered === i
-              ? { ...previous, videos: latest.videos }
+              ? { ...previous, videos: latest.videos, welcome: latest.welcome }
               : previous,
           );
       } catch {
@@ -168,19 +175,32 @@ function SessionPage({ token }: { token: string }) {
           </div>
         ) : data.consent_required && !accepted ? (
           <>
-            <p className="iv-muted">{data.vacancy}</p>
-            <h1>{data.title || (ru ? "Видеоинтервью" : "Video interview")}</h1>
-            {data.description && <p>{data.description}</p>}
-            {data.instructions && (
-              <p className="iv-instructions">{data.instructions}</p>
-            )}
-            <p>
-              {ru ? "Вопросов осталось" : "Questions left"}{" "}
-              {data.questions.length - i} / {data.questions.length}.{" "}
-              {ru
-                ? "На каждый ответ до двух минут. Можно переснять до отправки."
-                : "Take up to two minutes per answer. You can retake before submitting."}
-            </p>
+            <div className={data.welcome?.video ? "iv-stage" : "iv-text"}>
+              {data.welcome?.video && (
+                <Recording path="/interviews/questions/-1" link={token} />
+              )}
+              <div className="iv-text">
+                {data.vacancy !== data.title && (
+                  <p className="iv-muted">{data.vacancy}</p>
+                )}
+                <h1>
+                  {data.title || (ru ? "Видеоинтервью" : "Video interview")}
+                </h1>
+                {data.welcome?.name && <h2>{data.welcome.name}</h2>}
+                {data.welcome?.text && <p>{data.welcome.text}</p>}
+                {data.description && <p>{data.description}</p>}
+                {data.instructions && (
+                  <p className="iv-instructions">{data.instructions}</p>
+                )}
+                <p>
+                  {ru ? "Вопросов осталось" : "Questions left"}{" "}
+                  {data.questions.length - i} / {data.questions.length}.{" "}
+                  {ru
+                    ? "На каждый ответ до трёх минут. Можно переснять до отправки."
+                    : "Take up to three minutes per answer. You can retake before submitting."}
+                </p>
+              </div>
+            </div>
             <div className="iv-policy">
               <h2>
                 {ru ? "Как используются записи" : "How recordings are used"}
@@ -219,27 +239,59 @@ function SessionPage({ token }: { token: string }) {
               busy={submitting}
               onClick={() => void consent()}
             >
-              {ru ? "Перейти к вопросам" : "Continue to questions"}
+              {data.blocks
+                ? ru
+                  ? "Продолжить"
+                  : "Continue"
+                : ru
+                  ? "Перейти к вопросам"
+                  : "Continue to questions"}
             </Button>
           </>
-        ) : (
-          <>
-            <div className="iv-line">
-              <strong>{data.vacancy}</strong>
-              <span>
-                {i + 1} / {data.questions.length}
-              </span>
+        ) : data.blocks && !devices ? (
+          <div className="iv-stage">
+            <div className="iv-text">
+              <h1>
+                {ru ? "Проверка камеры и звука" : "Check video and audio"}
+              </h1>
+              <p>
+                {ru
+                  ? "Убедитесь, что видите себя и шкала микрофона двигается, когда вы говорите. Запись ещё не идёт."
+                  : "Check that you can see yourself and the microphone meter moves when you speak. Nothing is being recorded."}
+              </p>
             </div>
-            <h1>{data.questions[i]}</h1>
-            {data.videos?.[i] && (
-              <Recording
-                key={i}
-                path={"/interviews/questions/" + i}
-                link={token}
-              />
-            )}
+            <VideoRecorder key="check" onTest={ready} save={async () => {}} />
+          </div>
+        ) : (
+          <div className="iv-stage iv-response">
+            <div className="iv-text">
+              <div className="iv-line">
+                <strong>
+                  {ru ? "Вопрос" : "Question"} {i + 1} / {data.questions.length}
+                </strong>
+                <span>03:00</span>
+              </div>
+              <progress max={data.questions.length} value={i + 1} />
+              <div className="iv-question-copy">
+                <h1>
+                  {data.blocks?.[i]?.name ||
+                    (data.blocks && !data.blocks[i].text
+                      ? (ru ? "Вопрос " : "Question ") + (i + 1)
+                      : data.questions[i])}
+                </h1>
+                {data.blocks?.[i]?.name && data.blocks[i].text && (
+                  <p>{data.blocks[i].text}</p>
+                )}
+              </div>
+            </div>
             <VideoRecorder
               key={"answer" + i}
+              devices={devices}
+              prompt={
+                data.videos?.[i] && (
+                  <Recording path={"/interviews/questions/" + i} link={token} />
+                )
+              }
               canPreview={data.preview}
               save={async (clip) => {
                 try {
@@ -258,7 +310,7 @@ function SessionPage({ token }: { token: string }) {
                 }
               }}
             />
-          </>
+          </div>
         )}
       </article>
     </main>

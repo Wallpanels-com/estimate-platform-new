@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   PlayCircle,
   FileText,
   ListChecks,
   RefreshCw,
   AudioLines,
+  Pencil,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -75,7 +76,11 @@ export function Recording({
   path,
   link,
   clip,
+  useText,
+  onEditing,
 }: {
+  onEditing?: (editing: boolean) => void;
+  useText?: (value: string) => void;
   path: string;
   link?: string;
   clip?: string;
@@ -170,6 +175,8 @@ export function Recording({
       />
       {clip && !link && (
         <Analysis
+          useText={useText}
+          onEditing={onEditing}
           clip={clip}
           position={position}
           seek={(time) => {
@@ -187,6 +194,8 @@ export function Recording({
 
 export const libraryPath = "/hr/video-interviews";
 export type VideoPrompt = {
+  kind?: "question" | "welcome";
+  name?: string;
   text: string;
   clip?: string | null;
   seconds: number;
@@ -254,11 +263,17 @@ export function LibraryPreview({
       {value.instructions && (
         <p className="iv-instructions">{value.instructions}</p>
       )}
-      {value.prompts.map(({ text, clip, seconds }, i) => (
+      {value.prompts.map(({ text, clip, seconds, kind, name }, i) => (
         <div key={i} className="iv-prompt">
           <div className="iv-line">
             <span className="iv-number">{i + 1}</span>
-            <strong>{text || (ru ? "Видеовопрос" : "Video question")}</strong>
+            <strong>
+              {name ||
+                (kind === "welcome" ? (ru ? "Приветствие" : "Welcome") : "")}
+              {name || kind === "welcome"
+                ? text && <small className="iv-script">{text}</small>
+                : text || (ru ? "Видеовопрос" : "Video question")}
+            </strong>
             {clip && (
               <Button
                 aria-expanded={selected === i}
@@ -290,6 +305,7 @@ type AnalysisData = {
   state: string;
   reason?: string;
   transcript?: {
+    revision?: number;
     language: string;
     segments: { start: number; end?: number; text: string }[];
   };
@@ -301,7 +317,11 @@ function Analysis({
   clip,
   position,
   seek,
+  useText,
+  onEditing,
 }: {
+  onEditing?: (editing: boolean) => void;
+  useText?: (value: string) => void;
   clip: string;
   position: number;
   seek: (value: number) => void;
@@ -323,6 +343,30 @@ function Analysis({
   });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [correction, edit] = useState<{ revision: number; lines: string[] }>();
+  const editing = !!correction;
+  useLayoutEffect(() => {
+    onEditing?.(editing);
+    return () => onEditing?.(false);
+  }, [editing, onEditing]);
+  const [problem, setProblem] = useState("");
+  async function apply() {
+    if (!correction || busy) return;
+    setBusy(true);
+    try {
+      await post(url + "/transcript", correction);
+      await query.refetch();
+      edit(undefined);
+    } catch {
+      setProblem(
+        ru
+          ? "Не удалось сохранить. Проверьте соединение и актуальность записи."
+          : "Could not save. Check the connection and recording version.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   const data = query.data;
   const [summary, select] = useState(false);
   const segments = data?.transcript?.segments || [];
@@ -412,6 +456,7 @@ function Analysis({
         </button>
         <button
           type="button"
+          disabled={editing}
           aria-pressed={summary}
           onClick={() => select(true)}
         >
@@ -419,43 +464,108 @@ function Analysis({
           {t("Разбор", "Summary")}
         </button>
       </div>
-      {(summary ? points.length : segments.length) > 0 && (
-        <div
-          className="iv-cues"
-          ref={list}
-          onWheel={() => (follow.current = false)}
-          onTouchMove={() => (follow.current = false)}
-        >
-          {summary
-            ? points.map((p, i) => (
-                <div key={i} className="iv-point">
-                  <strong>{ru ? p.ru : p.en}</strong>
-                  {p.start != null ? (
-                    <button type="button" onClick={() => seek(p.start!)}>
-                      <time>{duration(p.start)}</time>
-                      <span>{p.quote}</span>
-                    </button>
-                  ) : (
-                    <blockquote>{p.quote}</blockquote>
-                  )}
-                </div>
-              ))
-            : segments.map((part, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => {
-                    follow.current = true;
-                    seek(part.start);
-                  }}
-                  aria-current={current === i ? "time" : undefined}
-                >
-                  <time>{duration(part.start)}</time>
-                  <span>{part.text}</span>
+      {!summary &&
+        useText &&
+        !!segments.length &&
+        (correction ? (
+          <div className="iv-correct" onChange={(e) => e.stopPropagation()}>
+            {correction.lines.map((line, i) => (
+              <label key={i}>
+                <button type="button" onClick={() => seek(segments[i].start)}>
+                  {duration(segments[i].start)}
                 </button>
-              ))}
-        </div>
-      )}
+                <textarea
+                  aria-label={t("Фраза ", "Phrase ") + (i + 1)}
+                  value={line}
+                  rows={2}
+                  maxLength={1000}
+                  disabled={busy}
+                  onChange={(e) =>
+                    edit({
+                      ...correction,
+                      lines: correction.lines.map((v, j) =>
+                        i === j ? e.target.value : v,
+                      ),
+                    })
+                  }
+                />
+              </label>
+            ))}
+            <div className="iv-actions">
+              <Button
+                variant="primary"
+                busy={busy}
+                disabled={correction.lines.some((v) => !v.trim())}
+                onClick={() => void apply()}
+              >
+                {t("Сохранить текст", "Save transcript")}
+              </Button>
+              <Button disabled={busy} onClick={() => edit(undefined)}>
+                {t("Отмена", "Cancel")}
+              </Button>
+            </div>
+            {problem && <p role="alert">{problem}</p>}
+          </div>
+        ) : (
+          <div className="iv-actions iv-transcript-tools">
+            <Button
+              onClick={() => {
+                setProblem("");
+                edit({
+                  revision: data.transcript?.revision || 0,
+                  lines: segments.map((v) => v.text),
+                });
+              }}
+            >
+              <Pencil size={14} />
+              {t("Исправить текст", "Edit transcript")}
+            </Button>
+            <Button
+              disabled={segments.map((v) => v.text).join(" ").length > 5000}
+              onClick={() => useText(segments.map((v) => v.text).join(" "))}
+            >
+              {t("Вставить в блок", "Use in block")}
+            </Button>
+          </div>
+        ))}
+      {(summary || !correction) &&
+        (summary ? points.length : segments.length) > 0 && (
+          <div
+            className="iv-cues"
+            ref={list}
+            onWheel={() => (follow.current = false)}
+            onTouchMove={() => (follow.current = false)}
+          >
+            {summary
+              ? points.map((p, i) => (
+                  <div key={i} className="iv-point">
+                    <strong>{ru ? p.ru : p.en}</strong>
+                    {p.start != null ? (
+                      <button type="button" onClick={() => seek(p.start!)}>
+                        <time>{duration(p.start)}</time>
+                        <span>{p.quote}</span>
+                      </button>
+                    ) : (
+                      <blockquote>{p.quote}</blockquote>
+                    )}
+                  </div>
+                ))
+              : segments.map((part, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => {
+                      follow.current = true;
+                      seek(part.start);
+                    }}
+                    aria-current={current === i ? "time" : undefined}
+                  >
+                    <time>{duration(part.start)}</time>
+                    <span>{part.text}</span>
+                  </button>
+                ))}
+          </div>
+        )}
       {pending && (
         <p role="status" className="iv-processing">
           <AudioLines size={22} />

@@ -69,7 +69,7 @@ export function useChoices(
   items: Choice[],
   selected: string,
   choose: (value: string) => void,
-  { minWidth = 240, maxHeight = 340 } = {},
+  { minWidth = 240, maxHeight = 340, sideAnchor = "" } = {},
 ) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement | HTMLInputElement>(null);
@@ -94,10 +94,31 @@ export function useChoices(
       window.innerWidth - 24,
     );
     node.style.width = `${width}px`;
+    const anchor =
+      sideAnchor &&
+      trigger.current?.closest(sideAnchor)?.getBoundingClientRect();
+    if (anchor && anchor.left >= 220) {
+      node.style.width = Math.min(width, anchor.left - 24) + "px";
+      node.style.maxHeight =
+        Math.min(maxHeight, window.innerHeight - 24) + "px";
+      const size = node.getBoundingClientRect();
+      const top = anchor.top + (anchor.height - size.height) / 2;
+      node.style.left = anchor.left - size.width - 12 + "px";
+      node.style.top =
+        Math.max(12, Math.min(top, window.innerHeight - size.height - 12)) +
+        "px";
+      return;
+    }
     node.style.maxHeight = `${Math.min(maxHeight, Math.max(80, upwards ? above : below))}px`;
     node.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))}px`;
     node.style.top = `${upwards ? Math.max(12, rect.top - node.getBoundingClientRect().height - 6) : rect.bottom + 6}px`;
-  }, [minWidth, maxHeight]);
+  }, [minWidth, maxHeight, sideAnchor]);
+  useLayoutEffect(() => {
+    if (!open || !sideAnchor || !menu.current) return;
+    const resize = new ResizeObserver(position);
+    resize.observe(menu.current);
+    return () => resize.disconnect();
+  }, [open, position, sideAnchor]);
   useEffect(() => {
     const node = menu.current!;
     // Native auto light-dismiss can close a list opened by input focus during
@@ -357,10 +378,12 @@ export default function Select({
   renderOption,
   actionLabel,
   menuWidth,
+  sideAnchor,
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement> & {
   actionLabel?: string;
   menuWidth?: number;
+  sideAnchor?: string;
   renderOption?: (value: string) => ReactNode;
   renderIcon?: (value: string, label: string) => ReactNode;
 }) {
@@ -403,7 +426,7 @@ export default function Select({
       node.value = value;
       node.dispatchEvent(new Event("change", { bubbles: true }));
     },
-    { minWidth: menuWidth },
+    { minWidth: menuWidth, sideAnchor },
   );
   useLayoutEffect(() => {
     if (c.open && searchable) searchBox.current?.focus({ preventScroll: true });

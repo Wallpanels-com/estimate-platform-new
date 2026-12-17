@@ -193,7 +193,7 @@ function InterviewEditor({
               <textarea
                 aria-label={(ru ? "Вопрос " : "Question ") + (i + 1)}
                 rows={2}
-                maxLength={500}
+                maxLength={5000}
                 placeholder={ru ? "Текст вопроса" : "Enter a question"}
                 value={q}
                 onChange={(e) =>
@@ -265,8 +265,8 @@ function InterviewEditor({
                   ? "Просмотр по ссылке без регистрации на 3 дня."
                   : "Anyone with this link can watch for 3 days."
                 : ru
-                  ? "Ссылка на 7 дней. До 2 минут на ответ."
-                  : "Link valid for 7 days. Up to 2 minutes per answer."}
+                  ? "Ссылка на 7 дней. До 3 минут на ответ."
+                  : "Link valid for 7 days. Up to 3 minutes per answer."}
           </p>
         </div>
         <div className="iv-actions">
