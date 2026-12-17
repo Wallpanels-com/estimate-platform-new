@@ -56,6 +56,7 @@ export type Report = {
 export type Open = (key: string, person?: string, bucket?: string) => void;
 export type PanelProps = {
   copyPeriod?: string;
+  rankingPeriod?: string;
   r: Report;
   open: Open;
   s: Text;

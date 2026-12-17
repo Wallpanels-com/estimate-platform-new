@@ -22,6 +22,25 @@ class HRReportTests(ReleaseCase):
     async def report(self, **query):
         return await self.call("hr/reports", params=self.period | query)
 
+    async def test_vacancy_picker_uses_recruitment_order(self):
+        from app.models.hr import HiddenVacancy
+        async with self.sessions.begin() as db:
+            hidden = uuid4()
+            db.add_all([
+                Vacancy(name="PM 2026", listed_at=utc("2025-04-01T12:00:00")),
+                Vacancy(name="Interior Architect", listed_at=utc("2025-04-03T12:00:00")),
+                Vacancy(name="A legacy vacancy"),
+                Vacancy(id=hidden, name="Muted", listed_at=utc("2025-04-04T12:00:00")),
+                Vacancy(name="Archive", archived=True),
+            ])
+            await db.flush()
+            db.add(HiddenVacancy(user_id=self.owner, vacancy_id=hidden))
+        jobs = (await self.report())["jobs"]
+        self.assertEqual([j["name"] for j in jobs], [
+            "Interior Architect", "PM 2026", "A legacy vacancy", "Muted", "Archive"])
+        self.assertTrue(jobs[-2]["muted"])
+        self.assertTrue(all(j["count"] == 0 for j in jobs))
+
     async def test_private_scope_and_ranges(self):
         await self.call("hr/reports", params=self.period, account=self.other, code=403)
         for start, end in [

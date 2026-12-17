@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
@@ -16,11 +17,26 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(6000);
   await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async write([item]) {
+          const blob = await item.getType("image/png");
+          const reader = new FileReader();
+          window.chartData = await new Promise((resolve) => {
+            reader.onload = () => resolve(reader.result.split(",")[1]);
+            reader.readAsDataURL(blob);
+          });
+        },
+      },
+    });
+
     localStorage.setItem("wallpanels.token", "fake");
     localStorage.setItem("wallpanels.ui-language", "ru");
   });
+  let spike = false;
   const jobs = Array.from({ length: 12 }, (_, i) => ({
     id: "job" + i,
+    count: [1382, 153, 7, 0][i] ?? i,
     name:
       [
         "Interior Architect",
@@ -33,7 +49,7 @@ try {
   const stages = ["new", "review", "interview", "rejected"];
   const row = (key, i) => ({
     key,
-    new: [4, 12, 22, 19, 24, 18, 9][i % 7],
+    new: spike ? (i === 4 ? 1382 : 0) : [4, 12, 22, 19, 24, 18, 9][i % 7],
     sent: 3 + i,
     replied: 2 + i,
     processed: 4,
@@ -104,7 +120,16 @@ try {
             row(new Date(start + i * 86400000).toISOString().slice(0, 10), i),
         );
         return send({
-          totals: row("total", 4),
+          totals: Object.fromEntries(
+            [
+              "new",
+              "sent",
+              "replied",
+              "processed",
+              "waiting",
+              "interviews",
+            ].map((k) => [k, daily.reduce((s, r) => s + r[k], 0)]),
+          ),
           daily,
           jobs,
           channels,
@@ -128,11 +153,45 @@ try {
   await page.goto(origin.origin + "/hr-preview/reports");
   await page.locator(".hrr-plot circle").first().waitFor();
   await shot("report");
+  async function checkPNG(i, name) {
+    const card = page.locator(".hrr .chart-export").nth(i);
+    await page.evaluate(() => (window.chartData = null));
+    await card.locator(".chart-copy").click();
+    await page.waitForFunction(() => !!window.chartData);
+    const data = Buffer.from(
+      await page.evaluate(() => window.chartData),
+      "base64",
+    );
+    const download = page.waitForEvent("download", { timeout: 15000 });
+    await card.locator(".chart-save").click();
+    const file = await download;
+    if (process.env.QA_OUT)
+      await file.saveAs(process.env.QA_OUT + "/" + name + ".png");
+    assert.ok(
+      data.length > 5000 && data.equals(await readFile(await file.path())),
+      name,
+    );
+  }
+  for (let i = 0; i < 4; i++) await checkPNG(i, "hr-" + i);
   const trigger = page.locator(".hrr-filters .choice-trigger");
   const menu = page.locator(".cr-picker:visible");
   for (const [i, param] of ["vacancy", "channel", "stage"].entries()) {
     await trigger.nth(i).click();
     await menu.waitFor();
+    if (!i) {
+      const options = menu.getByRole("option");
+      assert.match(await options.first().innerText(), /Interior Architect/);
+      assert.match(await options.nth(1).innerText(), /Project Manager/);
+      assert.equal(
+        new Set(
+          await menu
+            .locator(".rc-count")
+            .evaluateAll((ns) => ns.map((n) => n.offsetWidth)),
+        ).size,
+        1,
+      );
+      await shot("vacancies");
+    }
     if (i === 1) assert.equal(await menu.locator("img").count(), 3);
     if (i === 2)
       assert.ok((await menu.locator('[role="option"] svg').count()) >= 4);
@@ -165,7 +224,8 @@ try {
       .count(),
     12,
   );
-  for (const width of [1360, 1024, 390]) {
+  await checkPNG(1, "expanded");
+  for (const width of [1440, 1280, 1024, 768, 390]) {
     await page.setViewportSize({ width, height: 730 });
     await page.waitForTimeout(150);
     const dims = await page.evaluate(() => {
@@ -176,6 +236,16 @@ try {
     });
     assert.ok(Math.abs(dims[0] - dims[1]) < 0.1 && dims[0] > 0);
     assert.ok(dims[2] <= width);
+    await trigger.first().press("ArrowDown");
+    await menu.waitFor();
+    const box = await menu.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width + 1);
+    await menu.getByRole("searchbox").fill("Interior");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() =>
+      document.activeElement?.classList.contains("choice-trigger"),
+    );
     await trigger.nth(1).scrollIntoViewIfNeeded();
     await page.waitForTimeout(120);
     await trigger.nth(1).press("ArrowDown");
@@ -205,6 +275,28 @@ try {
     );
   }
   await page.setViewportSize({ width: 1360, height: 700 });
+  const pickMetrics = async (n) => {
+    const cards = page.locator(".hrr-metrics button");
+    for (let k = 0; k < 6; k++) {
+      const card = cards.nth(k);
+      if (((await card.getAttribute("aria-pressed")) === "true") !== k < n)
+        await card.click();
+    }
+  };
+  spike = true;
+  await page.reload();
+  await page.locator(".hrr-plot").nth(1).waitFor();
+  await checkPNG(0, "peak");
+  for (const [index, n] of [
+    [0, 1],
+    [2, 2],
+    [3, 6],
+  ]) {
+    await page.locator(".hrr-period button").nth(index).click();
+    await page.locator(".hrr-plot").first().waitFor();
+    await pickMetrics(n);
+    await checkPNG(0, "hr-metrics-" + n);
+  }
   await page.goto(origin.origin + "/employee-pilot/tasks");
   for (const label of ["Новая задача", "Поручить задачу"]) {
     if (label.startsWith("Поручить"))

@@ -90,7 +90,7 @@ function rankedRows(r: PanelProps["r"], keys: string[]) {
       return a.id.localeCompare(b.id);
     });
 }
-function Ranking({ r, s, open, metrics: keys }: ChartProps) {
+function Ranking({ r, s, open, metrics: keys, copyPeriod }: ChartProps) {
   const rows = rankedRows(r, keys);
   if (!rows.length)
     return (
@@ -104,7 +104,9 @@ function Ranking({ r, s, open, metrics: keys }: ChartProps) {
   const names = rows.map(({ id }) => personName(r, id, s));
   const short = names.map((name) => name.split(" ")[0]);
   const multiple = keys.length > 1;
-  const width = Math.max(25, num(peak).length * 8 + 6);
+  const width = copyPeriod
+    ? Math.max(28, num(peak).length * 8 + 10)
+    : Math.max(25, num(peak).length * 8 + 6);
   return (
     <div
       className="cr-ranking"
@@ -156,12 +158,13 @@ function Ranking({ r, s, open, metrics: keys }: ChartProps) {
             key={id}
             data-peak={metrics[keys[0]] === peak}
             style={{
-              minWidth: Math.max(92, keys.length * width) + "px",
+              minWidth:
+                Math.max(copyPeriod ? 104 : 92, keys.length * width) + "px",
               maxWidth: Math.max(112, keys.length * 58) + "px",
             }}
           >
             <div className="cr-rep-bars">{bars}</div>
-            <span className="cr-name" title={name}>
+            <span className="cr-name" title={name} data-copy-name={name}>
               {nickname}
             </span>
           </div>
@@ -211,43 +214,21 @@ export function Activity({
       </div>
       <ReportChart
         title={
-          (time ? s("Динамика", "Activity") : s("Менеджеры", "Managers")) +
-          " — " +
-          keys.map((k) => label(k, s, r)).join(", ")
+          time
+            ? s("Динамика", "Activity")
+            : s("Сравнение менеджеров", "Manager comparison")
         }
-        period={p.copyPeriod || ""}
-        data={
-          p.copyPeriod
-            ? {
-                heading: time
-                  ? s("Динамика", "Activity")
-                  : s("Сравнение менеджеров", "Manager comparison"),
-                dimension: time
-                  ? p.first === p.last
-                    ? s("Время", "Time")
-                    : s("Период", "Period")
-                  : s("Менеджер", "Manager"),
-                series: keys.map((key) => ({
-                  label: label(key, s, r),
-                  color: palette[key],
-                  total: r.totals[key] || 0,
-                })),
-                rows: time
-                  ? timeline(r, p.first, p.last).map((t) => ({
-                      name: t.title,
-                      values: keys.map((k) => t.values[k] || 0),
-                    }))
-                  : rankedRows(r, keys).map((m) => ({
-                      name: personName(r, m.id, s),
-                      values: keys.map((k) => m.metrics[k] || 0),
-                    })),
-              }
-            : undefined
-        }
+        period={(!time && p.rankingPeriod) || p.copyPeriod || ""}
       >
         {keys.length === 1 ? (
           <button className="cr-total" onClick={() => open(keys[0])}>
-            {s("Всего", "Total")} {num(r.totals[keys[0]])}
+            {p.copyPeriod && <span>{label(keys[0], s, r)}</span>}
+            {s("Всего", "Total")}{" "}
+            {p.copyPeriod ? (
+              <b>{num(r.totals[keys[0]])}</b>
+            ) : (
+              num(r.totals[keys[0]])
+            )}
           </button>
         ) : (
           <div className="cr-legend">

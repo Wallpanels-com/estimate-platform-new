@@ -173,6 +173,39 @@ class LibraryFlow(TestCase):
         self.assertFalse(self.api.get(LIB + "/sessions").json()["items"])
         self.assertFalse(self.api.portal.call(media.process_one))
 
+    def test_recording_draft_and_replacement(self):
+        clip = synthetic_clip()
+        def store(record, upload=False):
+            files = {"manifest": (None, json.dumps(record))}
+            if upload:
+                files["clip0"] = ("question.webm", clip, "video/webm")
+            return self.api.post(LIB, files=files)
+        form = dict(id=str(uuid4()), title="", revision=0, vacancy_id=str(self.job),
+                    prompts=[dict(text="", seconds=2)], active=False, draft=True)
+        self.assertEqual(store(form).status_code, 422)
+        self.assertEqual(store(form, True).status_code, 200)
+        record, = self.api.get(LIB).json()
+        first = record["prompts"][0]["clip"]
+        self.assertEqual(self.api.get(LIB + "/questions/" + first).content, clip)
+        self.assertFalse(self.api.portal.call(media.process_one))
+        invite = dict(action="invite", template_id=record["id"], template_revision=1, revision=0)
+        self.assertEqual(self.api.post(self.staff, json=invite).status_code, 409)
+        self.assertEqual(store({**record, "draft": False}).status_code, 422)
+        self.assertEqual(store({**record, "active": True}).status_code, 422)
+        altered = store(record, True).json()
+        self.assertNotEqual(altered["prompts"][0]["clip"], first)
+        self.assertEqual(store(record).status_code, 409)
+        altered.update(title="Design", active=True, draft=False)
+        altered["prompts"][0]["text"] = "Describe your project"
+        published = store(altered).json()
+        self.assertTrue(published["active"])
+        self.assertEqual(store({**published, "draft": True, "active": False}).status_code, 409)
+        published["prompts"][0].update(clip=None, seconds=0)
+        self.assertEqual(store(published).status_code, 200)
+        entry, = self.api.get(LIB).json()
+        self.assertFalse(entry["prompts"][0]["clip"])
+        self.assertEqual(entry["prompts"][0]["text"], "Describe your project")
+
     def test_template_and_answer(self):
         client = self.api
         clip = synthetic_clip()

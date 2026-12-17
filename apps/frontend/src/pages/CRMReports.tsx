@@ -146,7 +146,7 @@ function Workspace({ userId }: { userId: string }) {
         ? (first === last ? "" : date(first, s, false) + " – ") +
           date(last, s, false)
         : "";
-  const copyPeriod = !preview
+  const rankingPeriod = !preview
     ? undefined
     : [
         period,
@@ -154,11 +154,14 @@ function Workspace({ userId }: { userId: string }) {
         ...sources.map(
           (v) => sourceOptions.find((opt) => opt.value === v)?.label || v,
         ),
-        ...people.map((id) => r && personName(r, id, s)),
       ]
         .filter(Boolean)
         .join(" · ");
+  const copyPeriod = rankingPeriod && [
+    rankingPeriod, ...people.map((id) => r && personName(r, id, s)),
+  ].filter(Boolean).join(" · ");
   const props = r && {
+    rankingPeriod,
     r,
     s,
     open,

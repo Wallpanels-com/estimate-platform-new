@@ -1,12 +1,12 @@
 // Browser regression against a local frontend with synthetic responses.
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
 const origin = process.env.QA_ORIGIN || "http://127.0.0.1:5197";
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
-const dir = ".local/reports-ui";
+const dir = process.env.QA_OUT || ".local/reports-ui";
 await mkdir(dir, { recursive: true });
 const b = await chromium.launch({
   headless: true,
@@ -59,6 +59,24 @@ try {
   }));
   const people = Object.fromEntries(team.map((t) => [t.id, t.name]));
   for (let i = 0; i < 32; i++) people["extra" + i] = "Employee " + i;
+  const extras = [
+    "Anthony Philipson",
+    "Alexandra Montgomery-Williams",
+    "Мария Разумна",
+    "Анна Володимирівна",
+  ].map((name, i) => {
+    const id = "extra" + i;
+    people[id] = name;
+    return {
+      id,
+      name,
+      metrics: {
+        ...team[i].metrics,
+        calls: i === 1 ? 11230 : 15,
+        qualified: 0,
+      },
+    };
+  });
   let totals = {};
   for (const t of team)
     for (const k in t.metrics) totals[k] = (totals[k] || 0) + t.metrics[k];
@@ -132,7 +150,7 @@ try {
       queries.push(u.search);
       await new Promise((f) => setTimeout(f, 160));
       const chosen = group.length
-        ? team.filter((x) => group.includes(x.id))
+        ? [...team, ...extras].filter((x) => group.includes(x.id))
         : team;
       const sums = {};
       for (const member of chosen)
@@ -459,6 +477,89 @@ try {
   const picker = p.locator(".cr-picker:visible");
   const search = picker.getByRole("searchbox");
   const apply = picker.locator(".cr-apply");
+  // The clipboard and the downloaded file must depict the same settled chart.
+  const compare = async (name, selector = ".cr-plot") => {
+    const card = p.locator(selector).first();
+    await p.evaluate(() => (window.copied = null));
+    await card.locator(".chart-copy").click();
+    await p.waitForFunction(() => window.copied?.size > 5000);
+    const copied = Buffer.from(
+      (await p.evaluate(() => window.png)).split(",")[1],
+      "base64",
+    );
+    console.log("clipboard", name, await p.evaluate(() => window.copied));
+    const download = p.waitForEvent("download", { timeout: 15000 });
+    await card.locator(".chart-save").click();
+    const file = dir + "/" + name + ".png";
+    await (await download).saveAs(file);
+    assert.ok(
+      copied.equals(await readFile(file)),
+      name + " clipboard and download differ",
+    );
+    assert.equal(await p.locator(".chart-sheet").count(), 0);
+  };
+  for (const [n, width] of [
+    [1, 1440],
+    [2, 1280],
+    [3, 1024],
+    [10, 768],
+    [10, 390],
+  ]) {
+    await p.setViewportSize({ width, height: 930 });
+    await manager.click();
+    await picker.getByRole("button", { name: "Сбросить" }).click();
+    for (const m of [...team, ...extras].slice(0, n)) {
+      await search.fill(m.name);
+      await picker.getByRole("option").first().click();
+    }
+    await apply.click();
+    await p.locator(".cr-switch button").first().click();
+    await p.waitForFunction(
+      (n) => document.querySelectorAll(".cr-rep").length === n,
+      n,
+    );
+    await p.locator(".cr-plot .choice-trigger").click();
+    for (let i = 0; i < 7; i++) {
+      const option = picker.getByRole("option").nth(i);
+      if (
+        ((await option.getAttribute("aria-selected")) === "true") !==
+        i < Math.min(n, 7)
+      )
+        await option.click();
+    }
+    await apply.click();
+    await p.waitForFunction(
+      (n) =>
+        document.querySelectorAll(".cr-rep button").length ===
+        n * Math.min(n, 7),
+      n,
+    );
+    await p
+      .locator(".cr-ranking")
+      .evaluate((el) => (el.scrollLeft = el.scrollWidth));
+    await compare("managers-" + n + "-" + width);
+    await p.locator(".cr-switch button").last().click();
+    await compare("time-" + n + "-" + width);
+    if (width === 768) {
+      await p.locator(".cr-range button").nth(3).click();
+      await p.waitForFunction(() => document.querySelectorAll(".cr-column").length === 30);
+      await compare("monthly-7");
+      await p.locator(".cr-range button").first().click();
+      await wait();
+    }
+    await p.locator(".cr-switch button").first().click();
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    );
+    await p.locator(".cr-reset").first().click();
+    await p.waitForFunction(
+      () => document.querySelectorAll(".cr-rep").length === 6,
+    );
+  }
+  await p.setViewportSize({ width: 1440, height: 990 });
+  await p.reload();
+  await wait();
   // Reproduce the owner toolbar docked beside the source and reset buttons.
   // No live feedback service or real session in this regression.
   await p.evaluate(() => {

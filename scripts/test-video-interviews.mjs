@@ -35,6 +35,7 @@ try {
       viewport: { width, height },
       serviceWorkers: "block",
     });
+    let current;
     let answer,
       prompt,
       mime,
@@ -75,12 +76,24 @@ try {
           const form = await new Response(req.postDataBuffer(), {
             headers: { "Content-Type": req.headers()["content-type"] },
           }).formData();
-          prompt = form.get("clip0");
-          saved =
-            prompt?.size > 1024 &&
-            JSON.parse(form.get("manifest")).prompts[0].text ===
-              session.questions[0];
-          return reply({});
+          const manifest = JSON.parse(form.get("manifest"));
+          const file = form.get("clip0");
+          if (file) {
+            assert.ok(file.size > 1024);
+            prompt = file;
+            manifest.prompts[0].clip = "clip" + manifest.revision;
+          }
+          assert.equal(manifest.revision, current?.revision ?? 0);
+          current = {
+            ...manifest,
+            id: "i",
+            revision: manifest.revision + 1,
+            sent: 2,
+            completed: 1,
+            created_at: "2026-10-01",
+          };
+          saved = !manifest.draft && !!current.prompts[0].clip;
+          return reply(current);
         }
         if (path === "/hr/candidates/candidate/interview") {
           assert.equal(req.postDataJSON().template_id, "i");
@@ -119,7 +132,8 @@ try {
       if (path === "/auth/me")
         return reply({
           id: "owner",
-          owner_preview: true,
+          owner_preview: width === 1320,
+          hr_preview_pilot: true,
           is_active: true,
           role: "admin",
           name: "Demo",
@@ -135,24 +149,14 @@ try {
         });
       if (path === "/hr/vacancies")
         return reply([job, { ...job, id: "j2", name: "QA Engineer" }]);
-      if (path === lib)
-        return reply(
-          saved
-            ? [
-                {
-                  ...session,
-                  id: "i",
-                  revision: 1,
-                  vacancy_id: "j",
-                  active: true,
-                  prompts: [{ text: session.questions[0], seconds: 2 }],
-                  sent: 2,
-                  completed: 1,
-                  created_at: "2026-10-01",
-                },
-              ]
-            : [],
-        );
+      if (path === lib) return reply(current ? [current] : []);
+      if (path.startsWith(lib + "/questions/"))
+        return route.fulfill({
+          body: Buffer.from(await prompt.arrayBuffer()),
+          contentType: prompt.type,
+        });
+      if (path.startsWith(lib + "/clips/clip"))
+        return reply({ state: "draft" });
       if (path === lib + "/badge") return reply({ pending: 0 });
       if (path === "/interviews") return reply(session);
       if (path === "/interviews/questions/0" && granted)
@@ -259,7 +263,7 @@ try {
       await exposed(btn("Начать запись"));
       await videoFrames(camera);
     };
-    const flow = async (staff) => {
+    const flow = async (staff, retake = false) => {
       if (staff) {
         await page.evaluate(() => {
           const media = navigator.mediaDevices;
@@ -277,14 +281,15 @@ try {
       if (staff) {
         const stream = await camera.evaluateHandle((el) => el.srcObject);
         await btn("Закрыть камеру").click();
-        await exposed(btn("Записать видео"));
+        const reopen = btn(retake ? "Перезаписать" : "Записать видео");
+        await exposed(reopen);
         assert(
           await stream.evaluate((s) =>
             s.getTracks().every((t) => t.readyState === "ended"),
           ),
         );
         await stream.dispose();
-        await btn("Записать видео").click();
+        await reopen.click();
         await startCamera();
       }
       const record = async () => {
@@ -338,12 +343,47 @@ try {
       await btn("Записать видео").click();
       await flow(true);
       await btn("Использовать запись").click();
+      await btn("Посмотреть").or(btn("Свернуть")).first().waitFor();
+      assert(current.draft && !current.active);
+      await page.getByText(/Видео уже в/).waitFor();
+      if (width === 1280) {
+        await page.reload();
+        await btn("Записи").click();
+        await btn("Изменить").click();
+        await btn("Перезаписать").waitFor();
+      }
       await exposed(btn("Сохранить"));
       await btn("Сохранить").click();
+      await btn("Библиотека").click();
       await btn("Пригласить").waitFor();
       assert(saved);
       await capture("library");
       await verify();
+      await page.reload();
+      await btn("Записи").click();
+      await btn("Посмотреть запись").click();
+      await page.waitForFunction(
+        () => document.querySelector(".iv-takes video")?.readyState >= 1,
+      );
+      await videoFrames(page.locator(".iv-takes video"));
+      await capture("recordings");
+      await verify();
+      await btn("Изменить").click();
+      await btn("Перезаписать").click();
+      await btn("Проверить камеру и микрофон").waitFor();
+      if (width === 1320) {
+        const prev = current.prompts[0].clip;
+        await flow(true, true);
+        await btn("Использовать запись").click();
+        await btn("Сохранить").click();
+        await btn("Посмотреть запись").waitFor();
+        assert.notEqual(current.prompts[0].clip, prev);
+      } else {
+        await btn("Закрыть камеру").click();
+        await btn("Отмена").click();
+      }
+      await page.reload();
+      await btn("Библиотека").click();
       await btn("Пригласить").click();
       await page.getByText("QA Applicant").click();
       await btn("Создать ссылку").waitFor();
@@ -385,6 +425,18 @@ try {
       await page.locator(".iv-analysis button[aria-current=time]").waitFor();
       assert(viewed);
       await capture("player");
+      await page.keyboard.press("Escape");
+      await btn("Записи").click();
+      await btn("Удалить запись").click();
+      await btn("Отмена").click();
+      await btn("Удалить запись").click();
+      await btn("Убрать видео").click();
+      await page.getByText("Пока нет записей вопросов").waitFor();
+      await page.reload();
+      await btn("Записи").click();
+      await page.getByText("Пока нет записей вопросов").waitFor();
+      assert.equal(current.prompts[0].text, session.questions[0]);
+      assert.equal(current.prompts[0].clip, null);
       await verify();
       await page.close();
       console.log("Public recording + library OK", width);

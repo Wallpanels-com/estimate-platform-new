@@ -229,13 +229,15 @@ export function VideoRecorder({
       if (!mounted.current) return;
       setPhase("review");
       setError(
-        e === 415 || e === 422
-          ? ru
-            ? "Не удалось прочитать видео. Запишите заново."
-            : "Could not read video. Record again."
-          : ru
-            ? "Ответ не отправлен. Проверьте соединение и повторите."
-            : "Upload failed. Check your connection and try again.",
+        staff && e instanceof Error
+          ? e.message
+          : e === 415 || e === 422
+            ? ru
+              ? "Не удалось прочитать видео. Запишите заново."
+              : "Could not read video. Record again."
+            : ru
+              ? "Ответ не отправлен. Проверьте соединение и повторите."
+              : "Upload failed. Check your connection and try again.",
       );
     }
   }

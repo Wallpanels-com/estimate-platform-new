@@ -102,7 +102,9 @@ function state(s: Session, ru: boolean) {
 
 export default function VideoInterviews() {
   const ru = useI18n().language === "ru";
-  const [mode, setMode] = useState<"library" | "sessions">("library");
+  const [mode, setMode] = useState<"library" | "recordings" | "sessions">(
+    "library",
+  );
   const { user } = useAuth();
   const jobs = useQuery({
     queryKey: ["hr-vacancies", user?.id],
@@ -110,6 +112,7 @@ export default function VideoInterviews() {
   });
   const library = useLibrary();
   const [editing, edit] = useState<InterviewTemplate>();
+  const [selectedClip, pickClip] = useState<string>();
   const [view, open] = useState<InterviewTemplate>();
   const [invite, choose] = useState<InterviewTemplate>();
   const [selected, show] = useState<Session>();
@@ -155,6 +158,13 @@ export default function VideoInterviews() {
             </button>
             <button
               type="button"
+              aria-pressed={mode === "recordings"}
+              onClick={() => setMode("recordings")}
+            >
+              {ru ? "Записи" : "Recordings"}
+            </button>
+            <button
+              type="button"
               aria-pressed={mode === "sessions"}
               onClick={() => setMode("sessions")}
             >
@@ -186,6 +196,15 @@ export default function VideoInterviews() {
           </ErrorNotice>
         ) : !library.data || !jobs.data ? (
           <Loading />
+        ) : mode === "recordings" ? (
+          <Recordings
+            templates={library.data}
+            vacancy={vacancy}
+            edit={(t, id) => {
+              pickClip(id);
+              edit(t);
+            }}
+          />
         ) : mode === "library" ? (
           !library.data.length ? (
             <div className="iv-placeholder">
@@ -210,16 +229,20 @@ export default function VideoInterviews() {
                       <CirclePlay size={23} />
                     </span>
                     <span className="iv-label">
-                      {t.active
+                      {t.draft
                         ? ru
-                          ? "Доступно"
-                          : "Active"
-                        : ru
-                          ? "На паузе"
-                          : "Paused"}
+                          ? "Не опубликовано"
+                          : "Unpublished"
+                        : t.active
+                          ? ru
+                            ? "Доступно"
+                            : "Active"
+                          : ru
+                            ? "На паузе"
+                            : "Paused"}
                     </span>
                   </div>
-                  <h2>{t.title}</h2>
+                  <h2>{t.title || (ru ? "Без названия" : "Untitled")}</h2>
                   <p>{vacancy(t.vacancy_id)}</p>
                   <div className="iv-meta">
                     <CalendarDays size={15} />
@@ -322,7 +345,11 @@ export default function VideoInterviews() {
         <Editor
           value={editing}
           jobs={jobs.data}
-          close={() => edit(undefined)}
+          focusClip={selectedClip}
+          close={() => {
+            edit(undefined);
+            pickClip(undefined);
+          }}
         />
       )}
       {view && (
@@ -374,6 +401,198 @@ export default function VideoInterviews() {
 }
 
 type EditPrompt = VideoPrompt & { file?: Blob; key: string };
+async function storeTemplate(
+  item: InterviewTemplate,
+  prompts: EditPrompt[] | VideoPrompt[],
+  draft: boolean,
+) {
+  const form = new FormData();
+  form.set(
+    "manifest",
+    JSON.stringify({
+      ...item,
+      draft,
+      active: draft ? false : item.active,
+      prompts: prompts.map(({ text, clip, seconds }) => ({
+        text,
+        clip,
+        seconds,
+      })),
+    }),
+  );
+  prompts.forEach((p, i) => {
+    if ("file" in p && p.file instanceof Blob)
+      form.set(
+        "clip" + i,
+        p.file,
+        p.file.type === "video/mp4" ? "video.mp4" : "video.webm",
+      );
+  });
+  return request<InterviewTemplate>(
+    libraryPath,
+    { method: "POST", body: form },
+    180000,
+  );
+}
+
+function Recordings({
+  templates,
+  vacancy,
+  edit,
+}: {
+  templates: InterviewTemplate[];
+  vacancy: (id: string) => string;
+  edit: (t: InterviewTemplate, id: string) => void;
+}) {
+  const ru = useI18n().language === "ru";
+  const client = useQueryClient(),
+    notice = useNotice();
+  const [playing, play] = useState<string>();
+  const [removing, remove] = useState<{
+    template: InterviewTemplate;
+    index: number;
+  }>();
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+  const rows = templates.flatMap((template) =>
+    template.prompts.flatMap((p, index) =>
+      p.clip ? [{ template, index, clip: p.clip }] : [],
+    ),
+  );
+  async function confirm() {
+    if (!removing || busy) return;
+    const { template, index } = removing;
+    setBusy(true);
+    try {
+      await storeTemplate(
+        template,
+        template.prompts.map((p, i) =>
+          i === index ? { ...p, clip: null, seconds: 0 } : p,
+        ),
+        !!template.draft,
+      );
+      await client.invalidateQueries({ queryKey: ["video-library"] });
+      remove(undefined);
+      notice(
+        ru ? "Видео убрано из вопроса" : "Video removed from the question",
+      );
+    } catch (err) {
+      fail(errorMessage(err));
+      void client.invalidateQueries({ queryKey: ["video-library"] });
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!rows.length)
+    return (
+      <div className="iv-placeholder">
+        <Video size={30} />
+        <h3>
+          {ru ? "Пока нет записей вопросов" : "No question recordings yet"}
+        </h3>
+        <p>
+          {ru
+            ? "В редакторе интервью запишите вопрос и нажмите «Использовать запись»."
+            : "Record a question in the interview editor and select Use recording."}
+        </p>
+      </div>
+    );
+  return (
+    <div className="iv-takes">
+      {rows.map(({ template: t, index, clip }) => {
+        const p = t.prompts[index];
+        return (
+          <article key={t.id + index}>
+            <div className="iv-take">
+              <button
+                type="button"
+                className="iv-watch"
+                aria-expanded={playing === clip}
+                aria-label={ru ? "Посмотреть запись" : "Watch recording"}
+                onClick={() => play(playing === clip ? undefined : clip)}
+              >
+                {playing === clip ? <X size={21} /> : <CirclePlay size={24} />}
+                {duration(p.seconds)}
+              </button>
+              <div>
+                <strong>
+                  {p.text || (ru ? "Вопрос " : "Question ") + (index + 1)}
+                </strong>
+                <div className="iv-take-meta">
+                  <span>{t.title || (ru ? "Без названия" : "Untitled")}</span>
+                  <span>{vacancy(t.vacancy_id)}</span>
+                  {t.draft && (
+                    <span>{ru ? "Не опубликовано" : "Unpublished"}</span>
+                  )}
+                </div>
+              </div>
+              <div className="iv-actions">
+                <Button onClick={() => edit(t, clip)}>
+                  <Pencil size={16} />
+                  {ru ? "Изменить" : "Edit"}
+                </Button>
+                <Button
+                  aria-label={ru ? "Удалить запись" : "Delete recording"}
+                  title={ru ? "Удалить запись" : "Delete recording"}
+                  onClick={() => {
+                    fail("");
+                    remove({ template: t, index });
+                  }}
+                >
+                  <Trash2 size={16} />
+                </Button>
+              </div>
+            </div>
+            {playing === clip && (
+              <Recording
+                path={libraryPath + "/questions/" + clip}
+                clip={t.draft ? undefined : clip}
+              />
+            )}
+          </article>
+        );
+      })}
+      {removing && (
+        <Modal
+          className="iv-dialog"
+          dismissible={!busy}
+          onClose={() => {
+            if (!busy) remove(undefined);
+          }}
+          title={
+            ru ? "Убрать видео из вопроса?" : "Remove video from question?"
+          }
+        >
+          <div className="modal-body">
+            <strong>
+              {removing.template.prompts[removing.index].text ||
+                removing.template.title}
+            </strong>
+            <p>
+              {ru
+                ? "Текст вопроса останется. По уже выданным ссылкам кандидаты увидят прежнее видео."
+                : "The question text stays. Existing invitations keep their original video."}
+            </p>
+            {error && <ErrorNotice>{error}</ErrorNotice>}
+          </div>
+          <footer className="modal-footer">
+            <Button disabled={busy} onClick={() => remove(undefined)}>
+              {ru ? "Отмена" : "Cancel"}
+            </Button>
+            <Button
+              variant="primary"
+              busy={busy}
+              onClick={() => void confirm()}
+            >
+              {ru ? "Убрать видео" : "Remove video"}
+            </Button>
+          </footer>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 function LocalPreview({ file }: { file: Blob }) {
   const [src, source] = useState("");
   useEffect(() => {
@@ -386,18 +605,22 @@ function LocalPreview({ file }: { file: Blob }) {
   ) : null;
 }
 function Editor({
+  focusClip,
   value,
   jobs,
   close,
 }: {
   value: InterviewTemplate;
   jobs: Job[];
+  focusClip?: string;
   close: () => void;
 }) {
   const ru = useI18n().language === "ru";
   const client = useQueryClient(),
     notice = useNotice();
-  const [item, set] = useState(value);
+  const [item, set] = useState(
+    value.draft ? { ...value, active: true } : value,
+  );
   const [prompts, update] = useState<EditPrompt[]>(() =>
     value.prompts.map((p) => ({ ...p, key: crypto.randomUUID() })),
   );
@@ -407,6 +630,14 @@ function Editor({
   const [dirty, mark] = useState(false);
   const [error, fail] = useState("");
   const formRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!focusClip) return;
+    const index = value.prompts.findIndex((p) => p.clip === focusClip);
+    const row =
+      formRef.current?.querySelectorAll<HTMLElement>(".iv-prompt")[index];
+    row?.querySelector("textarea")?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "center" });
+  }, [focusClip, value]);
   const previousCount = useRef(prompts.length);
   const activeCamera = useRef<string>();
   useLayoutEffect(() => {
@@ -458,27 +689,7 @@ function Editor({
     saveBusy(true);
     fail("");
     try {
-      const form = new FormData();
-      form.set(
-        "manifest",
-        JSON.stringify({
-          ...item,
-          prompts: prompts.map(({ text, clip, seconds }) => ({
-            text,
-            clip,
-            seconds,
-          })),
-        }),
-      );
-      prompts.forEach(({ file }, i) => {
-        if (file)
-          form.set(
-            "clip" + i,
-            file,
-            file.type === "video/mp4" ? "video.mp4" : "video.webm",
-          );
-      });
-      await request(libraryPath, { method: "POST", body: form }, 180000);
+      await storeTemplate(item, prompts, false);
       await client.invalidateQueries({ queryKey: ["video-library"] });
       notice(ru ? "Интервью сохранено" : "Interview saved");
       close();
@@ -581,6 +792,13 @@ function Editor({
               ? "До 2 минут на запись. После сохранения аудио передаётся в Groq для расшифровки. Отправленные интервью сохраняют свои вопросы."
               : "Record up to 2 minutes. Saved audio is sent to Groq for transcription. Existing invitations keep their original questions."}
           </p>
+          {item.draft && (
+            <p className="iv-muted">
+              {ru
+                ? "Видео уже в «Записях». Чтобы открыть интервью для приглашений, заполните название и вопросы, затем нажмите «Сохранить»."
+                : "Video saved in Recordings. Add the title and questions, then save the interview to enable invitations."}
+            </p>
+          )}
           {prompts.map(({ text, clip, key, file }, i) => (
             <div className="iv-prompt" key={key}>
               <div className="iv-line">
@@ -618,7 +836,39 @@ function Editor({
                   staff
                   onClose={() => record(undefined)}
                   save={async (file, seconds) => {
-                    change(key, { file, seconds, clip: null });
+                    if (!item.revision || item.draft) {
+                      saveBusy(true);
+                      try {
+                        const next = prompts.map((p) =>
+                          p.key === key
+                            ? { ...p, file, seconds, clip: null }
+                            : p,
+                        );
+                        const draft = await storeTemplate(item, next, true);
+                        set({ ...item, revision: draft.revision, draft: true });
+                        update(
+                          draft.prompts.map((p, index) => ({
+                            ...p,
+                            key: next[index].key,
+                          })),
+                        );
+                        mark(false);
+                        await client.invalidateQueries({
+                          queryKey: ["video-library"],
+                        });
+                        notice(
+                          ru
+                            ? "Видео добавлено в «Записи»"
+                            : "Added to Recordings",
+                        );
+                      } catch (err) {
+                        throw new Error(errorMessage(err));
+                      } finally {
+                        saveBusy(false);
+                      }
+                    } else {
+                      change(key, { file, seconds, clip: null });
+                    }
                     record(undefined);
                     show(key);
                   }}
@@ -674,13 +924,20 @@ function Editor({
                   )}
                 </div>
               )}
+              {file && (
+                <p className="iv-muted">
+                  {ru
+                    ? "Новая запись заменит прежнюю после сохранения интервью."
+                    : "Save the interview to replace the previous recording."}
+                </p>
+              )}
               {preview === key &&
                 (file ? (
                   <LocalPreview file={file} />
                 ) : clip ? (
                   <Recording
                     path={libraryPath + "/questions/" + clip}
-                    clip={clip}
+                    clip={item.draft ? undefined : clip}
                   />
                 ) : null)}
             </div>

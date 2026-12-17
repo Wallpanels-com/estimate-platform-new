@@ -2,36 +2,70 @@
   position: relative;
   min-width: 0;
 }
-.chart-export > .chart-copy {
+.chart-export > .chart-tools {
   position: absolute;
   right: 0;
   top: 0;
+  display: flex;
+  gap: 4px;
+  z-index: 2;
+}
+.chart-export .chart-tools button {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
+  padding: 0;
   border: 1px solid #e8e4e0;
-  border-radius: 11px;
+  border-radius: 10px;
   background: white;
   color: #5a514d;
   cursor: pointer;
-  z-index: 2;
   transition:
     color 0.15s,
     border-color 0.15s;
 }
-.chart-export > .chart-copy:hover {
+.chart-export .chart-tools button:hover {
   border-color: #bc744c;
   color: #964419;
 }
-.chart-export > .chart-feedback {
+.chart-tools .chart-feedback {
   position: absolute;
-  right: 36px;
-  top: 0;
-  font: 500 12px/32px var(--font-ui);
+  right: 0;
+  top: 36px;
+  font: 500 12px/30px var(--font-ui);
   background: #242320;
   color: white;
-  border-radius: 10px;
+  border-radius: 9px;
   padding: 0 10px;
-  z-index: 3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-sheet {
+  width: max-content;
+  background: white;
+  font-family: var(--font-ui);
+  padding: 24px 26px 20px;
+  display: grid;
+  grid-template-columns: max-content;
+}
+.chart-sheet :is(.chart-heading, .chart-period) {
+  width: 0;
+  min-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.chart-sheet .chart-heading {
+  font: 630 20px/1.3 var(--font-ui);
+  color: #242320;
+  letter-spacing: -0.6px;
+}
+.chart-sheet .chart-period {
+  font: 440 13px/1.5 var(--font-ui);
+  color: #645e59;
+  margin: 5px 0 10px;
+}
+.chart-sheet * {
+  animation: none !important;
+  transition: none !important;
 }

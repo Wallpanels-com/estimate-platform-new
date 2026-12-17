@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import json
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -153,6 +154,7 @@ async def change(
         if (
             body.action != "invite"
             or not template
+            or template.details.get("draft")
             or not template.details["active"]
             or template.revision != body.template_revision
             or template.vacancy_id != candidate.vacancy_id
@@ -435,6 +437,18 @@ class Template(BaseModel):
     active: bool = True
 
 
+class DraftPrompt(Prompt):
+    text: str = Field(max_length=500)
+
+
+class RecordingDraft(Template):
+    # The first take can precede the title and the question text.
+    draft: Literal[True]
+    active: Literal[False]
+    title: str = Field(max_length=120)
+    prompts: list[DraftPrompt] = Field(min_length=1, max_length=8)
+
+
 def template_info(t):
     return {
         **t.details,
@@ -570,7 +584,11 @@ async def persist_template(db, request):
     # Each upload is unique and immutable. Edits retain issued questions and their clips.
     async with request.form(max_files=8, max_fields=2) as fields:
         try:
-            data = Template.model_validate_json(fields["manifest"])
+            payload = json.loads(fields["manifest"])
+            if not isinstance(payload, dict):
+                raise ValueError
+            draft = bool(payload.get("draft"))
+            data = (RecordingDraft if draft else Template).model_validate(payload)
         except (KeyError, ValueError, TypeError):
             raise HTTPException(
                 422, "Check the interview title, questions and settings."
@@ -579,6 +597,8 @@ async def persist_template(db, request):
             raise HTTPException(404, "Vacancy not found.")
         template = await db.get(VideoTemplate, data.id, with_for_update=True)
         if (template.revision if template else 0) != data.revision:
+            raise HTTPException(409, CONFLICT)
+        if draft and template and not template.details.get("draft"):
             raise HTTPException(409, CONFLICT)
         existing = (
             {p["clip"]: p for p in template.details["prompts"] if p.get("clip")}
@@ -596,6 +616,13 @@ async def persist_template(db, request):
                     prompt["seconds"] = (
                         existing[prompt["clip"]]["seconds"] if prompt["clip"] else 0
                     )
+                    if prompt["clip"] and not draft and template.details.get("draft"):
+                        job = await db.get(VideoClip, UUID(prompt["clip"]), with_for_update=True)
+                        if not job or job.candidate_id or job.state != "draft":
+                            raise HTTPException(409, CONFLICT)
+                        job.prompt = prompt["text"]
+                        job.state = "queued"
+                        job.available = media.now()
                     continue
                 mime = getattr(clip, "content_type", "").split(";")[0]
                 if (
@@ -613,7 +640,14 @@ async def persist_template(db, request):
                     while chunk := await clip.read(256 * 1024):
                         await stream.write(chunk)
                 prompt["clip"] = str(ident)
-                media.queue(db, ident, None, prompt["text"], clip.size, mime)
+                if draft:
+                    # Unpublished recordings must not enter the transcription queue.
+                    db.add(VideoClip(id=ident, candidate_id=None, prompt=prompt["text"],
+                                     size=clip.size, mime=mime, state="draft", available=None, attempts=0))
+                else:
+                    media.queue(db, ident, None, prompt["text"], clip.size, mime)
+            if draft and not template and not created:
+                raise HTTPException(422, "A new draft requires a recording.")
             if not template:
                 template = VideoTemplate(id=data.id, created_at=media.now(), revision=0)
                 db.add(template)

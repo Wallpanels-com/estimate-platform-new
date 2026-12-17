@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models.hr import Vacancy, Candidate, ImportBatch, HiddenVacancy
+from app.models.hr import Vacancy, Candidate, ImportBatch, HiddenVacancy, vacancy_order
 from app.models.governance import AuditEvent
 from app.models.recruitment import MailTemplate
 from app.services.hr_messages import save_shared, vacancy_letter
@@ -145,7 +145,7 @@ async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_us
     rows = await db.execute(select(Vacancy, counts.c.total, MailTemplate)
                             .outerjoin(counts, counts.c.vacancy_id == Vacancy.id)
                             .outerjoin(MailTemplate, MailTemplate.vacancy_id == Vacancy.id)
-                            .order_by(Vacancy.listed_at.desc().nullslast(), Vacancy.created_at.desc(), Vacancy.id))
+                            .order_by(*vacancy_order()))
     hidden = set(await db.scalars(select(HiddenVacancy.vacancy_id).where(
         HiddenVacancy.user_id == user.id))) if getattr(user, 'id', None) else set()
     return [vacancy_out(v, n or 0, template) | {'muted': v.id in hidden} for v, n, template in rows]

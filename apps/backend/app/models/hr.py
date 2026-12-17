@@ -19,6 +19,11 @@ class Vacancy(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
+def vacancy_order():
+    """Use the published recruitment order, including a deterministic tie break."""
+    return Vacancy.listed_at.desc().nullslast(), Vacancy.created_at.desc(), Vacancy.id
+
+
 class Candidate(Base):
     __tablename__ = 'hr_candidates'
     __table_args__ = (UniqueConstraint('vacancy_id', 'fingerprint', name='uq_hr_candidate_source'),)

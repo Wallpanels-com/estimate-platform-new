@@ -13,6 +13,7 @@ export function Filter({
   options,
   reset = [],
   statusEdit = false,
+  vacancyList = false,
   disabled = false,
 }: {
   label: string;
@@ -22,6 +23,7 @@ export function Filter({
   options: Choice[];
   reset?: string[];
   statusEdit?: boolean;
+  vacancyList?: boolean;
   disabled?: boolean;
 }) {
   const s = useSalesText();
@@ -31,7 +33,7 @@ export function Filter({
   const query = term.trim().toLocaleLowerCase();
   // Keep applied entries easy to find. Draft changes must not reorder an open list.
   const ordered =
-    all && values.length
+    !vacancyList && all && values.length
       ? [...options].sort(
           (a, b) =>
             Number(values.includes(b.value)) - Number(values.includes(a.value)),
@@ -41,7 +43,7 @@ export function Filter({
     o.label.toLocaleLowerCase().includes(query),
   );
   const c = useChoices(items, values[0] || "", toggle, {
-    minWidth: 286,
+    minWidth: vacancyList ? 390 : 286,
     maxHeight: 380,
   });
   const selected = values.map(
@@ -122,7 +124,7 @@ export function Filter({
         label={label}
         empty={s("Ничего не найдено", "No matches")}
         multiple={{
-          className: "cr-picker",
+          className: vacancyList ? "cr-picker hrr-vacancies" : "cr-picker",
           values: draft,
           toggle,
           header: (

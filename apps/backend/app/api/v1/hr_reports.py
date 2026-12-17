@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, Query
 from sqlalchemy import select, union_all, literal, exists, func, case, DateTime
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models.hr import Vacancy, Candidate
+from app.models.hr import Vacancy, Candidate, HiddenVacancy, vacancy_order
 from app.models.recruitment import Incoming, Outgoing
 from app.models.interview import Interview
 
@@ -118,15 +118,17 @@ async def reports(
         q = q.where(Candidate.status.in_(stage))
     rows = await db.execute(q)
     result = summarize(rows, start, end)
+    # Keep historical entries selectable without displacing the recruiter's live list.
+    counts = select(Candidate.vacancy_id, func.count().label("total")).group_by(Candidate.vacancy_id).subquery()
+    muted = exists().where(HiddenVacancy.user_id == user.id, HiddenVacancy.vacancy_id == Vacancy.id)
+    jobs = await db.execute(
+        select(Vacancy.id, Vacancy.name, counts.c.total, Vacancy.archived, muted.label("muted"))
+        .outerjoin(counts, counts.c.vacancy_id == Vacancy.id)
+        .order_by(Vacancy.archived, muted, *vacancy_order())
+    )
     result["jobs"] = [
-        dict(id=str(k), name=n)
-        for k, n in (
-            await db.execute(
-                select(Vacancy.id, Vacancy.name).order_by(
-                    Vacancy.archived, Vacancy.name
-                )
-            )
-        )
+        dict(id=str(k), name=n, count=count or 0, archived=archived, muted=hidden)
+        for k, n, count, archived, hidden in jobs
     ]
     result["channels"] = list(
         await db.scalars(

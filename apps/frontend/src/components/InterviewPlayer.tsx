@@ -141,6 +141,11 @@ export function Recording({
     <>
       <video
         ref={player}
+        onLoadedMetadata={(e) => {
+          const video = e.currentTarget;
+          if (video.closest(".iv-takes"))
+            video.scrollIntoView({ block: "nearest", behavior: "instant" });
+        }}
         className="iv-video"
         src={url}
         controls
@@ -176,6 +181,7 @@ export type VideoPrompt = {
   seconds: number;
 };
 export type InterviewTemplate = {
+  draft?: boolean;
   id: string;
   vacancy_id: string;
   revision: number;
@@ -235,7 +241,10 @@ export function LibraryPreview({ value }: { value: InterviewTemplate }) {
             )}
           </div>
           {clip && selected === i && (
-            <Recording path={libraryPath + "/questions/" + clip} clip={clip} />
+            <Recording
+              path={libraryPath + "/questions/" + clip}
+              clip={value.draft ? undefined : clip}
+            />
           )}
         </div>
       ))}

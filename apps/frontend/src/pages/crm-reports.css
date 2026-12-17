@@ -1290,7 +1290,7 @@
 
 .crm .chart-export > h2 {
   min-height: 32px;
-  padding-right: 44px;
+  padding-right: 80px;
 }
 .cr-conversion .chart-export {
   flex: 1;
@@ -1304,7 +1304,7 @@
   margin-top: 8px;
 }
 .crm .cr-plot .chart-export > :is(.cr-total, .cr-legend) {
-  padding-right: 42px;
+  padding-right: 80px;
   min-height: 32px;
 }
 .cr-brief-body {
@@ -1361,3 +1361,37 @@
   max-height: 200px;
   overflow: auto;
 }
+
+.crm .cr-plot .chart-export .cr-legend button,
+.crm .cr-plot .chart-export .cr-total {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.crm .cr-plot .chart-export > .cr-total {
+  background: none;
+  border: 0;
+  margin: 0;
+  padding-left: 0;
+  color: #6b6059;
+}
+.crm .cr-plot .chart-export .cr-total span {
+  font-weight: 550;
+  font-size: 14px;
+  margin-right: 9px;
+  color: #272420;
+}
+.crm .cr-plot .chart-export :is(.cr-legend, .cr-total) b {
+  font-weight: 630;
+  font-size: 14px;
+  color: #262420;
+}
+.crm .cr-plot .chart-export .cr-volume b {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.crm .cr-plot .chart-sheet .chart-export > :is(.cr-legend, .cr-total) { padding-right:0 }
+.crm .cr-plot .chart-sheet .cr-name { line-height:1.35; text-wrap:balance }
