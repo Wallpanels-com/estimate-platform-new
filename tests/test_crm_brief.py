@@ -27,6 +27,7 @@ class Evidence(IsolatedAsyncioTestCase):
             patch.object(brief.settings, "SALES_GHL_TOKEN", "only-synthetic-tests")
         )
         brief._RECENT.clear()
+        brief._VERIFIED.clear()
         self.book = Ledger(now(), now(), preview=True)
         self.book.meta = {"location": loc()}
         self.book.threads["c"] = ("thread", None)
@@ -275,6 +276,37 @@ class Evidence(IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException):
                 await brief.history(self.book, "c", "thread")
             self.assertEqual(get.await_count, 2)
+
+    async def test_contact_activity_and_reactions_are_timeline_only(self):
+        base = {**self.message, "status": "delivered", "body": ""}
+        reaction = {**base, "messageType": "", "type": 45, "id": "heart", "body": "❤️ to “Hello”"}
+        stage = {**base, "messageType": "TYPE_ACTIVITY_OPPORTUNITY", "id": "move",
+                 "activity": {"type": "opportunity_stage_updated", "data": {
+                     "name": "Kitchen", "id": "deal1", "pipeline": "Sales",
+                     "stage": {"oldStageName": "NEW", "newStageName": "VERIFIED"},
+                     "status": "open", "members": ["private"]}}}
+        dnd = {**base, "messageType": "TYPE_ACTIVITY_CONTACT", "id": "mute",
+               "activity": {"type": "contact_dnd_enabled", "data": {"channel": ["RCS", "SMS"]}}}
+        rows = [reaction, stage, dnd, {**stage, "id": "cross", "contactId": "elsewhere"},
+                {**stage, "id": "cross2", "locationId": "elsewhere"},
+                {**stage, "id": "cross3", "conversationId": "elsewhere"}]
+        self.assertFalse(brief._events(rows, "c", "thread", set()))
+        events = brief._events(rows, "c", "thread", set(), history=True)
+        self.assertEqual(len(events), 3)
+        self.assertTrue(events[0]["reaction"])
+        self.assertEqual(events[0]["text"], reaction["body"])
+        self.assertEqual(events[1]["activity"], dict(kind="opportunity_stage_updated",
+                         deal="deal1", name="Kitchen", pipeline="Sales", previous="NEW", stage="VERIFIED", status="open"))
+        self.assertEqual(events[2]["activity"]["channels"], "RCS, SMS")
+
+    async def test_history_retains_prior_year_and_reports_cursor_failure(self):
+        prior = {**self.message, "dateAdded": "2025-01-01T03:00:00Z", "body": "a" * 3000 + "\nEnd"}
+        data = {"messages": {"messages": [prior], "nextPage": True, "lastMessageId": "loop"}}
+        with patch.object(brief.GhlClient, "get", return_value=data):
+            result = await brief.history(self.book,"c","thread","loop")
+        self.assertTrue(result["incomplete"])
+        self.assertIsNone(result["before"])
+        self.assertEqual(result["events"][0]["text"],prior["body"])
 
     async def test_older_call_must_be_verified_and_transcript_reused(self):
         from app.services.sales.report_transcript import _require_call

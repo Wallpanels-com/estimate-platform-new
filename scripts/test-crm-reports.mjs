@@ -201,7 +201,7 @@ try {
               {
                 ref: "prior",
                 role: "sales",
-                at: when(-86400),
+                at: when(-365 * 86400),
                 text: "Prior message",
                 outbound: true,
                 actor: "user0",
@@ -209,6 +209,48 @@ try {
               },
             ]
           : [
+              {
+                ref: "deal",
+                role: "activity",
+                at: when(-1005),
+                text: "",
+                activity: {
+                  kind: "opportunity_created",
+                  name: "Living room",
+                  deal: "opp1",
+                  pipeline: "PIPELINE",
+                  stage: "NEW LEAD",
+                  status: "open",
+                },
+              },
+              {
+                ref: "move",
+                role: "activity",
+                at: when(-1003),
+                text: "",
+                activity: {
+                  kind: "opportunity_stage_updated",
+                  name: "Living room",
+                  deal: "opp1",
+                  pipeline: "PIPELINE",
+                  previous: "NEW LEAD",
+                  stage: "New Lead — Verified",
+                },
+              },
+              {
+                ref: "dnd",
+                role: "activity",
+                at: when(-1002),
+                text: "",
+                activity: { kind: "contact_dnd_enabled", channels: "RCS, SMS" },
+              },
+              {
+                ref: "heart",
+                role: "client",
+                at: when(-1001),
+                text: "❤️ to “https://example.org/demo”",
+                reaction: true,
+              },
               {
                 ref: "workflow",
                 role: "automation",
@@ -275,6 +317,24 @@ try {
           { ref: "sms", role: "client", at: sample.at, text: sample.text },
         ],
       };
+    }
+    if (path.endsWith("/recording")) {
+      assert.equal(u.searchParams.get("message_id"), "call1");
+      // One second of PCM to exercise audio decoding without capturing any sound.
+      const wav = Buffer.alloc(16044);
+      wav.write("RIFF");
+      wav.writeUInt32LE(16036, 4);
+      wav.write("WAVEfmt ", 8);
+      wav.writeUInt32LE(16, 16);
+      wav.writeUInt16LE(1, 20);
+      wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(8000, 24);
+      wav.writeUInt32LE(16000, 28);
+      wav.writeUInt16LE(2, 32);
+      wav.writeUInt16LE(16, 34);
+      wav.write("data", 36);
+      wav.writeUInt32LE(16000, 40);
+      return r.fulfill({ body: wav, contentType: "audio/wav" });
     }
     if (path.endsWith("/transcript")) {
       assert.equal(u.searchParams.get("message_id"), "call1");
@@ -542,7 +602,9 @@ try {
     await compare("time-" + n + "-" + width);
     if (width === 768) {
       await p.locator(".cr-range button").nth(3).click();
-      await p.waitForFunction(() => document.querySelectorAll(".cr-column").length === 30);
+      await p.waitForFunction(
+        () => document.querySelectorAll(".cr-column").length === 30,
+      );
       await compare("monthly-7");
       await p.locator(".cr-range button").first().click();
       await wait();
@@ -687,12 +749,36 @@ try {
     .getByText("Request received.")
     .waitFor();
   await shot("conversation");
-  await modal.locator(".cr-previous").click();
+  await modal
+    .locator(".cr-activity")
+    .getByText("NEW LEAD → New Lead — Verified")
+    .waitFor();
+  assert.equal(await modal.locator(".cr-activity").count(), 3);
+  assert.match(
+    await modal.locator(".cr-activity a").first().getAttribute("href"),
+    /opportunities\/list\/opp1/,
+  );
+  await modal.getByText("Реакция").waitFor();
+  await modal.getByText("RCS, SMS").waitFor();
+  await modal.locator(".cr-chat").evaluate((el) => (el.scrollTop = 0));
+  await shot("activity");
+  await modal
+    .locator(".cr-chat")
+    .evaluate((el) => (el.scrollTop = el.scrollHeight));
   await modal.getByText("Prior message").waitFor();
-  assert.equal(await modal.locator(".cr-bubble").count(), 5);
-  await modal.locator(".cr-review:not(.cr-brief)>button").click();
+  assert.equal(await modal.locator(".cr-bubble").count(), 6);
+  await modal.locator(".cr-chat .cr-review>button").click();
   await modal.getByText("Возможно, ответила голосовая почта").waitFor();
   await modal.getByText("Discussed the kitchen.").waitFor();
+  await modal.locator(".cr-chat").getByText("Загрузить запись").click();
+  const audio = modal.locator(".cr-chat audio");
+  await audio.evaluate(async (el) => {
+    el.muted = true;
+    await el.play();
+  });
+  await p.waitForFunction(
+    () => document.querySelector(".cr-chat audio")?.currentTime > 0,
+  );
   await modal.locator("details summary").click();
   assert.match(await modal.innerText(), /Kitchen wall/);
   await modal.locator(".cr-brief>button").click();
@@ -701,12 +787,12 @@ try {
   await modal.locator(".cr-evidence:visible").getByText(sample.text).waitFor();
   await shot("fixed");
   newReply = true;
-  await modal.locator(".cr-live-head button").click();
-  await modal.getByText("New message").waitFor();
+  await modal.getByText("New message").waitFor({ timeout: 10000 });
   await modal
     .getByText("NEW LEAD → CONTACTED LEAD")
     .waitFor({ state: "hidden" });
-  assert.equal(await modal.locator(".cr-bubble").count(), 6);
+  assert.equal(await modal.locator(".cr-bubble").count(), 7);
+  await modal.getByText("Prior message").waitFor();
   newReply = false;
   await checkSearch();
   await close();

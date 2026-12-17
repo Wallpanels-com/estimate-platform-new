@@ -293,14 +293,13 @@ export function RecordItem({
       {selected && recording}
       {preview && selected && h.thread && h.cid && (
         <Brief
-          key={h.thread}
+          key={JSON.stringify([h.thread, h.cid, query])}
           thread={h.thread}
           cid={h.cid}
           s={s}
           query={query}
           r={r}
           name={h.name}
-          call={h.call_ref || last?.ref}
           localHighlight={localHighlight}
         />
       )}

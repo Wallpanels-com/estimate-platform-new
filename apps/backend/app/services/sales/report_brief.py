@@ -79,6 +79,8 @@ PROMPT_RU = """Ты проверяешь работу отдела продаж.
 Вопрос или гипотеза не подтверждает смену этапа."""
 _REDACT = re.compile(r"https?://\S+|\S+@\S+|(?:\+?\d[\s().-]*){9,}", re.IGNORECASE)
 _RECENT = OrderedDict()
+# Backfilling a long conversation must not evict transcription results.
+_VERIFIED = OrderedDict()
 _GATE = asyncio.Semaphore(2)
 _BUDGET = {}
 _PAUSE = 0.0
@@ -86,15 +88,18 @@ _AUDIO_LIMIT = 12 * 1024 * 1024
 
 
 def _cached(key):
-    hit = _RECENT.get(key)
+    cache = _VERIFIED if key[1] == "verified" else _RECENT
+    hit = cache.get(key)
     if hit and hit[0] > time.monotonic():
         return hit[1]
 
 
 def _remember(key, value, ttl=900):
-    _RECENT[key] = (time.monotonic() + ttl, value)
-    while len(_RECENT) > 96:
-        _RECENT.popitem(last=False)
+    cache = _VERIFIED if key[1] == "verified" else _RECENT
+    cache[key] = (time.monotonic() + ttl, value)
+    cache.move_to_end(key)
+    while len(cache) > (2048 if cache is _VERIFIED else 96):
+        cache.popitem(last=False)
     return value
 
 
@@ -230,6 +235,51 @@ async def _speech(c, event):
     return _remember(key, result) if result else ""
 
 
+def _activity(row, channel):
+    """Expose a small, typed projection. Never forward arbitrary CRM metadata."""
+    activity = row.get("activity") or {}
+    if not isinstance(activity, dict):
+        activity = {}
+    data = activity.get("data")
+    data = data if isinstance(data, dict) else {}
+    kind = str(activity.get("type") or "")
+    stage = data.get("stage") or {}
+    status = data.get("status")
+    channels = data.get("channel") or []
+    if isinstance(channels, str):
+        channels = [channels]
+    if not isinstance(channels, list):
+        channels = []
+    details = {
+        "kind": kind,
+        "title": activity.get("title") or row.get("body"),
+        "channels": ", ".join(c for c in channels if isinstance(c, str)),
+    }
+    if channel == "ACTIVITY_OPPORTUNITY" or kind.startswith("opportunity_"):
+        oid = data.get("id")
+        details.update(
+            deal=oid if isinstance(oid, str) and ID.fullmatch(oid) else None,
+            name=data.get("name"), pipeline=data.get("pipeline"),
+            previous=stage.get("oldStageName") if isinstance(stage, dict) else None,
+            stage=stage.get("newStageName") if isinstance(stage, dict) else stage,
+            oldStatus=status.get("oldStatus") if isinstance(status, dict) else None,
+            status=status.get("newStatus") if isinstance(status, dict) else status,
+        )
+    elif kind.startswith("appointment_"):
+        details["name"] = data.get("appointmentTitle")
+    return {k: v for k, v in details.items() if isinstance(v, str) and v}
+
+
+def _display_text(row, channel):
+    body = str(row.get("body") or "")
+    if "EMAIL" in channel or "html" in str(row.get("contentType") or "").lower():
+        body = re.sub(r"(?is)<(style|script)\b[^>]*>.*?</\1>", "", body)
+        body = re.sub(r"(?i)<(?:br\b[^>]*|/(?:p|div|li|tr|blockquote))>", "\n", body)
+        body = unescape(re.sub(r"<[^>]+>", "", body))
+        body = re.sub(r"\n\s*\n+", "\n\n", body)
+    return body.strip()
+
+
 def _events(raw, cid, thread, robots, *, history=False):
     events = {}
     for row in raw:
@@ -244,6 +294,13 @@ def _events(raw, cid, thread, robots, *, history=False):
         at = stamp(row.get("dateAdded"))
         if not at or not isinstance(ident, str) or not ID.fullmatch(ident) or (ident in robots and not history):
             continue
+        channel = (row.get("messageType") or "").removeprefix("TYPE_")
+        if channel in {"INTERNAL_COMMENT", "INTERNAL_NOTE", "NOTE"} or str(row.get("type")) == "37":
+            continue
+        if history and (channel.startswith("ACTIVITY_") or row.get("activity")):
+            events[ident] = dict(ref=ident, at=at.isoformat(), role="activity", text="",
+                                 activity=_activity(row, channel))
+            continue
         inbound = row.get("direction") == "inbound"
         if not inbound and row.get("direction") != "outbound":
             continue
@@ -253,7 +310,6 @@ def _events(raw, cid, thread, robots, *, history=False):
         )
         if not inbound and row.get("source") not in MANUAL and not history:
             continue
-        channel = (row.get("messageType") or "").removeprefix("TYPE_")
         status = row.get("status")
         item = {
             "ref": ident,
@@ -279,6 +335,7 @@ def _events(raw, cid, thread, robots, *, history=False):
                     delivery=call.get("status") or status,
                     automated=automated,
                 )
+                item["playable"] = channel == "VOICEMAIL" or item["delivery"] in ("completed", "connected", "voicemail")
             if not history and channel == "CALL" and (call.get("status") or status) not in (
                 "completed",
                 "connected",
@@ -289,6 +346,29 @@ def _events(raw, cid, thread, robots, *, history=False):
             item["audio"] = not history or (
                 not automated and item["delivery"] in ("completed", "connected", "voicemail")
             )
+        elif history and status != "draft":
+            # GHL returns reactions with numeric type 45 and an empty messageType.
+            # Keep the original quote even if it repeats the previous message.
+            item["text"] = _display_text(row, channel)
+            if item["text"] == "[internal]" or (not inbound and automated and SERVICE.search(item["text"])):
+                continue
+            if not channel and str(row.get("type")) == "45":
+                item["reaction"] = True
+            if channel == "EMAIL":
+                subject = ((row.get("meta") or {}).get("email") or {}).get("subject")
+                if isinstance(subject, str):
+                    item["subject"] = subject
+            attachments = row.get("attachments")
+            voice = _voice(attachments)
+            if voice:
+                item.update(voice=voice, audio=inbound or row.get("source") in MANUAL)
+            item["files"] = list(dict.fromkeys(
+                url for f in (attachments if isinstance(attachments, list) else ())
+                if (url := _attachment([f], r"\.(png|jpe?g|webp|gif|pdf|xlsx?|docx?|mp4|mov)$"))
+            ))
+            item["unavailableFiles"] = max(0, len(attachments) - len(item["files"]) - bool(voice)) if isinstance(attachments, list) else 0
+            if not (item["text"] or attachments or item.get("subject")):
+                item["openOriginal"] = True
         elif channel in CHANNELS and status not in BAD:
             body = str(row.get("body") or "")[:16000]
             body = re.split(
@@ -304,12 +384,6 @@ def _events(raw, cid, thread, robots, *, history=False):
             voice = _voice(row.get("attachments"))
             if voice:
                 item.update(voice=voice, audio=True)
-            if history:
-                files = row.get("attachments")
-                item["files"] = list(dict.fromkeys(
-                    url for f in (files[:12] if isinstance(files, list) else ())
-                    if (url := _attachment([f], r"\.(png|jpe?g|webp|gif|pdf|xlsx?|docx?)$"))
-                ))
             if not item["text"] and not voice and not item.get("files"):
                 continue
             # A workflow notification must never be sent to speech analysis.
@@ -318,7 +392,8 @@ def _events(raw, cid, thread, robots, *, history=False):
         else:
             continue
         events[ident] = item
-    return sorted(events.values(), key=lambda e: e["at"])[-50 if history else -25:]
+    ordered = sorted(events.values(), key=lambda e: e["at"])
+    return ordered if history else ordered[-25:]
 
 
 def _validate(raw, records, stages, current, lang):
@@ -556,17 +631,20 @@ async def history(book, cid, thread, before=""):
             data = (await c.get(f"/conversations/{thread}/messages", params))["messages"]
             events = _events(data["messages"], cid, thread, book.voice, history=True)
             for e in events:
-                if not e.get("audio"):
+                if not (e.get("audio") or e.get("playable")):
                     continue
                 # A previous call may be outside this report's dates. Only admit
                 # a reference actually returned by the verified CRM conversation.
-                _remember((loc(), "verified", cid, thread, e["ref"]), e.copy())
+                _remember((loc(), "verified", cid, thread, e["ref"]), {
+                    k: v for k, v in e.items() if k not in ("files", "unavailableFiles", "subject")
+                })
                 if transcript := _cached(_audio_key(e)):
                     e["transcript"] = transcript
             cursor = data.get("lastMessageId") if data.get("nextPage") else None
-            if cursor == before or not ID.fullmatch(cursor or ""):
+            incomplete = bool(data.get("nextPage") and (cursor == before or not ID.fullmatch(cursor or "")))
+            if incomplete:
                 cursor = None
-            return dict(events=events, before=cursor, checked=now())
+            return dict(events=events, before=cursor, checked=now(), incomplete=incomplete)
         except (GhlError, KeyError, ValueError, TypeError, httpx.HTTPError) as exc:
             raise HTTPException(502, "Conversation unavailable.", headers=PRIVATE) from exc
         finally:
@@ -578,7 +656,7 @@ async def brief(book, cid, thread, lang, audio_ref=""):
     selected = None
     if audio_ref:
         selected = _cached((loc(), "verified", cid, thread, audio_ref))
-        if not selected:
+        if not selected or not selected.get("audio"):
             raise HTTPException(404, "Refresh conversation first.", headers=PRIVATE)
     oid, _ = book.identity(cid)
     deal = book.deals.get(oid, {})
@@ -603,7 +681,7 @@ async def brief(book, cid, thread, lang, audio_ref=""):
             through = timeline[-1]["at"] if timeline else None
             if events and any(
                 e["at"] > events[-1]["at"] and not e.get("automated")
-                and e["role"] != "automation" for e in timeline
+                and e["role"] not in ("activity", "automation") and not e.get("reaction") for e in timeline
             ):
                 stages = {}
             if selected and not any(e["ref"] == audio_ref for e in events):
