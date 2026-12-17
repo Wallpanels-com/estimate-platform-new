@@ -1,26 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import {
-  Camera,
-  CheckCircle,
-  Circle,
-  RotateCcw,
-  Send,
-  Square,
-} from "lucide-react";
+import { CheckCircle } from "lucide-react";
 import { API_ORIGIN } from "../lib/api";
 import { LanguageSwitch, useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, Loading } from "../components/ui";
-import { InterviewPlayer } from "../components/InterviewPlayer";
+import { VideoRecorder } from "../components/VideoRecorder";
+import { InterviewPlayer, Recording } from "../components/InterviewPlayer";
 
 type Session = {
+  consent_required?: boolean;
   role: "invite" | "viewer";
   name?: string;
   vacancy: string;
   questions: string[];
   answered: number;
+  title?: string;
+  description?: string;
+  instructions?: string;
+  videos?: boolean[];
+  preview?: boolean;
 };
-const limit = 120;
 
 async function query(
   token: string,
@@ -51,6 +50,28 @@ function SessionPage({ token }: { token: string }) {
   const ru = language === "ru";
   const [data, setData] = useState<Session>();
   const [failure, setFailure] = useState<number>();
+  const [accepted, accept] = useState(false);
+  const [checked, check] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(false);
+  async function consent() {
+    setSubmitting(true);
+    setError(false);
+    try {
+      const res = await fetch(API_ORIGIN + "/api/v1/interviews/consent", {
+        method: "POST",
+        credentials: "omit",
+        headers: { "X-Interview": token, "X-Interview-Consent": "video-v1" },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) throw Error();
+      accept(true);
+    } catch {
+      setError(true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
   const [attempt, refresh] = useState(0);
   useEffect(() => {
     const abort = new AbortController();
@@ -66,8 +87,11 @@ function SessionPage({ token }: { token: string }) {
     setData(undefined);
     refresh((v) => v + 1);
   };
+  const i = data?.answered ?? 0;
   return (
-    <main className="iv-portal">
+    <main
+      className={data?.consent_required ? "iv-portal iv-pilot" : "iv-portal"}
+    >
       <header>
         <strong>WALLPANELS.COM</strong>
         <LanguageSwitch />
@@ -108,300 +132,101 @@ function SessionPage({ token }: { token: string }) {
                 : "All answers submitted. You can close this window."}
             </p>
           </div>
+        ) : data.consent_required && !accepted ? (
+          <>
+            <p className="iv-muted">{data.vacancy}</p>
+            <h1>{data.title || (ru ? "Видеоинтервью" : "Video interview")}</h1>
+            {data.description && <p>{data.description}</p>}
+            {data.instructions && (
+              <p className="iv-instructions">{data.instructions}</p>
+            )}
+            <p>
+              {ru ? "Вопросов осталось" : "Questions left"}{" "}
+              {data.questions.length - i} / {data.questions.length}.{" "}
+              {ru
+                ? "На каждый ответ до двух минут. Можно переснять до отправки."
+                : "Take up to two minutes per answer. You can retake before submitting."}
+            </p>
+            <div className="iv-policy">
+              <h2>
+                {ru ? "Как используются записи" : "How recordings are used"}
+              </h2>
+              <p>
+                {ru
+                  ? "WallPanels хранит видео в закрытом хранилище для подбора персонала. Ответы доступны команде подбора и тем, кому она выдаст временную ссылку. Аудио и текст могут обрабатываться сервисом Groq для расшифровки и краткого разбора. Решение принимает человек."
+                  : "WallPanels stores videos privately for recruitment. The hiring team and anyone they give a temporary viewing link to can watch your answers. Groq may process audio and text for transcription and summaries. Hiring decisions are made by people."}
+              </p>
+              <p>
+                {ru
+                  ? "Чтобы отказаться, запросить удаление или другой формат, ответьте на письмо рекрутера. Не передавайте персональную ссылку."
+                  : "To decline, request deletion or ask for another format, reply to your recruiter. Keep your personal link private."}
+              </p>
+            </div>
+            <label className="iv-consent">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => check(e.target.checked)}
+              />
+              {ru
+                ? "Согласен на запись видео и обработку данных на этих условиях"
+                : "I agree to recording and processing on these terms"}
+            </label>
+            {error && (
+              <ErrorNotice>
+                {ru
+                  ? "Проверьте соединение и срок действия ссылки."
+                  : "Check your connection and link expiration."}
+              </ErrorNotice>
+            )}
+            <Button
+              variant="primary"
+              disabled={!checked}
+              busy={submitting}
+              onClick={() => void consent()}
+            >
+              {ru ? "Перейти к вопросам" : "Continue to questions"}
+            </Button>
+          </>
         ) : (
-          <Recorder
-            key={data.answered}
-            token={token}
-            session={data}
-            follow={setData}
-            reload={reload}
-          />
+          <>
+            <div className="iv-line">
+              <strong>{data.vacancy}</strong>
+              <span>
+                {i + 1} / {data.questions.length}
+              </span>
+            </div>
+            <h1>{data.questions[i]}</h1>
+            {data.videos?.[i] && (
+              <Recording
+                key={i}
+                path={"/interviews/questions/" + i}
+                link={token}
+              />
+            )}
+            <VideoRecorder
+              key={"answer" + i}
+              canPreview={data.preview}
+              save={async (clip) => {
+                try {
+                  const next = await query(token, AbortSignal.timeout(160000), {
+                    index: i,
+                    clip,
+                  });
+                  setData(next);
+                  window.scrollTo(0, 0);
+                } catch (e) {
+                  if (e === 409 || e === 404) {
+                    reload();
+                    return;
+                  }
+                  throw e;
+                }
+              }}
+            />
+          </>
         )}
       </article>
     </main>
-  );
-}
-
-function Recorder({
-  token,
-  session,
-  follow,
-  reload,
-}: {
-  token: string;
-  session: Session;
-  follow: (v: Session) => void;
-  reload: () => void;
-}) {
-  const { language } = useI18n();
-  const ru = language === "ru";
-  const [phase, setPhase] = useState<
-    | "idle"
-    | "waiting"
-    | "preview"
-    | "recording"
-    | "stopping"
-    | "review"
-    | "upload"
-  >("idle");
-  const [time, setTime] = useState(0);
-  const [error, setError] = useState("");
-  const video = useRef<HTMLVideoElement>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const stream = useRef<MediaStream | null>(null);
-  const mounted = useRef(false);
-  const [clip, setClip] = useState<Blob>();
-  const [url, setUrl] = useState("");
-  const i = session.answered;
-  function release() {
-    stream.current?.getTracks().forEach((t) => t.stop());
-    stream.current = null;
-    if (video.current) video.current.srcObject = null;
-  }
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      if (recorder.current?.state === "recording") recorder.current.stop();
-      release();
-    };
-  }, []);
-  useEffect(() => {
-    if (!clip) {
-      setUrl("");
-      return;
-    }
-    const src = URL.createObjectURL(clip);
-    setUrl(src);
-    return () => URL.revokeObjectURL(src);
-  }, [clip]);
-  useEffect(() => {
-    if (phase !== "recording") return;
-    const started = Date.now();
-    const timer = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - started) / 1000);
-      setTime(Math.min(elapsed, limit));
-      if (elapsed >= limit) stop();
-    }, 250);
-    return () => clearInterval(timer);
-  }, [phase]);
-  async function preview() {
-    setError("");
-    setTime(0);
-    setPhase("waiting");
-    try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
-        throw Error();
-      const access = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 960 },
-          height: { ideal: 540 },
-          facingMode: "user",
-        },
-        audio: true,
-      });
-      if (!mounted.current || !video.current) {
-        access.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      setClip(undefined);
-      stream.current = access;
-      video.current.srcObject = access;
-      await video.current.play();
-      setPhase("preview");
-    } catch {
-      release();
-      setPhase(clip ? "review" : "idle");
-      setError(
-        ru
-          ? "Проверьте доступ к камере и микрофону. Откройте ссылку в Chrome или Safari."
-          : "Check camera and microphone permissions. Open your link in Chrome or Safari.",
-      );
-    }
-  }
-  function stop() {
-    if (recorder.current?.state !== "recording") return;
-    setPhase("stopping");
-    recorder.current.stop();
-  }
-  function record() {
-    if (!stream.current) return;
-    setError("");
-    const fail = () => {
-      recorder.current = null;
-      release();
-      setPhase("idle");
-      setError(
-        ru
-          ? "Запись прервалась. Попробуйте ещё раз."
-          : "Recording interrupted. Please try again.",
-      );
-    };
-    try {
-      const mimeType = [
-        "video/webm;codecs=vp8,opus",
-        "video/mp4",
-        "video/webm",
-      ].find((t) => MediaRecorder.isTypeSupported(t));
-      if (!mimeType) throw Error();
-      const r = new MediaRecorder(stream.current, {
-        mimeType,
-        videoBitsPerSecond: 1_000_000,
-        audioBitsPerSecond: 96000,
-      });
-      recorder.current = r;
-      const parts: Blob[] = [];
-      r.ondataavailable = (e) => {
-        if (e.data.size) parts.push(e.data);
-      };
-      r.onerror = fail;
-      r.onstop = () => {
-        if (!mounted.current || recorder.current !== r) return;
-        recorder.current = null;
-        release();
-        const blob = new Blob(parts, { type: mimeType.split(";")[0] });
-        if (blob.size < 1024 || blob.size > 32 * 1024 * 1024) {
-          setPhase("idle");
-          setError(
-            ru
-              ? "Перезапишите ответ. Допустимый размер от 1 КБ до 32 МБ."
-              : "Please record again. File size must be between 1 KB and 32 MB.",
-          );
-          return;
-        }
-        setClip(blob);
-        setPhase("review");
-      };
-      r.start(1000);
-      setPhase("recording");
-    } catch {
-      fail();
-    }
-  }
-  async function send() {
-    if (!clip) return;
-    setPhase("upload");
-    setError("");
-    try {
-      const next = await query(token, AbortSignal.timeout(160000), {
-        index: i,
-        clip,
-      });
-      if (mounted.current) follow(next);
-    } catch (e) {
-      if (e === 409 || e === 404) {
-        reload();
-        return;
-      }
-      setPhase("review");
-      setError(
-        e === 415 || e === 422
-          ? ru
-            ? "Не удалось прочитать видео. Запишите заново."
-            : "Could not read video. Record again."
-          : ru
-            ? "Ответ не отправлен. Проверьте соединение и повторите."
-            : "Upload failed. Check your connection and try again.",
-      );
-    }
-  }
-  const review = phase === "review" || phase === "upload";
-  const remaining = limit - time;
-  return (
-    <>
-      <div className="iv-line">
-        <strong>{session.vacancy}</strong>
-        <span className="iv-muted">
-          {ru ? "Вопрос" : "Question"} {i + 1} / {session.questions.length}
-        </span>
-      </div>
-      <h1>{session.questions[i]}</h1>
-      <video
-        className="iv-video"
-        ref={video}
-        hidden={review || phase === "idle"}
-        muted
-        playsInline
-        autoPlay
-      />
-      {review && url && (
-        <video className="iv-video" playsInline src={url} controls />
-      )}
-      {phase === "idle" && (
-        <p className="iv-muted">
-          {ru
-            ? "На ответ даётся 2 минуты. До отправки его можно переснять. Запись получит команда подбора WallPanels."
-            : "You have 2 minutes per answer. You can re-record before sending. The WallPanels hiring team will receive your video."}
-        </p>
-      )}
-      {phase === "preview" && (
-        <p className="iv-muted">
-          {ru
-            ? "Проверьте кадр. Запись ещё не началась."
-            : "Check your framing. Recording has not started."}
-        </p>
-      )}
-      {error && <ErrorNotice>{error}</ErrorNotice>}
-      <div className="iv-actions">
-        {phase === "idle" || phase === "waiting" ? (
-          <Button
-            variant="primary"
-            busy={phase === "waiting"}
-            onClick={() => void preview()}
-          >
-            <Camera size={17} />
-            {ru ? "Проверить камеру и микрофон" : "Check camera & microphone"}
-          </Button>
-        ) : phase === "preview" ? (
-          <>
-            <Button variant="primary" onClick={record}>
-              <Circle size={15} fill="currentColor" />
-              {ru ? "Начать запись" : "Start recording"}
-            </Button>
-            <Button
-              onClick={() => {
-                release();
-                setPhase("idle");
-              }}
-            >
-              {ru ? "Отмена" : "Cancel"}
-            </Button>
-          </>
-        ) : review ? (
-          <>
-            <Button
-              variant="primary"
-              busy={phase === "upload"}
-              onClick={() => void send()}
-            >
-              <Send size={16} />
-              {ru ? "Отправить ответ" : "Submit answer"}
-            </Button>
-            <Button
-              disabled={phase === "upload"}
-              onClick={() => void preview()}
-            >
-              <RotateCcw size={16} />
-              {ru ? "Перезаписать" : "Record again"}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              variant="primary"
-              busy={phase === "stopping"}
-              onClick={stop}
-            >
-              <Square size={15} fill="currentColor" />
-              {ru ? "Остановить" : "Stop recording"}
-            </Button>
-            <strong className="iv-counter">
-              {Math.floor(remaining / 60)}:
-              {String(remaining % 60).padStart(2, "0")}
-            </strong>
-          </>
-        )}
-      </div>
-    </>
   );
 }

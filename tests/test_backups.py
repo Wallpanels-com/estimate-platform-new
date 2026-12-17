@@ -41,17 +41,21 @@ class BackupSafety(unittest.TestCase):
     def test_private_media_and_frozen_agreements_follow_committed_references(self):
         import tempfile
         from uuid import uuid4
+        recruiter_video=uuid4()
         person, attachment, answer, document = (uuid4() for _ in range(4))
         cursor = MagicMock()
         cursor.__iter__.side_effect = [
             iter([(person, attachment, 4)]),
+            iter([]),
             iter([(person, [{'id': str(answer), 'size': 5}])]),
+            iter([(recruiter_video,4)]),
             iter([({'versions': [{'state': {'snapshot': {'id': str(document)}}}]},)]),
         ]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             refs = dict(backups.related_files(cursor, root))
-            self.assertEqual(len(refs), 4)
+            self.assertEqual(len(refs), 5)
+            self.assertIn(root/'hr-interviews'/'questions'/str(recruiter_video),refs)
             self.assertIn(root/'hr-files'/str(person)/str(attachment), refs)
             self.assertIn(root/'hr-interviews'/str(person)/str(answer), refs)
             self.assertIn(root/'agreements'/str(document)/'final.pdf', refs)
@@ -60,11 +64,11 @@ class BackupSafety(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b'x' * (size or 7))
             self.assertEqual(backups.add_related_files(paths, refs, root), 0)
-            self.assertEqual(len(paths), 4)
+            self.assertEqual(len(paths), 5)
             next(iter(refs)).write_bytes(b'')
             paths = {}
             self.assertEqual(backups.add_related_files(paths, refs, root), 1)
-            self.assertEqual(len(paths), 3)
+            self.assertEqual(len(paths), 4)
 
     def test_archive_verifier_requires_complete_manifest_and_bounded_reads(self):
         import hashlib

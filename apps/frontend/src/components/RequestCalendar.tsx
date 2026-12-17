@@ -25,6 +25,7 @@ type Period = {
   start: string;
   end: string;
   days?: number;
+  working?: boolean;
   note?: string;
   inactive?: boolean;
 };
@@ -42,7 +43,7 @@ export default function RequestCalendar({
 
 // Date-only values keep the same weekday regardless of the browser's time zone.
 // Render at most two months even for the longest permitted absence.
-function Range({ start, end, days, note, inactive }: Period) {
+function Range({ start, end, days, note, inactive, working }: Period) {
   const [offset, setOffset] = useState(0);
   const first = new Date(start),
     last = new Date(end);
@@ -71,12 +72,14 @@ function Range({ start, end, days, note, inactive }: Period) {
         </div>
         {days !== undefined && (
           <span>
-            {countLabel(
-              days,
-              "календарный день",
-              "календарных дня",
-              "календарных дней",
-            )}
+            {working
+              ? days + " раб. дн."
+              : countLabel(
+                  days,
+                  "календарный день",
+                  "календарных дня",
+                  "календарных дней",
+                )}
           </span>
         )}
         {distance > 1 && (

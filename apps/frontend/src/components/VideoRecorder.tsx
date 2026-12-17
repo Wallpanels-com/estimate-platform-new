@@ -1,0 +1,335 @@
+import { useState, useEffect, useRef } from "react";
+import { Camera, Circle, RotateCcw, Send, Square } from "lucide-react";
+import { useI18n } from "../lib/i18n";
+import { Button, ErrorNotice } from "./ui";
+
+const limit = 120;
+
+export function VideoRecorder({
+  save,
+  canPreview = true,
+  staff = false,
+}: {
+  save: (blob: Blob, seconds: number) => Promise<void>;
+  canPreview?: boolean;
+  staff?: boolean;
+}) {
+  const { language } = useI18n();
+  const ru = language === "ru";
+  const [phase, setPhase] = useState<
+    | "idle"
+    | "waiting"
+    | "preview"
+    | "recording"
+    | "stopping"
+    | "review"
+    | "upload"
+  >("idle");
+  const [time, setTime] = useState(0);
+  const [error, setError] = useState("");
+  const video = useRef<HTMLVideoElement>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const mounted = useRef(false);
+  const [clip, setClip] = useState<Blob>();
+  const [url, setUrl] = useState("");
+  const meter = useRef<HTMLMeterElement>(null);
+  const start = useRef(0);
+  const duration = useRef(0);
+  useEffect(() => {
+    if (phase === "idle") return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [phase]);
+  useEffect(() => {
+    if (phase !== "preview" || !stream.current || !window.AudioContext) return;
+    const ctx = new AudioContext();
+    const analyzer = ctx.createAnalyser();
+    ctx.createMediaStreamSource(stream.current).connect(analyzer);
+    const values = new Uint8Array(analyzer.frequencyBinCount);
+    const timer = setInterval(() => {
+      analyzer.getByteTimeDomainData(values);
+      if (meter.current)
+        meter.current.value = Math.min(
+          100,
+          Math.max(...values.map((v) => Math.abs(v - 128))) * 3,
+        );
+    }, 90);
+    return () => {
+      clearInterval(timer);
+      void ctx.close();
+    };
+  }, [phase]);
+  function release() {
+    stream.current?.getTracks().forEach((t) => t.stop());
+    stream.current = null;
+    if (video.current) video.current.srcObject = null;
+  }
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (recorder.current?.state === "recording") recorder.current.stop();
+      release();
+    };
+  }, []);
+  useEffect(() => {
+    if (!clip) {
+      setUrl("");
+      return;
+    }
+    const src = URL.createObjectURL(clip);
+    setUrl(src);
+    return () => URL.revokeObjectURL(src);
+  }, [clip]);
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - started) / 1000);
+      setTime(Math.min(elapsed, limit));
+      if (elapsed >= limit) stop();
+    }, 250);
+    return () => clearInterval(timer);
+  }, [phase]);
+  async function preview() {
+    setError("");
+    setTime(0);
+    setPhase("waiting");
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+        throw Error();
+      const access = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 960 },
+          height: { ideal: 540 },
+          facingMode: "user",
+        },
+        audio: true,
+      });
+      if (!mounted.current || !video.current) {
+        access.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream.current = access;
+      video.current.srcObject = access;
+      await video.current.play();
+      setClip(undefined);
+      setPhase("preview");
+    } catch {
+      release();
+      setPhase(clip ? "review" : "idle");
+      setError(
+        ru
+          ? "Проверьте доступ к камере и микрофону. Откройте ссылку в Chrome или Safari."
+          : "Check camera and microphone permissions. Open your link in Chrome or Safari.",
+      );
+    }
+  }
+  function stop() {
+    if (recorder.current?.state !== "recording") return;
+    setPhase("stopping");
+    recorder.current.stop();
+  }
+  function record() {
+    if (!stream.current || recorder.current) return;
+    // Don't record the audio from a recruiter question still playing above the camera.
+    video.current
+      ?.closest(".iv-portal,.iv-form")
+      ?.querySelectorAll("video")
+      .forEach((el) => {
+        if (el !== video.current) el.pause();
+      });
+    setError("");
+    const fail = () => {
+      recorder.current = null;
+      release();
+      setPhase("idle");
+      setError(
+        ru
+          ? "Запись прервалась. Попробуйте ещё раз."
+          : "Recording interrupted. Please try again.",
+      );
+    };
+    try {
+      const mimeType = [
+        "video/webm;codecs=vp8,opus",
+        "video/mp4",
+        "video/webm",
+      ].find((t) => MediaRecorder.isTypeSupported(t));
+      if (!mimeType) throw Error();
+      const r = new MediaRecorder(stream.current, {
+        mimeType,
+        videoBitsPerSecond: 1_000_000,
+        audioBitsPerSecond: 96000,
+      });
+      recorder.current = r;
+      const parts: Blob[] = [];
+      r.ondataavailable = (e) => {
+        if (e.data.size) parts.push(e.data);
+      };
+      r.onerror = fail;
+      r.onstop = () => {
+        if (!mounted.current || recorder.current !== r) return;
+        recorder.current = null;
+        release();
+        const blob = new Blob(parts, { type: mimeType.split(";")[0] });
+        if (blob.size < 1024 || blob.size > 32 * 1024 * 1024) {
+          setPhase("idle");
+          setError(
+            ru
+              ? "Перезапишите ответ. Допустимый размер от 1 КБ до 32 МБ."
+              : "Please record again. File size must be between 1 KB and 32 MB.",
+          );
+          return;
+        }
+        duration.current = Math.min(
+          120,
+          Math.max(1, Math.round((Date.now() - start.current) / 1000)),
+        );
+        setClip(blob);
+        setPhase("review");
+      };
+      start.current = Date.now();
+      r.start(1000);
+      setPhase("recording");
+    } catch {
+      fail();
+    }
+  }
+  async function send() {
+    if (!clip) return;
+    setPhase("upload");
+    setError("");
+    try {
+      await save(clip, duration.current);
+    } catch (e) {
+      if (!mounted.current) return;
+      setPhase("review");
+      setError(
+        e === 415 || e === 422
+          ? ru
+            ? "Не удалось прочитать видео. Запишите заново."
+            : "Could not read video. Record again."
+          : ru
+            ? "Ответ не отправлен. Проверьте соединение и повторите."
+            : "Upload failed. Check your connection and try again.",
+      );
+    }
+  }
+  const review = phase === "review" || phase === "upload";
+  const remaining = limit - time;
+  return (
+    <>
+      <video
+        className="iv-video"
+        ref={video}
+        hidden={review || phase === "idle"}
+        muted
+        playsInline
+        autoPlay
+      />
+      {review && canPreview && url && (
+        <video className="iv-video" playsInline src={url} controls />
+      )}
+      {review && !canPreview && (
+        <p role="status">
+          {ru
+            ? "Ответ записан. Проверьте готовность к отправке."
+            : "Recording ready to send."}
+        </p>
+      )}
+      {phase === "idle" && !staff && (
+        <p className="iv-muted">
+          {ru
+            ? "До 2 минут на ответ. Отправленные ответы сохраняются, черновик остаётся здесь до закрытия страницы."
+            : "Up to 2 minutes per answer. Submitted answers are saved. Closing this page discards unsent recordings."}
+        </p>
+      )}
+      {phase === "preview" && (
+        <p className="iv-muted">
+          {ru
+            ? "Проверьте кадр и скажите пару слов."
+            : "Check your framing and say a few words."}
+        </p>
+      )}
+      {phase === "preview" && (
+        <label className="iv-meter">
+          {ru ? "Микрофон" : "Microphone"}
+          <meter ref={meter} min={0} max={100} value={0} />
+        </label>
+      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
+      <div className="iv-actions">
+        {phase === "idle" || phase === "waiting" ? (
+          <Button
+            variant="primary"
+            busy={phase === "waiting"}
+            onClick={() => void preview()}
+          >
+            <Camera size={17} />
+            {ru ? "Проверить камеру и микрофон" : "Check camera & microphone"}
+          </Button>
+        ) : phase === "preview" ? (
+          <>
+            <Button variant="primary" onClick={record}>
+              <Circle size={15} fill="currentColor" />
+              {ru ? "Начать запись" : "Start recording"}
+            </Button>
+            <Button
+              onClick={() => {
+                release();
+                setPhase("idle");
+              }}
+            >
+              {ru ? "Отмена" : "Cancel"}
+            </Button>
+          </>
+        ) : review ? (
+          <>
+            <Button
+              variant="primary"
+              busy={phase === "upload"}
+              onClick={() => void send()}
+            >
+              <Send size={16} />
+              {staff
+                ? ru
+                  ? "Использовать запись"
+                  : "Use recording"
+                : ru
+                  ? "Отправить ответ"
+                  : "Submit answer"}
+            </Button>
+            <Button
+              disabled={phase === "upload"}
+              onClick={() => void preview()}
+            >
+              <RotateCcw size={16} />
+              {ru ? "Перезаписать" : "Record again"}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              variant="primary"
+              busy={phase === "stopping"}
+              onClick={stop}
+            >
+              <Square size={15} fill="currentColor" />
+              {ru ? "Остановить" : "Stop recording"}
+            </Button>
+            <strong className="iv-counter">
+              {Math.floor(remaining / 60)}:
+              {String(remaining % 60).padStart(2, "0")}
+            </strong>
+          </>
+        )}
+      </div>
+    </>
+  );
+}

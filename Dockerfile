@@ -9,7 +9,7 @@ COPY apps/backend/app/data/category_icons.json apps/backend/app/data/category_ic
 RUN npm run build
 
 FROM python:3.12-slim
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-liberation fonts-dejavu-core curl ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-liberation fonts-dejavu-core curl ca-certificates \
     && install -d /usr/share/postgresql-common/pgdg \
     && curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
     && . /etc/os-release \

@@ -40,12 +40,19 @@ def progress(name):
 
 def store_page(name, state, delay, apply=None, error=False):
     with archive(True) as db:
+        before = db.total_changes
         if apply:
             apply(db)
+        changed = db.total_changes != before
         db.execute(
             "INSERT OR REPLACE INTO progress VALUES(?,?,?,?)",
             (name, json.dumps(state), int(time.time()) + delay, error),
         )
+
+    if changed and name in ("recent_channels", "recent_email", "calendar"):
+        from .report_data import notify_change
+
+        notify_change()
 
 
 def calendar_batch(db, calendars, events):
@@ -375,6 +382,12 @@ def capture_activity(rows, thread, cid):
         ]
         if any(projected):
             with archive(True) as db:
+                before = db.total_changes
                 save_events(db, projected)
+                changed = db.total_changes != before
+            if changed:
+                from .report_data import notify_change
+
+                notify_change()
     except Exception:
         log.warning("Supplemental CRM activity unavailable; live polling continues")

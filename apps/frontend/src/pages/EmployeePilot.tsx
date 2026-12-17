@@ -1,3 +1,6 @@
+import {lazy as corpLazy,Suspense as CorpLoad} from "react";
+import {DocumentLink} from "../components/DocumentLink";
+import {PersonalLeave,useLeaveProfile,requestedDays} from "../components/LeavePolicy";
 import { useStudio } from "../components/studioContext";
 import MetricIcon from "../components/MetricIcon";
 import { StudioInput } from "../components/StudioDate";
@@ -244,6 +247,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
         </div>
       </header>
       <WorkspaceTabs />
+      {user?.owner_preview && has("documents") && (section==="documents"?<CorpLoad fallback={null}><CorporateDocuments mine/></CorpLoad>:["tasks","overview","onboarding"].includes(section)&&<DocumentLink mine/>)}
       {notice && (
         <div className="ep-feedback ep-feedback--success" role="status">
           <Check size={15} />
@@ -622,7 +626,7 @@ function RequestsTable({
                 </button>
               </td>
               <td>{requestPeriod(item)}</td>
-              <td className="ep-number" title="Календарные дни">
+              <td className="ep-number" title={item.work_dates?"Рабочие дни":"Календарные дни"}>
                 {item.days}
               </td>
               <td>
@@ -654,6 +658,8 @@ function Leave({
   state: EmployeeState;
   open: (value: ModalState) => void;
 }) {
+  const studio=useStudio();
+  const { user } = useAuth();
   const [view, setView] = useState<"list" | "calendar">("list");
   const [status, setStatus] = useState("");
   const items = state.requests.filter(
@@ -661,6 +667,7 @@ function Leave({
   );
   return (
     <>
+      {studio&&user?.owner_preview&&<PersonalLeave/>}
       <div className="ep-metrics">
         <Metric
           label="На рассмотрении"
@@ -1135,14 +1142,22 @@ function RequestForm({
   const [start, setStart] = useState(today);
   const [end, setEnd] = useState(today);
   const [comment, setComment] = useState("");
+  const [half,setHalf]=useState(false);
+  const [handover,plan]=useState("");
+  const profile=useLeaveProfile(Number(start.slice(0,4)));
+  const d=profile.data;
+  const policy=d?.balance?d.policy:null;
+  const halfDay=!!(policy?.half_days&&start===end&&half);
+  const planned=type==="annual"||type==="unpaid";
   const days = calendarDayCount(start, end);
+  const calc=days&&days<=366?requestedDays(d,start,end,halfDay):null;
   const overlap = existing.some(
     (item) =>
       (item.status === "pending" || item.status === "approved") &&
       item.start_date <= end &&
       item.end_date >= start,
   );
-  const invalid = !days || days > 366 || overlap;
+  const invalid = !days || days > 366 || overlap || profile.isLoading || calc?.days===0 || (!!policy&&!policy.enabled.includes(type));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (invalid || busy) return;
@@ -1150,6 +1165,8 @@ function RequestForm({
       await act(
         {
           action: "request_create",
+          ...(halfDay?{half_day:true}:{}),
+          ...(planned&&handover.trim()?{handover}:{}),
           type,
           start_date: start,
           end_date: end,
@@ -1169,7 +1186,7 @@ function RequestForm({
           onChange={(e) => setType(e.target.value as LeaveType)}
         >
           {Object.entries(leaveTypes).map(([value, label]) => (
-            <option key={value} value={value}>
+            <option key={value} disabled={!!policy&&!policy.enabled.includes(value as LeaveType)} value={value}>
               {label}
             </option>
           ))}
@@ -1199,8 +1216,9 @@ function RequestForm({
           />
         </Field>
       </div>
+      {policy?.half_days&&start===end&&<label className="lp-check"><input type="checkbox" checked={half} onChange={e=>setHalf(e.target.checked)}/>Половина рабочего дня</label>}
       <div className="ep-duration">
-        {days
+        {calc?(calc.days===null?"По каждому году отдельно · проверьте условия обоих лет":calc.days?calc.days+" раб. дн. · выход "+previewDate(calc.returning):"В периоде нет рабочих дней"):days
           ? countLabel(
               days,
               "календарный день",
@@ -1209,6 +1227,9 @@ function RequestForm({
             )
           : "Проверьте период"}
       </div>
+      {policy&&planned&&<Field label="План передачи дел"><textarea required rows={2} maxLength={2000} placeholder="Кто примет задачи и что нужно закончить" value={handover} onChange={e=>plan(e.target.value)}/></Field>}
+      {policy&&type==="sick"&&<p>Предупредите руководителя до начала работы или при первой возможности.</p>}
+      {policy&&type==="other"&&<p>Укажите договорённость о переносе часов или выходном. Для списания отпуска выберите «Отпуск».</p>}
       <Field label="Комментарий">
         <textarea
           value={comment}
@@ -1288,3 +1309,5 @@ function DocumentDetail({
     </>
   );
 }
+
+const CorporateDocuments=corpLazy(()=>import("../components/CorporateDocuments"));

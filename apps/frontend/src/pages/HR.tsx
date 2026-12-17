@@ -1,3 +1,4 @@
+import {DocumentLink} from "../components/DocumentLink";
 import { StudioInput } from "../components/StudioDate";
 import { useStudio } from "../components/studioContext";
 import StableLabel, { Pair } from "../components/StableLabel";
@@ -2222,6 +2223,7 @@ function CandidateCard({
               <div id="hr-interview-panel" role="tabpanel">
                 <CandidateInterview
                   candidateId={c.id}
+                  vacancyId={c.vacancy_id}
                   onInvite={(link) => {
                     setInvite(link);
                     setCardTab("mail");
@@ -2235,6 +2237,7 @@ function CandidateCard({
               </div>
             )}
             <div hidden={cardTab !== "application" && cardTab !== "ai"}>
+              {cardTab==="application" && workspace && <DocumentLink email={c.email}/>}
               <CandidateFiles
                 reviewMode={cardTab === "ai"}
                 active={cardTab === "ai" || cardTab === "application"}

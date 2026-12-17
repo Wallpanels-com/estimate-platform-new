@@ -1,0 +1,803 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CalendarDays,
+  Clock3,
+  ArrowLeft,
+  ArrowRight,
+  CirclePlay,
+  Eye,
+  Pencil,
+  Plus,
+  Send,
+  Trash2,
+  Video,
+  X,
+} from "lucide-react";
+import {
+  Button,
+  ErrorNotice,
+  Loading,
+  Modal,
+  useNotice,
+} from "../components/ui";
+import Select from "../components/Select";
+import { WorkspaceTabs } from "../components/WorkspaceTabs";
+import { request, errorMessage } from "../lib/api";
+import { useI18n } from "../lib/i18n";
+import { useAuth } from "../lib/auth";
+import CandidateInterview from "../components/CandidateInterview";
+import {
+  InterviewTemplate,
+  VideoPrompt,
+  LibraryPreview,
+  Recording,
+  useLibrary,
+  duration,
+  libraryPath,
+} from "../components/InterviewPlayer";
+import { VideoRecorder } from "../components/VideoRecorder";
+import { MailTab } from "../components/RecruitmentTools";
+import type { Candidate } from "./HR";
+import "./hr-preview.css";
+
+type Job = { id: string; name: string; archived: boolean };
+type Session = {
+  title?: string;
+  id: string;
+  name: string;
+  vacancy: string;
+  template_id?: string;
+  invited_at?: string;
+  sent_at?: string;
+  opened_at?: string;
+  started_at?: string;
+  completed_at?: string;
+  reviewed_at?: string;
+  answered: number;
+  total: number;
+  invite_until?: string;
+};
+const newTemplate = (id: string): InterviewTemplate => ({
+  id: crypto.randomUUID(),
+  vacancy_id: id,
+  revision: 0,
+  title: "",
+  description: "",
+  instructions: "",
+  preview: true,
+  active: true,
+  prompts: [{ text: "", seconds: 0 }],
+  sent: 0,
+  completed: 0,
+  created_at: "",
+});
+const date = (iso: string, ru: boolean, time = false) =>
+  new Date(iso).toLocaleString(ru ? "ru" : "en", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    ...(time ? { hour: "2-digit", minute: "2-digit" } : {}),
+  });
+function sessionSteps(s: Session, ru: boolean) {
+  return [
+    [s.invited_at, ru ? "Создано" : "Created"],
+    [s.sent_at, ru ? "Отправлено" : "Sent"],
+    [s.opened_at, ru ? "Открыто" : "Opened"],
+    [s.started_at, ru ? "Начато" : "Started"],
+    [s.completed_at, ru ? "Завершено" : "Completed"],
+    [s.reviewed_at, ru ? "Просмотрено" : "Reviewed"],
+  ].filter(([when]) => when);
+}
+function state(s: Session, ru: boolean) {
+  if (!s.completed_at && s.answered === s.total)
+    return ru ? "Завершено" : "Completed";
+  if (
+    !s.completed_at &&
+    (!s.invite_until || Date.parse(s.invite_until) < Date.now())
+  )
+    return ru ? "Ссылка неактивна" : "Inactive link";
+  return sessionSteps(s, ru).at(-1)?.[1] || "—";
+}
+
+export default function VideoInterviews() {
+  const ru = useI18n().language === "ru";
+  const [mode, setMode] = useState<"library" | "sessions">("library");
+  const { user } = useAuth();
+  const jobs = useQuery({
+    queryKey: ["hr-vacancies", user?.id],
+    queryFn: () => request<Job[]>("/hr/vacancies"),
+  });
+  const library = useLibrary();
+  const [editing, edit] = useState<InterviewTemplate>();
+  const [view, open] = useState<InterviewTemplate>();
+  const [invite, choose] = useState<InterviewTemplate>();
+  const [selected, show] = useState<Session>();
+  const [pending, filter] = useState(false);
+  const [page, setPage] = useState(1);
+  const sessions = useQuery({
+    queryKey: ["video-sessions", user?.id, page, pending],
+    queryFn: () =>
+      request<{ items: Session[]; more: boolean }>(
+        libraryPath + "/sessions?page=" + page + "&pending=" + pending,
+      ),
+    enabled: mode === "sessions",
+    refetchInterval: mode === "sessions" ? 30000 : false,
+    gcTime: 0,
+  });
+  const vacancy = (id: string) =>
+    jobs.data?.find((j) => j.id === id)?.name || "—";
+  return (
+    <div className="hrp-workspace iv-library">
+      <header className="hrp-header">
+        <h1>{ru ? "Видеоинтервью" : "Video interviews"}</h1>
+        <Button
+          variant="primary"
+          disabled={!jobs.data?.some((j) => !j.archived)}
+          onClick={() =>
+            edit(newTemplate(jobs.data!.find((j) => !j.archived)!.id))
+          }
+        >
+          <Plus size={17} />
+          {ru ? "Создать интервью" : "Create interview"}
+        </Button>
+      </header>
+      <WorkspaceTabs />
+      <div className="iv-panel">
+        <div className="iv-line">
+          <div className="iv-segments">
+            <button
+              type="button"
+              aria-pressed={mode === "library"}
+              onClick={() => setMode("library")}
+            >
+              {ru ? "Библиотека" : "Library"}
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "sessions"}
+              onClick={() => setMode("sessions")}
+            >
+              {ru ? "Прохождение" : "Sessions"}
+            </button>
+          </div>
+          {mode === "sessions" && (
+            <label className="iv-consent">
+              <input
+                type="checkbox"
+                checked={pending}
+                onChange={(e) => {
+                  filter(e.target.checked);
+                  setPage(1);
+                }}
+              />
+              {ru ? "Ждут просмотра" : "To review"}
+            </label>
+          )}
+        </div>
+        {jobs.isError || library.isError ? (
+          <ErrorNotice
+            retry={() => {
+              void jobs.refetch();
+              void library.refetch();
+            }}
+          >
+            {ru ? "Не удалось открыть библиотеку" : "Could not open library"}
+          </ErrorNotice>
+        ) : !library.data || !jobs.data ? (
+          <Loading />
+        ) : mode === "library" ? (
+          !library.data.length ? (
+            <div className="iv-placeholder">
+              <Video size={35} />
+              <h3>{ru ? "Библиотека пока пуста" : "Your library is empty"}</h3>
+              <p>
+                {jobs.data.some((j) => !j.archived)
+                  ? ru
+                    ? "Запишите вопросы один раз и приглашайте кандидатов по личной ссылке."
+                    : "Record questions once and invite candidates with private links."
+                  : ru
+                    ? "Сначала добавьте вакансию в рекрутинге."
+                    : "First add a vacancy in Recruiting."}
+              </p>
+            </div>
+          ) : (
+            <div className="iv-grid">
+              {library.data.map((t) => (
+                <article key={t.id}>
+                  <div className="iv-line">
+                    <span className="iv-icon">
+                      <CirclePlay size={23} />
+                    </span>
+                    <span className="iv-label">
+                      {t.active
+                        ? ru
+                          ? "Доступно"
+                          : "Active"
+                        : ru
+                          ? "На паузе"
+                          : "Paused"}
+                    </span>
+                  </div>
+                  <h2>{t.title}</h2>
+                  <p>{vacancy(t.vacancy_id)}</p>
+                  <div className="iv-meta">
+                    <CalendarDays size={15} />
+                    {date(t.created_at, ru)} <Clock3 size={15} />
+                    {duration(t.prompts.reduce((n, p) => n + p.seconds, 0))}
+                  </div>
+                  <dl>
+                    {[
+                      [ru ? "Вопросов" : "Questions", t.prompts.length],
+                      [ru ? "Отправлено" : "Sent", t.sent],
+                      [ru ? "Завершено" : "Completed", t.completed],
+                    ].map(([l, n]) => (
+                      <div key={l}>
+                        <dt>{l}</dt>
+                        <dd>{n}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="iv-actions">
+                    <Button
+                      variant="primary"
+                      disabled={!t.active}
+                      onClick={() => choose(t)}
+                    >
+                      <Send size={16} />
+                      {ru ? "Пригласить" : "Invite"}
+                    </Button>
+                    <Button onClick={() => open(t)}>
+                      <Eye size={16} />
+                      {ru ? "Превью" : "Preview"}
+                    </Button>
+                    <Button
+                      aria-label={ru ? "Изменить" : "Edit"}
+                      title={ru ? "Изменить" : "Edit"}
+                      onClick={() => edit(t)}
+                    >
+                      <Pencil size={16} />
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )
+        ) : sessions.isError ? (
+          <ErrorNotice retry={() => void sessions.refetch()}>
+            {ru ? "Не удалось загрузить ответы" : "Could not load responses"}
+          </ErrorNotice>
+        ) : !sessions.data ? (
+          <Loading />
+        ) : (
+          <>
+            {!sessions.data.items.length && (
+              <div className="iv-placeholder">
+                {ru ? "Нет интервью для показа" : "No interviews to show"}
+              </div>
+            )}
+            {sessions.data.items.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="iv-session"
+                data-pending={!!s.completed_at && !s.reviewed_at}
+                onClick={() => show(s)}
+              >
+                <span>
+                  <strong>{s.name}</strong>
+                  <small>{s.vacancy}</small>
+                </span>
+                <span>
+                  {s.title || (ru ? "Свои вопросы" : "Custom questions")}
+                </span>
+                <span>
+                  {s.answered} / {s.total}
+                </span>
+                <span className="iv-label">{state(s, ru)}</span>
+                <ArrowRight size={16} />
+              </button>
+            ))}
+            <div className="iv-actions">
+              <Button
+                disabled={page === 1}
+                aria-label={ru ? "Назад" : "Previous"}
+                onClick={() => setPage(page - 1)}
+              >
+                <ArrowLeft size={16} />
+              </Button>
+              {page}
+              <Button
+                aria-label={ru ? "Далее" : "Next"}
+                disabled={!sessions.data.more}
+                onClick={() => setPage(page + 1)}
+              >
+                <ArrowRight size={16} />
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+      {editing && jobs.data && (
+        <Editor
+          value={editing}
+          jobs={jobs.data}
+          close={() => edit(undefined)}
+        />
+      )}
+      {view && (
+        <Modal
+          className="iv-dialog"
+          title={ru ? "Превью" : "Preview"}
+          onClose={() => open(undefined)}
+        >
+          <div className="modal-body">
+            <LibraryPreview value={view} />
+          </div>
+        </Modal>
+      )}
+      {invite && (
+        <Invitation
+          value={invite}
+          vacancy={vacancy(invite.vacancy_id)}
+          close={() => {
+            choose(undefined);
+            void library.refetch();
+          }}
+        />
+      )}
+      {selected && (
+        <Modal
+          className="iv-dialog"
+          wide
+          title={selected.name}
+          onClose={() => {
+            show(undefined);
+            void sessions.refetch();
+          }}
+        >
+          <div className="modal-body">
+            <div className="iv-history">
+              {sessionSteps(selected, ru).map(([when, label]) => (
+                <div key={label}>
+                  <strong>{label}</strong>
+                  <small>{date(when!, ru, true)}</small>
+                </div>
+              ))}
+            </div>
+            <CandidateInterview candidateId={selected.id} />
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+type EditPrompt = VideoPrompt & { file?: Blob; key: string };
+function LocalPreview({ file }: { file: Blob }) {
+  const [src, source] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    source(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return src ? (
+    <video className="iv-video" src={src} controls playsInline />
+  ) : null;
+}
+function Editor({
+  value,
+  jobs,
+  close,
+}: {
+  value: InterviewTemplate;
+  jobs: Job[];
+  close: () => void;
+}) {
+  const ru = useI18n().language === "ru";
+  const client = useQueryClient(),
+    notice = useNotice();
+  const [item, set] = useState(value);
+  const [prompts, update] = useState<EditPrompt[]>(() =>
+    value.prompts.map((p) => ({ ...p, key: crypto.randomUUID() })),
+  );
+  const [busy, saveBusy] = useState(false);
+  const [recording, record] = useState<string>();
+  const [preview, show] = useState<string>();
+  const [dirty, mark] = useState(false);
+  const [error, fail] = useState("");
+  function exit() {
+    if (
+      !busy &&
+      (!(dirty || recording) ||
+        window.confirm(
+          ru ? "Закрыть без сохранения?" : "Discard unsaved changes?",
+        ))
+    )
+      close();
+  }
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  function change(key: string, patch: Partial<EditPrompt>) {
+    mark(true);
+    update((prev) => prev.map((p) => (p.key === key ? { ...p, ...patch } : p)));
+  }
+  async function save() {
+    if (busy || recording) return;
+    saveBusy(true);
+    fail("");
+    try {
+      const form = new FormData();
+      form.set(
+        "manifest",
+        JSON.stringify({
+          ...item,
+          prompts: prompts.map(({ text, clip, seconds }) => ({
+            text,
+            clip,
+            seconds,
+          })),
+        }),
+      );
+      prompts.forEach(({ file }, i) => {
+        if (file)
+          form.set(
+            "clip" + i,
+            file,
+            file.type === "video/mp4" ? "video.mp4" : "video.webm",
+          );
+      });
+      await request(libraryPath, { method: "POST", body: form }, 180000);
+      await client.invalidateQueries({ queryKey: ["video-library"] });
+      notice(ru ? "Интервью сохранено" : "Interview saved");
+      close();
+    } catch (e) {
+      fail(errorMessage(e));
+    } finally {
+      saveBusy(false);
+    }
+  }
+  return (
+    <Modal
+      className="iv-dialog"
+      wide
+      dismissible={!busy}
+      title={
+        item.revision
+          ? ru
+            ? "Изменить интервью"
+            : "Edit interview"
+          : ru
+            ? "Новое интервью"
+            : "Create interview"
+      }
+      onClose={exit}
+    >
+      <div className="modal-body iv-form" onChange={() => mark(true)}>
+        <fieldset disabled={busy}>
+          <div className="iv-fields">
+            <label>
+              {ru ? "Название" : "Title"}
+              <input
+                value={item.title}
+                maxLength={120}
+                placeholder={ru ? "Название интервью" : "Interview title"}
+                onChange={(e) => set({ ...item, title: e.target.value })}
+              />
+            </label>
+            <div>
+              <span>{ru ? "Вакансия" : "Vacancy"}</span>
+              <Select
+                value={item.vacancy_id}
+                aria-label={ru ? "Вакансия" : "Vacancy"}
+                onChange={(e) => {
+                  mark(true);
+                  set({ ...item, vacancy_id: e.target.value });
+                }}
+              >
+                {jobs
+                  .filter((j) => !j.archived || j.id === item.vacancy_id)
+                  .map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.name}
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            <label>
+              {ru ? "Описание" : "Description"}
+              <textarea
+                rows={2}
+                maxLength={1000}
+                value={item.description}
+                onChange={(e) => set({ ...item, description: e.target.value })}
+              />
+            </label>
+            <label>
+              {ru ? "Инструкции кандидату" : "Instructions"}
+              <textarea
+                rows={2}
+                maxLength={1500}
+                value={item.instructions}
+                onChange={(e) => set({ ...item, instructions: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="iv-actions">
+            <label className="iv-consent">
+              <input
+                type="checkbox"
+                checked={item.preview}
+                onChange={(e) => set({ ...item, preview: e.target.checked })}
+              />
+              {ru ? "Показывать ответ перед отправкой" : "Allow answer preview"}
+            </label>
+            <label className="iv-consent">
+              <input
+                type="checkbox"
+                checked={item.active}
+                onChange={(e) => set({ ...item, active: e.target.checked })}
+              />
+              {ru ? "Доступно для приглашений" : "Accept invitations"}
+            </label>
+          </div>
+          <p className="iv-muted">
+            {ru
+              ? "До 2 минут на запись. После сохранения аудио передаётся в Groq для расшифровки. Отправленные интервью сохраняют свои вопросы."
+              : "Record up to 2 minutes. Saved audio is sent to Groq for transcription. Existing invitations keep their original questions."}
+          </p>
+          {prompts.map(({ text, clip, key, file }, i) => (
+            <div className="iv-prompt" key={key}>
+              <div className="iv-line">
+                <strong>
+                  {ru ? "Вопрос" : "Question"} {i + 1}
+                </strong>
+                {prompts.length > 1 && (
+                  <Button
+                    variant="ghost"
+                    aria-label={ru ? "Удалить вопрос" : "Remove question"}
+                    disabled={!!recording}
+                    onClick={() => {
+                      mark(true);
+                      update(prompts.filter((p) => p.key !== key));
+                    }}
+                  >
+                    <X size={16} />
+                  </Button>
+                )}
+              </div>
+              <textarea
+                aria-label={(ru ? "Вопрос " : "Question ") + (i + 1)}
+                maxLength={500}
+                rows={2}
+                placeholder={
+                  ru
+                    ? "Текст вопроса для кандидата"
+                    : "Question text for the candidate"
+                }
+                value={text}
+                onChange={(e) => change(key, { text: e.target.value })}
+              />
+              {recording === key ? (
+                <>
+                  <VideoRecorder
+                    staff
+                    save={async (file, seconds) => {
+                      change(key, { file, seconds, clip: null });
+                      record(undefined);
+                      show(key);
+                    }}
+                  />
+                  <Button variant="ghost" onClick={() => record(undefined)}>
+                    {ru ? "Закрыть камеру" : "Close camera"}
+                  </Button>
+                </>
+              ) : (
+                <div className="iv-actions">
+                  <Button
+                    disabled={!!recording}
+                    onClick={() => {
+                      show(undefined);
+                      record(key);
+                    }}
+                  >
+                    <Video size={16} />
+                    {file || clip
+                      ? ru
+                        ? "Перезаписать"
+                        : "Retake"
+                      : ru
+                        ? "Записать видео"
+                        : "Record video"}
+                  </Button>
+                  {(file || clip) && (
+                    <>
+                      <Button
+                        onClick={() => show(preview === key ? undefined : key)}
+                      >
+                        <Eye size={16} />
+                        {preview === key
+                          ? ru
+                            ? "Свернуть"
+                            : "Hide"
+                          : ru
+                            ? "Посмотреть"
+                            : "Watch"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        aria-label={ru ? "Убрать запись" : "Remove recording"}
+                        onClick={() =>
+                          change(key, {
+                            file: undefined,
+                            clip: null,
+                            seconds: 0,
+                          })
+                        }
+                      >
+                        <Trash2 size={16} />
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+              {preview === key &&
+                (file ? (
+                  <LocalPreview file={file} />
+                ) : clip ? (
+                  <Recording
+                    path={libraryPath + "/questions/" + clip}
+                    clip={clip}
+                  />
+                ) : null)}
+            </div>
+          ))}
+          {prompts.length < 8 && (
+            <Button
+              disabled={!!recording}
+              onClick={() => {
+                mark(true);
+                update([
+                  ...prompts,
+                  { text: "", seconds: 0, key: crypto.randomUUID() },
+                ]);
+              }}
+            >
+              <Plus size={16} />
+              {ru ? "Добавить вопрос" : "Add question"}
+            </Button>
+          )}
+        </fieldset>
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+      </div>
+      <footer className="modal-footer">
+        <Button onClick={exit} disabled={busy}>
+          {ru ? "Отмена" : "Cancel"}
+        </Button>
+        <Button
+          variant="primary"
+          busy={busy}
+          disabled={
+            !!recording ||
+            !item.title.trim() ||
+            prompts.some((p) => !p.text.trim())
+          }
+          onClick={() => void save()}
+        >
+          {ru ? "Сохранить" : "Save"}
+        </Button>
+      </footer>
+    </Modal>
+  );
+}
+
+function Invitation({
+  value,
+  vacancy,
+  close,
+}: {
+  value: InterviewTemplate;
+  vacancy: string;
+  close: () => void;
+}) {
+  const ru = useI18n().language === "ru";
+  const [person, choose] = useState<Candidate>();
+  const [link, send] = useState("");
+  const [term, input] = useState("");
+  const [q, search] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => search(term), 280);
+    return () => clearTimeout(t);
+  }, [term]);
+  const candidates = useQuery({
+    queryKey: ["video-people", value.vacancy_id, q],
+    enabled: !person,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      request<{ items: Candidate[] }>(
+        `/hr/vacancies/${value.vacancy_id}/candidates?sort=latest&page_size=20&q=${encodeURIComponent(q)}`,
+        { signal },
+      ),
+  });
+  return (
+    <Modal
+      className={"iv-dialog" + (link ? " rc-profile" : "")}
+      wide
+      title={person?.name || value.title}
+      onClose={close}
+    >
+      <div className="modal-body rc-profile-scroll">
+        {person ? (
+          link ? (
+            <MailTab
+              legacy={false}
+              composeId={1}
+              offer=""
+              active
+              candidate={person}
+              vacancy={vacancy}
+              invite={link}
+            />
+          ) : (
+            <>
+              <CandidateInterview
+                candidateId={person.id}
+                vacancyId={value.vacancy_id}
+                templateId={value.id}
+                onInvite={send}
+              />
+              <Button variant="ghost" onClick={() => choose(undefined)}>
+                <ArrowLeft size={15} />
+                {ru ? "Другой кандидат" : "Another candidate"}
+              </Button>
+            </>
+          )
+        ) : (
+          <div className="iv-choose">
+            <p>{vacancy}</p>
+            <input
+              value={term}
+              onChange={(e) => input(e.target.value)}
+              maxLength={200}
+              placeholder={
+                ru ? "Имя или email кандидата" : "Candidate name or email"
+              }
+            />
+            {candidates.isError ? (
+              <ErrorNotice retry={() => void candidates.refetch()}>
+                {ru ? "Ошибка загрузки" : "Could not load candidates"}
+              </ErrorNotice>
+            ) : !candidates.data ? (
+              <Loading />
+            ) : !candidates.data.items.length ? (
+              <p>{ru ? "Никого не нашли" : "No matches"}</p>
+            ) : (
+              candidates.data.items.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="iv-session"
+                  disabled={q !== term}
+                  onClick={() => choose(c)}
+                >
+                  <span>
+                    <strong>{c.name}</strong>
+                    <small>{c.email}</small>
+                  </span>
+                  <ArrowRight size={16} />
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}

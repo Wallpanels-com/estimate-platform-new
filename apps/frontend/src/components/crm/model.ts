@@ -53,7 +53,12 @@ export type Report = {
   alerts: Item[];
 };
 export type Open = (key: string, person?: string, bucket?: string) => void;
-export type PanelProps = { r: Report; open: Open; s: Text };
+export type PanelProps = {
+  copyPeriod?: string;
+  r: Report;
+  open: Open;
+  s: Text;
+};
 export const zone = "America/New_York";
 export const today = () =>
   new Intl.DateTimeFormat("sv-SE", {

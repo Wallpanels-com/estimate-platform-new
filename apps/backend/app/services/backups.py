@@ -98,10 +98,20 @@ def related_files(cursor, storage):
     cursor.execute("SELECT candidate_id, id, size FROM hr_candidate_attachments")
     for candidate, ident, size in cursor:
         yield storage / "hr-files" / str(candidate) / str(ident), size
+    cursor.execute("SELECT meta FROM corporate_documents")
+    for (meta,) in cursor:
+        for file in meta["files"].values():
+            digest = file["sha"]
+            if len(digest) != 64 or not all(c in "0123456789abcdef" for c in digest):
+                raise ValueError("Invalid document hash")
+            yield storage / "corporate" / digest, file["size"]
     cursor.execute("SELECT candidate_id, answers FROM hr_interviews")
     for candidate, answers in cursor:
         for answer in answers or []:
             yield storage / "hr-interviews" / str(candidate) / str(uuid.UUID(answer["id"])), answer.get("size")
+    cursor.execute("SELECT id, size FROM hr_video_clips WHERE candidate_id IS NULL")
+    for ident, size in cursor:
+        yield storage / "hr-interviews" / "questions" / str(ident), size
     # Frozen agreement pages are retained data, distinct from generated presentations.
     cursor.execute("SELECT pdf_layout->'service_agreement_pilot' FROM estimates "
                    "WHERE pdf_layout->'service_agreement_pilot' IS NOT NULL")

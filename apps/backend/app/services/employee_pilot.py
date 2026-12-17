@@ -40,7 +40,7 @@ def initial_data():
              'completed': False, 'completed_at': None, 'due_date': None},
             {'id': 'handbook', 'title': 'Ознакомиться с личным кабинетом', 'category': 'onboarding',
              'completed': False, 'completed_at': None, 'due_date': None},
-            {'id': 'first-request', 'title': 'Подать тестовую заявку на отсутствие', 'category': 'onboarding',
+            {'id': 'first-request', 'title': 'Подать заявку на отсутствие', 'category': 'onboarding',
              'completed': False, 'completed_at': None, 'due_date': None},
         ],
         'documents': [
@@ -141,6 +141,16 @@ def transition(previous, command, *, now=None):
             raise HTTPException(409, 'Отозвать можно только заявку на рассмотрении.')
         item['status'] = 'cancelled'
         title = 'Заявка отозвана'
+    elif action == 'revoke':
+        item = find(data['requests'], command.request_id, 'Заявка')
+        changes = item.setdefault('changes', [])
+        if item['status'] != 'approved' or (changes and changes[0]['status']=='pending'):
+            raise HTTPException(409, 'Проверьте состояние заявки и запросы на изменение.')
+        changes.insert(0, {'id':str(uuid4()),'kind':'cancel','status':'approved',
+                           'created_at':now,'reviewed_at':now,'previous_end':item['end_date'],
+                           'return_date':None,'comment':'Отмена по инициативе HR','review_comment':command.comment})
+        item.update(status='revoked',days=0)
+        title = 'Отсутствие отменено HR'
     elif action == 'request_review':
         item = find(data['requests'], command.request_id, 'Заявка')
         if item['status'] != 'pending':
@@ -203,7 +213,7 @@ async def read_state(db, user_id):
     return envelope(await db.get(EmployeePilotState, user_id))
 
 
-async def apply_command(db, user_id, command):
+async def apply_command(db, user_id, command, *, actor=None, leave_preview=False):
     # Competing first writes serialize through the PK conflict before taking the row lock.
     await db.execute(insert(EmployeePilotState).values(user_id=user_id, revision=0, data=initial_data())
                      .on_conflict_do_nothing(index_elements=[EmployeePilotState.user_id]))
@@ -215,7 +225,22 @@ async def apply_command(db, user_id, command):
         from app.services.hr_avatars import validate_avatar_handle
         if not await validate_avatar_handle(command.avatar_handle):
             raise HTTPException(422, 'Выберите сотрудника из реестра.')
+    if not leave_preview:
+        if (command.action=='revoke' or getattr(command, 'half_day', False)
+                or getattr(command, 'handover', '') or getattr(command, 'approval', '')
+                or getattr(command, 'exception', False)):
+            raise HTTPException(403, 'Нет доступа к политике отпусков.')
+        if command.action in ('request_review','change_review'):
+            item=find(row.data['requests'],command.request_id,'Заявка')
+            if item.get('policy_versions'):
+                raise HTTPException(403, 'Нет доступа к политике отпусков.')
     next_data = transition(row.data, command)
+    if leave_preview and command.action in ('request_create','request_review','change_review'):
+        from app.services.leave_policy import enforce
+        await enforce(db,user_id,next_data,command,actor or user_id)
+    if command.action=='revoke':
+        item=find(next_data['requests'], command.request_id, 'Заявка')
+        item['changes'][0]['reviewer_id']=str(actor)
     if command.action in ('task_create', 'task_update', 'task_delete'):
         from app.services.task_details import store_details
         if command.action == 'task_delete':

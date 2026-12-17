@@ -36,8 +36,8 @@ LIVE = """select external_id,contact_id,parent_id,occurred_at,payload->>'message
  and occurred_at>=:start and occurred_at<:end order by occurred_at,external_id"""
 
 
-async def load(db, start, end, pipeline, source):
-    book = Ledger(start, end, pipeline, source)
+async def load(db, start, end, pipeline, source, *, preview=False):
+    book = Ledger(start, end, pipeline, source, preview=preview)
     await db.execute(text("SET LOCAL statement_timeout = '8s'"))
     args = {"loc": loc(), "start": max(start, now() - timedelta(days=2)), "end": end}
     lookups = (
@@ -141,12 +141,19 @@ def assemble(book, lookups, deals, changes, live):
                 (kind, key, json.loads(body))
                 for kind, key, body in db.execute("select * from info")
             )
-            mail = {
-                k[0]
-                for k in db.execute(
-                    "select mail_thread from events where mail_thread is not null"
+            # Only resolve live email conversation IDs. A full scan of every
+            # historic email per refresh cost more as the archive grew.
+            ids = [r[0] for r in live if r[4] == "TYPE_EMAIL"]
+            for start in range(0, len(ids), 400):
+                chunk = ids[start : start + 400]
+                marks = ",".join("?" for _ in chunk)
+                mail.update(
+                    k[0]
+                    for k in db.execute(
+                        f"select distinct mail_thread from events where mail_thread in ({marks})",
+                        chunk,
+                    )
                 )
-            }
 
         def done(k):
             return state.get(k, {}).get("complete")
@@ -192,6 +199,7 @@ def assemble(book, lookups, deals, changes, live):
                 book.people[key] = row.get("name") or "—"
             if kind == "pipelines":
                 book.pipes[key] = row.get("name")
+                book.stage_options[key] = [s["name"] for s in row.get("stages", [])]
                 book.stage_names.update(
                     {s["id"]: s["name"] for s in row.get("stages", [])}
                 )
@@ -220,7 +228,7 @@ def assemble(book, lookups, deals, changes, live):
                 book.handoffs[oid].append((when, before.get("assignedTo")))
             if before.get("pipelineStageId") != after.get("pipelineStageId"):
                 key = STEPS.get(
-                    book.stage_names.get(after.get("pipelineStageId"), "").upper()
+                    book.stage_key(book.stage_names.get(after.get("pipelineStageId")))
                 )
                 book.transition(
                     oid, key, stamp(r.get("stageAt")) or when, None, "observed"
@@ -255,7 +263,28 @@ def assemble(book, lookups, deals, changes, live):
                     continue
                 row = list(current[ident])
                 if kind == "TYPE_CALL":
-                    if status in ("completed", "connected") and seconds:
+                    if (status in ("completed", "connected") and seconds) or (
+                        book.preview
+                        and row[8]
+                        in (
+                            None,
+                            "",
+                            "queued",
+                            "initiated",
+                            "ringing",
+                            "in-progress",
+                            "pending",
+                        )
+                        and status
+                        in (
+                            "missed",
+                            "no-answer",
+                            "busy",
+                            "voicemail",
+                            "canceled",
+                            "failed",
+                        )
+                    ):
                         row[8:10] = (status, seconds)
                 elif kind.removeprefix("TYPE_") in CHANNELS:
                     if row[8] in (
@@ -299,16 +328,34 @@ _snapshot = None
 _expiry = None
 
 
+_revision = 0
+
+
+def notify_change():
+    """Called after collector commit. Retain a short floor to coalesce bursts."""
+    global _revision
+    _revision += 1
+
+
 def expire():
     global _snapshot
     _snapshot = None
 
 
-async def snapshot(db, first, last, pipeline, source):
+async def snapshot(db, first, last, pipeline, source, *, preview=False):
     global _snapshot, _expiry
-    key = (loc(), first, last, pipeline, source)
+    key = (loc(), first, last, pipeline, source, preview)
     async with _lock:
-        if _snapshot and _snapshot[0] == key and time.monotonic() < _snapshot[1]:
+        if (
+            _snapshot
+            and _snapshot[0] == key
+            and time.monotonic() < _snapshot[1]
+            and (
+                not preview
+                or _snapshot[3] == _revision
+                or time.monotonic() < _snapshot[4]
+            )
+        ):
             return _snapshot[2]
         if _expiry:
             _expiry.cancel()
@@ -317,11 +364,14 @@ async def snapshot(db, first, last, pipeline, source):
         end = min(
             datetime.combine(last + timedelta(days=1), datetime.min.time(), ZONE), now()
         )
-        book = await load(db, start, end, pipeline, source)
+        revision = _revision
+        book = await load(db, start, end, pipeline, source, preview=preview)
         _snapshot = (
             key,
             time.monotonic() + (90 if (last - first).days > 90 else 14),
             book,
+            revision,
+            time.monotonic() + (45 if (last - first).days > 90 else 6),
         )
         _expiry = asyncio.get_running_loop().call_later(120, expire)
         return book

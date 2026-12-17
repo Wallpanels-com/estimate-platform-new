@@ -58,10 +58,14 @@ async def lifespan(app: FastAPI):
     mail_probe = asyncio.create_task(recruitment.check_mail_transport()) if settings.HR_PREVIEW_SYNC_ENABLED else None
     from app.services.hr_resume import backfill_resumes
     cv_task = asyncio.create_task(backfill_resumes())
+    from app.services.interview_media import worker as interview_worker
+    video_task = asyncio.create_task(interview_worker())
     portrait_task = asyncio.create_task(warm_portraits(settings))
     try:
         yield
     finally:
+        video_task.cancel()
+        await asyncio.gather(video_task,return_exceptions=True)
         if inbox_task:
             inbox_task.cancel()
             await asyncio.gather(inbox_task,return_exceptions=True)
@@ -150,6 +154,9 @@ app.include_router(pricebook.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(governance.router, prefix="/api/v1")
 app.include_router(backups.router, prefix="/api/v1")
+from app.api.v1 import hr_reports, corporate
+app.include_router(hr_reports.router, prefix="/api/v1")
+app.include_router(corporate.router, prefix="/api/v1")
 app.include_router(hr.router, prefix="/api/v1")
 app.include_router(interviews.router, prefix="/api/v1")
 app.include_router(staff_ops.router, prefix="/api/v1")

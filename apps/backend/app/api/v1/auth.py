@@ -87,6 +87,8 @@ def user_profile(user: User) -> UserOut:
     profile = UserOut.model_validate(user)
     from app.services.page_access import profile_pages, is_access_manager, studio_enabled, estimate_mode
     profile.page_access = profile_pages(user)
+    from app.services.page_access import can_use_owner_preview
+    profile.owner_preview = can_use_owner_preview(user)
     profile.can_manage_access = is_access_manager(user)
     # Compatibility field for the released interface; not an authorization grant.
     profile.workspace_preview_enabled = bool(user.is_active and not getattr(user, "deleted_at", None))

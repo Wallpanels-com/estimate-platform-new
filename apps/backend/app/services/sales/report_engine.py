@@ -51,7 +51,8 @@ def selection(value):
 
 
 class Ledger:
-    def __init__(self, start, end, pipeline="", source=""):
+    def __init__(self, start, end, pipeline="", source="", *, preview=False):
+        self.preview = preview
         self.start = start
         self.end = end
         self.pipeline = pipeline
@@ -83,9 +84,16 @@ class Ledger:
         self.connected = defaultdict(list)
         self.meta = {}
         self.stage_names = {}
+        self.stage_options = {}
         self.pipes = {}
 
         self.missed = {}
+
+    def stage_key(self, name):
+        value = (name or "").upper()
+        if self.preview and value == "DESIGN SOLD (CHEAP LEAD)":
+            return "DESIGN SOLD"
+        return value
 
     def deal(self, d):
         oid, cid = d["id"], d["cid"] or "deal:" + d["id"]
@@ -113,7 +121,7 @@ class Ledger:
         self.by_contact[cid].append(oid)
         self.contacts[cid] = d["name"] or self.contacts.get(cid) or "—"
         d["fields"] = card_values(d.get("fields"), self.fields)
-        step = STEPS.get(d["stage"].upper())
+        step = STEPS.get(self.stage_key(d["stage"]))
         if step:
             self.transition(oid, step, stamp(d["stage_at"]), None, "snapshot")
         if d["status"] in ("lost", "abandoned", "won"):
@@ -204,7 +212,7 @@ class Ledger:
                 ):
                     self.transition(
                         info.get("id"),
-                        STEPS.get((stage.get("newStageName") or "").upper()),
+                        STEPS.get(self.stage_key(stage.get("newStageName"))),
                         at,
                         author,
                         "history",
@@ -390,8 +398,10 @@ class Ledger:
             return
         self.last[thread] = hit
         if oid and self.deals[oid]["status"] == "open":
-            reason = signal(hit.text, inbound, self.deals[oid]["stage"].upper())
-            if reason:
+            reason = signal(hit.text, inbound, self.stage_key(self.deals[oid]["stage"]))
+            if reason and (
+                not self.preview or getattr(self.hints.get(oid), "kind", "") != "optout"
+            ):
                 self.hints[oid] = hit._replace(kind=reason, owner=owner, basis="owner")
 
     def finish(self):
@@ -509,13 +519,26 @@ class Ledger:
                         ),
                         scheduled,
                     )
-            if status not in ("deleted", "cancelled", "canceled") and typ == "meeting":
+            if (
+                status not in ("deleted", "cancelled", "canceled")
+                and (not self.preview or status not in ("no_show", "noshow"))
+                and typ == "meeting"
+            ):
                 if (
                     oid
                     and self.deals[oid]["status"] == "open"
                     and self.deals[oid]["stage"].upper()
                     in EARLY | {"CONTACTED LEAD", "CONCTACTED LEAD", QUALIFIED}
                     and self.start <= at < self.end
+                    and (
+                        not self.preview
+                        or oid not in self.hints
+                        or (
+                            self.hints[oid].kind
+                            not in ("optout", "pause", "payment_hint")
+                            and self.hints[oid].at <= at
+                        )
+                    )
                 ):
                     self.hints[oid] = hit._replace(
                         kind="meeting_hint", owner=owner, basis="owner"
@@ -546,8 +569,9 @@ class Ledger:
                 basis="current",
             )
             self.add("cards", h)
-            stage = d["stage"].upper()
-            self.add("stage_" + d["stage_id"], h)
+            stage = self.stage_key(d["stage"])
+            if d["stage_id"]:
+                self.add("stage_" + d["stage_id"], h)
             values = d["fields"]
             marked = values.get("qualified", "").casefold() == "qualified"
             observed = (oid, "qualified") in self.steps

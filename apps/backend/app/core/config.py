@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     HR_AI_MODEL: str = "openai/gpt-oss-120b"
     # Trusted account UUID to confirmed handle. Never sourced from editable profile fields.
     EMPLOYEE_DIRECTORY_HANDLES: str = Field(default="", repr=False)
+    CORPORATE_LIBRARY_KEY: str = Field(default="", repr=False)
     HR_DOCUMENT_KEY: str = Field(default="", repr=False)
     HR_EMPLOYEE_FOLDER_ID: str = ""
     HR_MIAMI_DOCUMENTS_INDEX: str = Field(default="", repr=False)

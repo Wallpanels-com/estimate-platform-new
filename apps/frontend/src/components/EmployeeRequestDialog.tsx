@@ -1,3 +1,4 @@
+import { useAuth } from "../lib/auth";
 import { StudioInput } from "../components/StudioDate";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
@@ -60,6 +61,7 @@ export function RequestDetail({
   applicant?: string;
 }) {
   const change = pendingChange(item);
+  const { user } = useAuth();
   const last = item.changes?.[0];
   return (
     <>
@@ -76,6 +78,7 @@ export function RequestDetail({
         start={item.start_date}
         end={item.end_date}
         days={item.days}
+        working={!!item.work_dates}
         note={
           item.status === "revoked"
             ? "Отменённый период"
@@ -90,6 +93,42 @@ export function RequestDetail({
           <dt>Подана</dt>
           <dd>{previewDate(item.created_at, true)}</dd>
         </div>
+        {item.return_to_work && item.status !== "revoked" && (
+          <div>
+            <dt>Дата выхода</dt>
+            <dd>{previewDate(item.return_to_work)}</dd>
+          </div>
+        )}
+        {item.half_day && (
+          <div>
+            <dt>Длительность</dt>
+            <dd>Половина дня</dd>
+          </div>
+        )}
+        {item.handover && (
+          <div>
+            <dt>План передачи дел</dt>
+            <dd>{item.handover}</dd>
+          </div>
+        )}
+        {item.approval && (
+          <div>
+            <dt>Письменное согласование</dt>
+            <dd>{item.approval}</dd>
+          </div>
+        )}
+        {!!item.exceptions?.length && (
+          <div>
+            <dt>Условия</dt>
+            <dd>{item.exceptions.join(" ")}</dd>
+          </div>
+        )}
+        {!!item.policy_notes?.length && (
+          <div>
+            <dt>При подаче</dt>
+            <dd>{item.policy_notes.join(" ")}</dd>
+          </div>
+        )}
         {item.comment && (
           <div>
             <dt>Комментарий</dt>
@@ -140,6 +179,12 @@ export function RequestDetail({
           busy={busy}
         />
       ) : null}
+      {applicant &&
+        user?.owner_preview &&
+        item.person?.id === user.id &&
+        item.can_review !== false &&
+        item.status === "approved" &&
+        !change && <Revoke item={item} act={act} busy={busy} />}
       {last && (
         <details className="ep-change-history">
           <summary>История отпуска</summary>
@@ -389,7 +434,40 @@ function ChangeForm({ item, act, busy }: ActionProps) {
     </form>
   );
 }
+function Revoke({ item, act, busy }: ActionProps) {
+  const [reason, set] = useState("");
+  return (
+    <details className="lp-rules">
+      <summary>Отменить согласованное отсутствие</summary>
+      <Field label="Основание отмены">
+        <textarea
+          rows={2}
+          maxLength={2000}
+          value={reason}
+          onChange={(e) => set(e.target.value)}
+        />
+      </Field>
+      <button
+        type="button"
+        className="ep-button ep-button--danger"
+        disabled={busy || !reason.trim()}
+        onClick={() =>
+          void act(
+            { action: "revoke", request_id: item.id, comment: reason },
+            "Отсутствие отменено",
+          )
+        }
+      >
+        Подтвердить отмену
+      </button>
+    </details>
+  );
+}
+
 function ReviewControls({ item, act, busy }: ActionProps) {
+  const { user } = useAuth();
+  const [approval, record] = useState("");
+  const [exception, allow] = useState(false);
   const [comment, setComment] = useState("");
   const change = pendingChange(item);
   const review = (decision: "approved" | "rejected") => {
@@ -397,7 +475,12 @@ function ReviewControls({ item, act, busy }: ActionProps) {
     void act(
       change
         ? { action: "change_review", change_id: change.id, ...common }
-        : { action: "request_review", ...common },
+        : {
+            action: "request_review",
+            ...common,
+            ...(approval ? { approval } : {}),
+            ...(exception ? { exception: true } : {}),
+          },
       decision === "approved"
         ? change
           ? "Изменение одобрено"
@@ -418,6 +501,30 @@ function ReviewControls({ item, act, busy }: ActionProps) {
           placeholder="Для отказа укажите причину"
         />
       </Field>
+      {user?.owner_preview &&
+        item.person?.id === user.id &&
+        !change &&
+        ["annual", "unpaid"].includes(item.type) && (
+          <details className="lp-rules" open={item.manager_required}>
+            <summary>Согласование руководителя</summary>
+            <Field label="Кто и когда письменно подтвердил отпуск">
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={approval}
+                onChange={(e) => record(e.target.value)}
+              />
+            </Field>
+            <label className="lp-check">
+              <input
+                type="checkbox"
+                checked={exception}
+                onChange={(e) => allow(e.target.checked)}
+              />
+              Исключение по срокам согласовано отдельно
+            </label>
+          </details>
+        )}
       <div className="ep-form-footer">
         <button
           className="ep-button ep-button--danger"

@@ -57,6 +57,11 @@ const QuickEstimate = lazy(code.QuickEstimate);
 const Staff = lazy(code.Staff);
 const InterviewPortal = lazy(() => import("./pages/InterviewPortal"));
 const HR = lazy(code.HR);
+const CorporateDocuments = lazy(
+  () => import("./components/CorporateDocuments"),
+);
+const HRReports = lazy(() => import("./pages/HRReports"));
+const VideoInterviews = lazy(() => import("./pages/VideoInterviews"));
 const HRPreview = lazy(code.HRPreview);
 const EmployeePilot = lazy(code.EmployeePilot);
 const Users = lazy(code.Users);
@@ -100,6 +105,7 @@ function Protected() {
   );
 }
 function App() {
+  const { user } = useAuth();
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
@@ -127,6 +133,42 @@ function App() {
                 }
               />
             ))}
+            <Route
+              path="hr-preview/documents/library"
+              element={
+                <PageGate page="hr_preview_documents">
+                  {user?.owner_preview ? (
+                    <CorporateDocuments />
+                  ) : (
+                    <Navigate to="/" replace />
+                  )}
+                </PageGate>
+              }
+            />
+            <Route
+              path="hr-preview/reports"
+              element={
+                <PageGate page="hr_preview_recruitment">
+                  {user?.owner_preview ? (
+                    <HRReports />
+                  ) : (
+                    <Navigate to="/" replace />
+                  )}
+                </PageGate>
+              }
+            />
+            <Route
+              path="hr-preview/video-interviews"
+              element={
+                <PageGate page="hr_preview_recruitment">
+                  {user?.owner_preview ? (
+                    <VideoInterviews />
+                  ) : (
+                    <Navigate to="/" replace />
+                  )}
+                </PageGate>
+              }
+            />
             <Route path="hr-preview/*" element={<HRPreviewLanding />} />
             {/* Preserve old bookmarks without mounting a second HR workspace. */}
             {HR_PREVIEW_PAGES.map((page) => (

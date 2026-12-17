@@ -1,3 +1,5 @@
+import ChartCopy from "../ChartCopy";
+import type { ComponentProps } from "react";
 import MetricIcon from "../MetricIcon";
 import { useMemo, useState } from "react";
 import { Filter } from "./Filter";
@@ -14,6 +16,9 @@ import {
   type Metrics,
 } from "./model";
 
+export function ReportChart(props: ComponentProps<typeof ChartCopy>) {
+  return props.period ? <ChartCopy {...props} /> : <>{props.children}</>;
+}
 export function Strip({ r, open, s, keys }: { keys: string[] } & PanelProps) {
   const t = r.totals;
   return (
@@ -201,25 +206,53 @@ export function Activity({
           </button>
         </div>
       </div>
-      {keys.length === 1 ? (
-        <button className="cr-total" onClick={() => open(keys[0])}>
-          {s("Всего", "Total")} {num(r.totals[keys[0]])}
-        </button>
-      ) : (
-        <div className="cr-legend">
-          {keys.map((k) => (
-            <button key={k} onClick={() => open(k)}>
-              <i style={{ background: palette[k] }} />
-              {label(k, s, r)} <b>{num(r.totals[k])}</b>
-            </button>
-          ))}
-        </div>
-      )}
-      {time ? (
-        <Timeline {...p} key={keys.join(",")} />
-      ) : (
-        <Ranking {...p} key={keys.join(",")} />
-      )}
+      <ReportChart
+        title={
+          (time ? s("Динамика", "Activity") : s("Менеджеры", "Managers")) +
+          " — " +
+          keys.map((k) => label(k, s, r)).join(", ")
+        }
+        period={p.copyPeriod || ""}
+        values={
+          !p.copyPeriod
+            ? undefined
+            : (time
+                ? timeline(r, p.first, p.last)
+                : r.team.map((m) => ({
+                    title: personName(r, m.id, s),
+                    values: m.metrics,
+                  }))
+              )
+                .filter((row) => keys.some((k) => row.values[k]))
+                .map(
+                  (row) =>
+                    row.title +
+                    "  " +
+                    keys.map((k) => num(row.values[k])).join(" / "),
+                )
+                .join("   ·   ")
+        }
+      >
+        {keys.length === 1 ? (
+          <button className="cr-total" onClick={() => open(keys[0])}>
+            {s("Всего", "Total")} {num(r.totals[keys[0]])}
+          </button>
+        ) : (
+          <div className="cr-legend">
+            {keys.map((k) => (
+              <button key={k} onClick={() => open(k)}>
+                <i style={{ background: palette[k] }} />
+                {label(k, s, r)} <b>{num(r.totals[k])}</b>
+              </button>
+            ))}
+          </div>
+        )}
+        {time ? (
+          <Timeline {...p} key={keys.join(",")} />
+        ) : (
+          <Ranking {...p} key={keys.join(",")} />
+        )}
+      </ReportChart>
     </section>
   );
 }
@@ -363,7 +396,12 @@ function Timeline({ r, s, open, first, last, metrics: keys }: ChartProps) {
         </div>
       </div>
       {tip && current && (
-        <div aria-hidden="true" className="cr-time-tip" data-left={tip.left}>
+        <div
+          data-copy-control=""
+          aria-hidden="true"
+          className="cr-time-tip"
+          data-left={tip.left}
+        >
           <b>{current.title}</b>
           {captions.map((v, j) => (
             <div key={v}>
@@ -377,6 +415,7 @@ function Timeline({ r, s, open, first, last, metrics: keys }: ChartProps) {
   );
 }
 export function Bars({
+  copyPeriod,
   r,
   open,
   s,
@@ -394,28 +433,30 @@ export function Bars({
     max = base ? t[base] : Math.max(...keys.map((k) => t[k] || 0), 1);
   return (
     <section className="cr-panel">
-      <h2>{title}</h2>
-      {note && <p>{note}</p>}
-      <div className="cr-bars">
-        {keys.map((k) => (
-          <button key={k} onClick={() => open(k)}>
-            <span>{label(k, s, r)}</span>
-            <b>{num(t[k])}</b>
-            {base && <small>{pct(t[k], max)}</small>}
-            <span className="cr-track">
-              <i
-                style={{
-                  transform:
-                    "scaleX(" + Math.min(1, (t[k] || 0) / (max || 1)) + ")",
-                }}
-              />
-            </span>
-          </button>
-        ))}
-        {!keys.length && (
-          <p>{s("Нет данных за период", "No data in this period")}</p>
-        )}
-      </div>
+      <ReportChart title={title} period={copyPeriod || ""}>
+        <h2 data-copy-control="">{title}</h2>
+        {note && <p>{note}</p>}
+        <div className="cr-bars">
+          {keys.map((k) => (
+            <button key={k} onClick={() => open(k)}>
+              <span>{label(k, s, r)}</span>
+              <b>{num(t[k])}</b>
+              {base && <small>{pct(t[k], max)}</small>}
+              <span className="cr-track">
+                <i
+                  style={{
+                    transform:
+                      "scaleX(" + Math.min(1, (t[k] || 0) / (max || 1)) + ")",
+                  }}
+                />
+              </span>
+            </button>
+          ))}
+          {!keys.length && (
+            <p>{s("Нет данных за период", "No data in this period")}</p>
+          )}
+        </div>
+      </ReportChart>
     </section>
   );
 }

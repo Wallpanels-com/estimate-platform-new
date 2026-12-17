@@ -186,6 +186,20 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
     replies=[{'id':m.id,'actor':m.sender,'recipient':SENDER,'state':'received',
               'subject':m.subject,'body':m.body,'created_at':m.created_at,'seen':m.seen,
               'files':[{'name':f['name'],'size':f['size']} for f in m.files]} for m in received]
+    outgoing = [outgoing_message(row) for row in items]
+    # A quoted email may contain a still-valid personal pilot link. Keep mail history
+    # readable without exposing that credential to other users of the shared mailbox.
+    from app.services.page_access import can_use_owner_preview
+    mail = outgoing + replies
+    if not can_use_owner_preview(user) and any('/interview#' in (m.get('body') or '') + (m.get('subject') or '') for m in mail):
+        from app.models.interview import Interview
+        interview = await db.get(Interview, ident)
+        if interview and interview.invited_at:
+            for message in mail:
+                for field in ('subject', 'body'):
+                    if '/interview#' in (message.get(field) or ''):
+                        message[field] = re.sub(r'/interview#[^\s]+', '/interview#[…]', message[field])
+                        message.pop('formatting',None)
     return {'inbox':status['inbox'],'replies':replies,'sender':SENDER,'connected':status['google_connected'] or bool(await password(db)),
             'google_connected':status['google_connected'], 'oauth_ready':status['oauth_ready'], 'host':settings.HR_SMTP_HOST,
             'can_reconnect':is_access_manager(user) and not settings.HR_SMTP_PASSWORD,
@@ -194,7 +208,7 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
             'personal_format':draft.formatting if personal else None,
             'template_format':template.formatting if template else None,
             'draft_revision':draft.revision if draft else 0,
-            'items':[outgoing_message(row) for row in items]}
+            'items':outgoing}
 
 
 @router.post('/template/{vid}')
@@ -259,8 +273,9 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
     links = re.findall(r'/interview#([^\s]+)',data.body + ' ' + data.subject)
     if links:
         from app.models.interview import Interview
-        from app.api.v1.interviews import token
+        from app.api.v1.interviews import token, check_interview_access
         record = await db.get(Interview, ident)
+        check_interview_access(record, user)
         if not record or links != [token(record,'invite')]:
             raise HTTPException(409,'Проверьте ссылку на интервью в карточке кандидата.')
     mailbox = await db.get(Mailbox, SENDER)
@@ -324,6 +339,12 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
         item.state='failed'
     except (httpx.HTTPError,OSError,ValueError,AttributeError):
         item.state='unknown'
+    if links and record.invited_at and item.state=='sent':
+        # An earlier invitation may have been revoked or superseded during delivery.
+        from sqlalchemy import update
+        await db.execute(update(Interview).where(Interview.candidate_id==ident,
+            Interview.invite_nonce==record.invite_nonce, Interview.sent_at.is_(None))
+            .values(sent_at=item.created_at))
     await db.commit()
     if item.state!='sent':
         raise HTTPException(502,'Письмо не принято сервером.' if item.state=='failed' else 'Проверьте «Отправленные» в почте перед повторной отправкой.')

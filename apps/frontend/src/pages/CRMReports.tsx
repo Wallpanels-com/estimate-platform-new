@@ -1,3 +1,4 @@
+import { ReportChart } from "../components/crm/Charts";
 import { Pair } from "../components/StableLabel";
 import Select from "../components/Select";
 import DatePicker from "../components/sales/DatePicker";
@@ -42,6 +43,7 @@ export default function CRMReports() {
 }
 function Workspace({ userId }: { userId: string }) {
   const s = useSalesText();
+  const preview = useAuth().user?.owner_preview === true;
   const [tab, select] = useState(0),
     [days, range] = useState(1),
     [now, setNow] = useState(today);
@@ -75,11 +77,21 @@ function Workspace({ userId }: { userId: string }) {
   for (const source of [...sources].sort()) params.append("source", source);
   const query = params.toString();
   const res = useQuery({
-    queryKey: ["crm", userId, query],
+    queryKey: ["crm", userId, query, preview],
     queryFn: ({ signal }) =>
       request<Report>("/crm-reports?" + query, { signal }, 90000),
     enabled: valid,
-    refetchInterval: view ? false : days === 0 ? 300000 : 30000,
+    refetchInterval: !preview
+      ? view
+        ? false
+        : days === 0
+          ? 300000
+          : 30000
+      : view || last < now
+        ? false
+        : days === 0 || Date.parse(last) - Date.parse(first) > 90 * 86400000
+          ? 90000
+          : 16000,
     staleTime: 12000,
   });
   const r = res.data;
@@ -128,7 +140,19 @@ function Workspace({ userId }: { userId: string }) {
         ? (first === last ? "" : date(first, s, false) + " – ") +
           date(last, s, false)
         : "";
-  const props = r && { r, s, open, metrics, setMetrics, query };
+  const copyPeriod = !preview
+    ? undefined
+    : [
+        period,
+        pipeline,
+        ...sources.map(
+          (v) => sourceOptions.find((opt) => opt.value === v)?.label || v,
+        ),
+        ...people.map((id) => r && personName(r, id, s)),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+  const props = r && { r, s, open, metrics, setMetrics, query, copyPeriod };
   const focus = (id: string) => {
     toggle(true);
     choose([id]);
@@ -395,59 +419,62 @@ function Workspace({ userId }: { userId: string }) {
     </div>
   );
 }
-function Conversion({ r, s, open }: PanelProps) {
+function Conversion({ r, s, open, copyPeriod }: PanelProps) {
+  const title = s("Квалификация после звонка", "Qualification after a call");
   const t = r.totals;
   return (
     <section className="cr-panel cr-conversion">
-      <h2>{s("Квалификация после звонка", "Qualification after a call")}</h2>
-      <div className="cr-outcome">
-        <button
-          className="cr-ratio"
-          onClick={() => open("converted")}
-          aria-label={
-            s("Квалифицированы", "Qualified") +
-            " · " +
-            pct(t.converted, t.reached)
-          }
-        >
-          <svg viewBox="0 0 100 100" aria-hidden="true">
-            <circle cx="50" cy="50" r="42" />
-            <circle
-              cx="50"
-              cy="50"
-              r="42"
-              pathLength="100"
-              strokeDasharray="100"
-              strokeDashoffset={
-                100 - (t.reached ? (100 * (t.converted || 0)) / t.reached : 0)
-              }
-            />
-          </svg>
-          <strong>{pct(t.converted, t.reached)}</strong>
-        </button>
-        <div className="cr-breakdown">
-          <button onClick={() => open("converted")}>
-            <span>{s("Квалифицированы", "Qualified")}</span>
-            <b>{num(t.converted)}</b>
+      <ReportChart title={title} period={copyPeriod || ""}>
+        <h2 data-copy-control="">{title}</h2>
+        <div className="cr-outcome">
+          <button
+            className="cr-ratio"
+            onClick={() => open("converted")}
+            aria-label={
+              s("Квалифицированы", "Qualified") +
+              " · " +
+              pct(t.converted, t.reached)
+            }
+          >
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <circle cx="50" cy="50" r="42" />
+              <circle
+                cx="50"
+                cy="50"
+                r="42"
+                pathLength="100"
+                strokeDasharray="100"
+                strokeDashoffset={
+                  100 - (t.reached ? (100 * (t.converted || 0)) / t.reached : 0)
+                }
+              />
+            </svg>
+            <strong>{pct(t.converted, t.reached)}</strong>
           </button>
-          <button onClick={() => open("unconfirmed_qualification")}>
-            <span>{s("Не подтверждено", "Not confirmed")}</span>
-            <b>{num(t.reached - (t.converted || 0))}</b>
-          </button>
+          <div className="cr-breakdown">
+            <button onClick={() => open("converted")}>
+              <span>{s("Квалифицированы", "Qualified")}</span>
+              <b>{num(t.converted)}</b>
+            </button>
+            <button onClick={() => open("unconfirmed_qualification")}>
+              <span>{s("Не подтверждено", "Not confirmed")}</span>
+              <b>{num(t.reached - (t.converted || 0))}</b>
+            </button>
+          </div>
         </div>
-      </div>
-      {["calls", "connections", "reached"].map((k) => (
-        <button className="cr-kv" key={k} onClick={() => open(k)}>
-          {
+        {["calls", "connections", "reached"].map((k) => (
+          <button className="cr-kv" key={k} onClick={() => open(k)}>
             {
-              calls: s("Попытки звонка", "Attempts"),
-              connections: s("Соединения", "Connections"),
-              reached: s("Уникальные контакты", "Unique contacts"),
-            }[k]
-          }
-          <b>{num(t[k])}</b>
-        </button>
-      ))}
+              {
+                calls: s("Попытки звонка", "Attempts"),
+                connections: s("Соединения", "Connections"),
+                reached: s("Уникальные контакты", "Unique contacts"),
+              }[k]
+            }
+            <b>{num(t[k])}</b>
+          </button>
+        ))}
+      </ReportChart>
     </section>
   );
 }

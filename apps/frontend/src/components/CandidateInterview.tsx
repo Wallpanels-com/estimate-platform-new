@@ -1,13 +1,28 @@
+import { useAuth } from "../lib/auth";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Link2, Mail, Plus, X } from "lucide-react";
 import { ApiError, errorMessage, post, request } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, Loading } from "./ui";
-import { InterviewPlayer } from "./InterviewPlayer";
+import Select from "./Select";
+import {
+  InterviewPlayer,
+  LibraryPreview,
+  useLibrary,
+  type InterviewTemplate,
+} from "./InterviewPlayer";
 
-type Props = { candidateId: string; onInvite?: (url: string) => void };
+type Props = {
+  candidateId: string;
+  vacancyId?: string;
+  templateId?: string;
+  onInvite?: (url: string) => void;
+};
 type Interview = {
+  template_id?: string;
+  clips?: (string | null)[];
+  invitation?: InterviewTemplate;
   revision: number;
   questions: string[];
   answered: number;
@@ -22,7 +37,18 @@ export default function CandidateInterview(props: Props) {
   return <InterviewEditor key={props.candidateId} {...props} />;
 }
 
-function InterviewEditor({ candidateId, onInvite }: Props) {
+function InterviewEditor({
+  candidateId,
+  onInvite,
+  vacancyId,
+  templateId,
+}: Props) {
+  const [selection, select] = useState(templateId || "");
+  const owner = !!useAuth().user?.owner_preview;
+  const library = useLibrary(owner);
+  const templates =
+    library.data?.filter((t) => t.active && t.vacancy_id === vacancyId) ?? [];
+  const chosen = templates.find((x) => x.id === selection);
   const { language } = useI18n();
   const ru = language === "ru";
   const queryKey = ["hr-interview", candidateId];
@@ -55,7 +81,10 @@ function InterviewEditor({ candidateId, onInvite }: Props) {
     key && until && Date.parse(until) > Date.now()
       ? window.location.origin + "/interview#" + key
       : "";
+  const resume = !!data.invitation && !selection && !draft;
   const editable = !data.answered && !link;
+  const mismatch =
+    !done && !!templateId && !!link && data.template_id !== templateId;
 
   async function change(action: Action) {
     if (!data || busy) return;
@@ -67,15 +96,20 @@ function InterviewEditor({ candidateId, onInvite }: Props) {
       const updated = await post<Interview>(path, {
         action,
         revision: data.revision,
+        template_id: action === "invite" && editable ? chosen?.id : undefined,
+        template_revision:
+          action === "invite" && editable ? chosen?.revision : undefined,
         questions:
-          action === "invite"
+          action === "invite" && !(editable && (chosen || resume))
             ? editable
               ? questions.map((q) => q.trim())
               : data.questions
             : undefined,
       });
       client.setQueryData(queryKey, updated);
+      void client.invalidateQueries({ queryKey: ["video-sessions"] });
       edit(null);
+      select("");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         await refetch();
@@ -103,7 +137,51 @@ function InterviewEditor({ candidateId, onInvite }: Props) {
 
   return (
     <section className="iv-editor">
-      {editable ? (
+      {mismatch && (
+        <p role="status">
+          {ru
+            ? "У кандидата уже есть другое интервью. Отправить новое можно только после отзыва ссылки, пока нет ответов."
+            : "The candidate already has a different interview. To replace it, revoke the existing link before any answers arrive."}
+        </p>
+      )}
+      {owner && editable && templates.length > 0 && (
+        <div className="iv-picker">
+          <strong>{ru ? "Из библиотеки" : "From library"}</strong>
+          <Select
+            aria-label={ru ? "Интервью" : "Interview"}
+            value={selection}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option value="">
+              {resume
+                ? data.invitation?.title
+                : ru
+                  ? "Свои вопросы"
+                  : "Custom questions"}
+            </option>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+      {owner && editable && library.isError && (
+        <ErrorNotice retry={() => void library.refetch()}>
+          {ru ? "Не удалось открыть библиотеку" : "Could not open library"}
+        </ErrorNotice>
+      )}
+      {editable && resume && data.invitation ? (
+        <>
+          <LibraryPreview value={data.invitation} />
+          <Button onClick={() => edit(data.questions)}>
+            {ru ? "Заменить своими вопросами" : "Switch to custom questions"}
+          </Button>
+        </>
+      ) : editable && chosen ? (
+        <LibraryPreview key={chosen.id} value={chosen} />
+      ) : editable ? (
         <div className="iv-editor-questions">
           <h3>
             {ru ? "Вопросы для видеоинтервью" : "Video interview questions"}
@@ -145,6 +223,12 @@ function InterviewEditor({ candidateId, onInvite }: Props) {
         </div>
       ) : (
         <>
+          {data.invitation && (
+            <details>
+              <summary>{data.invitation.title}</summary>
+              <LibraryPreview value={data.invitation} />
+            </details>
+          )}
           <h3>
             {ru ? "Видеоответы" : "Video answers"} · {data.answered} /{" "}
             {data.questions.length}
@@ -153,6 +237,7 @@ function InterviewEditor({ candidateId, onInvite }: Props) {
             questions={data.questions}
             answered={data.answered}
             path={path}
+            clips={data.clips}
           />
         </>
       )}
@@ -186,14 +271,14 @@ function InterviewEditor({ candidateId, onInvite }: Props) {
         <div className="iv-actions">
           {link ? (
             <>
-              {!done && onInvite && (
+              {!done && onInvite && !mismatch && (
                 <Button
                   variant="primary"
                   onClick={() => onInvite(link)}
                   disabled={!!busy}
                 >
                   <Mail size={16} />
-                  {ru ? "Вставить в письмо" : "Add to email"}
+                  {ru ? "Отправить по почте" : "Send by email"}
                 </Button>
               )}
               <Button
@@ -225,7 +310,10 @@ function InterviewEditor({ candidateId, onInvite }: Props) {
               variant="primary"
               busy={!!busy}
               onClick={() => void change(done ? "share" : "invite")}
-              disabled={editable && questions.some((q) => !q.trim())}
+              disabled={
+                editable &&
+                (selection ? !chosen : questions.some((q) => !q.trim()))
+              }
             >
               <Link2 size={16} />
               {ru ? "Создать ссылку" : "Create link"}

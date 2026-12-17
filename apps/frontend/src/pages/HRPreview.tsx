@@ -1,3 +1,4 @@
+import {DocumentLink} from "../components/DocumentLink";
 import { useStudio } from "../components/studioContext";
 import {
   UsersThreeIcon,
@@ -26,6 +27,7 @@ import {
   SourceStatus,
   HRSourceCatalog,
 } from "../components/HRSourceCatalog";
+import {TeamLeave} from "../components/LeavePolicy";
 import HRRequests from "../components/HRRequests";
 import EmployeeAvatar, {
   EmployeeContact,
@@ -624,6 +626,7 @@ function PreviewWorkspace({
         )}
       </header>
       <WorkspaceTabs />
+      {(section==="documents"||section==="onboarding")&&<DocumentLink/>}
       {(section === "employees" ||
         (section === "documents" && (miami || data?.can_view_staff_files))) && (
         <div className="roster-nav">
@@ -717,6 +720,7 @@ function PreviewWorkspace({
           }}
         />
       )}
+      {section==="leave"&&studio&&user?.owner_preview&&user.hr_preview_sections?.includes("leave")&&<TeamLeave/>}
       {section === "leave" && (
         <div className="hrp-data-heading">
           <div
@@ -1917,7 +1921,7 @@ function DetailDrawer({
               </section>
             )}
             {section === "employees" && (
-              <StaffDocuments employee={row} miami={miami} />
+              <><DocumentLink email={String(row.email||"")}/><StaffDocuments employee={row} miami={miami} /></>
             )}
             {section !== "employees" && !!(row.source_url || source?.url) && (
               <section className="hrp-detail-source">

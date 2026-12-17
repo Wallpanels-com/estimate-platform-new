@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.services.page_access import can_view_crm_reports
+from app.services.page_access import can_view_crm_reports, can_use_owner_preview
 from app.services.sales import report_transcript
 from app.services.sales.report_data import snapshot
 from app.services.sales.report_engine import ZONE
@@ -32,13 +32,19 @@ async def report(
     pipeline: str = Query("", max_length=120),
     source: list[str] = Query(default=[]),
     db=Depends(get_db),
+    user=Depends(get_current_user),
 ):
     if first > last or first.year < 1970 or last > now().astimezone(ZONE).date():
         raise HTTPException(422, "Invalid reporting period.")
     if len(source) > 100 or any(len(v) > 500 for v in source):
         raise HTTPException(422, "Invalid source filter.")
     return await snapshot(
-        db, first, last, pipeline, tuple(sorted(set(filter(None, source))))
+        db,
+        first,
+        last,
+        pipeline,
+        tuple(sorted(set(filter(None, source)))),
+        preview=can_use_owner_preview(user),
     )
 
 
@@ -374,3 +380,26 @@ async def call_recording(
     db=Depends(get_db),
 ):
     return await report_transcript.recording(db, b, message_id, contact_id)
+
+
+async def require_preview(user=Depends(get_current_user)):
+    if not can_use_owner_preview(user):
+        raise HTTPException(
+            403, "Private CRM preview.", headers=report_transcript.PRIVATE
+        )
+
+
+@router.get("/brief", dependencies=[Depends(require_preview)])
+async def brief(
+    response: Response,
+    contact_id: str = Query(..., min_length=1, max_length=128),
+    thread_id: str = Query(..., min_length=1, max_length=128),
+    lang: str = Query(..., pattern="^(ru|en)$"),
+    b=Depends(report),
+    db=Depends(get_db),
+):
+    from app.services.sales import report_brief
+
+    await db.rollback()
+    response.headers.update(report_transcript.PRIVATE)
+    return await report_brief.brief(b, contact_id, thread_id, lang)

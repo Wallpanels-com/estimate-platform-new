@@ -35,7 +35,7 @@ END = START + timedelta(days=1)
 class Boundary(IsolatedAsyncioTestCase):
     async def test_independent_read_grant(self):
         user = SimpleNamespace(id=uuid.uuid4(), is_active=True, page_access=["crm_reports"])
-        for suffix in ("", "/items", "/export", "/transcript", "/recording"):
+        for suffix in ("", "/items", "/export", "/transcript", "/recording", "/brief"):
             req = Request(dict(type="http", path="/api/v1/crm-reports"+suffix,method="GET", headers=[],query_string=b""))
             await authorize_request(user,None,req)
             await owner(user)
@@ -351,6 +351,26 @@ class Reports(TestCase):
         self.assertEqual(len(self.b.hits("lost")), 1)
         self.assertEqual(len(self.b.hits("leads")), 2)
         self.assertFalse(self.b.hits("qualified"))
+
+    def test_cheap_design_sale_and_unknown_stage(self):
+        self.b.preview=True
+        self.b.pipes["cheap"] = "Cheap Leads PIPELINE"
+        self.b.stage_names["sold"] = "DESIGN SOLD (Cheap Lead)"
+        self.deal(id="other",cid="q",pipeline_id="cheap",stage_id="sold",stage_at=START.isoformat())
+        self.deal(id="blank",cid="z",stage_id=None)
+        self.b.finish()
+        self.assertEqual(len(self.b.hits("design")),1)
+        self.assertEqual(len(self.b.hits("cards")),3)
+
+    def test_booking_does_not_hide_stop(self):
+        self.b.preview=True
+        self.msg(1,"SMS","inbound",text="STOP")
+        self.b.bookings["a"]=dict(id="a",contactId="c",title="Zoom consultation",
+            creator={"userId":"booker"}, assignedUserId="host",
+            dateAdded=(START+timedelta(minutes=3)).isoformat(),
+            startTime=(END-timedelta(hours=4)).isoformat(),appointmentStatus="showed")
+        self.b.finish()
+        self.assertEqual(self.b.hits("signals")[0].kind,"optout")
 
     def test_booker_not_host(self):
         self.b.bookings["a"] = dict(

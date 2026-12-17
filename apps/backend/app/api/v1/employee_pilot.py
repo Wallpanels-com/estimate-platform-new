@@ -2,7 +2,7 @@
 from uuid import UUID
 from typing import Annotated
 from starlette.concurrency import run_in_threadpool
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import Query, APIRouter, Depends, HTTPException, Response
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import load_only
@@ -11,7 +11,8 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.models.employee_pilot import EmployeePilotState
-from app.schemas.employee_pilot import EmployeeCommand, RequestReview, ChangeReview, AssignmentCommand
+from app.services import leave_policy
+from app.schemas.employee_pilot import Revoke, EmployeeCommand, RequestReview, ChangeReview, AssignmentCommand
 from app.services.employee_assignments import assignments, save_assignment
 from app.services.employee_directory import directory_entry, with_directory
 from app.services.employee_pilot import read_state, apply_command, envelope
@@ -58,7 +59,7 @@ def project(state, sections, entry=None):
     visible['activity'] = [a for a in state['activity'] if 'overview' in sections and
                            (a['kind'] not in ('task_set', 'task_update') or {'tasks', 'onboarding'} <= set(sections)) and
                            (any(a['kind'] in ACTIONS.get(s, ()) for s in sections)
-                            or ('leave' in sections and a['kind'] in ('request_review', 'change_review')))]
+                            or ('leave' in sections and a['kind'] in ('request_review', 'change_review', 'revoke')))]
     visible['profile'] = state['profile'] if 'profile' in sections else envelope()['profile']
     return with_directory(visible, entry) if 'profile' in sections else visible
 
@@ -82,7 +83,7 @@ async def act(command: EmployeeCommand, response: Response,
         inherited = {key: '' for key in ('display_name', 'phone', 'location', 'contact_email')
                      if getattr(command, key) == entry[key]}
         command = command.model_copy(update=inherited)
-    return project(await apply_command(db, user.id, command), sections, entry)
+    return project(await apply_command(db, user.id, command, leave_preview=can_use_owner_preview(user)), sections, entry)
 
 
 def team_projection(user, records):
@@ -107,7 +108,7 @@ def team_projection(user, records):
             result['requests'].extend({
                 **r, 'person': dict(person), 'revision': record.revision,
                 'can_review': user.id != account.id or can_use_owner_preview(user),
-            } for r in data['requests'])
+            } for r in data['requests'] if not r.get('policy_versions') or can_use_owner_preview(user))
         if sections and (documents or onboarding):
             if documents and 'documents' in sections:
                 person['documents'] = [{k: d.get(k) for k in ('id', 'title', 'acknowledged_at')}
@@ -138,6 +139,7 @@ async def team(response: Response, user=Depends(get_current_user), db: AsyncSess
             query = query.where(User.id != user.id)
         groups = await db.scalars(query)
         count = sum(1 for group in groups for item in (group or [])
+                    if not item.get('policy_versions') or can_use_owner_preview(user)
                     if item.get('status') == 'pending'
                     or (item.get('changes') or [{}])[0].get('status') == 'pending')
         return {'pending_count': count}
@@ -148,14 +150,15 @@ async def team(response: Response, user=Depends(get_current_user), db: AsyncSess
 
 
 @router.post('/team/{account_id}')
-async def review(account_id: UUID, command: Annotated[RequestReview | ChangeReview, Field(discriminator='action')],
+async def review(account_id: UUID, command: Annotated[RequestReview | ChangeReview | Revoke, Field(discriminator='action')],
                  user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     if not can_view_hr_preview(user, 'leave') or (user.id == account_id and not can_use_owner_preview(user)):
         raise HTTPException(403, 'Нет прав на согласование этой заявки.')
     account = await db.get(User, account_id)
     if not account or account.deleted_at or not account.is_active:
         raise HTTPException(404, 'Сотрудник не найден.')
-    await apply_command(db, account_id, command)
+    await apply_command(db, account_id, command, actor=user.id,
+                        leave_preview=can_use_owner_preview(user) and user.id==account_id)
     return Response(status_code=204, headers={'Cache-Control': 'private, no-store'})
 
 
@@ -195,3 +198,30 @@ async def task_image(image_id: UUID, user=Depends(get_current_user), db: AsyncSe
     return Response(await image_bytes(db, user, image_id), media_type='image/webp',
                     headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
                              'Cross-Origin-Resource-Policy': 'same-origin'})
+
+
+@router.get('/leave-policy')
+async def leave_account(response: Response, year:int=Query(ge=2027,le=2200),
+                        user=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
+    if not can_use_owner_preview(user) or 'leave' not in employee_sections(user):
+        raise HTTPException(403,'Нет доступа к отпускам.')
+    response.headers['Cache-Control']='private, no-store'
+    return await leave_policy.profile(db,user,year)
+
+
+@router.get('/leave-policy/team')
+async def leave_team(response: Response,year:int=Query(ge=2027,le=2200),
+                     user=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
+    if not can_use_owner_preview(user) or not can_view_hr_preview(user,'leave'):
+        raise HTTPException(403,'Нет доступа к политике отпусков.')
+    response.headers['Cache-Control']='private, no-store'
+    return await leave_policy.dashboard(db,year)
+
+
+@router.put('/leave-policy')
+async def save_policy(body:leave_policy.Update,user=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
+    if not can_use_owner_preview(user) or not can_view_hr_preview(user,'leave'):
+        raise HTTPException(403,'Нет доступа к политике отпусков.')
+    if body.person and body.person!=user.id:
+        raise HTTPException(403,'В режиме предпросмотра доступны только собственные условия.')
+    return await leave_policy.save(db,user,body)

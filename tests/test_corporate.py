@@ -1,0 +1,320 @@
+"""ASGI security, file integrity and signing against a migrated, disposable local PostgreSQL database.
+
+Run with TEST_HR_RELEASE_DATABASE_URL set to a fresh local Alembic database.
+Each test rolls back the outer transaction, including simulated SMTP deliveries.
+"""
+
+import base64
+import hashlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4, UUID
+
+os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.0.1:55432/unused")
+os.environ.setdefault("SECRET_KEY", "unit-tests-only")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
+
+import httpx
+from fastapi import FastAPI
+from PIL import Image, ImageDraw
+from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.api.v1 import recruitment, corporate, hr_reports
+from app.core.config import settings
+from app.core.database import get_db
+from app.core.security import create_access_token
+from app.models.corporate import Document
+from app.models.user import User
+from app.services.page_access import PAGES
+
+
+def drawing(blank=False):
+    image = Image.new("RGBA", (220, 60), (255, 255, 255, 0))
+    if not blank:
+        ImageDraw.Draw(image).line([(5, 54), (190, 12), (30, 36), (200, 46)], fill="black", width=3)
+    tmp = io.BytesIO()
+    image.save(tmp, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(tmp.getvalue()).decode("ascii")
+
+
+class ReleaseCase(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        url = os.getenv("TEST_HR_RELEASE_DATABASE_URL")
+        if not url:
+            self.skipTest("Use a migrated local PostgreSQL with TEST_HR_RELEASE_DATABASE_URL")
+        url = make_url(url)
+        if url.host not in ("127.0.0.1", "localhost", "::1") or url.query:
+            raise RuntimeError("Only local databases are supported")
+        engine = create_async_engine(url.set(drivername="postgresql+asyncpg"))
+        self.addAsyncCleanup(engine.dispose)
+        conn = await engine.connect()
+        self.addAsyncCleanup(conn.close)
+        tx = await conn.begin()
+        self.addAsyncCleanup(tx.rollback)
+        self.sessions = async_sessionmaker(
+            bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        self.owner, self.other = uuid4(), uuid4()
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(
+            patch.multiple(
+                settings,
+                ACCESS_MANAGER_USER_ID=self.owner,
+                STORAGE_PATH=str(self.folder),
+                SECRET_KEY="synthetic-only",
+                PORTAL_AUTH_ENABLED=False,
+                PORTAL_EMBED_ENABLED=False,
+            )
+        )
+        self.enterContext(patch.object(corporate, "directory_entry", return_value={}))
+        if not settings.CORPORATE_LIBRARY_KEY:
+            # CI uses blank pages only. Never publish internal agreements in test fixtures.
+            buf = io.BytesIO()
+            canvas = Canvas(buf)
+            for _ in range(3):
+                canvas.showPage()
+            canvas.save()
+            self.enterContext(patch.object(corporate.pdf, "library", return_value={
+                key + ".pdf": buf.getvalue() for key in corporate.pdf.DEFAULTS
+            }))
+        self.enterContext(
+            patch.object(recruitment, "password", new=AsyncMock(return_value="synthetic-only"))
+        )
+        self.enterContext(patch.object(recruitment.gmail, "refresh_token", return_value=None))
+        self.gmail = self.enterContext(patch.object(recruitment.gmail, "deliver", new=AsyncMock()))
+        self.smtp = self.enterContext(patch.object(recruitment, "transport"))
+        async with self.sessions.begin() as db:
+            db.add_all(
+                [
+                    User(
+                        id=u,
+                        name="Test Person",
+                        email=f"{u}@example.test",
+                        password_hash="unused",
+                        page_access=list(PAGES),
+                    )
+                    for u in (self.owner, self.other)
+                ]
+            )
+
+        # Production get_db supports an explicit commit by the mail action.
+        async def request_session():
+            async with self.sessions() as db:
+                try:
+                    yield db
+                    await db.commit()
+                except Exception:
+                    await db.rollback()
+                    raise
+
+        app = FastAPI()
+        for router in (corporate.router, hr_reports.router):
+            app.include_router(router, prefix="/api/v1")
+        app.dependency_overrides[get_db] = request_session
+        self.http = httpx.AsyncClient(
+            base_url="http://release.test/api/v1/", transport=httpx.ASGITransport(app=app)
+        )
+        self.addAsyncCleanup(self.http.aclose)
+
+    async def call(self, path, body=None, code=200, account=None, **kwargs):
+        uid = account or self.owner
+        headers = (
+            {"Authorization": "Bearer " + create_access_token({"sub": str(uid)})}
+            if account is not False
+            else {}
+        )
+        if body is not None:
+            kwargs["json"] = body
+        resp = await self.http.request(
+            "POST" if body is not None or "files" in kwargs else "GET", path, headers=headers, **kwargs
+        )
+        self.assertEqual(resp.status_code, code, (path, resp.status_code, resp.content[:400]))
+        return resp.json() if "application/json" in resp.headers.get("content-type", "") else resp.content
+
+
+class CorporateTests(ReleaseCase):
+    async def doc(self, path, *args, **kw):
+        return await self.call("corporate/" + path, *args, **kw)
+
+    def batch(self, templates, recipient=None):
+        return dict(
+            templates=templates,
+            recipients=[str(recipient or self.owner)],
+            values=dict(
+                date="2027-01-04", role="Designer", start="2027-02-01", trialUSD="2500", monthlyUSD="3000"
+            ),
+        )
+
+    async def test_library_security_and_batch(self):
+        library = await self.doc("hr/list")
+        self.assertEqual({x["family"] for x in library["items"]}, set(corporate.pdf.DEFAULTS))
+        self.assertEqual([p["id"] for p in library["people"]], [str(self.owner)])
+        for path in (
+            "hr/list",
+            "mine/list",
+            "mine/badge",
+            "hr/item/Offer/file/original",
+            "hr/item/Offer/page/1",
+        ):
+            await self.doc(path, account=self.other, code=403)
+        await self.doc("hr/prepare", self.batch(["NDA"], self.other), 403)
+        await self.doc("hr/prepare", self.batch(["W-8BEN"]), 422)
+        await self.doc("hr/prepare", self.batch(["Offer"]) | {"values": {}}, 422)
+        rows = await self.doc("hr/prepare", self.batch(["NDA", "Offer", "Non-solicitation", "NDA"]))
+        self.assertEqual(len(rows), 3)
+        ids = [r["id"] for r in rows]
+        await self.doc(f"mine/item/{ids[0]}", code=404)
+        self.assertEqual((await self.doc("hr/assign", {"ids": ids + ids}))["count"], 3)
+        await self.doc("hr/assign", {"ids": ids}, 409)
+        other = (await self.doc("hr/prepare", self.batch(["NDA"])))[0]
+        await self.doc("hr/assign", {"ids": [other["id"]]}, 409)
+        self.assertEqual((await self.doc("mine/badge"))["count"], 3)
+        self.assertEqual((await self.doc("hr/item/" + other["id"]))["status"], "draft")
+        for row in rows:
+            path = "mine/item/" + row["id"]
+            await self.doc(path + "/file/original", account=self.other, code=403)
+            raw = await self.doc(path + "/file/original")
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), row["sha"])
+            self.assertIn("Test Person", PdfReader(io.BytesIO(raw)).pages[0].extract_text())
+        self.smtp.assert_not_called()
+        self.gmail.assert_not_called()
+
+    async def test_signature_and_evidence(self):
+        (row,) = await self.doc("hr/prepare", self.batch(["NDA"]))
+        uid = row["id"]
+        await self.doc("hr/assign", {"ids": [uid]})
+        mine = f"mine/item/{uid}"
+        hr = f"hr/item/{uid}"
+        sign = dict(action="sign", consent=True, sha=row["sha"], png=drawing())
+        await self.doc(mine + "/action", sign, 409)
+        self.assertTrue((await self.doc(mine + "/page/1")).startswith(b"\x89PNG"))
+        await self.doc(mine + "/action", {"action": "view"})
+        await self.doc(mine + "/action", {"action": "view"})
+        for bad in ({"sha": "wrong"}, {"consent": False}, {"png": drawing(True)}, {"png": "invalid"}):
+            await self.doc(mine + "/action", sign | bad, 422)
+        await self.doc(hr + "/action", sign, 409)
+        await self.doc(mine + "/action", sign, 403, account=self.other)
+        signed = await self.doc(mine + "/action", sign)
+        self.assertEqual(signed["status"], "signed")
+        self.assertEqual([e["action"] for e in signed["history"]], ["prepare", "assign", "view", "sign"])
+        self.assertEqual(signed["history"][-1]["consent"], corporate.CONSENT)
+        await self.doc(mine + "/action", sign, 409)
+        self.assertEqual((await self.doc("mine/badge"))["count"], 0)
+        self.assertEqual((await self.doc("hr/badge"))["count"], 1)
+        await self.doc(hr + "/action", {"action": "ack"})
+        self.assertEqual((await self.doc("hr/badge"))["count"], 0)
+        original = await self.doc(mine + "/file/original")
+        raw = await self.doc(mine + "/file/signed")
+        self.assertEqual(raw, await self.doc(hr + "/file/signed"))
+        self.assertEqual(hashlib.sha256(original).hexdigest(), row["sha"])
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), signed["signedSha"])
+        pages = PdfReader(io.BytesIO(raw)).pages
+        self.assertEqual(len(pages), len(PdfReader(io.BytesIO(original)).pages) + 1)
+        self.assertTrue(pages[-2].images)
+        evidence = pages[-1].extract_text()
+        for text in (str(self.owner), uid, row["sha"], signed["signedAt"], corporate.CONSENT):
+            self.assertIn(text, evidence)
+        await self.doc(hr + "/action", {"action": "email"})
+        await self.doc(hr + "/action", {"action": "email"}, 429)
+        self.smtp.assert_called_once()
+        self.gmail.assert_not_called()
+        msg = self.smtp.call_args.args[1]
+        self.assertEqual(str(msg["To"]), f"{self.owner}@example.test")
+        self.assertEqual(next(msg.iter_attachments()).get_payload(decode=True), raw)
+        path = self.folder / "corporate" / signed["signedSha"]
+        path.write_bytes(raw + b"changed")
+        await self.doc(hr + "/file/signed", code=409)
+        path.write_bytes(raw)
+        async with self.sessions.begin() as db:
+            item = await db.get(Document, UUID(uid))
+            item.meta = {**item.meta, "signedAt": "2000-01-01"}
+        await self.doc(hr + "/file/signed", code=409)
+
+    async def test_revision_decline_and_retry(self):
+        out = io.BytesIO()
+        doc = Canvas(out)
+        doc.drawString(55, 500, "Synthetic agreement")
+        doc.save()
+        upload = {"document": ("Agreement.pdf", out.getvalue(), "application/pdf")}
+        await self.doc("hr/upload", files={"document": ("bad.pdf", b"X")}, code=422)
+        tpl = await self.doc("hr/upload", files=upload)
+        await self.doc("hr/upload", files=upload, code=409)
+        uid = tpl["id"]
+        self.assertEqual(await self.doc("hr/item/" + uid + "/file/source"), out.getvalue())
+        await self.doc("hr/prepare", self.batch([uid]), 422)
+        rev = {
+            "title": "Synthetic",
+            "category": "Policy",
+            "fields": [dict(key="signature", x=20, y=16, width=110, height=30, page=1)],
+        }
+        base = "hr/item/" + uid + "/revision"
+        await self.doc(base, rev | {"fields": [rev["fields"][0] | {"page": 2}]}, 422)
+        edited = await self.doc(base, rev)
+        await self.doc(base, rev, 409)
+        self.assertEqual(edited["revision"], 2)
+        (row,) = await self.doc("hr/prepare", self.batch([edited["id"]]))
+        await self.doc("hr/assign", {"ids": [row["id"]]})
+        action = "/item/" + row["id"] + "/action"
+        await self.doc("hr" + action, {"action": "remind"})
+        await self.doc("hr" + action, {"action": "remind"}, 429)
+        await self.doc("mine" + action, {"action": "view"})
+        await self.doc("mine" + action, {"action": "decline"}, 422)
+        self.assertEqual(
+            (await self.doc("mine" + action, {"action": "decline", "reason": "Incorrect name"}))["status"],
+            "declined",
+        )
+        await self.doc("hr" + action, {"action": "email"}, 409)
+        self.smtp.assert_not_called()
+
+    async def test_mail_failure_and_recipient_change(self):
+        # A transport timeout could be a successful delivery. Never immediately resend.
+        (row,) = await self.doc("hr/prepare", self.batch(["NDA"]))
+        hr = "hr/item/" + row["id"]
+        await self.doc("hr/assign", {"ids": [row["id"]]})
+        self.smtp.side_effect = TimeoutError("synthetic timeout")
+        await self.doc(hr + "/action", {"action": "email"}, 502)
+        await self.doc(hr + "/action", {"action": "email"}, 429)
+        self.smtp.assert_called_once()
+        self.gmail.assert_not_called()
+        updated = await self.doc(hr)
+        self.assertEqual(updated["status"], "pending")
+        self.assertNotIn("email", [event["action"] for event in updated["history"]])
+        (row,) = await self.doc("hr/prepare", self.batch(["Offer"]))
+        async with self.sessions.begin() as db:
+            owner = await db.get(User, self.owner)
+            owner.email = "new-address@example.test"
+        await self.doc("hr/assign", {"ids": [row["id"]]}, 409)
+        self.smtp.assert_called_once()
+
+    async def test_foreign_envelope_and_atomic_assignment(self):
+        recipient = uuid4()
+        async with self.sessions.begin() as db:
+            db.add(
+                Document(
+                    id=recipient, family="NDA", revision=1, status="pending", recipient=self.other, meta={}
+                )
+            )
+        # Even the administrator's personal inbox must only show their own assignments.
+        self.assertEqual((await self.doc("mine/list"))["items"], [])
+        self.assertEqual((await self.doc("mine/badge"))["count"], 0)
+        await self.doc(f"mine/item/{recipient}", code=404)
+        await self.doc(f"mine/item/{recipient}/file/original", code=404)
+        await self.doc(f"mine/item/{recipient}/action", {"action": "view"}, 404)
+        (row,) = await self.doc("hr/prepare", self.batch(["NDA"]))
+        await self.doc("hr/assign", {"ids": [row["id"], str(UUID(int=2**128 - 1))]}, 404)
+        self.assertEqual((await self.doc("hr/item/" + row["id"]))["status"], "draft")
+        # Lost or changed originals block assignment, signing and delivery.
+        path = self.folder / "corporate" / row["sha"]
+        path.write_bytes(b"changed")
+        await self.doc("hr/assign", {"ids": [row["id"]]}, 409)
+        self.assertEqual((await self.doc("mine/badge"))["count"], 0)
+        self.smtp.assert_not_called()
+        self.gmail.assert_not_called()

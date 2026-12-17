@@ -1,3 +1,5 @@
+import Brief from "./Brief";
+import { useAuth } from "../../lib/auth";
 import Share from "./Share";
 import { CallReview } from "./CallReview";
 import { Dialog } from "@base-ui/react/dialog";
@@ -41,6 +43,7 @@ export function RecordItem({
   s: Text;
   query: string;
 }) {
+  const preview = useAuth().user?.owner_preview === true;
   const link = (kind: "contact" | "conversation" | "opportunity", id: string) =>
     ghlLink(r.meta.location, kind, id);
   const status = (key: string) =>
@@ -183,6 +186,15 @@ export function RecordItem({
           cid={h.cid}
           query={query}
           s={s}
+        />
+      )}
+      {preview && h.thread && h.cid && (
+        <Brief
+          key={h.thread}
+          thread={h.thread}
+          cid={h.cid}
+          s={s}
+          query={query}
         />
       )}
       <div className="cr-links">

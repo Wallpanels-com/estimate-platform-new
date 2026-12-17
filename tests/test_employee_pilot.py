@@ -24,7 +24,7 @@ from app.api.deps import get_current_user
 from app.api.v1 import employee_pilot as api
 from app.api.v1.auth import user_profile
 from app.core.database import get_db, Base
-from app.models.employee_pilot import EmployeePilotState
+from app.models.employee_pilot import EmployeePilotState, LeavePolicyVersion
 from app.models.user import User
 from app.schemas.employee_pilot import EmployeeCommand
 from app.services import employee_pilot as service, page_access as access
@@ -387,7 +387,7 @@ class EmployeePilotPostgresTests(IsolatedAsyncioTestCase):
         self.engine=create_async_engine(url,connect_args={'server_settings':{'search_path':self.schema}})
         self.sessions=async_sessionmaker(self.engine,expire_on_commit=False)
         async with self.engine.begin() as connection:
-            await connection.run_sync(lambda sync: Base.metadata.create_all(sync,tables=[User.__table__,EmployeePilotState.__table__]))
+            await connection.run_sync(lambda sync: Base.metadata.create_all(sync,tables=[User.__table__,EmployeePilotState.__table__,LeavePolicyVersion.__table__]))
         self.owner,self.other=uuid4(),uuid4()
         async with self.sessions.begin() as db:
             db.add_all([User(id=ident,email=str(ident)+'@example.com',name='Synthetic',password_hash='not-a-password') for ident in (self.owner,self.other)])

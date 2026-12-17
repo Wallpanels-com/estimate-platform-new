@@ -18,6 +18,7 @@ try {
     deviceScaleFactor: 0.78,
   });
   p.setDefaultTimeout(6000);
+  let preview = true;
   let empty = false,
     fail = false;
   let errors = [],
@@ -118,6 +119,8 @@ try {
         name: "QA",
         is_active: true,
         workspace_preview_enabled: true,
+        studio_enabled: true,
+        owner_preview: preview,
         crm_reports_enabled: true,
         sales_control_enabled: true,
         hr_preview_sections: [],
@@ -166,6 +169,25 @@ try {
         alerts: [sample],
       };
     }
+    if (path.endsWith("/brief")) {
+      assert.equal(u.searchParams.get("thread_id"), "th");
+      assert.equal(u.searchParams.get("contact_id"), "c1");
+      assert.equal(u.searchParams.get("lang"), "ru");
+      json = {
+        status: "ready",
+        summary: [
+          { id: 1, text: "Клиент запросил смету." },
+          { id: 1, text: "Стоит уточнить размеры." },
+        ],
+        current: "NEW LEAD",
+        stage: "CONTACTED LEAD",
+        proof: 1,
+        reason: "Клиент ответил.",
+        events: [
+          { ref: "sms", role: "client", at: sample.at, text: sample.text },
+        ],
+      };
+    }
     if (path.endsWith("/transcript")) {
       assert.equal(u.searchParams.get("message_id"), "call1");
       assert.equal(u.searchParams.get("contact_id"), "c1");
@@ -208,6 +230,16 @@ try {
     return r.fulfill({ json });
   });
   await p.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async write(items) {
+          const png = await items[0].getType("image/png");
+          const image = await createImageBitmap(png);
+          window.copied = { w: image.width, h: image.height, size: png.size };
+          image.close();
+        },
+      },
+    });
     localStorage.setItem("wallpanels.token", "fake");
     localStorage.setItem("wallpanels.ui-language", "ru");
   });
@@ -233,6 +265,22 @@ try {
     await p.screenshot({ path: dir + "/" + name + ".png" });
   };
   await shot("overview");
+  for (const selector of [".cr-plot", ".cr-conversion"]) {
+    await p.evaluate(() => (window.copied = null));
+    await p
+      .locator(selector + " .chart-copy")
+      .first()
+      .click();
+    await p.waitForFunction(
+      () =>
+        window.copied?.w > 600 &&
+        window.copied?.h > 350 &&
+        window.copied?.size > 5000,
+      undefined,
+      { timeout: 10000 },
+    );
+  }
+  await p.evaluate(() => scrollTo(0, 0));
   const baseline = await p
     .locator(".cr-strip strong")
     .evaluateAll((values) =>
@@ -406,11 +454,15 @@ try {
     }),
   );
   assert.ok((await modal.innerText()).includes("Jessica Taylor"));
-  await modal.locator(".cr-review>button").click();
+  await modal.locator(".cr-review:not(.cr-brief)>button").click();
   await modal.getByText("Возможно, ответила голосовая почта").waitFor();
   await modal.getByText("Discussed the kitchen.").waitFor();
   await modal.locator("details summary").click();
   assert.match(await modal.innerText(), /Kitchen wall/);
+  await modal.locator(".cr-brief>button").click();
+  await modal.getByText("NEW LEAD → CONTACTED LEAD").waitFor();
+  await modal.locator(".cr-cite").first().click();
+  await modal.locator(".cr-evidence:visible").getByText(sample.text).waitFor();
   await shot("fixed");
   await checkSearch();
   await close();
@@ -498,15 +550,18 @@ try {
     await p.locator(".cr-tabs button").nth(i).click();
     await p.waitForSelector(".cr-panel");
     await shot("tab" + i);
+    if (i === 2) {
+      await p.evaluate(() => (window.copied = null));
+      await p.locator(".cr-panel:has(.cr-bars) .chart-copy").first().click();
+      await p.waitForFunction(() => window.copied?.size > 5000);
+    }
   }
   await p.locator(".cr-range button").last().click();
   await p.locator(".sales-date-trigger").first().click();
-  await p.waitForSelector(".sales-calendar:visible");
-  const month = p.locator(
-    ".sales-calendar:visible .sales-calendar-heading strong",
-  );
+  await p.waitForSelector(".studio-day:visible");
+  const month = p.locator(".studio-day:visible .rdp-caption_label");
   const current = await month.innerText();
-  await p.locator(".sales-calendar:visible [aria-current=date]").focus();
+  await p.locator(".studio-day:visible [data-today] button").focus();
   await p.keyboard.press("PageDown");
   assert.equal(await month.innerText(), current);
   await p.keyboard.press("PageUp");
@@ -566,6 +621,11 @@ try {
   await p.getByRole("button", { name: "English", exact: true }).first().click();
   await p.getByRole("heading", { name: "CRM reports" }).waitFor();
   await shot("english", 1366);
+  preview = false;
+  await p.reload();
+  await p.waitForSelector(".cr-team");
+  await p.waitForSelector(".cr-record");
+  assert.equal(await p.locator(".chart-copy,.cr-brief").count(), 0);
   console.log("CRM reports checks passed", queries.length);
 
   assert.deepEqual(errors, []);

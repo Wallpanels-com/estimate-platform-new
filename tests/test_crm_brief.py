@@ -1,0 +1,239 @@
+"""Synthetic CRM evidence only. No production storage or network."""
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
+from app.api.v1.crm_reports import require_preview
+from app.services.sales import report_brief as brief
+from app.services.sales import report_data
+from app.services.sales.report_engine import Ledger
+from app.services.sales.store import loc, now
+
+
+class Evidence(IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.enterContext(
+            patch.object(brief.settings, "SALES_GHL_LOCATION_ID", "fixture")
+        )
+        self.enterContext(
+            patch.object(brief.settings, "SALES_GHL_TOKEN", "only-synthetic-tests")
+        )
+        brief._RECENT.clear()
+        self.book = Ledger(now(), now(), preview=True)
+        self.book.meta = {"location": loc()}
+        self.book.threads["c"] = ("thread", None)
+        self.book.pipes["p"] = "PIPELINE"
+        self.book.stage_names["s"] = "NEW LEAD — VERIFIED"
+        self.book.stage_options["p"] = [
+            "NEW LEAD — VERIFIED",
+            "DESIGN SOLD",
+            "Recruiting",
+        ]
+        self.deal = {
+            "id": "o",
+            "cid": "c",
+            "name": "Synthetic",
+            "owner": "manual",
+            "source": "web",
+            "stage_id": "s",
+            "pipeline_id": "p",
+            "status": "open",
+            "stage_at": None,
+            "created": now(),
+        }
+        self.book.deal(self.deal)
+        self.message = {
+            "id": "m",
+            "contactId": "c",
+            "conversationId": "thread",
+            "dateAdded": now().isoformat(),
+            "messageType": "TYPE_SMS",
+            "direction": "inbound",
+            "body": "I paid for the library design. When can I get the preview?",
+        }
+        self.result = {
+            "summary": [
+                {"text": "Клиент оплатил дизайн библиотеки.", "id": 1},
+                {"text": "Уточните дату отправки макета.", "id": 1},
+            ],
+            "stage": "DESIGN SOLD",
+            "reason": "Оплата дизайна подтверждена.",
+            "proof": 1,
+        }
+        self.groq = {"choices": [{"message": {"content": json.dumps(self.result)}}]}
+
+    async def test_explicit_crm_grant_does_not_unlock_private_preview(self):
+        owner = uuid4()
+        with patch.object(brief.settings, "ACCESS_MANAGER_USER_ID", owner):
+            await require_preview(SimpleNamespace(id=owner, is_active=True))
+            with self.assertRaises(HTTPException) as denied:
+                await require_preview(
+                    SimpleNamespace(
+                        id=uuid4(), is_active=True, page_access=["crm_reports"]
+                    )
+                )
+            self.assertEqual(denied.exception.status_code, 403)
+        self.book.preview = False
+        with self.assertRaises(HTTPException) as denied:
+            await brief.brief(self.book, "c", "thread", "ru")
+        self.assertEqual(denied.exception.status_code, 403)
+        self.assertEqual(
+            self.book.stage_key("Design Sold (Cheap Lead)"), "DESIGN SOLD (CHEAP LEAD)"
+        )
+
+    async def test_cache_does_not_cross_owner_boundary(self):
+        day = now().date()
+        with (
+            patch.object(report_data, "load", side_effect=["new", "old"]) as loader,
+            patch.object(report_data, "_snapshot", None),
+            patch.object(report_data, "_expiry", None),
+        ):
+            self.assertEqual(
+                await report_data.snapshot(None, day, day, "", (), preview=True), "new"
+            )
+            self.assertEqual(
+                await report_data.snapshot(None, day, day, "", (), preview=True), "new"
+            )
+            self.assertEqual(
+                await report_data.snapshot(None, day, day, "", (), preview=False), "old"
+            )
+            self.assertEqual(loader.await_count, 2)
+            report_data._expiry.cancel()
+
+    def test_stage_requires_correct_evidence_and_language(self):
+        def validate(text, lang="ru"):
+            return brief._validate(
+                self.result,
+                [{"text": text}],
+                {"DESIGN SOLD"},
+                "NEW LEAD — VERIFIED",
+                lang,
+            )
+
+        self.assertEqual(validate(self.message["body"])["stage"], "DESIGN SOLD")
+        for evidence in (
+            "Could I have paid for the design?",
+            "I paid for installation.",
+            "I never paid for the design.",
+        ):
+            self.assertNotIn("stage", validate(evidence))
+        self.assertFalse(validate(self.message["body"], "en"))
+        self.result["summary"][0]["text"] = "Клиент оплатил 5000 долларов."
+        self.assertFalse(validate(self.message["body"]))
+        self.result["summary"][0] = {"text": "Клиент оплатил дизайн.", "id": 5}
+        self.assertFalse(validate(self.message["body"]))
+
+    async def test_unavailable_or_ambiguous_stage(self):
+        with (
+            patch.object(
+                brief.GhlClient,
+                "get",
+                return_value={"messages": {"messages": [self.message]}},
+            ),
+            patch.object(brief, "_groq", return_value=self.groq) as model,
+        ):
+            self.assertEqual(
+                (await brief.brief(self.book, "c", "thread", "ru"))["stage"],
+                "DESIGN SOLD",
+            )
+            await brief.brief(self.book, "c", "thread", "ru")
+            self.assertEqual(model.await_count, 1)
+            self.book.deal({**self.deal, "id": "other"})
+            self.assertNotIn("stage", await brief.brief(self.book, "c", "thread", "ru"))
+            self.assertEqual(model.await_count, 2)
+            self.assertNotIn("Recruiting", str(model.await_args_list))
+
+    async def test_missing_context_no_provider_call(self):
+        with (
+            patch.object(brief, "_groq") as model,
+            patch.object(
+                brief.GhlClient, "get", return_value={"messages": {"messages": []}}
+            ) as request,
+        ):
+            for cid, thread in (("c", "bad"), ("not-c", "thread"), ("c", "../")):
+                with self.assertRaises(HTTPException):
+                    await brief.brief(self.book, cid, thread, "en")
+            request.assert_not_awaited()
+            self.assertEqual(
+                (await brief.brief(self.book, "c", "thread", "en"))["status"],
+                "insufficient",
+            )
+            model.assert_not_awaited()
+
+    async def test_audio_is_bounded_and_context_isolated(self):
+        items = [
+            self.message,
+            {**self.message, "id": "bad", "contactId": "else"},
+            {**self.message, "id": "note", "messageType": "TYPE_INTERNAL_COMMENT"},
+            {
+                **self.message,
+                "id": "auto",
+                "direction": "outbound",
+                "source": "workflow",
+            },
+        ]
+        for id in ["call1", "call2", "call3"]:
+            items.append(
+                {
+                    **self.message,
+                    "messageType": "TYPE_CALL",
+                    "status": "completed",
+                    "id": id,
+                }
+            )
+        items.append(
+            {
+                **self.message,
+                "id": "voice",
+                "attachments": ["https://storage.googleapis.com/synthetic/test.mp3"],
+            }
+        )
+        with (
+            patch.object(
+                brief.GhlClient, "get", return_value={"messages": {"messages": items}}
+            ),
+            patch.object(brief, "_speech", return_value="Recording sample") as speech,
+            patch.object(brief, "_groq", return_value=self.groq),
+        ):
+            result = await brief.brief(self.book, "c", "thread", "ru")
+            self.assertEqual(len(result["events"]), 5)
+            self.assertEqual(speech.await_count, 2)
+            self.assertEqual(sum(e.get("missing", False) for e in result["events"]), 2)
+        for path in (
+            "http://storage.googleapis.com/sample.mp3",
+            "https://storage.googleapis.com@fake.test/x.mp3",
+            "https://fake.test/x.mp3",
+            "https://127.0.0.1/x.mp3",
+        ):
+            self.assertIsNone(brief._voice([path]))
+
+    async def test_unheard_later_call_or_optout_prevents_stage_proposal(self):
+        items = [
+            {
+                "role": "client",
+                "at": "2026-01-01",
+                "text": self.message["body"] + " a@example.test +12125550100",
+            }
+        ]
+        with patch.object(brief, "_groq", return_value=self.groq) as model:
+            for last in [
+                {"role": "client", "text": "STOP"},
+                {"role": "recording", "text": "", "missing": True},
+            ]:
+                response = await brief._analyze(
+                    items + [dict(at="2026-01-02", **last)],
+                    "NEW LEAD",
+                    {"DESIGN SOLD": "sold"},
+                    "ru",
+                )
+                self.assertNotIn("stage", response)
+            self.assertNotIn("example.test", str(model.await_args_list))
+            self.assertNotIn("12125550100", str(model.await_args_list))

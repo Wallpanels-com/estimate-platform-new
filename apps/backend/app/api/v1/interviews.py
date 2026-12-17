@@ -1,24 +1,27 @@
 """Asynchronous interviews. Public clients use scoped links, never a staff session."""
+
 import asyncio
-from datetime import datetime, timedelta, timezone
-from hashlib import sha256
 import hmac
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import aiofiles
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, Vacancy
-from app.models.interview import Interview
+from app.models.interview import Interview, VideoClip, VideoTemplate
+from app.services import interview_media as media
+from app.services.page_access import can_use_owner_preview
 
 router = APIRouter(tags=["Video interviews"])
 STAFF = "/hr/candidates/{candidate_id}/interview"
@@ -26,13 +29,17 @@ PUBLIC = "/interviews"
 MAX_BYTES = 32 * 1024 * 1024
 PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 CONFLICT = "Interview changed. Refresh and try again."
-Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+Question = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+]
 
 
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["invite", "share", "revoke_invite", "revoke_viewer"]
     questions: list[Question] | None = Field(default=None, min_length=1, max_length=8)
+    template_id: UUID | None = None
+    template_revision: int | None = None
     revision: int = Field(ge=0)
 
 
@@ -40,11 +47,13 @@ def token(row: Interview, role: str) -> str | None:
     """The nonce stays server-side. Re-issue invalidates only the selected role."""
     expiry = getattr(row, role + "_until")
     nonce = getattr(row, role + "_nonce")
-    if not nonce or not expiry or expiry <= datetime.now(timezone.utc):
+    if not nonce or not expiry or expiry <= datetime.now(UTC):
         return None
     prefix = f"{role}.{row.candidate_id.hex}"
     message = f"interview:{prefix}:{nonce.hex}:{int(expiry.timestamp())}"
-    signature = hmac.new(settings.SECRET_KEY.encode(), message.encode(), sha256).hexdigest()
+    signature = hmac.new(
+        settings.SECRET_KEY.encode(), message.encode(), sha256
+    ).hexdigest()
     return f"{prefix}.{signature}"
 
 
@@ -62,9 +71,25 @@ async def authorized(db: AsyncSession, request: Request, *, required=None, lock=
         raise error
     row = await db.get(Interview, ident, with_for_update=lock, populate_existing=True)
     expected = token(row, role) if row else None
-    if not expected or not supplied.isascii() or not hmac.compare_digest(expected, supplied):
+    if (
+        not expected
+        or not supplied.isascii()
+        or not hmac.compare_digest(expected, supplied)
+    ):
         raise error
     return row, role
+
+
+def owner_only(user=Depends(get_current_user)):
+    if not can_use_owner_preview(user):
+        raise HTTPException(403, "Owner preview only.")
+    return user
+
+
+def check_interview_access(row, user):
+    # invited_at is populated exclusively for sessions issued in the private pilot.
+    if row and row.invited_at:
+        owner_only(user)
 
 
 def summary(row: Interview | None):
@@ -74,6 +99,15 @@ def summary(row: Interview | None):
         "questions": row.questions,
         "answered": len(row.answers),
         "revision": row.revision,
+        "invitation": row.invitation,
+        "template_id": row.template_id,
+        "clips": [a["id"] if a.get("consent") else None for a in row.answers],
+        "invited_at": row.invited_at,
+        "sent_at": row.sent_at,
+        "opened_at": row.opened_at,
+        "started_at": row.started_at,
+        "completed_at": row.completed_at,
+        "reviewed_at": row.reviewed_at,
         "invite": token(row, "invite"),
         "invite_until": row.invite_until,
         "viewer": token(row, "viewer"),
@@ -89,32 +123,69 @@ async def application(db, ident, lock=False):
 
 
 @router.get(STAFF)
-async def detail(candidate_id: UUID, response: Response, db: AsyncSession = Depends(get_db),
-                 user=Depends(get_current_user)):
+async def detail(
+    candidate_id: UUID,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
     response.headers.update(PRIVATE)
     await application(db, candidate_id)
-    return summary(await db.get(Interview, candidate_id))
+    row = await db.get(Interview, candidate_id)
+    check_interview_access(row, user)
+    return summary(row)
 
 
 @router.post(STAFF)
-async def change(candidate_id: UUID, body: Change, response: Response, db: AsyncSession = Depends(get_db),
-                 user=Depends(get_current_user)):
+async def change(
+    candidate_id: UUID,
+    body: Change,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
     response.headers.update(PRIVATE)
-    await application(db, candidate_id, True)
+    candidate = await application(db, candidate_id, True)
+    template = None
+    if body.template_id:
+        owner_only(user)
+        template = await db.get(VideoTemplate, body.template_id)
+        if (
+            body.action != "invite"
+            or not template
+            or not template.details["active"]
+            or template.revision != body.template_revision
+            or template.vacancy_id != candidate.vacancy_id
+        ):
+            raise HTTPException(409, CONFLICT)
+        body.questions = [p["text"] for p in template.details["prompts"]]
     row = await db.get(Interview, candidate_id, with_for_update=True)
+    check_interview_access(row, user)
+    if (row and can_use_owner_preview(user) and not row.invited_at
+            and body.action == "invite" and (row.answers or (row.invite_nonce and row.invite_until and row.invite_until > datetime.now(UTC)))):
+        raise HTTPException(409, "Existing interview in progress. Use a different application for testing.")
     if row is None:
         if body.action != "invite" or not body.questions:
             raise HTTPException(422, "Add interview questions.")
-        row = Interview(candidate_id=candidate_id, questions=body.questions, answers=[], revision=0)
+        row = Interview(
+            candidate_id=candidate_id, questions=body.questions, answers=[], revision=0
+        )
         db.add(row)
     if row.revision != body.revision:
         raise HTTPException(409, CONFLICT)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if body.action == "invite":
-        if len(row.answers) == len(row.questions) or (row.answers and body.questions != row.questions):
+        if len(row.answers) == len(row.questions) or (
+            row.answers and (template or body.questions != row.questions)
+        ):
             raise HTTPException(409, CONFLICT)
         if body.questions:
             row.questions = body.questions
+        if not row.answers and (body.questions or template):
+            row.template_id = template.id if template else None
+            row.invitation = template.details if template else None
+            row.invited_at = now if can_use_owner_preview(user) else None
+            row.opened_at = row.sent_at = row.started_at = None
         row.invite_nonce = uuid4()
         row.invite_until = now + timedelta(days=7)
     elif body.action == "share":
@@ -133,22 +204,62 @@ async def change(candidate_id: UUID, body: Change, response: Response, db: Async
 
 async def public_status(db, row, role):
     candidate = await application(db, row.candidate_id)
-    title = await db.scalar(select(Vacancy.name).where(Vacancy.id == candidate.vacancy_id))
-    result = {"role": role, "vacancy": title, "questions": row.questions, "answered": len(row.answers)}
+    title = await db.scalar(
+        select(Vacancy.name).where(Vacancy.id == candidate.vacancy_id)
+    )
+    result = {
+        "role": role,
+        "vacancy": title,
+        "questions": row.questions,
+        "answered": len(row.answers),
+    }
+    if row.invited_at:
+        result["consent_required"] = True
+    if row.invitation:
+        result.update(
+            title=row.invitation["title"],
+            description=row.invitation["description"],
+            instructions=row.invitation["instructions"],
+            preview=row.invitation["preview"],
+            videos=[bool(p.get("clip")) for p in row.invitation["prompts"]],
+        )
     if role == "viewer":
         result["name"] = candidate.name
     return result
 
 
 @router.get(PUBLIC)
-async def inspect_link(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+async def inspect_link(
+    request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
     response.headers.update(PRIVATE)
-    row, role = await authorized(db, request)
+    row, role = await authorized(db, request, lock=True)
+    if row.invited_at and role == "invite" and row.opened_at is None:
+        row.opened_at = media.now()
     return await public_status(db, row, role)
 
 
+@router.post(PUBLIC + "/consent", status_code=204)
+async def consent(request: Request, db: AsyncSession = Depends(get_db)):
+    row, _ = await authorized(db, request, required="invite", lock=True)
+    if not row.invited_at:
+        raise HTTPException(404, "No consent step for this link.")
+    if request.headers.get("X-Interview-Consent") != "video-v1" or len(
+        row.answers
+    ) >= len(row.questions):
+        raise HTTPException(422, "Confirm recording consent first.")
+    row.opened_at = row.opened_at or media.now()
+    row.started_at = row.started_at or media.now()
+    return Response(status_code=204, headers=PRIVATE)
+
+
 def media_path(candidate_id, ident):
-    return Path(settings.STORAGE_PATH) / "hr-interviews" / str(candidate_id) / str(UUID(str(ident)))
+    return (
+        Path(settings.STORAGE_PATH)
+        / "hr-interviews"
+        / str(candidate_id)
+        / str(UUID(str(ident)))
+    )
 
 
 def recording(row, index):
@@ -162,9 +273,29 @@ def recording(row, index):
 
 
 @router.get(STAFF + "/{index}")
-async def staff_video(candidate_id: UUID, index: int, db: AsyncSession = Depends(get_db),
-                      user=Depends(get_current_user)):
-    return recording(await db.get(Interview, candidate_id), index)
+async def staff_video(
+    candidate_id: UUID,
+    index: int,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    row = await db.get(Interview, candidate_id)
+    check_interview_access(row, user)
+    return recording(row, index)
+
+
+@router.post(STAFF + "/reviewed", status_code=204)
+async def reviewed(
+    candidate_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(owner_only),
+):
+    row = await db.get(Interview, candidate_id, with_for_update=True)
+    if not row:
+        raise HTTPException(404, "Interview not found.")
+    if row.completed_at and not row.reviewed_at:
+        row.reviewed_at = media.now()
+    return Response(status_code=204, headers=PRIVATE)
 
 
 @router.get(PUBLIC + "/{index}")
@@ -174,7 +305,11 @@ async def view(index: int, request: Request, db: AsyncSession = Depends(get_db))
 
 
 def validate_header(mime, head):
-    if mime == "video/webm" and head.startswith(b"\x1a\x45\xdf\xa3") and b"webm" in head:
+    if (
+        mime == "video/webm"
+        and head.startswith(b"\x1a\x45\xdf\xa3")
+        and b"webm" in head
+    ):
         return
     if mime == "video/mp4" and head[4:8] == b"ftyp":
         return
@@ -190,7 +325,7 @@ async def save_recording(request, path, mime):
             if size > MAX_BYTES:
                 raise HTTPException(413, "Maximum recording size is 32 MB.")
             if len(head) < 128:
-                head += chunk[:128 - len(head)]
+                head += chunk[: 128 - len(head)]
                 if len(head) == 128:
                     validate_header(mime, head)
             await stream.write(chunk)
@@ -205,19 +340,28 @@ _uploads = asyncio.Semaphore(8)
 
 
 @router.post(PUBLIC + "/{index}", status_code=201)
-async def submit(index: int, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+async def submit(
+    index: int, request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
     response.headers.update(PRIVATE)
     row, _ = await authorized(db, request, required="invite")
     if index != len(row.answers) or index >= len(row.questions):
         raise HTTPException(409, CONFLICT)
+    if row.invited_at and not row.started_at:
+        raise HTTPException(403, "Confirm recording consent first.")
     mime = request.headers.get("content-type", "").partition(";")[0].lower()
     if mime not in {"video/webm", "video/mp4"}:
         raise HTTPException(415, "Record a WebM or MP4 video.")
-    if request.headers.get("content-length", "").isdigit() and int(request.headers["content-length"]) > MAX_BYTES:
+    if (
+        request.headers.get("content-length", "").isdigit()
+        and int(request.headers["content-length"]) > MAX_BYTES
+    ):
         raise HTTPException(413, "Maximum recording size is 32 MB.")
     ident = uuid4()
     path = media_path(row.candidate_id, ident)
-    await db.rollback()  # release the connection before reading a potentially slow upload
+    await (
+        db.rollback()
+    )  # release the connection before reading a potentially slow upload
     if _uploads.locked():
         raise HTTPException(429, "Retry the upload shortly.")
     async with _uploads:
@@ -227,8 +371,30 @@ async def submit(index: int, request: Request, response: Response, db: AsyncSess
             row, role = await authorized(db, request, required="invite", lock=True)
             if index != len(row.answers) or index >= len(row.questions):
                 raise HTTPException(409, CONFLICT)
-            row.answers = [*row.answers, {"id": str(ident), "mime": mime, "size": size,
-                                          "at": datetime.now(timezone.utc).isoformat()}]
+            now = media.now()
+            row.answers = [
+                *row.answers,
+                {
+                    "id": str(ident),
+                    "mime": mime,
+                    "size": size,
+                    "at": now.isoformat(),
+                    **(
+                        {
+                            "consent": "video-v1",
+                            "consented_at": row.started_at.isoformat(),
+                        }
+                        if row.invited_at
+                        else {}
+                    ),
+                },
+            ]
+            if row.invited_at:
+                media.queue(
+                    db, ident, row.candidate_id, row.questions[index], size, mime
+                )
+                if len(row.answers) == len(row.questions):
+                    row.completed_at = now
             row.revision += 1
             result = await public_status(db, row, role)
             await db.flush()
@@ -242,4 +408,273 @@ async def submit(index: int, request: Request, response: Response, db: AsyncSess
             raise
         # A lost acknowledgement can follow a successful commit. Keep the recording.
         await db.commit()
+        media.wake()
         return result
+
+
+LIB = "/hr/video-interviews"
+
+
+class Prompt(BaseModel):
+    text: Question
+    clip: UUID | None = None
+    seconds: int = Field(ge=0, le=121, default=0)
+
+
+class Template(BaseModel):
+    id: UUID
+    vacancy_id: UUID
+    revision: int = Field(ge=0)
+    title: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+    ]
+    description: str = Field(max_length=1000, default="")
+    instructions: str = Field(max_length=1500, default="")
+    prompts: list[Prompt] = Field(min_length=1, max_length=8)
+    preview: bool = True
+    active: bool = True
+
+
+def template_info(t):
+    return {
+        **t.details,
+        "id": t.id,
+        "revision": t.revision,
+        "vacancy_id": t.vacancy_id,
+        "created_at": t.created_at,
+    }
+
+
+@router.get(LIB + "/badge")
+async def badge(db: AsyncSession = Depends(get_db), user=Depends(owner_only)):
+    return {
+        "pending": await db.scalar(
+            select(func.count())
+            .select_from(Interview)
+            .where(Interview.completed_at.is_not(None), Interview.reviewed_at.is_(None))
+        )
+    }
+
+
+@router.get(LIB)
+async def library(db: AsyncSession = Depends(get_db), user=Depends(owner_only)):
+    templates = (
+        await db.scalars(
+            select(VideoTemplate).order_by(VideoTemplate.created_at.desc())
+        )
+    ).all()
+    stats = {
+        k: {"sent": sent, "completed": completed}
+        for k, sent, completed in await db.execute(
+            select(
+                Interview.template_id,
+                func.count(Interview.sent_at),
+                func.count(Interview.completed_at),
+            ).group_by(Interview.template_id)
+        )
+    }
+    return [
+        {**template_info(t), **stats.get(t.id, {"sent": 0, "completed": 0})}
+        for t in templates
+    ]
+
+
+@router.get(LIB + "/sessions")
+async def sessions(
+    page: int = Query(1, ge=1),
+    pending: bool = False,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(owner_only),
+):
+    query = (
+        select(
+            Candidate.id,
+            Candidate.name,
+            Vacancy.name,
+            Interview.template_id,
+            Interview.invitation["title"].as_string(),
+            Interview.invited_at,
+            Interview.sent_at,
+            Interview.opened_at,
+            Interview.started_at,
+            Interview.completed_at,
+            Interview.reviewed_at,
+            Interview.answers,
+            Interview.questions,
+            Interview.invite_until,
+        )
+        .select_from(Interview)
+        .join(Candidate, Candidate.id == Interview.candidate_id)
+        .join(Vacancy, Vacancy.id == Candidate.vacancy_id)
+        .where(Interview.invited_at.is_not(None))
+    )
+    if pending:
+        query = query.where(
+            Interview.completed_at.is_not(None), Interview.reviewed_at.is_(None)
+        )
+    rows = (
+        await db.execute(
+            query.order_by(
+                Interview.completed_at.desc().nullslast(),
+                Interview.invited_at.desc().nullslast(),
+                Candidate.id,
+            )
+            .limit(26)
+            .offset(25 * (page - 1))
+        )
+    ).all()
+    return {
+        "more": len(rows) > 25,
+        "items": [
+            {
+                "id": cid,
+                "name": name,
+                "vacancy": vacancy,
+                "template_id": tid,
+                "title": title,
+                "invited_at": invited,
+                "sent_at": sent,
+                "opened_at": opened,
+                "started_at": started,
+                "completed_at": done,
+                "reviewed_at": review,
+                "answered": len(answers),
+                "total": len(questions),
+                "invite_until": until,
+            }
+            for cid, name, vacancy, tid, title, invited, sent, opened, started, done, review, answers, questions, until in rows[
+                :25
+            ]
+        ],
+    }
+
+
+@router.post(LIB)
+async def save_template(
+    request: Request, db: AsyncSession = Depends(get_db), user=Depends(owner_only)
+):
+    length = request.headers.get("content-length", "")
+    if not length.isdigit() or int(length) > MAX_BYTES * 8 + 128 * 1024:
+        raise HTTPException(413, "Use up to eight recordings of 32 MB each.")
+    if _uploads.locked():
+        raise HTTPException(429, "Retry the upload shortly.")
+    async with _uploads:
+        try:
+            async with asyncio.timeout(300):
+                return await persist_template(db, request)
+        except TimeoutError:
+            raise HTTPException(408, "Upload timed out.") from None
+
+
+async def persist_template(db, request):
+    # Each upload is unique and immutable. Edits retain issued questions and their clips.
+    async with request.form(max_files=8, max_fields=2) as fields:
+        try:
+            data = Template.model_validate_json(fields["manifest"])
+        except (KeyError, ValueError, TypeError):
+            raise HTTPException(
+                422, "Check the interview title, questions and settings."
+            ) from None
+        if not await db.get(Vacancy, data.vacancy_id):
+            raise HTTPException(404, "Vacancy not found.")
+        template = await db.get(VideoTemplate, data.id, with_for_update=True)
+        if (template.revision if template else 0) != data.revision:
+            raise HTTPException(409, CONFLICT)
+        existing = (
+            {p["clip"]: p for p in template.details["prompts"] if p.get("clip")}
+            if template
+            else {}
+        )
+        details = data.model_dump(mode="json", exclude={"revision", "id", "vacancy_id"})
+        created = []
+        try:
+            for idx, prompt in enumerate(details["prompts"]):
+                clip = fields.get("clip" + str(idx))
+                if not clip:
+                    if prompt["clip"] and prompt["clip"] not in existing:
+                        raise HTTPException(422, "Unknown video.")
+                    prompt["seconds"] = (
+                        existing[prompt["clip"]]["seconds"] if prompt["clip"] else 0
+                    )
+                    continue
+                mime = getattr(clip, "content_type", "").split(";")[0]
+                if (
+                    not getattr(clip, "size", None)
+                    or not 1024 <= clip.size <= MAX_BYTES
+                ):
+                    raise HTTPException(413, "Video must be 1 KB to 32 MB.")
+                validate_header(mime, await clip.read(128))
+                await clip.seek(0)
+                ident = uuid4()
+                path = media.clip_path(None, ident)
+                path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                async with aiofiles.open(path, "xb") as stream:
+                    created.append(path)
+                    while chunk := await clip.read(256 * 1024):
+                        await stream.write(chunk)
+                prompt["clip"] = str(ident)
+                media.queue(db, ident, None, prompt["text"], clip.size, mime)
+            if not template:
+                template = VideoTemplate(id=data.id, created_at=media.now(), revision=0)
+                db.add(template)
+            template.vacancy_id = data.vacancy_id
+            template.details = details
+            template.revision += 1
+            await db.flush()
+            result = template_info(template)
+        except BaseException:
+            for path in created:
+                path.unlink(missing_ok=True)
+            raise
+        await db.commit()
+        media.wake()
+        return result
+
+
+async def question_file(db, ident):
+    clip = await db.get(VideoClip, ident)
+    path = media.clip_path(None, ident)
+    if not clip or clip.candidate_id or not path.is_file():
+        raise HTTPException(404, "Question video unavailable.")
+    return FileResponse(path, media_type=clip.mime, headers=PRIVATE)
+
+
+@router.get(LIB + "/questions/{ident}")
+async def question_video(
+    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(owner_only)
+):
+    return await question_file(db, ident)
+
+
+@router.get(LIB + "/clips/{ident}")
+async def analysis(
+    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(owner_only)
+):
+    job = await db.get(VideoClip, ident)
+    if not job:
+        raise HTTPException(404, "Recording unavailable.")
+    return media.public_job(job)
+
+
+@router.post(LIB + "/clips/{ident}/retry")
+async def retry_job(
+    ident: UUID, db: AsyncSession = Depends(get_db), user=Depends(owner_only)
+):
+    job = await db.get(VideoClip, ident, with_for_update=True)
+    if not job or job.state != "failed":
+        raise HTTPException(409, CONFLICT)
+    job.state = "queued"
+    job.attempts = 0
+    job.available = media.now()
+    await db.commit()
+    media.wake()
+    return media.public_job(job)
+
+
+@router.get(PUBLIC + "/questions/{index}")
+async def question(index: int, request: Request, db: AsyncSession = Depends(get_db)):
+    row, _ = await authorized(db, request)
+    prompts = (row.invitation or {}).get("prompts", [])
+    if not 0 <= index < len(prompts) or not prompts[index].get("clip"):
+        raise HTTPException(404, "Question video unavailable.")
+    return await question_file(db, UUID(prompts[index]["clip"]))

@@ -29,6 +29,8 @@ class RequestCreate(Command):
     start_date: str
     end_date: str
     comment: str = Field(default='', max_length=2000)
+    handover: str = Field(default='', max_length=2000)
+    half_day: StrictBool = False
     _dates = field_validator('start_date', 'end_date', mode='before')(calendar_date)
 
     @model_validator(mode='after')
@@ -36,6 +38,8 @@ class RequestCreate(Command):
         days = (date.fromisoformat(self.end_date) - date.fromisoformat(self.start_date)).days + 1
         if days < 1:
             raise ValueError('Дата окончания не может быть раньше даты начала.')
+        if self.half_day and days != 1:
+            raise ValueError('Полдня можно выбрать только на одну дату.')
         if days > 366:
             raise ValueError('Одна заявка может включать не более 366 календарных дней.')
         return self
@@ -59,7 +63,15 @@ class Review(Command):
 
 
 class RequestReview(Review):
+    approval: str = Field(default='', max_length=500)
+    exception: StrictBool = False
     action: Literal['request_review']
+
+
+class Revoke(Command):
+    action: Literal['revoke']
+    request_id: str = Field(min_length=1,max_length=80)
+    comment: str = Field(min_length=1,max_length=2000)
 
 
 class RequestChange(Command):

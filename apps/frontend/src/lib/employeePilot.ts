@@ -23,6 +23,14 @@ export type LeaveChange = {
   withdrawn_at?: string;
 };
 export type EmployeeRequest = {
+  handover?: string;
+  work_dates?: string[];
+  return_to_work?: string;
+  exceptions?: string[];
+  policy_notes?: string[];
+  manager_required?: boolean;
+  approval?: string;
+  half_day?: boolean;
   person?: import("./useHRTeam").TeamPerson;
   revision?: number;
   can_review?: boolean;
@@ -103,14 +111,19 @@ export type EmployeeAction =
   | { action: "assignment_delete"; task_id: string; revision: number }
   | {
       action: "request_create";
+      handover?: string;
+      half_day?: boolean;
       type: LeaveType;
       start_date: string;
       end_date: string;
       comment: string;
     }
+  | { action: "revoke"; request_id: string; comment: string }
   | { action: "request_cancel"; request_id: string }
   | {
       action: "request_review";
+      approval?: string;
+      exception?: boolean;
       request_id: string;
       decision: "approved" | "rejected";
       comment: string;

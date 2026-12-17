@@ -1,0 +1,602 @@
+"""Private document library. Immutable template revisions and individual signing envelopes."""
+
+import asyncio
+from datetime import datetime, timezone
+from email.message import EmailMessage
+from email.utils import make_msgid
+import hmac
+import re
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool as run
+from pydantic import BaseModel, Field
+from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
+
+from app.api.deps import get_current_user
+from app.core.config import settings
+from app.core.database import get_db
+from app.models.user import User
+from app.models.corporate import Document
+from app.services import corporate_pdf as pdf
+from app.services.employee_directory import directory_entry
+from app.services.page_access import employee_sections, can_use_owner_preview
+
+router = APIRouter(prefix="/corporate")
+Scope = Literal["hr", "mine"]
+OPEN = ("pending", "viewed")
+LIMIT = asyncio.Semaphore(2)
+CONSENT = "I have read this document and agree to sign this exact copy electronically."
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def event(user, action, **extra):
+    return dict(
+        action=action,
+        actor=user.name or user.email,
+        account=str(user.id),
+        at=now().isoformat(),
+        **extra
+    )
+
+
+def record(row, user, action, **extra):
+    row.meta = {
+        **row.meta,
+        "history": [*row.meta["history"], event(user, action, **extra)],
+    }
+
+
+def builtin(key):
+    title, category, fields = pdf.DEFAULTS[key]
+    return Document(
+        id=None,
+        family=key,
+        revision=1,
+        status="template",
+        meta=dict(
+            title=title,
+            category=category,
+            fields=fields,
+            files={},
+            history=[],
+            sizes=pdf.sizes(pdf.library()[key + ".pdf"]),
+        ),
+    )
+
+
+def identity(row):
+    return str(row.id or row.family)
+
+
+def summary(row):
+    m = row.meta
+    return dict(
+        id=identity(row),
+        family=row.family,
+        revision=row.revision,
+        status=row.status,
+        unseen=bool(row.unseen),
+        title=m["title"],
+        category=m["category"],
+        name=m.get("name"),
+        email=m.get("email"),
+        reminder=row.status in OPEN and m.get("reminder", False),
+        updated=m["history"][-1]["at"] if m["history"] else None,
+    )
+
+
+def seal(row):
+    msg = "|".join(
+        [
+            identity(row),
+            str(row.recipient),
+            row.meta["files"]["original"]["sha"],
+            row.meta["files"]["signed"]["sha"],
+            row.meta["signedAt"],
+            CONSENT,
+        ]
+    )
+    return hmac.digest(
+        settings.SECRET_KEY.encode(), ("corporate-v1:" + msg).encode(), "sha256"
+    ).hex()
+
+
+def details(row):
+    if row.status == "signed" and not hmac.compare_digest(row.meta["seal"], seal(row)):
+        raise HTTPException(409, "Invalid seal")
+    return {
+        **summary(row),
+        **{k: v for k, v in row.meta.items() if k not in ("seal", "files")},
+        "sha": row.meta["files"].get("original", {}).get("sha"),
+        "signedSha": row.meta["files"].get("signed", {}).get("sha"),
+    }
+
+
+async def lookup(db, user, scope, key, lock=False):
+    if scope == "hr" and key in pdf.DEFAULTS:
+        return builtin(key)
+    try:
+        ident = UUID(key)
+    except ValueError:
+        raise HTTPException(404)
+    query = select(Document).where(Document.id == ident)
+    if scope == "mine":
+        query = query.where(Document.recipient == user.id, Document.status != "draft")
+    row = await db.scalar(query.with_for_update() if lock else query)
+    if not row:
+        raise HTTPException(404)
+    return row
+
+
+def file(row, version="original"):
+    if row.id is None and version == "original":
+        return pdf.library()[row.family + ".pdf"]
+    if version not in row.meta["files"]:
+        raise HTTPException(404)
+    if version == "signed":
+        details(row)
+    return pdf.read(row.meta["files"][version])
+
+
+async def flush(db):
+    try:
+        await db.flush()
+    except IntegrityError:
+        raise HTTPException(
+            409, "Версия или назначение уже существует. Обновите список."
+        )
+
+
+def visible(scope, user):
+    return (
+        (Document.recipient == user.id) & (Document.status != "draft")
+        if scope == "mine"
+        else True
+    )
+
+
+@router.get("/{scope}/badge")
+async def badge(scope: Scope, db=Depends(get_db), user=Depends(get_current_user)):
+    return {
+        "count": await db.scalar(
+            select(func.count())
+            .select_from(Document)
+            .where(
+                visible(scope, user),
+                (
+                    Document.status.in_(OPEN)
+                    if scope == "mine"
+                    else Document.unseen.is_(True)
+                ),
+            )
+        )
+    }
+
+
+def eligible(person, actor):
+    # Private rollout. No invitations or mailbox delivery to colleagues.
+    return (
+        person
+        and person.id == actor.id
+        and can_use_owner_preview(actor)
+        and "documents" in employee_sections(person)
+    )
+
+
+@router.get("/{scope}/list")
+async def library(scope: Scope, db=Depends(get_db), user=Depends(get_current_user)):
+    rows = (
+        await db.scalars(
+            select(Document)
+            .where(visible(scope, user))
+            .order_by(Document.created_at.desc())
+        )
+    ).all()
+    items = [summary(r) for r in rows]
+    people = []
+    if scope == "hr":
+        items.extend(summary(builtin(key)) for key in pdf.DEFAULTS)
+        for u in (
+            await db.scalars(
+                select(User).where(
+                    User.is_active, User.deleted_at.is_(None), User.id == user.id
+                )
+            )
+        ).all():
+            if not eligible(u, user):
+                continue
+            try:
+                info = await run(directory_entry, u.id, u.email) or {}
+            except (ValueError, RuntimeError, OSError, KeyError, HTTPException):
+                info = {}
+            people.append(
+                dict(
+                    id=u.id,
+                    name=info.get("display_name") or u.name or u.email,
+                    email=u.email,
+                    role=info.get("title", ""),
+                    start=info.get("start_date", ""),
+                )
+            )
+    return dict(items=items, people=people)
+
+
+@router.post("/hr/upload")
+async def upload(
+    document: UploadFile, db=Depends(get_db), user=Depends(get_current_user)
+):
+    raw = await document.read(10 * 1024**2 + 1)
+    async with LIMIT:
+        flat = await run(pdf.sanitize, raw)
+        sizes = await run(pdf.sizes, flat)
+        files = {
+            "original": await run(pdf.store, flat),
+            "source": await run(pdf.store, raw),
+        }
+    row = Document(
+        family=pdf.digest(raw),
+        revision=1,
+        status="template",
+        meta=dict(
+            title=(document.filename or "Document").removesuffix(".pdf")[:100]
+            or "Document",
+            category="PDF",
+            fields=[],
+            files=files,
+            sizes=sizes,
+            history=[event(user, "upload")],
+        ),
+    )
+    db.add(row)
+    await flush(db)
+    return details(row)
+
+
+class Placement(BaseModel):
+    key: str = Field(pattern=r"^[\w -]{1,45}$")
+    page: int = Field(ge=1, le=25)
+    x: float = Field(ge=0, le=1500)
+    y: float = Field(ge=0, le=1500)
+    width: float = Field(ge=30, le=1500)
+    height: float = Field(ge=8, le=100)
+
+
+class Revision(BaseModel):
+    title: str = Field(min_length=1, max_length=100, pattern=r"^[^\r\n]+$")
+    category: str = Field(min_length=1, max_length=48)
+    fields: list[Placement] = Field(max_length=60)
+
+
+@router.post("/hr/item/{key}/revision")
+async def revision(
+    key: str, data: Revision, db=Depends(get_db), user=Depends(get_current_user)
+):
+    base = await lookup(db, user, "hr", key, True)
+    if base.status != "template" or base.family == "W-8BEN":
+        raise HTTPException(409)
+    sizes = base.meta["sizes"]
+    for f in data.fields:
+        if (
+            not f.key.strip()
+            or f.page > len(sizes)
+            or f.x + f.width > sizes[f.page - 1][0]
+            or f.y + f.height > sizes[f.page - 1][1]
+        ):
+            raise HTTPException(422, "Поле выходит за границы страницы")
+    if any(
+        not any(f.key == orig["key"] for f in data.fields)
+        for orig in pdf.DEFAULTS.get(base.family, (None, None, []))[2]
+    ):
+        raise HTTPException(422, "Укажите расположение обязательных полей")
+    files = base.meta["files"] or {"original": await run(pdf.store, file(base))}
+    row = Document(
+        family=base.family,
+        revision=base.revision + 1,
+        status="template",
+        meta={
+            **data.model_dump(),
+            "files": files,
+            "sizes": sizes,
+            "history": [*base.meta["history"], event(user, "revision", base=key)],
+        },
+    )
+    db.add(row)
+    await flush(db)
+    return details(row)
+
+
+class Assignment(BaseModel):
+    templates: list[str] = Field(min_length=1, max_length=8)
+    recipients: list[UUID] = Field(min_length=1, max_length=20)
+    values: dict[str, str] = Field(max_length=60)
+
+
+@router.post("/hr/prepare")
+async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current_user)):
+    if (
+        any(len(v) > 200 for v in data.values.values())
+        or len(data.recipients) * len(data.templates) > 20
+    ):
+        raise HTTPException(422)
+    templates = [await lookup(db, user, "hr", k) for k in dict.fromkeys(data.templates)]
+    if len({r.family for r in templates}) != len(templates):
+        raise HTTPException(422, "Choose one version")
+    items = []
+    for uid in sorted(set(data.recipients)):
+        target = await db.get(User, uid, with_for_update=True)
+        if not eligible(target, user):
+            raise HTTPException(403, "Private preview")
+        for tpl in templates:
+            fields = tpl.meta["fields"]
+            if (
+                tpl.status != "template"
+                or tpl.family == "W-8BEN"
+                or not any(f["key"] == "signature" for f in fields)
+            ):
+                raise HTTPException(422, "Сначала разместите подпись")
+            values = {
+                **data.values,
+                "name": (
+                    data.values.get("name")
+                    if len(data.recipients) == 1 and data.values.get("name")
+                    else target.name or target.email
+                ),
+            }
+            async with LIMIT:
+                raw = await run(file, tpl)
+                prepared = await run(pdf.render, raw, fields, values)
+                ref = await run(pdf.store, prepared)
+            ident = uuid4()
+            row = Document(
+                id=ident,
+                family=tpl.family,
+                revision=tpl.revision,
+                recipient=uid,
+                status="draft",
+                meta={
+                    **{
+                        k: tpl.meta[k] for k in ("fields", "title", "category", "sizes")
+                    },
+                    "base": identity(tpl),
+                    "email": target.email,
+                    "name": values["name"],
+                    "files": {"original": ref},
+                    "history": [event(user, "prepare")],
+                },
+            )
+            db.add(row)
+            items.append(details(row))
+    await flush(db)
+    return items
+
+
+@router.get("/{scope}/item/{key}")
+async def item(
+    scope: Scope, key: str, db=Depends(get_db), user=Depends(get_current_user)
+):
+    return details(await lookup(db, user, scope, key))
+
+
+@router.get("/{scope}/item/{key}/page/{page}")
+async def page(
+    scope: Scope,
+    key: str,
+    page: int,
+    signed: bool = False,
+    db=Depends(get_db),
+    user=Depends(get_current_user),
+):
+    row = await lookup(db, user, scope, key)
+    async with LIMIT:
+        data = await run(file, row, "signed" if signed else "original")
+        image = await run(pdf.preview, data, page)
+    return Response(image, media_type="image/png")
+
+
+@router.get("/{scope}/item/{key}/file/{mode}")
+async def download(
+    scope: Scope,
+    key: str,
+    mode: Literal["original", "signed", "source"],
+    db=Depends(get_db),
+    user=Depends(get_current_user),
+):
+    row = await lookup(db, user, scope, key)
+    if (
+        mode == "source"
+        and row.family in pdf.DEFAULTS
+        and row.family != "W-8BEN"
+        and row.status == "template"
+    ):
+        return Response(
+            pdf.library()[row.family + ".docx"],
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+    return Response(
+        await run(file, row, mode),
+        media_type=(
+            "application/pdf" if mode != "source" else "application/octet-stream"
+        ),
+        headers={"Content-Disposition": "attachment"},
+    )
+
+
+class Batch(BaseModel):
+    ids: list[UUID] = Field(min_length=1, max_length=20)
+
+
+@router.post("/hr/assign")
+async def assign(data: Batch, db=Depends(get_db), user=Depends(get_current_user)):
+    for ident in sorted(set(data.ids)):
+        row = await lookup(db, user, "hr", str(ident), True)
+        target = await db.get(User, row.recipient) if row.recipient else None
+        if (
+            row.status != "draft"
+            or not eligible(target, user)
+            or target.email != row.meta["email"]
+        ):
+            raise HTTPException(409)
+        await run(file, row)
+        row.status = "pending"
+        record(row, user, "assign")
+    await flush(db)
+    return {"count": len(set(data.ids))}
+
+
+class Action(BaseModel):
+    action: Literal["view", "sign", "decline", "ack", "remind", "email"]
+    reason: str = Field(default="", max_length=500)
+    consent: bool = False
+    sha: str = ""
+    png: str = Field(default="", max_length=500000)
+
+
+async def send(row, user, db):
+    from app.api.v1 import recruitment as mail
+
+    target = await db.get(User, row.recipient)
+    if (
+        not eligible(target, user)
+        or target.email != row.meta["email"]
+        or not re.fullmatch(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]+", target.email)
+    ):
+        raise HTTPException(403)
+    mailbox = await db.get(mail.Mailbox, mail.SENDER)
+    refresh = mail.gmail.refresh_token(mailbox) if mailbox else None
+    secret = None if refresh else await mail.password(db)
+    if not (refresh or secret):
+        raise HTTPException(409, "Почта HR не подключена")
+    raw = await run(file, row, "signed" if row.status == "signed" else "original")
+    if len(raw) > 15 * 1024**2:
+        raise HTTPException(413)
+    msg = EmailMessage()
+    msg["From"] = mail.SENDER
+    msg["To"] = target.email
+    msg["Subject"] = row.meta["title"]
+    msg["Message-ID"] = make_msgid(domain="wallpanels.com")
+    msg.set_content(
+        "Your individual document is attached."
+        + (
+            " For electronic signing, open Documents in your Estimate Platform workspace."
+            if row.status in OPEN
+            else ""
+        )
+    )
+    msg.add_attachment(
+        raw, maintype="application", subtype="pdf", filename=row.meta["title"] + ".pdf"
+    )
+    record(row, user, "sending")
+    await db.commit()
+    try:
+        if refresh:
+            await mail.gmail.deliver(refresh, msg)
+        else:
+            await run(mail.transport, secret, msg)
+    except Exception:
+        raise HTTPException(
+            502, "Статус отправки неизвестен. Проверьте отправленные письма."
+        )
+    current = await db.scalar(
+        select(Document)
+        .where(Document.id == row.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    record(current, user, "email")
+    return current
+
+
+@router.post("/{scope}/item/{key}/action")
+async def action(
+    scope: Scope,
+    key: str,
+    data: Action,
+    db=Depends(get_db),
+    user=Depends(get_current_user),
+):
+    row = await lookup(db, user, scope, key, True)
+    a = data.action
+    if scope == "mine" and a in ("view", "sign", "decline") and row.status in OPEN:
+        if row.status == "pending" and a != "view":
+            raise HTTPException(409)
+        if a == "view":
+            if row.status == "pending":
+                row.status = "viewed"
+                record(row, user, a)
+        elif a == "decline" and data.reason.strip():
+            row.status = "declined"
+            row.unseen = True
+            record(row, user, a, reason=data.reason)
+        elif (
+            a == "sign"
+            and data.consent
+            and hmac.compare_digest(
+                data.sha.encode(), row.meta["files"]["original"]["sha"].encode()
+            )
+        ):
+            stamp = now()
+            proof = dict(
+                png=data.png,
+                lines=[
+                    str(row.id),
+                    str(user.id),
+                    user.email[:85],
+                    row.meta["name"][:70],
+                    stamp.isoformat(),
+                    "SHA-256",
+                    data.sha,
+                    CONSENT,
+                    "Drawn electronic signature. No qualified digital certificate.",
+                ],
+            )
+            async with LIMIT:
+                result = await run(
+                    pdf.render,
+                    await run(file, row),
+                    row.meta["fields"],
+                    {"signedDate": stamp.date().isoformat()},
+                    proof,
+                )
+                ref = await run(pdf.store, result)
+            row.meta = {
+                **row.meta,
+                "files": {**row.meta["files"], "signed": ref},
+                "signedAt": stamp.isoformat(),
+            }
+            row.meta = {**row.meta, "seal": seal(row)}
+            row.unseen = True
+            row.status = "signed"
+            record(row, user, a, consent=CONSENT)
+        else:
+            raise HTTPException(422, "Подтвердите документ или укажите причину отказа")
+    elif scope == "hr" and row.recipient:
+        if a == "ack" and row.unseen:
+            row.unseen = False
+            record(row, user, a)
+        elif (a == "remind" and row.status in OPEN) or (
+            a == "email" and row.status != "declined"
+        ):
+            action_key = "sending" if a == "email" else "remind"
+            if any(
+                e["action"] == action_key
+                and (now() - datetime.fromisoformat(e["at"])).total_seconds() < 3600
+                for e in row.meta["history"]
+            ):
+                raise HTTPException(429, "Повтор доступен через час")
+            if a == "email":
+                row = await send(row, user, db)
+            else:
+                row.meta = {**row.meta, "reminder": True}
+                record(row, user, a)
+        else:
+            raise HTTPException(409)
+    else:
+        raise HTTPException(409)
+    await flush(db)
+    return details(row)

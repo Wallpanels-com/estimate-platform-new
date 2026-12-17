@@ -60,10 +60,12 @@ export function useHRTeam(watch = false, badgeOnly = false) {
     if (!watch || !allowed || !window.BroadcastChannel) return;
     const bus = new window.BroadcastChannel("estimate:employee-pilot:" + id);
     bus.onmessage = () => {
+      if (user?.owner_preview)
+        void client.invalidateQueries({ queryKey: ["leave-policy", id] });
       void client.invalidateQueries({ queryKey: ["hr-team", id] });
     };
     return () => bus.close();
-  }, [allowed, watch, client, id]);
+  }, [allowed, watch, client, id, user?.owner_preview]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sending = useRef(false);
@@ -71,7 +73,7 @@ export function useHRTeam(watch = false, badgeOnly = false) {
     if (
       !enabled ||
       sending.current ||
-      !["change_review", "request_review"].includes(action.action) ||
+      !["change_review", "request_review", "revoke"].includes(action.action) ||
       !("request_id" in action)
     )
       return false;
@@ -98,7 +100,7 @@ export function useHRTeam(watch = false, badgeOnly = false) {
       return false;
     } finally {
       await Promise.all(
-        ["hr-team", "employee-pilot"].map((key) =>
+        ["hr-team", "employee-pilot", "leave-policy"].map((key) =>
           client.invalidateQueries({ queryKey: [key, id] }),
         ),
       );

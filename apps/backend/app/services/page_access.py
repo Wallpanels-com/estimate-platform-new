@@ -199,7 +199,21 @@ async def authorize_request(user, db, request):
         if method != 'GET':
             raise HTTPException(405, 'Employee photos are read-only.')
         return
+    if (path.startswith(('/corporate/', '/hr/video-interviews', '/employee-pilot/leave-policy'))
+            or path == '/hr/reports') and not can_use_owner_preview(user):
+        raise HTTPException(403, 'Private preview.')
+    if path.startswith('/corporate/'):
+        if path.startswith('/corporate/mine/') and 'documents' in employee_sections(user):
+            return
+        if path.startswith('/corporate/hr/') and can_view_hr_preview(user, 'documents'):
+            return
+        raise HTTPException(403, 'Нет доступа к документам.')
     if path == '/employee-pilot' or path.startswith('/employee-pilot/'):
+        if path in ('/employee-pilot/leave-policy', '/employee-pilot/leave-policy/team'):
+            if can_view_hr_preview(user, 'leave') or (
+                    method == 'GET' and path == '/employee-pilot/leave-policy' and 'leave' in employee_sections(user)):
+                return
+            raise HTTPException(403, 'Нет доступа к политике отпусков.')
         if path == '/employee-pilot/team' and method == 'GET' and can_read_team(user):
             return
         if re.fullmatch(r'/employee-pilot/team/[0-9a-f-]{36}', path) and method == 'POST' and can_view_hr_preview(user, 'leave'):
@@ -269,6 +283,10 @@ async def authorize_request(user, db, request):
     if path.startswith('/auth/'):
         return  # Login/profile/password-self remain available even with no grants.
     if path == '/hr' or path.startswith('/hr/'):
+        if path == '/hr/reports' or path.startswith('/hr/video-interviews'):
+            if can_view_hr_preview(user, 'recruitment'):
+                return
+            raise HTTPException(403, 'Нет доступа к рекрутингу.')
         # The two workspaces share only recruiting. Legacy staff files retain the separate grant.
         if path.removeprefix('/hr/').partition('/')[0] in {
             'vacancies', 'candidates', 'candidate-files', 'statuses', 'imports', 'localize', 'recruitment'

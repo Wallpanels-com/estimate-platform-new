@@ -52,10 +52,19 @@ export function useEmployeePilot({
       const cached = client.getQueryData<EmployeeState>(key);
       if (!Number.isSafeInteger(data) || (cached && cached.revision >= data))
         return;
+      if (user?.owner_preview)
+        void client.invalidateQueries({ queryKey: ["leave-policy", id] });
       void client.invalidateQueries({ queryKey: key, exact: true });
     };
     return () => bus.close();
-  }, [client, enabled, id, watch, user?.employee_sections]);
+  }, [
+    client,
+    enabled,
+    id,
+    watch,
+    user?.employee_sections,
+    user?.owner_preview,
+  ]);
   const state = enabled ? query.data : undefined;
   const pendingCount = state?.requests.filter(needsReview).length ?? 0;
 
@@ -95,7 +104,12 @@ export function useEmployeePilot({
         body: JSON.stringify({ revision: current.revision, ...action }),
       });
     },
-    onSuccess: (next) => {
+    onSuccess: (next, action) => {
+      if (
+        action.action.startsWith("request") ||
+        action.action.startsWith("change")
+      )
+        void client.invalidateQueries({ queryKey: ["leave-policy", id] });
       void client.invalidateQueries({ queryKey: ["hr-team", id] });
       client.setQueryData<EmployeeState>(queryKey, (current) =>
         current && current.revision > next.revision ? current : next,
