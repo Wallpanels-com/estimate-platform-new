@@ -10,10 +10,13 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
   type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
 } from "react";
 import { X, Check, AlertCircle, FolderOpen, Loader2 } from "lucide-react";
 export const Button = forwardRef<
@@ -86,7 +89,7 @@ export function Field({
   );
 }
 const ModalExitContext = createContext(false);
-export const MODAL_EXIT_MS = 150;
+export const MODAL_EXIT_MS = 120;
 
 /** Keep a dismissed dialog mounted just long enough to finish its exit.
  * The parent still owns the open state and all save/dirty-close decisions.
@@ -95,14 +98,20 @@ export function ModalPresence({ children }: { children: ReactNode }) {
   const parentClosing = useContext(ModalExitContext);
   const [previous, setPrevious] = useState(children);
   const [retained, setRetained] = useState(children);
+  const [session, setSession] = useState(0);
   if (children !== previous) {
+    // A new record can be opened before the old form has finished fading.
+    // Never carry its uncontrolled fields or local state into the next form.
+    if (children && !previous && retained) setSession(session + 1);
     setPrevious(children);
     if (children) setRetained(children);
   }
   const closing = !children && !!retained;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!closing) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (
+      !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches
+    ) {
       setRetained(null);
       return;
     }
@@ -110,10 +119,54 @@ export function ModalPresence({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [closing]);
   return (
-    <ModalExitContext.Provider value={parentClosing || closing}>
+    <ModalExitContext.Provider key={session} value={parentClosing || closing}>
       {children || retained}
     </ModalExitContext.Provider>
   );
+}
+
+function ignoreDuringExit(event: SyntheticEvent) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+/** Release the native focus trap immediately. Only the paint is retained. */
+export function useDialogMotion(
+  ref: RefObject<HTMLDialogElement>,
+  initialFocus?: RefObject<HTMLElement> | string,
+) {
+  const closing = useContext(ModalExitContext);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.inert = closing;
+    if (closing) return;
+    const previous = document.activeElement;
+    if (!dialog.open) dialog.showModal();
+    const target =
+      typeof initialFocus === "string"
+        ? dialog.querySelector<HTMLElement>(initialFocus)
+        : initialFocus?.current;
+    target?.focus({ preventScroll: true });
+    return () => {
+      dialog.close();
+      if (
+        previous instanceof HTMLElement &&
+        (document.activeElement === document.body ||
+          dialog.contains(document.activeElement))
+      ) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, [closing, ref, initialFocus]);
+  const guard = closing ? ignoreDuringExit : undefined;
+  return {
+    "data-closing": closing || undefined,
+    onClickCapture: guard,
+    onKeyDownCapture: guard,
+    onSubmitCapture: guard,
+    onCancelCapture: guard,
+  };
 }
 
 export function Modal({
@@ -137,44 +190,18 @@ export function Modal({
 }) {
   const { t } = useI18n();
 
-  const closing = useContext(ModalExitContext);
   const ref = useRef<HTMLDialogElement>(null);
+  const motion = useDialogMotion(ref);
+  const closing = motion["data-closing"];
   const titleId = useId();
   const close = useRef(onClose);
   close.current = onClose;
-  useEffect(() => {
-    const d = ref.current!;
-    const focus = document.activeElement as HTMLElement | null;
-    if (!d.open) d.showModal();
-    return () => {
-      d.close();
-      focus?.focus();
-    };
-  }, []);
   return (
     <dialog
       ref={ref}
       className={`modal ${wide ? "wide" : ""} ${className}`}
       aria-labelledby={titleId}
-      data-closing={closing || undefined}
-      onClickCapture={(event) => {
-        if (closing) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
-      onKeyDownCapture={(event) => {
-        if (closing) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
-      onSubmitCapture={(event) => {
-        if (closing) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
+      {...motion}
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();

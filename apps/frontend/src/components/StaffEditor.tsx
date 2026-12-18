@@ -1,5 +1,6 @@
+import { ModalPresence, useDialogMotion } from "./ui";
 import { StudioInput } from "../components/StudioDate";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hrQuery } from "../lib/hrQuery";
@@ -65,19 +66,21 @@ export function HireCandidate({
       >
         <UserPlus size={16} />В сотрудники
       </button>
-      {open && (
-        <StaffEditor
-          candidateId={candidate.id}
-          seed={{
-            name: candidate.name,
-            email: candidate.email,
-            location: candidate.location,
-            phone: contact,
-            title: vacancy,
-          }}
-          close={() => setOpen(false)}
-        />
-      )}
+      <ModalPresence>
+        {open && (
+          <StaffEditor
+            candidateId={candidate.id}
+            seed={{
+              name: candidate.name,
+              email: candidate.email,
+              location: candidate.location,
+              phone: contact,
+              title: vacancy,
+            }}
+            close={() => setOpen(false)}
+          />
+        )}
+      </ModalPresence>
     </>
   );
 }
@@ -122,12 +125,7 @@ export function StaffEditor({
         : miami
           ? "Новый сотрудник Майами"
           : "Новый сотрудник";
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    dialog.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
-    return () => dialog.close();
-  }, []);
+  const motion = useDialogMotion(ref, 'input[name="name"]');
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.stopPropagation();
@@ -207,6 +205,7 @@ export function StaffEditor({
 
   return createPortal(
     <dialog
+      {...motion}
       className="roster-editor"
       ref={ref}
       aria-labelledby="roster-editor-title"

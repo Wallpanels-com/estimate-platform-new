@@ -858,71 +858,73 @@ function Board({
         </div>
       </header>
       <WorkspaceTabs />
-      {sourcesOpen && (
-        <Modal
-          title={ru ? "Источники вакансий" : "Vacancy sources"}
-          onClose={() => showSources(false)}
-        >
-          <div className="modal-body rc-sources">
-            {sources.isLoading ? (
-              <Loading />
-            ) : sources.isError ? (
-              <ErrorNotice retry={() => void sources.refetch()}>
-                {errorMessage(sources.error)}
-              </ErrorNotice>
-            ) : !sources.data?.length ? (
-              <p>
-                {ru ? "Нет ссылок на Google Sheets" : "No Google Sheets links"}
-              </p>
-            ) : (
-              sources.data.map((item) => {
-                const state = feed.data?.feeds?.[item.vacancy_id];
-                const paused =
-                  vacancies.data?.find((v) => v.id === item.vacancy_id)
-                    ?.archived || feed.data?.enabled === false;
-                return (
-                  <div
-                    key={item.vacancy_id + item.url}
-                    className="rc-source-entry"
-                  >
-                    <span>{item.name}</span>
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={item.url}
+      <ModalPresence>
+        {sourcesOpen && (
+          <Modal
+            title={ru ? "Источники вакансий" : "Vacancy sources"}
+            onClose={() => showSources(false)}
+          >
+            <div className="modal-body rc-sources">
+              {sources.isLoading ? (
+                <Loading />
+              ) : sources.isError ? (
+                <ErrorNotice retry={() => void sources.refetch()}>
+                  {errorMessage(sources.error)}
+                </ErrorNotice>
+              ) : !sources.data?.length ? (
+                <p>
+                  {ru ? "Нет ссылок на Google Sheets" : "No Google Sheets links"}
+                </p>
+              ) : (
+                sources.data.map((item) => {
+                  const state = feed.data?.feeds?.[item.vacancy_id];
+                  const paused =
+                    vacancies.data?.find((v) => v.id === item.vacancy_id)
+                      ?.archived || feed.data?.enabled === false;
+                  return (
+                    <div
+                      key={item.vacancy_id + item.url}
+                      className="rc-source-entry"
                     >
-                      Google Sheets <ArrowUpRight size={14} />
-                    </a>
-                    {user?.can_manage_access &&
-                      item.url.endsWith(
-                        "/1rxoOL44FEcMvhM3RCitYRTyZVoMQErSGdtcUGdXRXck/edit#gid=1370646579",
-                      ) && <PMRefresh refresh={refresh} />}
-                    {item.connected && (
-                      <small>
-                        {paused
-                          ? ru
-                            ? "Пауза"
-                            : "Paused"
-                          : state?.error
+                      <span>{item.name}</span>
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={item.url}
+                      >
+                        Google Sheets <ArrowUpRight size={14} />
+                      </a>
+                      {user?.can_manage_access &&
+                        item.url.endsWith(
+                          "/1rxoOL44FEcMvhM3RCitYRTyZVoMQErSGdtcUGdXRXck/edit#gid=1370646579",
+                        ) && <PMRefresh refresh={refresh} />}
+                      {item.connected && (
+                        <small>
+                          {paused
                             ? ru
-                              ? "Не удалось обновить"
-                              : "Update failed"
-                            : state?.checked
-                              ? (ru ? "Проверено " : "Checked ") +
-                                new Date(state.checked).toLocaleTimeString(
-                                  ru ? "ru-RU" : "en-US",
-                                )
-                              : null}
-                      </small>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </Modal>
-      )}
+                              ? "Пауза"
+                              : "Paused"
+                            : state?.error
+                              ? ru
+                                ? "Не удалось обновить"
+                                : "Update failed"
+                              : state?.checked
+                                ? (ru ? "Проверено " : "Checked ") +
+                                  new Date(state.checked).toLocaleTimeString(
+                                    ru ? "ru-RU" : "en-US",
+                                  )
+                                : null}
+                        </small>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </Modal>
+        )}
+      </ModalPresence>
       {vacancies.isPending ? (
         <Loading />
       ) : vacancies.isError ? (

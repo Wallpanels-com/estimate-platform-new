@@ -1,3 +1,4 @@
+import { ModalPresence } from "./ui";
 import { previewDate } from "../lib/hrPreview";
 import { useEffect, useState } from "react";
 import { History } from "lucide-react";
@@ -145,25 +146,27 @@ function Inbox({
           )}
         </section>
       )}
-      {selected && (
-        <Dialog
-          key={selected.id}
-          title={leaveTypes[selected.type]}
-          close={() => {
-            setSelectedId(null);
-            setError("");
-          }}
-          busy={busy}
-          error={error}
-        >
-          <RequestDetail
-            item={selected}
-            applicant={selected.person?.name || applicant}
-            act={act}
+      <ModalPresence>
+        {selected && (
+          <Dialog
+            key={selected.id}
+            title={leaveTypes[selected.type]}
+            close={() => {
+              setSelectedId(null);
+              setError("");
+            }}
             busy={busy}
-          />
-        </Dialog>
-      )}
+            error={error}
+          >
+            <RequestDetail
+              item={selected}
+              applicant={selected.person?.name || applicant}
+              act={act}
+              busy={busy}
+            />
+          </Dialog>
+        )}
+      </ModalPresence>
     </>
   );
 }

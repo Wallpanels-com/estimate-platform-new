@@ -1066,7 +1066,7 @@
   border-radius: 18px;
   box-shadow: 0 24px 90px #1e251e30;
 }
-.modal.staff-card[open] {
+.modal.staff-card:is([open], [data-closing]) {
   display: flex;
   flex-direction: column;
 }

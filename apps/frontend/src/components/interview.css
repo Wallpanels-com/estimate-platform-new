@@ -330,7 +330,7 @@ dialog.modal.iv-dialog {
 }
 /* Only the body scrolls. Sticky elements over a scrolling dialog otherwise
    obscure the last question and intercept clicks on its controls. */
-dialog.modal.iv-dialog[open] {
+dialog.modal.iv-dialog:is([open], [data-closing]) {
   display: flex;
   flex-direction: column;
 }

@@ -1,3 +1,4 @@
+import { ModalPresence, useDialogMotion } from "../components/ui";
 import CountUp from "../components/CountUp";
 import { RosterSync } from "../components/RosterSync";
 import {DocumentLink} from "../components/DocumentLink";
@@ -725,19 +726,21 @@ function PreviewWorkspace({
           <CorporateDocuments />
         </Suspense>
       ) : (<>
-      {sourceOpen && (
-        <HRSourcePanel
-          readings={sync.progress?.readings}
-          variant="hrp"
-          data={query.data}
-          loading={query.isFetching || !!sync.progress?.running}
-          close={() => setSourceOpen(false)}
-          reload={() => {
-            sync.refresh();
-            void query.refetch();
-          }}
-        />
-      )}
+      <ModalPresence>
+        {sourceOpen && (
+          <HRSourcePanel
+            readings={sync.progress?.readings}
+            variant="hrp"
+            data={query.data}
+            loading={query.isFetching || !!sync.progress?.running}
+            close={() => setSourceOpen(false)}
+            reload={() => {
+              sync.refresh();
+              void query.refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
       {section==="leave"&&studio&&(user?.owner_preview||user?.hr_preview_pilot)&&user.hr_preview_sections?.includes("leave")&&<TeamLeave/>}
       {section === "leave" && (
         <div className="hrp-data-heading">
@@ -1152,44 +1155,48 @@ function PreviewWorkspace({
           )}
         </>
       ) : null}
-      {selected && data && (
-        <DetailDrawer
-          miami={miami}
-          row={selected}
-          columns={
-            section === "overview"
-              ? [
-                  { key: "type", label: "Тип" },
-                  { key: "approval_status", label: "Решение" },
-                ]
-              : columns
-          }
-          sources={data.sources}
-          section={section === "overview" ? "leave" : section}
-          edit={
-            section === "employees" && selected.staff_key
-              ? () => {
-                  setEditor(selected);
-                  setSelected(null);
-                }
-              : undefined
-          }
-          close={() => setSelected(null)}
-        />
-      )}
-      {editor && (
-        <StaffEditor
-          seed={editor}
-          office={miami ? "miami" : "main"}
-          onCreated={() => {
-            clear();
-            setSort(null);
-            setColumnKeys(null);
-            showMap(false);
-          }}
-          close={() => setEditor(null)}
-        />
-      )}
+      <ModalPresence>
+        {selected && data && (
+          <DetailDrawer
+            miami={miami}
+            row={selected}
+            columns={
+              section === "overview"
+                ? [
+                    { key: "type", label: "Тип" },
+                    { key: "approval_status", label: "Решение" },
+                  ]
+                : columns
+            }
+            sources={data.sources}
+            section={section === "overview" ? "leave" : section}
+            edit={
+              section === "employees" && selected.staff_key
+                ? () => {
+                    setEditor(selected);
+                    setSelected(null);
+                  }
+                : undefined
+            }
+            close={() => setSelected(null)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {editor && (
+          <StaffEditor
+            seed={editor}
+            office={miami ? "miami" : "main"}
+            onCreated={() => {
+              clear();
+              setSort(null);
+              setColumnKeys(null);
+              showMap(false);
+            }}
+            close={() => setEditor(null)}
+          />
+        )}
+      </ModalPresence>
       </>)}
     </section>
   );
@@ -1715,18 +1722,10 @@ function DetailDrawer({
         row.title ||
         row[columns[0]?.key],
     ) || "Карточка записи";
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    closeRef.current?.focus();
-    return () => {
-      dialog?.close();
-      previous?.focus();
-    };
-  }, []);
+  const motion = useDialogMotion(dialogRef, closeRef);
   return (
     <dialog
+      {...motion}
       ref={dialogRef}
       className={person ? "hrp-drawer staff-sheet" : "hrp-drawer"}
       aria-labelledby="hrp-detail-title"

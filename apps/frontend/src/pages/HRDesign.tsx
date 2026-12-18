@@ -1,3 +1,4 @@
+import { ModalPresence, useDialogMotion } from "../components/ui";
 import { useHRSync } from "../lib/useHRSync";
 import { HRProgress } from "../components/HRProgress";
 import {
@@ -421,19 +422,21 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
             )}
         </div>
       </header>
-      {sourceOpen && (
-        <HRSourcePanel
-          readings={sync.progress?.readings}
-          variant="hr3"
-          data={query.data}
-          loading={query.isFetching || !!sync.progress?.running}
-          close={() => setSourceOpen(false)}
-          reload={() => {
-            sync.refresh();
-            void query.refetch();
-          }}
-        />
-      )}
+      <ModalPresence>
+        {sourceOpen && (
+          <HRSourcePanel
+            readings={sync.progress?.readings}
+            variant="hr3"
+            data={query.data}
+            loading={query.isFetching || !!sync.progress?.running}
+            close={() => setSourceOpen(false)}
+            reload={() => {
+              sync.refresh();
+              void query.refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
       {(section === "overview" || section === "leave") && (
         <HRRequests
           basePath="/hr-design"
@@ -801,15 +804,17 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
           )}
         </>
       ) : null}
-      {selected && data && (
-        <DetailDrawer
-          row={selected}
-          columns={columns}
-          sources={data.sources}
-          section={section}
-          close={() => setSelected(null)}
-        />
-      )}
+      <ModalPresence>
+        {selected && data && (
+          <DetailDrawer
+            row={selected}
+            columns={columns}
+            sources={data.sources}
+            section={section}
+            close={() => setSelected(null)}
+          />
+        )}
+      </ModalPresence>
     </section>
   );
 }
@@ -1101,18 +1106,10 @@ function DetailDrawer({
         row.title ||
         row[columns[0]?.key],
     ) || "Карточка записи";
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    closeRef.current?.focus();
-    return () => {
-      dialog?.close();
-      previous?.focus();
-    };
-  }, []);
+  const motion = useDialogMotion(dialogRef, closeRef);
   return (
     <dialog
+      {...motion}
       ref={dialogRef}
       className="hr3-drawer"
       aria-labelledby="hr3-detail-title"

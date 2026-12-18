@@ -1,3 +1,4 @@
+import { ModalPresence } from "./ui";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -338,141 +339,143 @@ export function TaskBoard({
           document.body,
         )}
       </DndContext>
-      {selected && (
-        <Dialog
-          title={selected.title}
-          busy={blocked}
-          close={() => setOpened(undefined)}
-          error={failure}
-        >
-          <div className="kb-details">
-            {confirm ? (
-              <>
-                <p role="alert">
-                  {selected.outgoing
-                    ? "Удалить поручение у вас и исполнителя?"
-                    : "Удалить эту задачу?"}
-                </p>
-                <div className="kb-actions">
-                  <button
-                    className="ep-button"
-                    disabled={busy}
-                    onClick={() => ask(false)}
-                  >
-                    Отмена
-                  </button>
-                  <button
-                    className="ep-button kb-danger"
-                    disabled={busy}
-                    onClick={() => void remove(selected)}
-                  >
-                    Подтвердить удаление
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <dl className="kb-info">
-                  <dt>
-                    <UserRound size={16} />
-                    Ответственный
-                  </dt>
-                  <dd>{selected.outgoing ? selected.peer : "Я"}</dd>
-                  {selected.peer && !selected.outgoing && (
-                    <>
-                      <dt>
-                        <UserRound size={16} />
-                        Поручил
-                      </dt>
-                      <dd>{selected.peer}</dd>
-                    </>
-                  )}
-                  <dt>
-                    <CalendarDays size={16} />
-                    Срок
-                  </dt>
-                  <dd>
-                    {selected.due_date
-                      ? previewDate(selected.due_date)
-                      : "Без срока"}
-                  </dd>
-                  <dt>
-                    <Flag size={16} />
-                    Приоритет
-                  </dt>
-                  <dd>{priorityLabel[selected.priority ?? "normal"]}</dd>
-                  {selected.outgoing && (
-                    <>
-                      <dt>
-                        <CircleDot size={16} />
-                        Статус
-                      </dt>
-                      <dd className="kb-current" data-stage={stage(selected)}>
-                        {columns.find((c) => c.id === stage(selected))?.title}
-                      </dd>
-                    </>
-                  )}
-                </dl>
-                {!selected.outgoing && (
-                  <div
-                    className="kb-status"
-                    role="group"
-                    aria-label="Статус задачи"
-                  >
-                    {columns.map(({ id, title, Icon }) => (
-                      <button
-                        key={id}
-                        type="button"
-                        data-stage={id}
-                        aria-pressed={id === stage(selected)}
-                        disabled={blocked || !allowed(selected, id)}
-                        onClick={() => void move(selected, id)}
-                      >
-                        <Icon size={16} />
-                        {title}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <TaskContent task={selected} />
-                {(selected.outgoing ||
-                  selected.category === "personal" ||
-                  (!selected.completed &&
-                    selected.category === "onboarding")) && (
+      <ModalPresence>
+        {selected && (
+          <Dialog
+            title={selected.title}
+            busy={blocked}
+            close={() => setOpened(undefined)}
+            error={failure}
+          >
+            <div className="kb-details">
+              {confirm ? (
+                <>
+                  <p role="alert">
+                    {selected.outgoing
+                      ? "Удалить поручение у вас и исполнителя?"
+                      : "Удалить эту задачу?"}
+                  </p>
                   <div className="kb-actions">
-                    {(selected.outgoing ||
-                      selected.category === "personal") && (
-                      <button
-                        type="button"
-                        className="kb-delete"
-                        disabled={blocked}
-                        onClick={() => ask(true)}
-                      >
-                        <Trash2 size={15} />
-                        Удалить задачу
-                      </button>
-                    )}
-                    {!selected.completed && (
-                      <button
-                        type="button"
-                        className="ep-button"
-                        disabled={blocked}
-                        onClick={() => {
-                          setOpened(undefined);
-                          edit(selected);
-                        }}
-                      >
-                        <Pencil size={15} />
-                        Изменить задачу
-                      </button>
-                    )}
+                    <button
+                      className="ep-button"
+                      disabled={busy}
+                      onClick={() => ask(false)}
+                    >
+                      Отмена
+                    </button>
+                    <button
+                      className="ep-button kb-danger"
+                      disabled={busy}
+                      onClick={() => void remove(selected)}
+                    >
+                      Подтвердить удаление
+                    </button>
                   </div>
-                )}
-              </>
-            )}
-          </div>
-        </Dialog>
-      )}
+                </>
+              ) : (
+                <>
+                  <dl className="kb-info">
+                    <dt>
+                      <UserRound size={16} />
+                      Ответственный
+                    </dt>
+                    <dd>{selected.outgoing ? selected.peer : "Я"}</dd>
+                    {selected.peer && !selected.outgoing && (
+                      <>
+                        <dt>
+                          <UserRound size={16} />
+                          Поручил
+                        </dt>
+                        <dd>{selected.peer}</dd>
+                      </>
+                    )}
+                    <dt>
+                      <CalendarDays size={16} />
+                      Срок
+                    </dt>
+                    <dd>
+                      {selected.due_date
+                        ? previewDate(selected.due_date)
+                        : "Без срока"}
+                    </dd>
+                    <dt>
+                      <Flag size={16} />
+                      Приоритет
+                    </dt>
+                    <dd>{priorityLabel[selected.priority ?? "normal"]}</dd>
+                    {selected.outgoing && (
+                      <>
+                        <dt>
+                          <CircleDot size={16} />
+                          Статус
+                        </dt>
+                        <dd className="kb-current" data-stage={stage(selected)}>
+                          {columns.find((c) => c.id === stage(selected))?.title}
+                        </dd>
+                      </>
+                    )}
+                  </dl>
+                  {!selected.outgoing && (
+                    <div
+                      className="kb-status"
+                      role="group"
+                      aria-label="Статус задачи"
+                    >
+                      {columns.map(({ id, title, Icon }) => (
+                        <button
+                          key={id}
+                          type="button"
+                          data-stage={id}
+                          aria-pressed={id === stage(selected)}
+                          disabled={blocked || !allowed(selected, id)}
+                          onClick={() => void move(selected, id)}
+                        >
+                          <Icon size={16} />
+                          {title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <TaskContent task={selected} />
+                  {(selected.outgoing ||
+                    selected.category === "personal" ||
+                    (!selected.completed &&
+                      selected.category === "onboarding")) && (
+                    <div className="kb-actions">
+                      {(selected.outgoing ||
+                        selected.category === "personal") && (
+                        <button
+                          type="button"
+                          className="kb-delete"
+                          disabled={blocked}
+                          onClick={() => ask(true)}
+                        >
+                          <Trash2 size={15} />
+                          Удалить задачу
+                        </button>
+                      )}
+                      {!selected.completed && (
+                        <button
+                          type="button"
+                          className="ep-button"
+                          disabled={blocked}
+                          onClick={() => {
+                            setOpened(undefined);
+                            edit(selected);
+                          }}
+                        >
+                          <Pencil size={15} />
+                          Изменить задачу
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </Dialog>
+        )}
+      </ModalPresence>
     </>
   );
 }

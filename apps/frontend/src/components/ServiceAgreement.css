@@ -1,7 +1,7 @@
 .agreement-modal.modal.wide {
   width: min(1060px, calc(100vw - 32px));
 }
-.agreement-modal[open] {
+.agreement-modal:is([open], [data-closing]) {
   display: flex;
   flex-direction: column;
   overflow: hidden;

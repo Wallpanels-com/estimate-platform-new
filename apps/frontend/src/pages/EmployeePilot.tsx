@@ -1,3 +1,4 @@
+import { ModalPresence } from "../components/ui";
 import CountUp from "../components/CountUp";
 import {lazy as corpLazy,Suspense as CorpLoad} from "react";
 import {DocumentLink} from "../components/DocumentLink";
@@ -346,64 +347,72 @@ function Workspace({ section }: { section: EmployeeSection }) {
           )}
         </>
       ) : null}
-      {modal?.kind === "request" && (
-        <Dialog title="Новая заявка" close={close} busy={busy} error={error}>
-          <RequestForm
-            type={modal.type}
-            {...common}
-            close={close}
-            existing={state?.requests || []}
-          />
-        </Dialog>
-      )}
-      {modal?.kind === "task" && (
-        <Dialog
-          title={
-            modal.task
-              ? "Изменить задачу"
-              : outgoing || assignmentsOnly
-                ? "Поручить задачу"
-                : "Новая задача"
-          }
-          close={close}
-          busy={busy}
-          error={error}
-        >
-          <TaskForm
-            {...common}
-            task={modal.task}
-            people={assignments?.people}
-            requireColleague={
-              outgoing || !user.employee_sections?.includes("tasks")
+      <ModalPresence>
+        {modal?.kind === "request" && (
+          <Dialog title="Новая заявка" close={close} busy={busy} error={error}>
+            <RequestForm
+              type={modal.type}
+              {...common}
+              close={close}
+              existing={state?.requests || []}
+            />
+          </Dialog>
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {modal?.kind === "task" && (
+          <Dialog
+            title={
+              modal.task
+                ? "Изменить задачу"
+                : outgoing || assignmentsOnly
+                  ? "Поручить задачу"
+                  : "Новая задача"
             }
-            onCreate={(sent) => {
-              setOutgoing(sent);
-              setCreatedTasks((n) => n + 1);
-            }}
             close={close}
-          />
-        </Dialog>
-      )}
-      {selectedRequest && (
-        <Dialog
-          title={leaveTypes[selectedRequest.type]}
-          close={close}
-          busy={busy}
-          error={error}
-        >
-          <RequestDetail item={selectedRequest} {...common} />
-        </Dialog>
-      )}
-      {selectedDocument && (
-        <Dialog
-          title={selectedDocument.title}
-          close={close}
-          busy={busy}
-          error={error}
-        >
-          <DocumentDetail item={selectedDocument} {...common} />
-        </Dialog>
-      )}
+            busy={busy}
+            error={error}
+          >
+            <TaskForm
+              {...common}
+              task={modal.task}
+              people={assignments?.people}
+              requireColleague={
+                outgoing || !user.employee_sections?.includes("tasks")
+              }
+              onCreate={(sent) => {
+                setOutgoing(sent);
+                setCreatedTasks((n) => n + 1);
+              }}
+              close={close}
+            />
+          </Dialog>
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {selectedRequest && (
+          <Dialog
+            title={leaveTypes[selectedRequest.type]}
+            close={close}
+            busy={busy}
+            error={error}
+          >
+            <RequestDetail item={selectedRequest} {...common} />
+          </Dialog>
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {selectedDocument && (
+          <Dialog
+            title={selectedDocument.title}
+            close={close}
+            busy={busy}
+            error={error}
+          >
+            <DocumentDetail item={selectedDocument} {...common} />
+          </Dialog>
+        )}
+      </ModalPresence>
     </section>
   );
 }

@@ -1,6 +1,7 @@
+import { useDialogMotion } from "./ui";
 import { useAuth } from "../lib/auth";
 import { StudioInput } from "../components/StudioDate";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import PilotAvatar from "./PilotAvatar";
 import RequestCalendar from "./RequestCalendar";
@@ -608,18 +609,10 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const labelId = useId();
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const dialog = ref.current;
-    dialog?.showModal();
-    closeRef.current?.focus();
-    return () => {
-      dialog?.close();
-      previous?.focus();
-    };
-  }, []);
+  const motion = useDialogMotion(ref, closeRef);
   return (
     <dialog
+      {...motion}
       ref={ref}
       className="ep-dialog"
       aria-labelledby={labelId}

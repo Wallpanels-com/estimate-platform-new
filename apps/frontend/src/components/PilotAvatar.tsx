@@ -1,3 +1,4 @@
+import { ModalPresence } from "./ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -145,85 +146,87 @@ export function PilotAvatarPicker({
       >
         {value ? "Изменить фото" : "Выбрать фото"}
       </button>
-      {open &&
-        createPortal(
-          <Dialog
-            title="Фото из списка сотрудников"
-            busy={disabled}
-            close={close}
-            error={error}
-          >
-            <label className="pilot-photo-search">
-              <Search size={16} />
-              <input
-                type="search"
-                aria-label="Имя или Telegram"
-                placeholder="Имя или @ник в Telegram"
-                value={term}
-                disabled={disabled}
-                onChange={(e) => {
-                  setTerm(e.target.value);
-                  setLimit(8);
-                }}
-              />
-            </label>
-            <div className="pilot-photo-list" key={normalized}>
-              {query.isPending ? (
-                <p role="status">Загрузка…</p>
-              ) : query.isError ? (
-                <button
-                  type="button"
-                  className="ep-text-button"
-                  onClick={() => void query.refetch()}
-                >
-                  Загрузить список ещё раз
-                </button>
-              ) : matches.length === 0 ? (
-                <p role="status">
-                  Сотрудник с таким именем или ником не найден
-                </p>
-              ) : (
-                matches.slice(0, limit).map(({ handle, name, row }) => (
+      <ModalPresence>
+        {open &&
+          createPortal(
+            <Dialog
+              title="Фото из списка сотрудников"
+              busy={disabled}
+              close={close}
+              error={error}
+            >
+              <label className="pilot-photo-search">
+                <Search size={16} />
+                <input
+                  type="search"
+                  aria-label="Имя или Telegram"
+                  placeholder="Имя или @ник в Telegram"
+                  value={term}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    setTerm(e.target.value);
+                    setLimit(8);
+                  }}
+                />
+              </label>
+              <div className="pilot-photo-list" key={normalized}>
+                {query.isPending ? (
+                  <p role="status">Загрузка…</p>
+                ) : query.isError ? (
                   <button
-                    key={handle}
                     type="button"
-                    disabled={disabled}
-                    className="pilot-photo-choice"
-                    aria-pressed={handle === value}
-                    onClick={() => void choose(handle)}
+                    className="ep-text-button"
+                    onClick={() => void query.refetch()}
                   >
-                    <EmployeeAvatar row={row} size={38} />
-                    <span>
-                      {name}
-                      <small>@{handle}</small>
-                    </span>
-                    {handle === value && <Check size={17} />}
+                    Загрузить список ещё раз
                   </button>
-                ))
-              )}
-              {matches.length > limit && (
+                ) : matches.length === 0 ? (
+                  <p role="status">
+                    Сотрудник с таким именем или ником не найден
+                  </p>
+                ) : (
+                  matches.slice(0, limit).map(({ handle, name, row }) => (
+                    <button
+                      key={handle}
+                      type="button"
+                      disabled={disabled}
+                      className="pilot-photo-choice"
+                      aria-pressed={handle === value}
+                      onClick={() => void choose(handle)}
+                    >
+                      <EmployeeAvatar row={row} size={38} />
+                      <span>
+                        {name}
+                        <small>@{handle}</small>
+                      </span>
+                      {handle === value && <Check size={17} />}
+                    </button>
+                  ))
+                )}
+                {matches.length > limit && (
+                  <button
+                    type="button"
+                    className="ep-text-button"
+                    onClick={() => setLimit(limit + 8)}
+                  >
+                    Показать ещё
+                  </button>
+                )}
+              </div>
+              {value && (
                 <button
                   type="button"
-                  className="ep-text-button"
-                  onClick={() => setLimit(limit + 8)}
+                  className="ep-text-button pilot-photo-remove"
+                  disabled={disabled}
+                  onClick={() => void choose("")}
                 >
-                  Показать ещё
+                  Убрать фото
                 </button>
               )}
-            </div>
-            {value && (
-              <button
-                type="button"
-                className="ep-text-button pilot-photo-remove"
-                disabled={disabled}
-                onClick={() => void choose("")}
-              >
-                Убрать фото
-              </button>
-            )}
-          </Dialog>,
-          document.body,
-        )}
+            </Dialog>,
+            document.body,
+          )}
+      </ModalPresence>
     </>
   );
 }

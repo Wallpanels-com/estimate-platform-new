@@ -1,3 +1,4 @@
+import { ModalPresence } from "./ui";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -503,14 +504,16 @@ export function TeamLeave() {
                 </details>
               ))}
             </details>
-            {editor && (
-              <Editor
-                initial={editor}
-                team={d}
-                year={year}
-                close={() => edit(null)}
-              />
-            )}
+            <ModalPresence>
+              {editor && (
+                <Editor
+                  initial={editor}
+                  team={d}
+                  year={year}
+                  close={() => edit(null)}
+                />
+              )}
+            </ModalPresence>
           </>
         ))}
     </section>

@@ -25,6 +25,7 @@ import {
   Loading,
   Modal,
   useNotice,
+  ModalPresence,
 } from "../components/ui";
 import Select from "../components/Select";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
@@ -392,88 +393,98 @@ export default function VideoInterviews() {
           </>
         )}
       </div>
-      {deleting && (
-        <DeleteDialog target={deleting} close={() => ask(undefined)} />
-      )}
-      {editing && jobs.data && (
-        <Editor
-          latest={library.data}
-          value={editing}
-          jobs={jobs.data}
-          focusClip={selectedClip}
-          close={() => {
-            edit(undefined);
-            pickClip(undefined);
-          }}
-        />
-      )}
-      {view && (
-        <Modal
-          className="iv-dialog iv-view"
-          wide
-          title={view.title.trim() || vacancy(view.vacancy_id)}
-          onClose={() => open(undefined)}
-        >
-          <div className="modal-body">
-            <LibraryPreview value={view} autoOpen />
-          </div>
-          <footer className="modal-footer">
-            <Button
-              onClick={() => {
-                open(undefined);
-                ask({ template: view });
-              }}
-            >
-              <Trash2 size={16} />
-              {ru ? "Удалить интервью" : "Delete interview"}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                open(undefined);
-                edit(view);
-              }}
-            >
-              <Pencil size={16} />
-              {ru ? "Изменить" : "Edit"}
-            </Button>
-          </footer>
-        </Modal>
-      )}
-      {invite && (
-        <Invitation
-          value={invite}
-          vacancy={vacancy(invite.vacancy_id)}
-          close={() => {
-            choose(undefined);
-            void library.refetch();
-          }}
-        />
-      )}
-      {selected && (
-        <Modal
-          className="iv-dialog iv-view"
-          wide
-          title={selected.name}
-          description={selected.title || selected.vacancy}
-          onClose={() => {
-            show(undefined);
-            void sessions.refetch();
-          }}
-        >
-          <div className="modal-body">
-            <div className="iv-history">
-              {sessionSteps(selected, ru).map(([when, label]) => (
-                <div key={label}>
-                  <strong>{label}</strong>
-                  <small>{date(when!, ru, true)}</small>
-                </div>
-              ))}
+      <ModalPresence>
+        {deleting && (
+          <DeleteDialog target={deleting} close={() => ask(undefined)} />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {editing && jobs.data && (
+          <Editor
+            latest={library.data}
+            value={editing}
+            jobs={jobs.data}
+            focusClip={selectedClip}
+            close={() => {
+              edit(undefined);
+              pickClip(undefined);
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {view && (
+          <Modal
+            className="iv-dialog iv-view"
+            wide
+            title={view.title.trim() || vacancy(view.vacancy_id)}
+            onClose={() => open(undefined)}
+          >
+            <div className="modal-body">
+              <LibraryPreview value={view} autoOpen />
             </div>
-            <CandidateInterview candidateId={selected.id} />
-          </div>
-        </Modal>
-      )}
+            <footer className="modal-footer">
+              <Button
+                onClick={() => {
+                  open(undefined);
+                  ask({ template: view });
+                }}
+              >
+                <Trash2 size={16} />
+                {ru ? "Удалить интервью" : "Delete interview"}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  open(undefined);
+                  edit(view);
+                }}
+              >
+                <Pencil size={16} />
+                {ru ? "Изменить" : "Edit"}
+              </Button>
+            </footer>
+          </Modal>
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {invite && (
+          <Invitation
+            value={invite}
+            vacancy={vacancy(invite.vacancy_id)}
+            close={() => {
+              choose(undefined);
+              void library.refetch();
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence>
+        {selected && (
+          <Modal
+            className="iv-dialog iv-view"
+            wide
+            title={selected.name}
+            description={selected.title || selected.vacancy}
+            onClose={() => {
+              show(undefined);
+              void sessions.refetch();
+            }}
+          >
+            <div className="modal-body">
+              <div className="iv-history">
+                {sessionSteps(selected, ru).map(([when, label]) => (
+                  <div key={label}>
+                    <strong>{label}</strong>
+                    <small>{date(when!, ru, true)}</small>
+                  </div>
+                ))}
+              </div>
+              <CandidateInterview candidateId={selected.id} />
+            </div>
+          </Modal>
+        )}
+      </ModalPresence>
     </div>
   );
 }
@@ -1035,15 +1046,17 @@ function Editor({
                 : "Interview changed. Reopen to edit."}
             </ErrorNotice>
           )}
-          {deleting && (
-            <DeleteDialog
-              target={deleting}
-              close={(removed) => {
-                ask(undefined);
-                if (removed) close();
-              }}
-            />
-          )}
+          <ModalPresence>
+            {deleting && (
+              <DeleteDialog
+                target={deleting}
+                close={(removed) => {
+                  ask(undefined);
+                  if (removed) close();
+                }}
+              />
+            )}
+          </ModalPresence>
           <div className="iv-workbench">
             <nav
               className="iv-outline"

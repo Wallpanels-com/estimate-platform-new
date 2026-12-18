@@ -1,5 +1,5 @@
 .hs-panel::backdrop { background: #14201d45; backdrop-filter: blur(5px); }
-.hs-panel[open] {
+.hs-panel:is([open], [data-closing]) {
   position: fixed;
   inset: 0;
   padding: 0;
@@ -229,11 +229,6 @@
   color: #1a5333;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hs-panel,
-  .hr3-drawer[open],
-  .hrp-drawer[open] {
-    animation: hs-reveal 140ms ease-out;
-  }
   .hs-book summary > svg:last-child {
     transition: transform 140ms ease-out;
   }
@@ -241,16 +236,6 @@
   .hr3-table tbody tr,
   .hrp-table tbody tr {
     transition: background-color 120ms ease-out;
-  }
-}
-@keyframes hs-reveal {
-  from {
-    transform: translateY(-4px);
-    opacity: 0.5;
-  }
-  to {
-    transform: none;
-    opacity: 1;
   }
 }
 

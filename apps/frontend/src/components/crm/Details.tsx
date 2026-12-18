@@ -4,7 +4,7 @@ import { useAuth } from "../../lib/auth";
 import Share from "./Share";
 import { CallReview } from "./CallReview";
 import { Dialog } from "@base-ui/react/dialog";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BriefcaseBusiness,
@@ -623,7 +623,7 @@ export type View = {
   initial?: string;
 };
 export function Drawer({
-  view,
+  view: active,
   close,
   r,
   s,
@@ -640,6 +640,12 @@ export function Drawer({
   userId: string;
 }) {
   const preview = useAuth().user?.crm_reports_enabled === true;
+  // Keep the same contents until Base UI has finished fading the popup.
+  const lastView = useRef(active);
+  useLayoutEffect(() => {
+    if (active) lastView.current = active;
+  }, [active]);
+  const view = active ?? lastView.current;
   const bucket = view?.bucket;
   const range =
     bucket?.length === 13
@@ -656,7 +662,7 @@ export function Drawer({
     person = view?.person || [];
   return (
     <Dialog.Root
-      open={!!view}
+      open={!!active}
       onOpenChange={(v) => {
         if (!v) close();
       }}

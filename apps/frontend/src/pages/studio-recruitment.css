@@ -531,7 +531,7 @@ body[data-portal-design="studio"] {
       }
     }
   }
-  dialog.modal.hr-review-modal.rc-profile[open] {
+  dialog.modal.hr-review-modal.rc-profile:is([open], [data-closing]) {
     --paper: #f5f4f2;
     --gutter: 26px;
     --frame: 820px;
@@ -964,7 +964,7 @@ body[data-portal-design="studio"] {
   }
 }
 
-body[data-portal-design="studio"] dialog.modal.rc-profile[open] {
+body[data-portal-design="studio"] dialog.modal.rc-profile:is([open], [data-closing]) {
   .studio-experience-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1379,7 +1379,7 @@ body[data-portal-design="studio"] dialog.modal.rc-profile {
 }
 
 body[data-portal-design="studio"]
-  dialog.modal.hr-review-modal.rc-profile[open] {
+  dialog.modal.hr-review-modal.rc-profile:is([open], [data-closing]) {
   .hr-candidate-contact .rc-identity {
     max-width: min(100%, 28em);
     color: #494542;

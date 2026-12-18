@@ -3507,7 +3507,7 @@ body[data-portal-design="studio"] {
         .staff-profile-tabs,
         .hr-import-tabs
       )
-    )[open] {
+    ):is([open], [data-closing]) {
     --frame: 780px;
     block-size: min(var(--frame), calc(100dvh - 48px));
     max-height: calc(100dvh - 48px);
@@ -3515,9 +3515,8 @@ body[data-portal-design="studio"] {
     overflow: auto;
     overflow-anchor: none;
     scrollbar-gutter: stable;
-    transition: none;
   }
-  dialog.modal.studio-vacancy[open] {
+  dialog.modal.studio-vacancy:is([open], [data-closing]) {
     --frame: 718px;
     width: min(620px, calc(100vw - 28px));
     display: flex;
@@ -3599,7 +3598,7 @@ body[data-portal-design="studio"] {
     border-radius: 22px;
     min-height: 40px;
   }
-  dialog.modal.studio-items[open] {
+  dialog.modal.studio-items:is([open], [data-closing]) {
     width: min(1030px, calc(100vw - 28px));
     --frame: 800px;
   }
@@ -3612,7 +3611,7 @@ body[data-portal-design="studio"] {
     white-space: normal;
     padding-inline: 8px;
   }
-  dialog.modal.rc-profile[open] {
+  dialog.modal.rc-profile:is([open], [data-closing]) {
     --frame: 850px;
     overflow: hidden;
     scrollbar-gutter: auto;
@@ -3646,7 +3645,7 @@ body[data-portal-design="studio"] {
   .studio-vacancy .modal-footer .button.primary {
     inline-size: 220px;
   }
-  dialog.modal.studio-items[open] {
+  dialog.modal.studio-items:is([open], [data-closing]) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -3761,7 +3760,7 @@ body[data-portal-design="studio"] {
   }
 }
 @media (min-height: 570px) {
-  body[data-portal-design="studio"] dialog.modal.rc-profile[open] {
+  body[data-portal-design="studio"] dialog.modal.rc-profile:is([open], [data-closing]) {
     &,
     .rc-profile-main,
     .rc-profile-main > .hr-candidate-body {
@@ -3779,7 +3778,7 @@ body[data-portal-design="studio"] {
   }
 }
 @media (max-height: 569px) {
-  body[data-portal-design="studio"] dialog.modal.rc-profile[open] {
+  body[data-portal-design="studio"] dialog.modal.rc-profile:is([open], [data-closing]) {
     overflow: auto;
   }
 }

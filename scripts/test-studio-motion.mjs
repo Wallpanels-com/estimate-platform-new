@@ -157,6 +157,53 @@ try {
         ["0s", "0.035s", "0.07s"],
       );
     }
+    // Exercise the actual compiled transitions, including the native backdrop.
+    await page.evaluate(() => {
+      window.dialogMotion = [];
+      document.addEventListener("transitionrun", (event) => {
+        if (!event.target.matches("dialog")) return;
+        window.dialogMotion.push([
+          !!event.target.dataset.closing,
+          event.propertyName,
+          event.pseudoElement,
+        ]);
+      });
+    });
+    await trigger.press("ArrowDown");
+    await item.press("Enter");
+    const dialog = page.locator("dialog.modal");
+    await dialog.waitFor();
+    await dialog.evaluate(async (el) => {
+      getComputedStyle(el).opacity;
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+    });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert(await trigger.evaluate((el) => el === document.activeElement));
+    const motion = await page.evaluate(() => window.dialogMotion);
+    if (reduced) assert.deepEqual(motion, []);
+    else {
+      for (const closing of [false, true]) {
+        const props = motion
+          .filter(([exit]) => exit === closing)
+          .map(([, prop, pseudo]) => pseudo + prop);
+        for (const expected of ["opacity", "translate", "::backdropopacity"])
+          assert(props.includes(expected), JSON.stringify({ closing, motion }));
+      }
+    }
+    // Reopen from the keyboard before the exit timer expires. The other
+    // estimate type must not inherit unsaved fields from the first form.
+    await trigger.press("ArrowDown");
+    await item.press("Enter");
+    await dialog.locator('[name="client_name"]').fill("Discard me");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    const nextForm = page.locator("dialog[open]");
+    await nextForm.waitFor();
+    assert.equal(await nextForm.locator('[name="client_name"]').inputValue(), "");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
     const before = await page.evaluate(() => window.arrivals.length);
     await page.locator(".estimate-pulse button").nth(1).click();
     await page.waitForURL("**/*type=pre*");

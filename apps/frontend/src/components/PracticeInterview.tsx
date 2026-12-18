@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, CirclePlay } from "lucide-react";
 import { errorMessage, post } from "../lib/api";
-import { Button, ErrorNotice, Modal } from "./ui";
+import { Button, ErrorNotice, Modal, ModalPresence } from "./ui";
 import { useI18n } from "../lib/i18n";
 import { libraryPath } from "./InterviewPlayer";
 
@@ -51,92 +51,94 @@ export default function PracticeInterview() {
         <CirclePlay size={16} />
         {ru ? "Пробное интервью" : "Practice interview"}
       </Button>
-      {open && (
-        <Modal
-          title={ru ? "Пробное интервью" : "Practice interview"}
-          dismissible={!busy}
-          onClose={() => show(false)}
-        >
-          <div className="modal-body iv-practice">
-            <p>
-              {ru
-                ? "Один видеовопрос о вашем проекте. До трёх минут на ответ."
-                : "One video question about your project. Up to three minutes to answer."}
-            </p>
-            <p>
-              {ru
-                ? "Запись увидят сотрудники с доступом к видеоинтервью на вкладке «Прохождение». Проба не входит в отчёты о найме."
-                : "Your recording will appear in Sessions for teammates with interview access. It won’t affect hiring reports."}
-            </p>
-            {link && (
-              <label>
-                {ru ? "Личная ссылка для ответа" : "Your private response link"}
-                <input
-                  readOnly
-                  value={link}
-                  onFocus={(e) => e.target.select()}
-                />
-                <small>
-                  {ru ? "Действует до " : "Expires "}
-                  {expires}
-                </small>
-              </label>
-            )}
-            {error && <ErrorNotice>{error}</ErrorNotice>}
-          </div>
-          <footer className="modal-footer">
-            {link ? (
-              <>
-                <Button
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(link);
-                      done(true);
-                      fail("");
-                    } catch {
-                      fail(
-                        ru
-                          ? "Выделите и скопируйте ссылку из поля."
-                          : "Select and copy the link above.",
-                      );
-                    }
-                  }}
-                >
-                  {copied ? <Check size={16} /> : <Copy size={16} />}
-                  {copied
-                    ? ru
-                      ? "Скопировано"
-                      : "Copied"
-                    : ru
-                      ? "Скопировать"
-                      : "Copy link"}
-                </Button>
-                <a
-                  href={link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="button primary"
-                >
-                  {ru ? "Открыть интервью" : "Open interview"}
-                </a>
-              </>
-            ) : (
-              <>
-                <Button disabled={busy} onClick={() => show(false)}>
-                  {ru ? "Отмена" : "Cancel"}
-                </Button>
-                <Button
-                  busy={busy}
-                  variant="primary"
-                  onClick={() => void create()}
-                >
-                  {ru ? "Получить ссылку" : "Get link"}
-                </Button>
-              </>
-            )}
-          </footer>
-        </Modal>
-      )}
+      <ModalPresence>
+        {open && (
+          <Modal
+            title={ru ? "Пробное интервью" : "Practice interview"}
+            dismissible={!busy}
+            onClose={() => show(false)}
+          >
+            <div className="modal-body iv-practice">
+              <p>
+                {ru
+                  ? "Один видеовопрос о вашем проекте. До трёх минут на ответ."
+                  : "One video question about your project. Up to three minutes to answer."}
+              </p>
+              <p>
+                {ru
+                  ? "Запись увидят сотрудники с доступом к видеоинтервью на вкладке «Прохождение». Проба не входит в отчёты о найме."
+                  : "Your recording will appear in Sessions for teammates with interview access. It won’t affect hiring reports."}
+              </p>
+              {link && (
+                <label>
+                  {ru ? "Личная ссылка для ответа" : "Your private response link"}
+                  <input
+                    readOnly
+                    value={link}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <small>
+                    {ru ? "Действует до " : "Expires "}
+                    {expires}
+                  </small>
+                </label>
+              )}
+              {error && <ErrorNotice>{error}</ErrorNotice>}
+            </div>
+            <footer className="modal-footer">
+              {link ? (
+                <>
+                  <Button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(link);
+                        done(true);
+                        fail("");
+                      } catch {
+                        fail(
+                          ru
+                            ? "Выделите и скопируйте ссылку из поля."
+                            : "Select and copy the link above.",
+                        );
+                      }
+                    }}
+                  >
+                    {copied ? <Check size={16} /> : <Copy size={16} />}
+                    {copied
+                      ? ru
+                        ? "Скопировано"
+                        : "Copied"
+                      : ru
+                        ? "Скопировать"
+                        : "Copy link"}
+                  </Button>
+                  <a
+                    href={link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="button primary"
+                  >
+                    {ru ? "Открыть интервью" : "Open interview"}
+                  </a>
+                </>
+              ) : (
+                <>
+                  <Button disabled={busy} onClick={() => show(false)}>
+                    {ru ? "Отмена" : "Cancel"}
+                  </Button>
+                  <Button
+                    busy={busy}
+                    variant="primary"
+                    onClick={() => void create()}
+                  >
+                    {ru ? "Получить ссылку" : "Get link"}
+                  </Button>
+                </>
+              )}
+            </footer>
+          </Modal>
+        )}
+      </ModalPresence>
     </>
   );
 }

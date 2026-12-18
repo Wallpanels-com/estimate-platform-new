@@ -1,3 +1,4 @@
+import { ModalPresence } from "./ui";
 import { useEffect, useState } from "react";
 import { AlignLeft, Image as ImageIcon, X, RefreshCw } from "lucide-react";
 import { authorizedBlob } from "../lib/api";
@@ -105,11 +106,13 @@ function Photo({
           <X size={15} />
         </button>
       )}
-      {large && (
-        <Dialog title={name} busy={false} error="" close={() => show(false)}>
-          <img className="task-full-image" src={url} alt={name} />
-        </Dialog>
-      )}
+      <ModalPresence>
+        {large && (
+          <Dialog title={name} busy={false} error="" close={() => show(false)}>
+            <img className="task-full-image" src={url} alt={name} />
+          </Dialog>
+        )}
+      </ModalPresence>
     </div>
   );
 }

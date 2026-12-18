@@ -848,7 +848,7 @@
   inset: 0;
   background: #10130c59;
   z-index: 1500;
-  transition: opacity 0.16s ease;
+  transition: opacity 155ms ease-out;
 }
 .cr-drawer {
   background: white;
@@ -866,8 +866,8 @@
   display: flex;
   flex-direction: column;
   transition:
-    transform 0.19s var(--ease),
-    opacity 0.16s ease;
+    transform 210ms var(--arrival-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity 155ms ease-out;
   outline: none;
 }
 .cr-drawer:has(.cr-scroll > .cr-record:only-child) {
@@ -902,8 +902,12 @@
   scrollbar-width: thin;
   padding-right: 5px;
 }
-.cr-drawer:is([data-starting-style], [data-ending-style]) {
-  transform: translateY(6px) scale(0.986);
+.cr-drawer[data-starting-style] {
+  transform: translateY(8px);
+  opacity: 0;
+}
+.cr-drawer[data-ending-style] {
+  transform: translateY(5px);
   opacity: 0;
 }
 .cr-overlay:is([data-starting-style], [data-ending-style]) {
@@ -912,6 +916,8 @@
 .cr-drawer[data-ending-style],
 .cr-overlay[data-ending-style] {
   pointer-events: none;
+  transition-duration: 120ms;
+  transition-timing-function: ease-in;
 }
 .cr-drawer .cr-close {
   width: 34px;

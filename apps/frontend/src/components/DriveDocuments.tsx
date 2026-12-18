@@ -1,3 +1,4 @@
+import { ModalPresence } from "./ui";
 import { useEffect, useRef, useState } from "react";
 import {
   Download,
@@ -421,60 +422,62 @@ export function DocumentImport({ reload }: { reload: () => void }) {
         <Link2 size={15} />
         Обновить ссылки Google Диска
       </button>
-      {open && (
-        <Dialog
-          title="Обновить ссылки Google Диска"
-          busy={busy}
-          error={error}
-          close={() => {
-            setRaw("");
-            setOpen(false);
-          }}
-        >
-          {message ? (
-            <p role="status">{message}</p>
-          ) : (
-            <div className="drive-import">
-              <label>
-                Логин HR в Estimate
-                <input
-                  value={reader}
-                  autoComplete="off"
-                  onChange={(e) => setReader(e.target.value)}
-                />
-              </label>
-              <label>
-                Список папок и файлов в формате JSON
-                <textarea
-                  rows={4}
-                  spellCheck={false}
-                  value={raw}
-                  placeholder='{"ID папки": [["ID файла", "Название"]]}'
-                  onChange={(e) => setRaw(e.target.value)}
-                />
-              </label>
-              <span role="status">
-                {count
-                  ? "Папок — " +
-                    Object.keys(folders).length +
-                    ", файлов — " +
-                    count
-                  : raw
-                    ? "Проверьте формат списка"
-                    : "Обновятся только ссылки. Файлы останутся на Google Диске."}
-              </span>
-              <button
-                type="button"
-                className="roster-action roster-primary"
-                disabled={busy || !reader.trim() || !count}
-                onClick={() => void save()}
-              >
-                Сохранить список
-              </button>
-            </div>
-          )}
-        </Dialog>
-      )}
+      <ModalPresence>
+        {open && (
+          <Dialog
+            title="Обновить ссылки Google Диска"
+            busy={busy}
+            error={error}
+            close={() => {
+              setRaw("");
+              setOpen(false);
+            }}
+          >
+            {message ? (
+              <p role="status">{message}</p>
+            ) : (
+              <div className="drive-import">
+                <label>
+                  Логин HR в Estimate
+                  <input
+                    value={reader}
+                    autoComplete="off"
+                    onChange={(e) => setReader(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Список папок и файлов в формате JSON
+                  <textarea
+                    rows={4}
+                    spellCheck={false}
+                    value={raw}
+                    placeholder='{"ID папки": [["ID файла", "Название"]]}'
+                    onChange={(e) => setRaw(e.target.value)}
+                  />
+                </label>
+                <span role="status">
+                  {count
+                    ? "Папок — " +
+                      Object.keys(folders).length +
+                      ", файлов — " +
+                      count
+                    : raw
+                      ? "Проверьте формат списка"
+                      : "Обновятся только ссылки. Файлы останутся на Google Диске."}
+                </span>
+                <button
+                  type="button"
+                  className="roster-action roster-primary"
+                  disabled={busy || !reader.trim() || !count}
+                  onClick={() => void save()}
+                >
+                  Сохранить список
+                </button>
+              </div>
+            )}
+          </Dialog>
+        )}
+      </ModalPresence>
     </>
   );
 }

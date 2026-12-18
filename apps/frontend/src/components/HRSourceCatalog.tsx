@@ -1,3 +1,4 @@
+import { useDialogMotion } from "./ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -131,13 +132,14 @@ export function HRSourcePanel({
   const dismiss = useRef(close);
   dismiss.current = close;
   const id = variant + "-source-panel";
+  const motion = useDialogMotion(panel, panel);
   useEffect(() => {
     const trigger = document.querySelector<HTMLButtonElement>(
       'button[aria-controls="' + id + '"]',
     );
     const dialog = panel.current;
-    dialog?.showModal();
     const outside = (e: Event) => {
+      if (dialog?.dataset.closing) return;
       if (dialog && e.target === dialog && e instanceof MouseEvent) {
         const r = dialog.getBoundingClientRect();
         if (
@@ -157,6 +159,7 @@ export function HRSourcePanel({
       dismiss.current();
     };
     const escape = (e: KeyboardEvent) => {
+      if (dialog?.dataset.closing) return;
       if (
         e.key !== "Escape" ||
         (e.target instanceof window.Element &&
@@ -170,9 +173,7 @@ export function HRSourcePanel({
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("click", outside, true);
     document.addEventListener("keydown", escape, true);
-    panel.current?.focus({ preventScroll: true });
     return () => {
-      dialog?.close();
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("click", outside, true);
       document.removeEventListener("keydown", escape, true);
@@ -180,6 +181,7 @@ export function HRSourcePanel({
   }, [id]);
   return (
     <dialog
+      {...motion}
       ref={panel}
       id={id}
       className="hs-panel"

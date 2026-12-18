@@ -1,3 +1,4 @@
+import { ModalPresence } from "./ui";
 import { useStudio } from "../components/studioContext";
 import { useI18n } from "../lib/i18n";
 import { TaskContent, TaskHint } from "./TaskContent";
@@ -392,16 +393,18 @@ export function TaskRow({
           >
             <TaskHint task={task} />
           </button>
-          {viewing && (
-            <Dialog
-              title={task.title}
-              close={() => view(false)}
-              busy={false}
-              error=""
-            >
-              <TaskContent task={task} />
-            </Dialog>
-          )}
+          <ModalPresence>
+            {viewing && (
+              <Dialog
+                title={task.title}
+                close={() => view(false)}
+                busy={false}
+                error=""
+              >
+                <TaskContent task={task} />
+              </Dialog>
+            )}
+          </ModalPresence>
         </>
       )}
       {edit && (task.outgoing || task.category === "personal") && (
@@ -415,45 +418,47 @@ export function TaskRow({
           >
             <Trash2 size={16} />
           </button>
-          {removing && (
-            <Dialog
-              title="Удалить задачу?"
-              error=""
-              busy={busy}
-              close={() => confirm(false)}
-            >
-              <p>{task.title}</p>
-              {task.outgoing && <p>Поручение исчезнет у вас и исполнителя.</p>}
-              <div className="kb-actions">
-                <button
-                  className="ep-button"
-                  disabled={busy}
-                  onClick={() => confirm(false)}
-                >
-                  Отмена
-                </button>
-                <button
-                  className="ep-button kb-danger"
-                  disabled={busy}
-                  onClick={() => {
-                    confirm(false);
-                    void act(
-                      task.outgoing
-                        ? {
-                            action: "assignment_delete",
-                            task_id: task.id,
-                            revision: task.revision!,
-                          }
-                        : { action: "task_delete", task_id: task.id },
-                      "Задача удалена",
-                    );
-                  }}
-                >
-                  Подтвердить удаление
-                </button>
-              </div>
-            </Dialog>
-          )}
+          <ModalPresence>
+            {removing && (
+              <Dialog
+                title="Удалить задачу?"
+                error=""
+                busy={busy}
+                close={() => confirm(false)}
+              >
+                <p>{task.title}</p>
+                {task.outgoing && <p>Поручение исчезнет у вас и исполнителя.</p>}
+                <div className="kb-actions">
+                  <button
+                    className="ep-button"
+                    disabled={busy}
+                    onClick={() => confirm(false)}
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    className="ep-button kb-danger"
+                    disabled={busy}
+                    onClick={() => {
+                      confirm(false);
+                      void act(
+                        task.outgoing
+                          ? {
+                              action: "assignment_delete",
+                              task_id: task.id,
+                              revision: task.revision!,
+                            }
+                          : { action: "task_delete", task_id: task.id },
+                        "Задача удалена",
+                      );
+                    }}
+                  >
+                    Подтвердить удаление
+                  </button>
+                </div>
+              </Dialog>
+            )}
+          </ModalPresence>
         </>
       )}
     </div>

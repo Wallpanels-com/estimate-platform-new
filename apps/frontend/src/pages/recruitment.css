@@ -501,7 +501,7 @@
   background: #f1f3f5;
 }
 /* Only the panel scrolls. Contacts, controls and tabs keep their positions. */
-dialog.modal.rc-profile[open] {
+dialog.modal.rc-profile:is([open], [data-closing]) {
   display: flex;
   flex-direction: column;
   height: min(880px, calc(100dvh - 54px));
@@ -787,7 +787,7 @@ dialog.modal.rc-profile[open] {
   gap: 8px;
 }
 @media (max-height: 640px), (max-width: 720px) {
-  dialog.modal.rc-profile[open] {
+  dialog.modal.rc-profile:is([open], [data-closing]) {
     overflow: auto;
     display: block;
   }

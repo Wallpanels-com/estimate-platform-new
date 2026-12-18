@@ -709,7 +709,28 @@ try {
     }),
     p.locator(".cr-list-tools .cr-btn").click(),
   ]);
+  // Closing must not replace the heading or clear the selected record mid-fade.
+  const title = await p.locator(".cr-drawer").evaluate((popup) => {
+    window.crmExit = null;
+    popup.addEventListener("transitionrun", (event) => {
+      if (
+        event.target === popup &&
+        event.propertyName === "opacity" &&
+        popup.hasAttribute("data-ending-style")
+      ) {
+        window.crmExit = {
+          title: popup.querySelector("h2")?.textContent,
+          record: !!popup.querySelector(".cr-record"),
+        };
+      }
+    });
+    return popup.querySelector("h2").textContent;
+  });
   await close();
+  assert.deepEqual(await p.evaluate(() => window.crmExit), {
+    title,
+    record: true,
+  });
   await p.locator(".cr-ranking button").first().click();
   await p.waitForSelector(".cr-drawer .cr-record");
   const individual = new URLSearchParams(queries.at(-1));

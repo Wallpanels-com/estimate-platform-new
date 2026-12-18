@@ -12,7 +12,7 @@ import {
 import { errorMessage, post, request } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
-import { Button, ErrorNotice, Loading, Modal, useNotice } from "./ui";
+import { Button, ErrorNotice, Loading, Modal, useNotice, ModalPresence } from "./ui";
 
 type Status = {
   oauth_ready: boolean;
@@ -225,17 +225,19 @@ export default function GmailConnect({ inline = false }: { inline?: boolean }) {
       >
         <Mail size={16} /> {ru ? "Почта HR" : "HR email"}
       </button>
-      {open && (
-        <Modal
-          title={ru ? "Почта HR" : "HR email"}
-          onClose={() => setOpen(false)}
-          className="rc-google-dialog"
-        >
-          <div className="modal-body">
-            <Connect />
-          </div>
-        </Modal>
-      )}
+      <ModalPresence>
+        {open && (
+          <Modal
+            title={ru ? "Почта HR" : "HR email"}
+            onClose={() => setOpen(false)}
+            className="rc-google-dialog"
+          >
+            <div className="modal-body">
+              <Connect />
+            </div>
+          </Modal>
+        )}
+      </ModalPresence>
     </>
   );
 }

@@ -24,7 +24,7 @@ import {
   errorMessage,
   download,
 } from "../lib/api";
-import { Modal, Loading, ErrorNotice } from "./ui";
+import { Modal, Loading, ErrorNotice, ModalPresence } from "./ui";
 import StudioDate, { dateKey } from "./StudioDate";
 import Select from "./Select";
 import "./corporate.css";
@@ -695,216 +695,218 @@ export default function CorporateDocuments({
               )}
             </div>
           )}
-          {current && (
-            <Modal
-              wide
-              title={current.title}
-              className="co-modal"
-              onClose={() => {
-                if (!busy) {
-                  open(undefined);
-                  fail("");
-                  setBatch([]);
-                }
-              }}
-              dismissible={!busy}
-            >
-              <div className="corp">
-                <div className="co-review">
-                  <Viewer
-                    notices={notices}
-                    key={current.id + current.status}
-                    item={current}
-                    values={
-                      pack.some((p) => p.id === current.id) ? values : undefined
-                    }
-                    base={base}
-                    busy={busy}
-                    fail={fail}
-                    onView={() => {
-                      if (mine && current.status === "pending")
-                        void action("view");
-                    }}
-                    save={(payload) =>
-                      run(async () => {
-                        const r = await post<Item>(
-                          base + "/item/" + current.id + "/revision",
-                          payload,
-                        );
-                        open(r);
-                        choose(pack.filter((p) => p.family !== r.family));
-                        notify(word("Версия сохранена", "Revision saved"));
-                        refresh();
-                      })
-                    }
-                  >
-                    {batch.length > 1 && (
+          <ModalPresence>
+            {current && (
+              <Modal
+                wide
+                title={current.title}
+                className="co-modal"
+                onClose={() => {
+                  if (!busy) {
+                    open(undefined);
+                    fail("");
+                    setBatch([]);
+                  }
+                }}
+                dismissible={!busy}
+              >
+                <div className="corp">
+                  <div className="co-review">
+                    <Viewer
+                      notices={notices}
+                      key={current.id + current.status}
+                      item={current}
+                      values={
+                        pack.some((p) => p.id === current.id) ? values : undefined
+                      }
+                      base={base}
+                      busy={busy}
+                      fail={fail}
+                      onView={() => {
+                        if (mine && current.status === "pending")
+                          void action("view");
+                      }}
+                      save={(payload) =>
+                        run(async () => {
+                          const r = await post<Item>(
+                            base + "/item/" + current.id + "/revision",
+                            payload,
+                          );
+                          open(r);
+                          choose(pack.filter((p) => p.family !== r.family));
+                          notify(word("Версия сохранена", "Revision saved"));
+                          refresh();
+                        })
+                      }
+                    >
+                      {batch.length > 1 && (
+                        <div className="co-line">
+                          {batch.map((r, i) => (
+                            <button
+                              key={r.id}
+                              aria-pressed={r.id === current.id}
+                              title={r.title}
+                              onClick={() => open(r)}
+                            >
+                              {i + 1}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="co-line">
-                        {batch.map((r, i) => (
-                          <button
-                            key={r.id}
-                            aria-pressed={r.id === current.id}
-                            title={r.title}
-                            onClick={() => open(r)}
-                          >
-                            {i + 1}
-                          </button>
-                        ))}
+                        <b data-state={current.status}>{label(current.status)}</b>
+                        v{current.revision}
                       </div>
-                    )}
-                    <div className="co-line">
-                      <b data-state={current.status}>{label(current.status)}</b>
-                      v{current.revision}
-                    </div>
-                    {current.name && (
-                      <p>
-                        {current.name}
-                        <br />
-                        {current.email}
-                      </p>
-                    )}
-                    {current.family === "W-8BEN" && (
-                      <p>
-                        {word(
-                          "Скачайте оригинал IRS и оформите по инструкции к форме. Графическая подпись отключена.",
-                          "Download and complete the original IRS form per its instructions. Drawn signing is disabled.",
-                        )}
-                      </p>
-                    )}
-                    {!mine && !mayAssign && current.status === "draft" && (
-                      <p>
-                        {word(
-                          "PDF сохранён. В этом аккаунте доступны просмотр и скачивание.",
-                          "Saved. You can review and download the PDF in this account.",
-                        )}
-                      </p>
-                    )}
-                    {!mine && mayAssign && current.status === "draft" && (
-                      <button
-                        className="co-primary"
-                        disabled={busy}
-                        onClick={() =>
-                          assign(
-                            batch.length
-                              ? batch.map((b) => b.id)
-                              : [current.id],
-                          )
-                        }
-                      >
-                        <PenLine />
-                        {word("Назначить на подпись", "Assign for signature")} (
-                        {batch.length || 1})
-                      </button>
-                    )}
-                    {!mine &&
-                      current.status === "template" &&
-                      current.fields.some((f) => f.key === "signature") && (
+                      {current.name && (
+                        <p>
+                          {current.name}
+                          <br />
+                          {current.email}
+                        </p>
+                      )}
+                      {current.family === "W-8BEN" && (
+                        <p>
+                          {word(
+                            "Скачайте оригинал IRS и оформите по инструкции к форме. Графическая подпись отключена.",
+                            "Download and complete the original IRS form per its instructions. Drawn signing is disabled.",
+                          )}
+                        </p>
+                      )}
+                      {!mine && !mayAssign && current.status === "draft" && (
+                        <p>
+                          {word(
+                            "PDF сохранён. В этом аккаунте доступны просмотр и скачивание.",
+                            "Saved. You can review and download the PDF in this account.",
+                          )}
+                        </p>
+                      )}
+                      {!mine && mayAssign && current.status === "draft" && (
                         <button
                           className="co-primary"
-                          onClick={() => {
-                            add(current);
-                            open(undefined);
-                          }}
+                          disabled={busy}
+                          onClick={() =>
+                            assign(
+                              batch.length
+                                ? batch.map((b) => b.id)
+                                : [current.id],
+                            )
+                          }
                         >
-                          {pack.some((p) => p.id === current.id)
-                            ? word("Убрать из комплекта", "Remove from packet")
-                            : word("В комплект", "Include in packet")}
+                          <PenLine />
+                          {word("Назначить на подпись", "Assign for signature")} (
+                          {batch.length || 1})
                         </button>
                       )}
-                    {mine && pending && current.status === "viewed" && (
-                      <Signing
-                        disabled={busy}
-                        perform={action}
-                        sha={current.sha!}
-                      />
-                    )}
-                    {!mine && pending && (
-                      <button disabled={busy} onClick={() => action("remind")}>
-                        <Bell />
-                        {word("Напомнить в кабинете", "Remind in workspace")}
-                      </button>
-                    )}
-                    {!mine &&
-                      mayAssign &&
-                      current.email &&
-                      current.status !== "declined" && (
-                        <ConfirmEmail
-                          email={current.email}
+                      {!mine &&
+                        current.status === "template" &&
+                        current.fields.some((f) => f.key === "signature") && (
+                          <button
+                            className="co-primary"
+                            onClick={() => {
+                              add(current);
+                              open(undefined);
+                            }}
+                          >
+                            {pack.some((p) => p.id === current.id)
+                              ? word("Убрать из комплекта", "Remove from packet")
+                              : word("В комплект", "Include in packet")}
+                          </button>
+                        )}
+                      {mine && pending && current.status === "viewed" && (
+                        <Signing
                           disabled={busy}
-                          send={() => action("email")}
+                          perform={action}
+                          sha={current.sha!}
                         />
                       )}
-                    {!mine && current.unseen && (
-                      <button disabled={busy} onClick={() => action("ack")}>
-                        <Check />
-                        {word("Отметить прочитанным", "Mark as read")}
-                      </button>
-                    )}
-                    <div className="co-line">
-                      {[
-                        "original",
-                        ...(current.signedSha ? ["signed"] : []),
-                        ...(current.status === "template" &&
-                        current.family !== "W-8BEN"
-                          ? ["source"]
-                          : []),
-                      ].map((mode) => {
-                        const ext =
-                          mode === "source" && standard.includes(current.family)
-                            ? "docx"
-                            : "pdf";
-                        return (
-                          <button
-                            key={mode}
+                      {!mine && pending && (
+                        <button disabled={busy} onClick={() => action("remind")}>
+                          <Bell />
+                          {word("Напомнить в кабинете", "Remind in workspace")}
+                        </button>
+                      )}
+                      {!mine &&
+                        mayAssign &&
+                        current.email &&
+                        current.status !== "declined" && (
+                          <ConfirmEmail
+                            email={current.email}
                             disabled={busy}
-                            onClick={() =>
-                              run(async () => {
-                                await download(
-                                  base +
-                                    "/item/" +
-                                    current.id +
-                                    "/file/" +
-                                    mode,
-                                  current.title +
-                                    (mode === "signed" ? " Signed" : "") +
-                                    "." +
-                                    ext,
-                                );
-                              })
-                            }
-                          >
-                            <Download />
-                            {mode === "source"
-                              ? ext === "docx"
-                                ? "DOCX"
-                                : word("Исходник", "Source")
-                              : mode === "signed"
-                                ? word("Подписанный PDF", "Signed PDF")
-                                : "PDF"}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {!!current.history.length && (
-                      <details open>
-                        <summary>{word("История", "History")}</summary>
-                        {[...current.history].reverse().map((e, i) => (
-                          <p key={i}>
-                            <strong>{label(e.action)}</strong>　{e.actor}
-                            <br />
-                            {new Date(e.at).toLocaleString()} {e.reason}
-                          </p>
-                        ))}
-                      </details>
-                    )}
-                    {current.signedSha && (
-                      <small>SHA-256　{current.signedSha}</small>
-                    )}
-                  </Viewer>
+                            send={() => action("email")}
+                          />
+                        )}
+                      {!mine && current.unseen && (
+                        <button disabled={busy} onClick={() => action("ack")}>
+                          <Check />
+                          {word("Отметить прочитанным", "Mark as read")}
+                        </button>
+                      )}
+                      <div className="co-line">
+                        {[
+                          "original",
+                          ...(current.signedSha ? ["signed"] : []),
+                          ...(current.status === "template" &&
+                          current.family !== "W-8BEN"
+                            ? ["source"]
+                            : []),
+                        ].map((mode) => {
+                          const ext =
+                            mode === "source" && standard.includes(current.family)
+                              ? "docx"
+                              : "pdf";
+                          return (
+                            <button
+                              key={mode}
+                              disabled={busy}
+                              onClick={() =>
+                                run(async () => {
+                                  await download(
+                                    base +
+                                      "/item/" +
+                                      current.id +
+                                      "/file/" +
+                                      mode,
+                                    current.title +
+                                      (mode === "signed" ? " Signed" : "") +
+                                      "." +
+                                      ext,
+                                  );
+                                })
+                              }
+                            >
+                              <Download />
+                              {mode === "source"
+                                ? ext === "docx"
+                                  ? "DOCX"
+                                  : word("Исходник", "Source")
+                                : mode === "signed"
+                                  ? word("Подписанный PDF", "Signed PDF")
+                                  : "PDF"}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {!!current.history.length && (
+                        <details open>
+                          <summary>{word("История", "History")}</summary>
+                          {[...current.history].reverse().map((e, i) => (
+                            <p key={i}>
+                              <strong>{label(e.action)}</strong>　{e.actor}
+                              <br />
+                              {new Date(e.at).toLocaleString()} {e.reason}
+                            </p>
+                          ))}
+                        </details>
+                      )}
+                      {current.signedSha && (
+                        <small>SHA-256　{current.signedSha}</small>
+                      )}
+                    </Viewer>
+                  </div>
                 </div>
-              </div>
-            </Modal>
-          )}
+              </Modal>
+            )}
+          </ModalPresence>
         </section>
       )}
     </>
