@@ -309,6 +309,18 @@ def create_backup(verify=False):
         connection.close()
 
 
+def log_backup_health(previous):
+    """Emit only operational flags, never paths, account details or archive contents."""
+    rows = previous.get("backups") or []
+    row = rows[0] if rows and isinstance(rows[0], dict) else {}
+    logger = logging.getLogger("uvicorn.error")
+    healthy = row.get("complete") and row.get("download_verified") and not previous.get("last_error")
+    logger.log(logging.INFO if healthy else logging.WARNING,
+               "Backup health latest=%s complete=%s verified=%s missing=%s restore_tested=%s error=%s",
+               row.get("created_at"), row.get("complete"), row.get("download_verified"),
+               row.get("missing_attachments"), row.get("restore_tested"), bool(previous.get("last_error")))
+
+
 async def daily_backups():
     await asyncio.sleep(10)
     while True:
@@ -316,6 +328,8 @@ async def daily_backups():
             previous = status()
             if backup_due(previous, datetime.now(timezone.utc)):
                 await asyncio.to_thread(create_backup)
+                previous = status()
+            log_backup_health(previous)
         except asyncio.CancelledError:
             raise
         except Exception as error:

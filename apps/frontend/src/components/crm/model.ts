@@ -33,6 +33,7 @@ export type Item = {
 export type Report = {
   meta: {
     last: string | null;
+    deals_checked: string | null;
     location: string;
     asof: string;
     complete: boolean;
@@ -118,6 +119,8 @@ export const partial = (r: Report) =>
   !r.meta.forms ||
   !!r.meta.errors.length ||
   !!r.meta.messages ||
+  !r.meta.deals_checked ||
+  Date.now() - Date.parse(r.meta.deals_checked) > 180000 ||
   !r.meta.last ||
   Date.now() - Date.parse(r.meta.last) > 180000;
 export const labels = (s: Text): Record<string, string> => ({

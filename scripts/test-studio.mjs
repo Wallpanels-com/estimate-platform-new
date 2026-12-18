@@ -126,6 +126,7 @@ try {
         stale: false,
       },
     });
+    let feedChanged = false;
     let pilot = false,
       owner = true,
       seen = false;
@@ -341,7 +342,13 @@ try {
           page: 1,
           limit: 50,
         });
-      if (path.endsWith("/feed")) return respond({ cursor: "", feeds: {} });
+      if (path.endsWith("/feed"))
+        return respond({
+          cursor: feedChanged ? "b" : "a",
+          revision: feedChanged ? "2" : "1",
+          enabled: width === 1440 && !feedChanged,
+          feeds: {},
+        });
       if (path.endsWith("/recruitment/google"))
         return respond({
           oauth_ready: true,
@@ -489,6 +496,21 @@ try {
     await go();
     await el(".studio-reply").waitFor();
     assert.equal(await el(".studio-reply").innerText(), "1");
+    if (width === 1440) {
+      // A manual update on another account must refresh the visible board
+      // without waiting for the 20 / 30 second periodic refetches.
+      await page.waitForResponse((response) =>
+        response.url().includes("/hr/recruitment/feed?after=a"),
+      );
+      const reload = ["/hr/vacancies", "/hr/vacancies/v0/candidates"].map(
+        (path) =>
+          page.waitForResponse(
+            (response) => new URL(response.url()).pathname === "/api/v1" + path,
+          ),
+      );
+      feedChanged = true;
+      await Promise.all(reload);
+    }
     const capture = async (name) => {
       await page.waitForFunction(() => document.fonts.status === "loaded");
       assert.equal(
@@ -564,7 +586,29 @@ try {
       1,
       JSON.stringify(countGrid),
     );
-    await el(".studio-choice-search").fill("Architect");
+    const jobSearch = el(".studio-choice-search");
+    const vacanciesList = page.locator(".rc-vacancies [role=listbox]");
+    await jobSearch.fill("No such vacancy");
+    await key("Enter");
+    assert.ok(await jobSearch.evaluate((e) => document.activeElement === e));
+    assert.equal(await jobSearch.getAttribute("aria-activedescendant"), null);
+    await jobSearch.fill("");
+    await key("Tab");
+    assert.ok(
+      await vacanciesList.evaluate((e) => document.activeElement === e),
+    );
+    await key("End");
+    assert.equal(
+      await vacanciesList
+        .locator('[role="option"]')
+        .last()
+        .getAttribute("data-active"),
+      "true",
+    );
+    assert.ok(await vacanciesList.evaluate((list) => list.scrollTop > 0));
+    await key("Shift+Tab");
+    assert.ok(await jobSearch.evaluate((e) => document.activeElement === e));
+    await jobSearch.fill("Architect");
     assert.equal(
       await page.locator(".choice-menu:popover-open [role=option]").count(),
       1,
@@ -730,7 +774,9 @@ try {
       .getByRole("button", { name: "Подключить Google Sheets" })
       .waitFor();
     for (const path of ["video-interviews", "reports"]) {
-      await page.locator(`.design-tabs a[href="/hr-preview/${path}"]`).waitFor();
+      await page
+        .locator(`.design-tabs a[href="/hr-preview/${path}"]`)
+        .waitFor();
     }
     await capture("roster");
     registerState = {

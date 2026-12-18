@@ -355,6 +355,22 @@ export function ChoiceMenu({
           <div
             id={c.id + "-items"}
             role="listbox"
+            tabIndex={items.length ? 0 : undefined}
+            aria-activedescendant={
+              items[c.active] ? c.id + "-" + c.active : undefined
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Tab" && (event.shiftKey || multiple)) return;
+              if (multiple && (event.key === "Enter" || event.key === " ")) {
+                event.preventDefault();
+                const item = items[c.active];
+                if (item && !item.disabled) multiple.toggle(item.value);
+                return;
+              }
+              c.onKeyDown(event);
+              if (event.key === "Escape" || event.key === "Tab")
+                c.trigger.current?.focus();
+            }}
             aria-label={label}
             aria-labelledby={labelId}
             aria-multiselectable={multiple ? true : undefined}
@@ -410,14 +426,15 @@ export default function Select({
   const { language } = useI18n();
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
-  const shown =
-    searchable && query.trim()
+  const filtered = (value: string) =>
+    searchable && value.trim()
       ? items.filter((item) =>
           item.label
             .toLocaleLowerCase()
-            .includes(query.trim().toLocaleLowerCase()),
+            .includes(value.trim().toLocaleLowerCase()),
         )
       : items;
+  const shown = filtered(query);
   const c = useChoices(
     shown,
     selected,
@@ -463,7 +480,7 @@ export default function Select({
         aria-required={props.required || undefined}
         aria-invalid={props["aria-invalid"]}
         aria-activedescendant={
-          c.open && c.active >= 0 ? `${c.id}-${c.active}` : undefined
+          c.open && shown[c.active] ? `${c.id}-${c.active}` : undefined
         }
         onKeyDown={(event) => c.onKeyDown(event)}
         onClick={() => (c.open ? c.close() : c.show())}
@@ -521,14 +538,25 @@ export default function Select({
               value={query}
               aria-controls={c.id + "-items"}
               aria-activedescendant={
-                c.active >= 0 ? c.id + "-" + c.active : undefined
+                shown[c.active] ? c.id + "-" + c.active : undefined
               }
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => {
                 setQuery(e.target.value);
-                c.setActive(0);
+                c.setActive(
+                  filtered(e.target.value).findIndex((item) => !item.disabled),
+                );
               }}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Tab" && !e.shiftKey && shown.length) return;
+                if (
+                  e.key === "Enter" &&
+                  (!shown[c.active] || shown[c.active].disabled)
+                ) {
+                  e.preventDefault();
+                  return;
+                }
                 if (e.key === "Escape" || e.key === "Tab") {
                   c.close();
                   c.trigger.current?.focus();

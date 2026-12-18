@@ -211,6 +211,23 @@ try {
         1,
       );
       await shot("vacancies");
+      await page.keyboard.press("Tab");
+      const list = menu.getByRole("listbox");
+      assert.ok(await list.evaluate((el) => document.activeElement === el));
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Space");
+      assert.equal(await options.first().getAttribute("aria-selected"), "true");
+      await page.keyboard.press("Enter");
+      assert.equal(
+        await options.first().getAttribute("aria-selected"),
+        "false",
+      );
+      await page.keyboard.press("Escape");
+      assert.ok(
+        await trigger.nth(i).evaluate((el) => document.activeElement === el),
+      );
+      await trigger.nth(i).press("ArrowDown");
+      await menu.waitFor();
     }
     if (i === 1) assert.equal(await menu.locator("img").count(), 3);
     if (i === 2)

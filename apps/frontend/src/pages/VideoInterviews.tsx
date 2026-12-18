@@ -1,3 +1,4 @@
+import PracticeInterview from "../components/PracticeInterview";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -188,6 +189,7 @@ export default function VideoInterviews() {
               {ru ? "Прохождение" : "Sessions"}
             </button>
           </div>
+          {mode === "sessions" && <PracticeInterview />}
           {mode === "sessions" && (
             <label className="iv-consent">
               <input
@@ -819,13 +821,14 @@ function Editor({
       value.prompts.findIndex((p) => !!focusClip && p.clip === focusClip),
     ),
   );
-  const t = (a: string, b: string) => (ru ? a : b);
+  const bilingual = (russian: string, english: string) =>
+    ru ? russian : english;
   const welcome = prompts[0].kind === "welcome";
   const questionCount = prompts.length - Number(welcome);
   const label = (i: number) =>
     prompts[i].kind === "welcome"
-      ? t("Приветствие", "Welcome")
-      : t("Блок ", "Block ") + (i + 1);
+      ? bilingual("Приветствие", "Welcome")
+      : bilingual("Блок ", "Block ") + (i + 1);
   const blank = prompts.findIndex(
     (p) =>
       !p.text.trim() &&
@@ -840,12 +843,21 @@ function Editor({
     go(to);
     mark(true);
   }
+  const addingBlock = useRef(false);
   function add() {
+    addingBlock.current = true;
     update([...prompts, { text: "", seconds: 0, key: crypto.randomUUID() }]);
     go(prompts.length);
     mark(true);
   }
   useLayoutEffect(() => {
+    if (addingBlock.current) {
+      addingBlock.current = false;
+      formRef.current
+        ?.querySelector<HTMLElement>(".iv-prompt > .iv-actions")
+        ?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      return;
+    }
     formRef.current
       ?.querySelector<HTMLElement>(".iv-outline [aria-current]")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -881,7 +893,7 @@ function Editor({
     if (busy || locked) return;
     if (!questionCount) {
       fail(
-        t(
+        bilingual(
           "Добавьте блок с вопросом для кандидата.",
           "Add a question for the candidate.",
         ),
@@ -891,7 +903,7 @@ function Editor({
     if (blank !== -1) {
       go(blank);
       fail(
-        t(
+        bilingual(
           "Добавьте видео или текст в блок.",
           "Add a video or text to the block.",
         ),
@@ -936,8 +948,10 @@ function Editor({
         <fieldset disabled={busy}>
           <div className="iv-fields iv-basics">
             <label className="iv-optional">
-              {t("Название", "Title")}{" "}
-              <span className="iv-hint">{t("Необязательно", "Optional")}</span>
+              {bilingual("Название", "Title")}{" "}
+              <span className="iv-hint">
+                {bilingual("Необязательно", "Optional")}
+              </span>
               <input
                 value={item.title}
                 maxLength={120}
@@ -1033,7 +1047,7 @@ function Editor({
           <div className="iv-workbench">
             <nav
               className="iv-outline"
-              aria-label={t("Блоки интервью", "Interview blocks")}
+              aria-label={bilingual("Блоки интервью", "Interview blocks")}
             >
               {prompts.map((p, i) => {
                 const Icon = p.kind === "welcome" ? Hand : MessageCircle;
@@ -1065,7 +1079,7 @@ function Editor({
                   disabled={locked}
                 >
                   <Plus size={16} />
-                  {t("Добавить блок", "Add block")}
+                  {bilingual("Добавить блок", "Add block")}
                 </button>
               )}
             </nav>
@@ -1074,7 +1088,7 @@ function Editor({
                 <div className="iv-prompt" key={key}>
                   <div className="iv-line">
                     <strong>
-                      {t("Блок ", "Block ")}
+                      {bilingual("Блок ", "Block ")}
                       {i + 1}
                     </strong>
                     {i === 0 && (
@@ -1091,8 +1105,8 @@ function Editor({
                             }}
                           >
                             {v === "welcome"
-                              ? t("Приветствие", "Welcome")
-                              : t("Вопрос", "Question")}
+                              ? bilingual("Приветствие", "Welcome")
+                              : bilingual("Вопрос", "Question")}
                           </button>
                         ))}
                       </div>
@@ -1101,7 +1115,7 @@ function Editor({
                       <div className="iv-shift">
                         <Button
                           variant="ghost"
-                          aria-label={t("Выше", "Move up")}
+                          aria-label={bilingual("Выше", "Move up")}
                           disabled={locked || i <= Number(welcome)}
                           onClick={() => move(i - 1)}
                         >
@@ -1109,7 +1123,7 @@ function Editor({
                         </Button>
                         <Button
                           variant="ghost"
-                          aria-label={t("Ниже", "Move down")}
+                          aria-label={bilingual("Ниже", "Move down")}
                           disabled={
                             locked ||
                             i === prompts.length - 1 ||
@@ -1124,7 +1138,7 @@ function Editor({
                     {prompts.length > 1 && (
                       <Button
                         variant="ghost"
-                        aria-label={t("Удалить блок", "Remove block")}
+                        aria-label={bilingual("Удалить блок", "Remove block")}
                         disabled={locked}
                         onClick={() => {
                           if (clip) {
@@ -1149,27 +1163,29 @@ function Editor({
                   </div>
                   {kind === "welcome" && (
                     <p className="iv-muted">
-                      {t(
+                      {bilingual(
                         "Кандидат увидит приветствие до вопросов. Отвечать на него не нужно.",
                         "Shown before the questions. No answer required.",
                       )}
                     </p>
                   )}
                   <input
-                    aria-label={t("Название блока", "Block title")}
-                    placeholder={t("Название блока", "Block title")}
+                    aria-label={bilingual("Название блока", "Block title")}
+                    placeholder={bilingual("Название блока", "Block title")}
                     maxLength={120}
                     value={name || ""}
                     onChange={(e) => change(key, { name: e.target.value })}
                   />
                   <textarea
-                    aria-label={t("Текст блока ", "Block text ") + (i + 1)}
+                    aria-label={
+                      bilingual("Текст блока ", "Block text ") + (i + 1)
+                    }
                     maxLength={5000}
                     rows={3}
                     placeholder={
                       kind === "welcome"
-                        ? t("Текст приветствия", "Welcome message")
-                        : t(
+                        ? bilingual("Текст приветствия", "Welcome message")
+                        : bilingual(
                             "Вопрос или описание ситуации",
                             "Question or scenario",
                           )
@@ -1335,7 +1351,7 @@ function Editor({
                           if (
                             !text.trim() ||
                             window.confirm(
-                              t(
+                              bilingual(
                                 "Заменить текст блока расшифровкой?",
                                 "Replace block text with this transcript?",
                               ),
@@ -1356,11 +1372,16 @@ function Editor({
       <footer className="modal-footer">
         <span className="iv-footnote">
           {correcting ? (
-            t("Сохраните текст расшифровки", "Save the transcript first")
+            bilingual(
+              "Сохраните текст расшифровки",
+              "Save the transcript first",
+            )
           ) : (
             <>
-              {item.draft ? t("Видео в записях · ", "Video saved · ") : ""}
-              {t("Вопросов", "Questions")} · {questionCount}
+              {item.draft
+                ? bilingual("Видео в записях · ", "Video saved · ")
+                : ""}
+              {bilingual("Вопросов", "Questions")} · {questionCount}
             </>
           )}
         </span>

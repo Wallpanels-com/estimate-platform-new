@@ -7,7 +7,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_corporate import ReleaseCase
-from app.models.hr import Candidate, Vacancy
+from app.models.hr import PRACTICE_VACANCY, Candidate, Vacancy
 from app.models.user import User
 from app.models.governance import AuditEvent
 from app.models.recruitment import Outgoing, Incoming
@@ -42,6 +42,21 @@ class HRReportTests(ReleaseCase):
             "Interior Architect", "PM 2026", "A legacy vacancy", "Muted", "Archive"])
         self.assertTrue(jobs[-2]["muted"])
         self.assertTrue(all(j["count"] == 0 for j in jobs))
+
+    async def test_practice_is_excluded_from_hiring_metrics(self):
+        await self.seed()
+        before = await self.report()
+        async with self.sessions.begin() as db:
+            db.add(Vacancy(id=PRACTICE_VACANCY, name="Practice", archived=True))
+            await db.flush()
+            db.add(Candidate(
+                vacancy_id=PRACTICE_VACANCY, name="Practice", hidden=True,
+                source="interview-practice", fingerprint=uuid4().hex,
+                created_at=utc("2025-03-30T12:00:00"),
+            ))
+        after = await self.report()
+        for field in ("totals", "daily", "jobs", "channels"):
+            self.assertEqual(after[field], before[field], field)
 
     async def test_release_scope_and_ranges(self):
         await self.call("hr/reports", params=self.period, account=self.other)

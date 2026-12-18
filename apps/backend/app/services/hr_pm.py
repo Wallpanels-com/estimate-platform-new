@@ -83,8 +83,11 @@ async def append_pm(db, items):
     if not job:
         db.add(Vacancy(id=JOB,name='ПМ · 2026'))
         await db.flush()
-    await complete_placeholders(db, items)
+    completed = await complete_placeholders(db, items)
     items = await additions(db,items)
+    if items or completed:
+        from app.services.recruitment import notify_after_commit
+        notify_after_commit(db)
     if not items:
         return 0
     await ensure_statuses(db)
@@ -100,7 +103,6 @@ async def append_pm(db, items):
 
 async def watch_pm():
     from app.api.v1.hr_preview import snapshot_path
-    from app.services.recruitment import notify_boards
     path = Path(snapshot_path()).with_name('raw.json')
     last = None
     while True:
@@ -112,7 +114,6 @@ async def watch_pm():
                     added = await append_pm(db,rows)
                 if added:
                     logging.getLogger('uvicorn.error').info('PM 2026: %d rows, %d imported',len(rows),added)
-                    notify_boards()
                 last = modified
         except Exception as exc:
             logging.getLogger('uvicorn.error').warning('PM snapshot unavailable: %s',type(exc).__name__)
@@ -197,9 +198,18 @@ def compare(items,records):
 
 
 async def additions(db,items,*,preview=False):
+    from app.services.hr_import import row_keys
+    on_sheet = Candidate.source.startswith(URL + '&range=')
     records=await db.execute(select(Candidate.fingerprint,Candidate.name,Candidate.answers,Candidate.source)
-        .where(Candidate.vacancy_id==JOB,Candidate.source.startswith(URL+'&range=')))
+        .where(Candidate.vacancy_id==JOB,on_sheet))
     fresh,changed=compare(items,records)
+    if fresh:
+        # Outside the PM tab, compare against applications added manually
+        # or via Excel. Keep distinct historical rows within the tab intact.
+        others = await db.execute(select(Candidate.email, Candidate.phone, Candidate.telegram_username)
+                                   .where(Candidate.vacancy_id == JOB, ~on_sheet))
+        known = {key for contact in others.mappings() for key in row_keys(contact)}
+        fresh = [row for row in fresh if not known.intersection(row_keys(row))]
     return (fresh,changed) if preview else fresh
 
 async def complete_placeholders(db,items):
@@ -212,6 +222,7 @@ async def complete_placeholders(db,items):
         Candidate.phone=='', Candidate.email=='', Candidate.telegram_username.is_(None)
     ).with_for_update())
     by_url={item['source']:item for item in items}
+    completed = 0
     for c in existing:
         incoming=by_url.get(c.source)
         if (not incoming or not incoming.get('created_at') or incoming['name']!=c.name
@@ -224,4 +235,6 @@ async def complete_placeholders(db,items):
         c.created_at=incoming['created_at']
         c.notes=incoming['notes']
         c.version+=1
+        completed += 1
     await db.flush()
+    return completed

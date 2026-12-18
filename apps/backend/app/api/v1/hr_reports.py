@@ -14,7 +14,7 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.governance import AuditEvent
 from app.services.hr_statuses import DEFAULT_STATUSES, status_rows
-from app.models.hr import ReportCards, Vacancy, Candidate, HiddenVacancy, vacancy_order
+from app.models.hr import PRACTICE_VACANCY, ReportCards, Vacancy, Candidate, HiddenVacancy, vacancy_order
 from app.models.recruitment import Incoming, Outgoing
 from app.models.interview import Interview
 
@@ -187,7 +187,7 @@ async def reports(
     touched = select(ev.c.cid.cast(String)).union(
         select(history.c.ref).where(history.c.at >= lo, history.c.at < hi, history.c.action == "update")
     )
-    candidates = select(Candidate.id, Candidate.vacancy_id, Candidate.channel, Candidate.status).where(ref.in_(touched))
+    candidates = select(Candidate.id, Candidate.vacancy_id, Candidate.channel, Candidate.status).where(Candidate.vacancy_id != PRACTICE_VACANCY, ref.in_(touched))
     if vacancy:
         candidates = candidates.where(Candidate.vacancy_id.in_(vacancy))
     if channel:
@@ -212,6 +212,7 @@ async def reports(
     jobs = await db.execute(
         select(Vacancy.id, Vacancy.name, counts.c.total, Vacancy.archived, muted.label("muted"))
         .outerjoin(counts, counts.c.vacancy_id == Vacancy.id)
+        .where(Vacancy.id != PRACTICE_VACANCY)
         .order_by(Vacancy.archived, muted, *vacancy_order())
     )
     result["jobs"] = [
@@ -220,7 +221,7 @@ async def reports(
     ]
     result["channels"] = list(
         await db.scalars(
-            select(Candidate.channel).distinct().order_by(Candidate.channel)
+            select(Candidate.channel).where(Candidate.vacancy_id != PRACTICE_VACANCY).distinct().order_by(Candidate.channel)
         )
     )
     return result

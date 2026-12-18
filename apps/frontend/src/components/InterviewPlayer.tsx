@@ -194,6 +194,7 @@ export function Recording({
 
 export const libraryPath = "/hr/video-interviews";
 export type VideoPrompt = {
+  practice?: boolean;
   kind?: "question" | "welcome";
   name?: string;
   text: string;
@@ -254,7 +255,7 @@ export function LibraryPreview({
 }) {
   const ru = useI18n().language === "ru";
   const [selected, show] = useState(
-    autoOpen ? value.prompts.findIndex((p) => !!p.clip) : -1,
+    autoOpen ? value.prompts.findIndex((p) => !!p.clip || !!p.practice) : -1,
   );
   return (
     <div className="iv-preview">
@@ -263,7 +264,7 @@ export function LibraryPreview({
       {value.instructions && (
         <p className="iv-instructions">{value.instructions}</p>
       )}
-      {value.prompts.map(({ text, clip, seconds, kind, name }, i) => (
+      {value.prompts.map(({ text, clip, seconds, kind, name, practice }, i) => (
         <div key={i} className="iv-prompt">
           <div className="iv-line">
             <span className="iv-number">{i + 1}</span>
@@ -274,7 +275,7 @@ export function LibraryPreview({
                 ? text && <small className="iv-script">{text}</small>
                 : text || (ru ? "Видеовопрос" : "Video question")}
             </strong>
-            {clip && (
+            {(clip || practice) && (
               <Button
                 aria-expanded={selected === i}
                 onClick={() => show(selected === i ? -1 : i)}
@@ -288,11 +289,15 @@ export function LibraryPreview({
               </Button>
             )}
           </div>
-          {clip && selected === i && (
+          {(clip || practice) && selected === i && (
             <Recording
-              path={libraryPath + "/questions/" + clip}
+              path={
+                practice
+                  ? libraryPath + "/practice/question"
+                  : libraryPath + "/questions/" + clip
+              }
               key={clip}
-              clip={clip}
+              clip={clip ?? undefined}
             />
           )}
         </div>
@@ -378,7 +383,8 @@ function Analysis({
         : at,
     -1,
   );
-  const t = (a: string, b: string) => (ru ? a : b);
+  const bilingual = (russian: string, english: string) =>
+    ru ? russian : english;
   const list = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useEffect(() => {
@@ -395,33 +401,33 @@ function Analysis({
   if (!data)
     return query.isError ? (
       <ErrorNotice retry={() => void query.refetch()}>
-        {t("Не удалось получить разбор", "Could not load analysis")}
+        {bilingual("Не удалось получить разбор", "Could not load analysis")}
       </ErrorNotice>
     ) : (
       <Loading />
     );
   const reasons: Record<string, string> = {
-    no_audio: t(
+    no_audio: bilingual(
       "В записи нет звука. Проверьте микрофон и перезапишите видео.",
       "No audio. Check the microphone and record again.",
     ),
-    no_speech: t(
+    no_speech: bilingual(
       "Речь не распознана. Проверьте запись и громкость микрофона.",
       "No speech detected. Check the recording and microphone volume.",
     ),
-    network: t(
+    network: bilingual(
       "Не удалось связаться с сервисом распознавания.",
       "The speech service did not respond.",
     ),
-    rate_limit: t(
+    rate_limit: bilingual(
       "Достигнут лимит сервиса. Повторите позже.",
       "Service rate limit reached. Try again later.",
     ),
-    disabled: t(
+    disabled: bilingual(
       "Распознавание отключено администратором.",
       "Transcription is disabled.",
     ),
-    summary: t(
+    summary: bilingual(
       "Текст готов. Разбор не удалось завершить.",
       "Transcript ready. Summary could not be completed.",
     ),
@@ -452,7 +458,7 @@ function Analysis({
           onClick={() => select(false)}
         >
           <FileText size={16} />
-          {t("Расшифровка", "Transcript")}
+          {bilingual("Расшифровка", "Transcript")}
         </button>
         <button
           type="button"
@@ -461,7 +467,7 @@ function Analysis({
           onClick={() => select(true)}
         >
           <ListChecks size={17} />
-          {t("Разбор", "Summary")}
+          {bilingual("Разбор", "Summary")}
         </button>
       </div>
       {!summary &&
@@ -475,7 +481,7 @@ function Analysis({
                   {duration(segments[i].start)}
                 </button>
                 <textarea
-                  aria-label={t("Фраза ", "Phrase ") + (i + 1)}
+                  aria-label={bilingual("Фраза ", "Phrase ") + (i + 1)}
                   value={line}
                   rows={2}
                   maxLength={1000}
@@ -498,10 +504,10 @@ function Analysis({
                 disabled={correction.lines.some((v) => !v.trim())}
                 onClick={() => void apply()}
               >
-                {t("Сохранить текст", "Save transcript")}
+                {bilingual("Сохранить текст", "Save transcript")}
               </Button>
               <Button disabled={busy} onClick={() => edit(undefined)}>
-                {t("Отмена", "Cancel")}
+                {bilingual("Отмена", "Cancel")}
               </Button>
             </div>
             {problem && <p role="alert">{problem}</p>}
@@ -518,13 +524,13 @@ function Analysis({
               }}
             >
               <Pencil size={14} />
-              {t("Исправить текст", "Edit transcript")}
+              {bilingual("Исправить текст", "Edit transcript")}
             </Button>
             <Button
               disabled={segments.map((v) => v.text).join(" ").length > 5000}
               onClick={() => useText(segments.map((v) => v.text).join(" "))}
             >
-              {t("Вставить в блок", "Use in block")}
+              {bilingual("Вставить в блок", "Use in block")}
             </Button>
           </div>
         ))}
@@ -571,17 +577,17 @@ function Analysis({
           <AudioLines size={22} />
           {data.state === "queued" && data.reason
             ? data.reason === "rate_limit"
-              ? t(
+              ? bilingual(
                   "Сервис временно ограничил запросы. Повторим автоматически.",
                   "Service rate limit reached. Retrying automatically.",
                 )
-              : t(
+              : bilingual(
                   "Сервис временно недоступен. Повторим автоматически.",
                   "Service unavailable. Retrying automatically.",
                 )
             : segments.length
-              ? t("Готовим разбор…", "Preparing summary…")
-              : t("Распознаём речь…", "Transcribing audio…")}
+              ? bilingual("Готовим разбор…", "Preparing summary…")
+              : bilingual("Распознаём речь…", "Transcribing audio…")}
         </p>
       )}
       {data.state === "disabled" && <p role="status">{reasons.disabled}</p>}
@@ -589,7 +595,7 @@ function Analysis({
         (summary ? !!data.summary && !points.length : !segments.length) && (
           <p>
             {summary
-              ? t(
+              ? bilingual(
                   "Недостаточно информации для разбора.",
                   "Not enough information to summarize.",
                 )
@@ -600,14 +606,14 @@ function Analysis({
         <div className="iv-retry">
           <p>
             {data.state === "draft"
-              ? t(
+              ? bilingual(
                   "Для расшифровки аудио будет передано в Groq.",
                   "Audio will be sent to Groq for transcription.",
                 )
               : reasons[data.reason || ""] ||
                 (segments.length
                   ? reasons.summary
-                  : t(
+                  : bilingual(
                       "Запись сохранена. Распознавание недоступно.",
                       "Video saved. Transcription unavailable.",
                     ))}
@@ -615,14 +621,14 @@ function Analysis({
           <Button busy={busy} onClick={() => void run()}>
             <RefreshCw size={15} />
             {data.state === "draft"
-              ? t("Расшифровать", "Transcribe")
+              ? bilingual("Расшифровать", "Transcribe")
               : segments.length
-                ? t("Получить разбор", "Get summary")
-                : t("Повторить", "Retry")}
+                ? bilingual("Получить разбор", "Get summary")
+                : bilingual("Повторить", "Retry")}
           </Button>
           {failed && (
             <ErrorNotice>
-              {t(
+              {bilingual(
                 "Не удалось начать обработку. Повторите позже.",
                 "Could not start processing. Try again later.",
               )}

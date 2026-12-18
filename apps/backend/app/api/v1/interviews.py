@@ -1,6 +1,7 @@
 """Asynchronous interviews. Public clients use scoped links, never a staff session."""
 
 import asyncio
+import base64
 import hmac
 import json
 from datetime import UTC, datetime, timedelta
@@ -14,12 +15,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.hr import Candidate, Vacancy
+from app.models.hr import PRACTICE_VACANCY, Candidate, Vacancy
 from app.models.interview import Interview, VideoClip, VideoTemplate
 from app.services import interview_library
 from app.services import interview_media as media
@@ -45,7 +47,7 @@ class Change(BaseModel):
     revision: int = Field(ge=0)
 
 
-def token(row: Interview, role: str) -> str | None:
+def token(row: Interview, role: str, *, legacy=False) -> str | None:
     """The nonce stays server-side. Re-issue invalidates only the selected role."""
     expiry = getattr(row, role + "_until")
     nonce = getattr(row, role + "_nonce")
@@ -55,8 +57,12 @@ def token(row: Interview, role: str) -> str | None:
     message = f"interview:{prefix}:{nonce.hex}:{int(expiry.timestamp())}"
     signature = hmac.new(
         settings.SECRET_KEY.encode(), message.encode(), sha256
-    ).hexdigest()
-    return f"{prefix}.{signature}"
+    ).digest()
+    if legacy:
+        return f"{prefix}.{signature.hex()}"
+    # 16 bytes for indexed lookup plus a 128-bit role/expiry-bound tag.
+    raw = row.candidate_id.bytes + signature[:16]
+    return role[0] + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
 async def authorized(db: AsyncSession, request: Request, *, required=None, lock=False):
@@ -64,15 +70,23 @@ async def authorized(db: AsyncSession, request: Request, *, required=None, lock=
     # out of server access logs, query strings, referrers and validation errors.
     supplied = request.headers.get("X-Interview", "")
     error = HTTPException(404, "This link is invalid or has expired.", headers=PRIVATE)
+    legacy = "." in supplied
     try:
-        role, raw_id, _ = supplied.split(".")
-        ident = UUID(hex=raw_id)
+        if legacy:
+            role, raw_id, _ = supplied.split(".")
+            ident = UUID(hex=raw_id)
+        elif len(supplied) == 44 and supplied[0] in "iv":
+            role = "invite" if supplied[0] == "i" else "viewer"
+            raw = base64.b64decode(supplied[1:] + "=", altchars=b"-_", validate=True)
+            ident = UUID(bytes=raw[:16])
+        else:
+            raise error
     except ValueError:
         raise error from None
     if role not in ("invite", "viewer") or (required and role != required):
         raise error
     row = await db.get(Interview, ident, with_for_update=lock, populate_existing=True)
-    expected = token(row, role) if row else None
+    expected = token(row, role, legacy=legacy) if row else None
     if (
         not expected
         or not supplied.isascii()
@@ -237,7 +251,7 @@ async def public_status(db, row, role):
             description=row.invitation["description"],
             instructions=row.invitation["instructions"],
             preview=row.invitation["preview"],
-            videos=[bool(p.get("clip")) for p in prompts],
+            videos=[bool(p.get("clip") or p.get("practice")) for p in prompts],
         )
     if role == "viewer":
         result["name"] = candidate.name
@@ -471,6 +485,53 @@ def template_info(t):
         "vacancy_id": t.vacancy_id,
         "created_at": t.created_at,
     }
+
+
+PRACTICE_VIDEO = Path(__file__).resolve().parents[2] / "data" / "Interview.mp4"
+
+
+@router.get(LIB + "/practice/question")
+async def practice_preview(user=Depends(require_interview_pilot)):
+    return FileResponse(PRACTICE_VIDEO, media_type="video/mp4", headers=PRIVATE)
+
+
+@router.post(LIB + "/practice")
+async def practice(response: Response, db: AsyncSession = Depends(get_db),
+                   user=Depends(require_interview_pilot)):
+    """Issue a real candidate link without using a person's application or sending mail."""
+    response.headers.update(PRIVATE)
+    if not PRACTICE_VIDEO.is_file():
+        raise HTTPException(503, "Practice video unavailable.")
+    await db.execute(insert(Vacancy).values(
+        id=PRACTICE_VACANCY, name="Пробное интервью", archived=True
+    ).on_conflict_do_nothing(index_elements=[Vacancy.id]))
+    # Serialize repeat clicks. A completed attempt is never overwritten.
+    await db.get(Vacancy, PRACTICE_VACANCY, with_for_update=True)
+    owner = str(user.id)
+    current = await db.scalar(
+        select(Interview).join(Candidate, Candidate.id == Interview.candidate_id)
+        .where(Candidate.vacancy_id == PRACTICE_VACANCY, Candidate.updated_by == owner,
+               Interview.completed_at.is_(None), Interview.invite_until > media.now())
+        .order_by(Interview.invited_at.desc()).limit(1).with_for_update(of=Interview)
+    )
+    if not current:
+        person = Candidate(vacancy_id=PRACTICE_VACANCY, hidden=True,
+                           name=(user.name or "HR")[:240], updated_by=owner,
+                           fingerprint=uuid4().hex, source="interview-practice")
+        db.add(person)
+        await db.flush()
+        question = "Расскажите о проекте, которым вы гордитесь. Что сделали лично вы и как оценили результат?"
+        now = media.now()
+        current = Interview(
+            candidate_id=person.id, questions=[question], answers=[], revision=1,
+            invited_at=now, invite_nonce=uuid4(), invite_until=now + timedelta(days=7),
+            invitation=dict(title="Ваш проект", description="Пробная запись. Ответ увидит команда подбора.",
+                            instructions="", preview=True,
+                            prompts=[dict(name="Личный вклад", text=question, seconds=20, practice=True)]),
+        )
+        db.add(current)
+        await db.flush()
+    return {"invite": token(current, "invite"), "until": current.invite_until}
 
 
 @router.get(LIB + "/badge")
@@ -821,6 +882,8 @@ async def question(index: int, request: Request, db: AsyncSession = Depends(get_
             raise HTTPException(404, "Welcome unavailable.")
         return await question_file(db, UUID(welcome["clip"]))
     prompts = answer_prompts(row.invitation)
+    if index == 0 and prompts and prompts[0].get("practice"):
+        return FileResponse(PRACTICE_VIDEO, media_type="video/mp4", headers=PRIVATE)
     if not 0 <= index < len(prompts) or not prompts[index].get("clip"):
         raise HTTPException(404, "Question video unavailable.")
     return await question_file(db, UUID(prompts[index]["clip"]))

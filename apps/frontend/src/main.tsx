@@ -11,7 +11,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { ApiError } from "./lib/api";
-import { Loading, NoticeProvider } from "./components/ui";
+import { Loading, ErrorNotice, NoticeProvider } from "./components/ui";
 import PortalEmbed from "./components/PortalEmbed";
 import Shell from "./components/Shell";
 import ButtonHints from "./components/ButtonHints";
@@ -30,7 +30,7 @@ import Estimates from "./pages/Estimates";
 import { shareImport, watchPageIntent } from "./lib/pageIntent";
 import "./styles.css";
 import "./workspace-preview.css";
-import { LanguageProvider } from "./lib/i18n";
+import { LanguageProvider, useI18n } from "./lib/i18n";
 const code = {
   Onboarding: shareImport(() => import("./pages/Onboarding")),
   Builder: shareImport(() => import("./pages/Builder")),
@@ -84,6 +84,7 @@ function ScrollToTop() {
 }
 const StudioSurface = lazy(() => import("./components/StudioSurface"));
 function Protected() {
+  const ru = useI18n().language === "ru";
   const { token, loading, user } = useAuth();
   useEffect(() => {
     if (!token || loading || !user?.is_active) return;
@@ -95,7 +96,13 @@ function Protected() {
     <Navigate to="/login" replace />
   ) : loading ? (
     <Loading />
-  ) : user?.is_active && user.studio_enabled === true ? (
+  ) : !user ? (
+    <ErrorNotice retry={() => window.location.reload()}>
+      {ru
+        ? "Не удалось проверить доступ. Попробуйте снова."
+        : "Could not check your access. Please try again."}
+    </ErrorNotice>
+  ) : user.is_active && user.studio_enabled === true ? (
     <StudioSurface key={user.id} />
   ) : (
     <Outlet />
@@ -134,8 +141,11 @@ function App() {
               path="hr-preview/documents/library"
               element={
                 <PageGate page="hr_preview_documents">
-                  {(user?.owner_preview || user?.hr_preview_pilot) ? (
-                    <Navigate to="/hr-preview/documents?view=corporate" replace />
+                  {user?.owner_preview || user?.hr_preview_pilot ? (
+                    <Navigate
+                      to="/hr-preview/documents?view=corporate"
+                      replace
+                    />
                   ) : (
                     <Navigate to="/" replace />
                   )}
@@ -146,7 +156,7 @@ function App() {
               path="hr-preview/reports"
               element={
                 <PageGate page="hr_preview_recruitment">
-                  {(user?.owner_preview || user?.hr_preview_pilot) ? (
+                  {user?.owner_preview || user?.hr_preview_pilot ? (
                     <HRReports />
                   ) : (
                     <Navigate to="/" replace />
@@ -158,7 +168,7 @@ function App() {
               path="hr-preview/video-interviews"
               element={
                 <PageGate page="hr_preview_recruitment">
-                  {(user?.owner_preview || user?.hr_preview_pilot) ? (
+                  {user?.owner_preview || user?.hr_preview_pilot ? (
                     <VideoInterviews />
                   ) : (
                     <Navigate to="/" replace />

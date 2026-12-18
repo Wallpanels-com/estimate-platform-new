@@ -183,7 +183,15 @@ try {
     await page.locator(".lp-action").first().click();
     await page.locator(".lp-form").waitFor();
     await check("Rules");
-    await page.keyboard.press("Escape");
+    await page
+      .locator(".lp-form")
+      .getByText(/для всей команды/)
+      .waitFor();
+    await page.locator(".lp-form textarea").last().fill("Team policy test");
+    await page.getByRole("button", { name: "Сохранить для команды" }).click();
+    await page.locator(".lp-form").waitFor({ state: "hidden" });
+    assert.equal(update.person, null);
+    assert.equal(update.data.published, true);
     await page.locator("button.lp-line").click();
     await page.locator(".lp-form").waitFor();
     await check("Terms");
@@ -205,12 +213,21 @@ try {
     await page.locator(".lp-totals").waitFor();
 
     operator = true;
+    team.policy = { ...policy, published: false };
     await page.goto(origin.origin + "/hr-preview/leave");
     await page.locator(".lp-title").click();
     await page.getByRole("button", { name: "Настроить правила" }).click();
     await page.locator(".lp-form").waitFor();
     await check("Operator");
-    await page.keyboard.press("Escape");
+    await page
+      .locator(".lp-form textarea")
+      .last()
+      .fill("Team policy publication test");
+    await page.getByRole("button", { name: "Применить для команды" }).click();
+    await page.locator(".lp-form").waitFor({ state: "hidden" });
+    assert.equal(update.person, null);
+    assert.equal(update.data.published, true);
+    team.policy = policy;
     await page.goto(origin.origin + "/employee-pilot/leave");
     await page.locator(".ep-metrics").waitFor();
     await page.locator(".lp-totals").waitFor();

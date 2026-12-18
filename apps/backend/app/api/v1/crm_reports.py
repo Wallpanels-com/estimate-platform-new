@@ -31,6 +31,7 @@ async def report(
     last: date,
     pipeline: str = Query("", max_length=120),
     source: list[str] = Query(default=[]),
+    refresh: bool = False,
     db=Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -45,6 +46,7 @@ async def report(
         pipeline,
         tuple(sorted(set(filter(None, source)))),
         preview=can_view_crm_reports(user),
+        refresh=refresh,
     )
 
 
@@ -154,8 +156,8 @@ def page_of(b, metric, person, page, q, bucket=""):
         rows = [
             h
             for h in rows
-            if term
-            in (b.contacts.get(h.cid, "") + " " + h.text + " " + h.kind).casefold()
+            if term in (b.contacts.get(h.cid, "") + " " + h.text + " " + h.kind).casefold()
+            or (h.oid and term in b.deals[h.oid]["name"].casefold())
         ]
     rows = sorted(rows, key=lambda h: h.at, reverse=True)
     return dict(
@@ -216,6 +218,8 @@ def excel(b, person, first, last):
                 or b.meta["messages"]
                 or not b.meta["last"]
                 or (now() - b.meta["last"]).total_seconds() > 180
+                or not b.meta.get("deals_checked")
+                or (now() - b.meta["deals_checked"]).total_seconds() > 180
                 else "По загруженным событиям"
             ),
         ],

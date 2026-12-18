@@ -32,11 +32,13 @@ try {
     [1320, 880],
     [1280, 600],
     [390, 740],
+    [320, 635],
   ]) {
     const page = await browser.newPage({
       viewport: { width, height },
       serviceWorkers: "block",
     });
+    let transientFailures = width === 1320 ? 2 : 0;
     let current;
     let answer,
       prompt,
@@ -79,6 +81,8 @@ try {
         return route.fulfill({ status: 204 });
       }
       if (req.method() === "POST") {
+        if (path === lib + "/practice")
+          return reply({ invite: "synthetic", until: "2027-01-01" });
         if (path.startsWith(lib + "/clips/") && path.endsWith("/transcript")) {
           const body = req.postDataJSON();
           assert.equal(body.revision, 0);
@@ -148,6 +152,10 @@ try {
           replies: [],
           template: { revision: 1, body: "Welcome", subject: "Invitation" },
         });
+      if (path === "/auth/me" && transientFailures > 0) {
+        transientFailures--;
+        return route.fulfill({ status: 502, body: "Gateway restarting" });
+      }
       if (path === "/auth/me")
         return reply({
           id:
@@ -361,6 +369,7 @@ try {
     try {
       await page.goto(origin.origin + "/hr-preview/video-interviews");
       await btn("Создать интервью").click();
+      assert.equal(transientFailures, 0);
       await btn("Приветствие").click();
       await page.getByLabel("Название блока").fill("Приветствие команды");
       await btn("Добавить блок").click();
@@ -501,6 +510,22 @@ try {
       assert.equal(delivered, 2);
       await page.goto(origin.origin + "/hr-preview/video-interviews");
       await btn("Прохождение").click();
+      await btn("Пробное интервью").click();
+      await btn("Получить ссылку").click();
+      const openPractice = page.getByRole("link", { name: "Открыть интервью" });
+      await openPractice.waitFor();
+      assert.equal(
+        await openPractice.getAttribute("href"),
+        origin.origin + "/interview#synthetic",
+      );
+      await exposed(openPractice);
+      if (width <= 390) {
+        const a = await openPractice.boundingBox(),
+          b = await btn("Скопировать").boundingBox();
+        assert.ok(a.y >= b.y + b.height && Math.abs(a.width - b.width) < 2);
+      }
+      await capture("practice");
+      await page.keyboard.press("Escape");
       await page.getByText("QA Applicant").click();
       await btn("Смотреть").click();
       const stamp = page.getByText("Сначала планирую проект");

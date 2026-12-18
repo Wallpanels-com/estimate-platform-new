@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { clearRevisions, request, TOKEN_KEY } from "./api";
+import { ApiError, clearRevisions, request, TOKEN_KEY } from "./api";
 import type { User } from "./types";
 const Context = createContext<{
   token: string | null;
@@ -23,7 +23,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryKey: ["me", token],
     queryFn: () => request<User>("/auth/me"),
     enabled: !!token,
-    retry: false,
+    // A short gateway outage during deploy must not look like a revoked session.
+    retry: (attempt, error) =>
+      attempt < 2 &&
+      error instanceof ApiError &&
+      [502, 503, 504].includes(error.status),
+    retryDelay: (attempt) => 1000 * (attempt + 1) + Math.random() * 500,
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
   });

@@ -3,7 +3,7 @@ import { Pair } from "../components/StableLabel";
 import Select from "../components/Select";
 import DatePicker from "../components/sales/DatePicker";
 import { Filter } from "../components/crm/Filter";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -82,10 +82,18 @@ function Workspace({ userId }: { userId: string }) {
   for (const person of [...people].sort()) params.append("person", person);
   for (const source of [...sources].sort()) params.append("source", source);
   const query = params.toString();
+  const refresh = useRef(false);
   const res = useQuery({
     queryKey: ["crm", userId, query, preview],
-    queryFn: ({ signal }) =>
-      request<Report>("/crm-reports?" + query, { signal }, 90000),
+    queryFn: ({ signal }) => {
+      const suffix = refresh.current ? "&refresh=true" : "";
+      refresh.current = false;
+      return request<Report>(
+        "/crm-reports?" + query + suffix,
+        { signal, cache: "no-store" },
+        90000,
+      );
+    },
     enabled: valid,
     refetchInterval: !preview
       ? view
@@ -157,9 +165,11 @@ function Workspace({ userId }: { userId: string }) {
       ]
         .filter(Boolean)
         .join(" · ");
-  const copyPeriod = rankingPeriod && [
-    rankingPeriod, ...people.map((id) => r && personName(r, id, s)),
-  ].filter(Boolean).join(" · ");
+  const copyPeriod =
+    rankingPeriod &&
+    [rankingPeriod, ...people.map((id) => r && personName(r, id, s))]
+      .filter(Boolean)
+      .join(" · ");
   const props = r && {
     rankingPeriod,
     r,
@@ -190,7 +200,10 @@ function Workspace({ userId }: { userId: string }) {
             aria-busy={res.isFetching}
             disabled={!valid || res.isFetching}
             aria-label={s("Обновить", "Refresh")}
-            onClick={() => res.refetch()}
+            onClick={() => {
+              refresh.current = true;
+              void res.refetch();
+            }}
           >
             <RefreshCw size={16} />
           </button>

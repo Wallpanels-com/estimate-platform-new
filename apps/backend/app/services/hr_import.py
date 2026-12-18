@@ -183,6 +183,14 @@ def prepare_rows(rows, mapping, answer_columns=None):
             name = f'{name} {last}'.strip()
         email = re.sub(r'^(?:mailto:|e:)', '', cell(row.get(mapping.get('email', ''))), flags=re.I).strip().lower()
         phone = re.sub(r'^p:', '', cell(row.get(mapping.get('phone', ''))), flags=re.I).strip()
+        # Shared placeholder values are not contact identities. Treating '-'
+        # as an e-mail made every subsequent row with a real phone look like
+        # a duplicate of the first one.
+        missing = {'-', '–', '—', 'n/a', 'нет', 'немає'}
+        if email.casefold() in missing:
+            email = ''
+        if phone.casefold() in missing:
+            phone = ''
         handle = None
         if mapping.get('telegram'):
             try:

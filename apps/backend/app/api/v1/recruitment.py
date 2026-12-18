@@ -299,7 +299,9 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
         from app.api.v1.interviews import token, check_interview_access
         record = await db.get(Interview, ident)
         check_interview_access(record, user)
-        if not record or links != [token(record,'invite')]:
+        if not record or len(links) != 1 or links[0] not in (
+            token(record, 'invite'), token(record, 'invite', legacy=True)
+        ):
             raise HTTPException(409,'Проверьте ссылку на интервью в карточке кандидата.')
     mailbox = await db.get(Mailbox, SENDER)
     refresh = gmail.refresh_token(mailbox)

@@ -2,7 +2,7 @@
 from pathlib import Path
 from app.services.hr_statuses import validate_extra
 from app.api.v1.hr import Channel
-from hashlib import sha256
+from app.services.recruitment import notify_after_commit
 import re
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.api.deps import get_current_user
-from app.models.hr import Candidate, Vacancy, CandidateStatus, CandidateAttachment
+from app.models.hr import PRACTICE_VACANCY, Candidate, Vacancy, CandidateStatus, CandidateAttachment
 from app.services.hr_statuses import DEFAULT_STATUSES, ensure_statuses, status_rows, validate_status
 from app.services.telegram_contacts import normalize_username
 router=APIRouter()
@@ -33,8 +33,8 @@ def status_out(row, count=0):
 @router.get('/statuses')
 async def list_statuses(db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     rows=await status_rows(db)
-    counts=dict((await db.execute(select(Candidate.status,func.count()).group_by(Candidate.status))).all())
-    for key, count in (await db.execute(select(func.unnest(Candidate.extra_statuses),func.count()).group_by(func.unnest(Candidate.extra_statuses)))).all():
+    counts=dict((await db.execute(select(Candidate.status,func.count()).where(Candidate.vacancy_id != PRACTICE_VACANCY).group_by(Candidate.status))).all())
+    for key, count in (await db.execute(select(func.unnest(Candidate.extra_statuses),func.count()).where(Candidate.vacancy_id != PRACTICE_VACANCY).group_by(func.unnest(Candidate.extra_statuses)))).all():
         counts[key] = counts.get(key,0) + count
     if not rows:return [dict(key=k,name_en=en,name_ru=ru,position=i,version=0,count=counts.get(k,0)) for i,(k,en,ru) in enumerate(DEFAULT_STATUSES)]
     return [status_out(r,counts.get(r.key,0)) for r in rows if not r.deleted]
@@ -107,20 +107,22 @@ class ManualCandidate(BaseModel):
 
 @router.post('/vacancies/{ident}/candidates',status_code=201)
 async def add_candidate(ident:uuid.UUID,body:ManualCandidate,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
-    from app.api.v1.hr import vacancy,candidate_out
+    from app.api.v1.hr import vacancy,candidate_out,check_candidate_contacts
     from app.services.hr_match import match_profile
     v=await vacancy(db,ident,True)
     if v.archived:raise HTTPException(409,'Restore the vacancy before adding candidates.')
     if not body.name.strip():raise HTTPException(422,'Enter a candidate name.')
     if not (body.email or body.phone.strip() or body.telegram_username):raise HTTPException(422,'Enter at least one contact.')
     await validate_status(db,body.status)
-    identity=body.email.lower() or re.sub(r'\D','',body.phone) or body.telegram_username
-    fingerprint=sha256(('manual:'+str(identity)).encode()).hexdigest()
-    duplicate=(await db.execute(select(Candidate.id).where(Candidate.vacancy_id==ident, (Candidate.fingerprint==fingerprint) | ( (func.lower(Candidate.email)==body.email.lower()) if body.email else ((Candidate.phone==body.phone.strip()) if body.phone.strip() else (Candidate.telegram_username==body.telegram_username)))).limit(1))).scalar_one_or_none()
-    if duplicate:raise HTTPException(409,'A candidate with this contact already exists in this vacancy.')
+    await check_candidate_contacts(db, ident, email=body.email, phone=body.phone, telegram=body.telegram_username)
+    # A manual application has no external source ID. Do not reserve the
+    # applicant's original e-mail forever after HR corrects a typo.
+    fingerprint = uuid.uuid4().hex
     answers={k:v.strip() for k,v in [('Years of experience',body.experience),('English level',body.english),('US market',body.us_market),('Technical drawings',body.drawings),('Skills',body.skills),('Исходная анкета',body.original)] if v.strip()}
     c=Candidate(vacancy_id=ident,name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=match_profile(answers,v.rubric)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
-    db.add(c);await db.flush();await db.refresh(c);return candidate_out(c,v)
+    db.add(c);await db.flush();await db.refresh(c)
+    notify_after_commit(db)
+    return candidate_out(c,v)
 
 @router.get('/candidates/{ident}/files')
 async def files(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):

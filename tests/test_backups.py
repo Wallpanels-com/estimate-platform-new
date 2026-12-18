@@ -12,6 +12,16 @@ from app.services import backups
 
 
 class BackupSafety(unittest.TestCase):
+    def test_health_log_distinguishes_archive_and_restore(self):
+        row = dict(complete=True, download_verified=True, restore_tested=False,
+                   missing_attachments=0, key="private-object")
+        with self.assertLogs("uvicorn.error", "INFO") as logged:
+            backups.log_backup_health(dict(backups=[row]))
+            backups.log_backup_health(dict(backups=[dict(row,complete=False,missing_attachments=1)]))
+        self.assertIn("verified=True missing=0 restore_tested=False",logged.output[0])
+        self.assertIn("WARNING",logged.output[1])
+        self.assertNotIn("private-object",str(logged.output))
+
     def test_password_is_environment_only_and_stderr_is_not_exposed(self):
         options = {"host": "localhost", "port": 5432, "dbname": "corporate", "user": "employee", "password": "sensitive-placeholder"}
         with patch.object(backups.subprocess, "run", return_value=MagicMock(returncode=0)) as run:

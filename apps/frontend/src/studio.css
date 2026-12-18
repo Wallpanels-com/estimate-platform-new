@@ -3079,7 +3079,7 @@ body[data-portal-design="studio"] {
     font-size: 12px;
     font-weight: 590;
     letter-spacing: 0.015em;
-    color: #72706c;
+    color: #625f5b;
   }
   .language-switch.studio-switch
     button[lang][aria-pressed="true"]:nth-child(n) {
@@ -5656,5 +5656,10 @@ body[data-portal-design="studio"] {
     min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
+  }
+  .choice-menu [role="listbox"]:focus-visible {
+    outline: 2px solid #554b45;
+    outline-offset: 1px;
+    border-radius: 10px;
   }
 }

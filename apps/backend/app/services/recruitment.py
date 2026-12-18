@@ -12,7 +12,7 @@ import uuid
 from collections import defaultdict
 
 import httpx
-from sqlalchemy import select, text, insert
+from sqlalchemy import event, select, text, insert
 
 from app.core.database import AsyncSessionLocal
 from app.models.hr import Candidate, Vacancy
@@ -26,7 +26,7 @@ LINK = f'{BASE}/edit#gid={GID}'
 VACANCY = uuid.uuid5(uuid.NAMESPACE_URL, LINK)
 CONTACTS = {'name':'полное_имя', 'email':'эл._адрес', 'phone':'номер_телефона'}
 log = logging.getLogger(__name__)
-health = {'checked': None, 'error': False, 'added': 0, 'skipped': 0, 'cursor': uuid.uuid4().hex}
+health = {'checked': None, 'error': False, 'added': 0, 'skipped': 0, 'revision': uuid.uuid4().hex, 'cursor': uuid.uuid4().hex}
 _changed = asyncio.Event()
 POLL_SECONDS = 3
 
@@ -36,6 +36,24 @@ def notify_boards():
     health['cursor'] = uuid.uuid4().hex
     _changed.set()
     _changed = asyncio.Event()
+
+
+def notify_after_commit(db):
+    """Wake other recruiters only after the new snapshot is readable."""
+    session = db.sync_session
+    transaction = session.get_transaction()
+    installed = 'board_notification' in session.info
+    session.info['board_notification'] = transaction
+    if installed:
+        return
+
+    @event.listens_for(session, 'after_commit')
+    def committed(session):
+        # A SAVEPOINT can commit even though the outer transaction rolls back.
+        if not session.in_nested_transaction() and session.get_transaction() is session.info['board_notification']:
+            session.info['board_notification'] = None
+            health['revision'] = uuid.uuid4().hex
+            notify_boards()
 
 
 async def wait_for_feed(after):

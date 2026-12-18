@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models.hr import Vacancy, Candidate, ImportBatch, HiddenVacancy, vacancy_order
+from app.models.hr import PRACTICE_VACANCY, Vacancy, Candidate, ImportBatch, HiddenVacancy, vacancy_order
 from app.models.governance import AuditEvent
 from app.models.recruitment import MailTemplate
+from app.services.recruitment import notify_after_commit
 from app.services.hr_messages import save_shared, vacancy_letter
 from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows, contact_flags, suggested_questions, technical_column, row_keys, MAX_BYTES
 
@@ -41,7 +42,7 @@ Channel = Literal['manual','target','work','djinni','other','telegram']
 
 class Details(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    experience: str = Field(max_length=500)
+    experience: str = Field(max_length=10000)
     english: str = Field(max_length=2000)
     us_market: str = Field(max_length=2000)
     drawings: str = Field(max_length=2000)
@@ -145,6 +146,7 @@ async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_us
     rows = await db.execute(select(Vacancy, counts.c.total, MailTemplate)
                             .outerjoin(counts, counts.c.vacancy_id == Vacancy.id)
                             .outerjoin(MailTemplate, MailTemplate.vacancy_id == Vacancy.id)
+                            .where(Vacancy.id != PRACTICE_VACANCY)
                             .order_by(*vacancy_order()))
     hidden = set(await db.scalars(select(HiddenVacancy.vacancy_id).where(
         HiddenVacancy.user_id == user.id))) if getattr(user, 'id', None) else set()
@@ -279,7 +281,10 @@ async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_l
     if created_to:where.append(Candidate.created_at<created_to+timedelta(days=1))
     if q.strip():
         term='%'+q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-        where.append(or_(*(c.ilike(term) for c in (Candidate.name,Candidate.email,Candidate.phone))))
+        # A Telegram username may be the only contact on a manual profile.
+        username = '%' + term[2:] if term.startswith('%@') and len(term) > 3 else term
+        where.append(or_(Candidate.name.ilike(term), Candidate.email.ilike(term),
+                         Candidate.phone.ilike(term), Candidate.telegram_username.ilike(username)))
     order = {'match':(Candidate.priority.desc(),Candidate.score.desc().nulls_last(),Candidate.created_at.desc()),
              'latest':(Candidate.created_at.desc(),),'oldest':(Candidate.created_at.asc(),),'name':(func.lower(Candidate.name),)}
     if export:
@@ -302,31 +307,66 @@ async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_l
     counts=(await db.execute(select(Candidate.status,func.count()).where(Candidate.vacancy_id==ident).group_by(Candidate.status))).all()
     return {'items':[candidate_out(c,job) for c in rows],'total':total,'counts':dict(counts),'page':page,'page_size':page_size}
 
+async def check_candidate_contacts(db, vacancy_id, *, email, phone, telegram, current=None):
+    # The caller holds the vacancy lock, as do Excel and Sheets imports.
+    # Compare all newly supplied channels. Historical overlaps must not
+    # prevent saving an unrelated change to a profile.
+    contacts = row_keys(dict(email=email, phone=phone, telegram_username=telegram))
+    if current:
+        contacts -= row_keys(dict(email=current.email, phone=current.phone,
+                                  telegram_username=current.telegram_username))
+    # Test existence in PostgreSQL without transferring everyone's contacts.
+    matches = []
+    for key in contacts:
+        field, value = key.split(':', 1)
+        if field == 'email':
+            matches.append(func.lower(func.trim(Candidate.email)) == value)
+        elif field == 'telegram':
+            matches.append(func.lower(Candidate.telegram_username) == value)
+        elif field == 'phone':
+            digits = func.regexp_replace(Candidate.phone, r'\D', '', 'g')
+            matches.append(func.regexp_replace(digits, '^00', '') == value)
+    if phone and not (email or telegram) and (not current or phone != current.phone) and not row_keys({'phone':phone}):
+        # Legacy phone-only profiles may have a short local number.
+        matches.append(Candidate.phone == phone)
+    if not matches:
+        return
+    peers = select(Candidate.id).where(Candidate.vacancy_id == vacancy_id, or_(*matches))
+    if current:
+        peers = peers.where(Candidate.id != current.id)
+    if await db.scalar(peers.limit(1)):
+        raise HTTPException(409, 'В этой вакансии уже есть кандидат с таким контактом.')
+
+
 @router.patch('/candidates/{ident}')
 async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+    if body.model_fields_set & {'email', 'phone', 'telegram_username'}:
+        await db.execute(select(Vacancy.id).join(Candidate).where(Candidate.id == ident)
+                         .with_for_update(of=Vacancy))
     await validate_status(db,body.status)
     c=(await db.execute(select(Candidate).where(Candidate.id==ident).with_for_update())).scalar_one_or_none()
     if not c:raise HTTPException(404,'Candidate not found.')
     if body.version!=c.version:raise HTTPException(409,'This candidate has changed. Close and reopen the card before saving. Your changes have not been saved.')
-    if body.location_verified and not body.location.strip():raise HTTPException(422,'Enter the confirmed location first.')
-    if any(x is not None for x in (body.name,body.email,body.phone)):
-        name = body.name.strip() if body.name is not None else c.name
-        email = body.email.strip() if body.email is not None else c.email
-        phone = body.phone.strip() if body.phone is not None else c.phone
-        if not name:
-            raise HTTPException(422,'Введите имя кандидата.')
-        if email and email != c.email:
-            from email_validator import validate_email, EmailNotValidError
-            try:
-                email = validate_email(email,check_deliverability=False).normalized
-            except EmailNotValidError:
-                raise HTTPException(422,'Проверьте email.') from None
-        if email!=c.email or phone!=c.phone:
-            peers = await db.execute(select(Candidate.email,Candidate.phone).where(
-                Candidate.vacancy_id==c.vacancy_id,Candidate.id!=c.id))
-            if any(row_keys({'email':email,'phone':phone}) & row_keys(dict(peer)) for peer in peers.mappings()):
-                raise HTTPException(409,'В этой вакансии уже есть кандидат с таким контактом.')
-        c.name, c.email, c.phone = name, email, phone
+    location = body.location if 'location' in body.model_fields_set else c.location
+    if body.location_verified and not location.strip():
+        raise HTTPException(422,'Enter the confirmed location first.')
+    if location != c.location and 'location_verified' not in body.model_fields_set:
+        c.location_verified = False
+    name = body.name.strip() if body.name is not None else c.name
+    email = body.email.strip() if body.email is not None else c.email
+    phone = body.phone.strip() if body.phone is not None else c.phone
+    telegram = body.telegram_username if 'telegram_username' in body.model_fields_set else c.telegram_username
+    if not name:
+        raise HTTPException(422,'Введите имя кандидата.')
+    if email and email != c.email:
+        from email_validator import validate_email, EmailNotValidError
+        try:
+            email = validate_email(email,check_deliverability=False).normalized
+        except EmailNotValidError:
+            raise HTTPException(422,'Проверьте email.') from None
+    await check_candidate_contacts(db, c.vacancy_id, email=email, phone=phone,
+                                   telegram=telegram, current=c)
+    c.name, c.email, c.phone = name, email, phone
     if body.channel:
         c.channel = body.channel
     if body.details:
@@ -343,12 +383,14 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
             answers.setdefault('Исходная анкета', '\n'.join(f'{k}: {v}' for k,v in original.items()))
             c.answers = answers
             c.score = match_candidate(c,await db.get(Vacancy,c.vacancy_id))['score']
-    for key,value in body.model_dump(exclude={'version','telegram_username','name','email','phone','channel','details'}).items():setattr(c,key,value)
+    for key,value in body.model_dump(exclude_unset=True,exclude={'version','telegram_username','name','email','phone','channel','details'}).items():setattr(c,key,value)
     if c.status in c.extra_statuses:
         c.extra_statuses = [k for k in c.extra_statuses if k != c.status]
     if 'telegram_username' in body.model_fields_set:c.telegram_username=body.telegram_username
     c.version+=1;c.updated_by=user.name or user.email
-    await db.flush();await db.refresh(c);return candidate_out(c,await db.get(Vacancy,c.vacancy_id))
+    await db.flush();await db.refresh(c)
+    notify_after_commit(db)
+    return candidate_out(c,await db.get(Vacancy,c.vacancy_id))
 
 @router.patch('/candidates/{ident}/quick')
 async def quick_candidate(ident:uuid.UUID,body:CandidateQuickInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -369,6 +411,7 @@ async def quick_candidate(ident:uuid.UUID,body:CandidateQuickInput,db:AsyncSessi
     for key,value in changes.items():setattr(c,key,value)
     c.version+=1;c.updated_by=user.name or user.email
     await db.flush();await db.refresh(c)
+    notify_after_commit(db)
     return candidate_out(c,await db.get(Vacancy,c.vacancy_id))
 
 @router.get('/candidates/{ident}/history')
@@ -439,7 +482,7 @@ async def load_batch(db,ident,body,lock=False):
 
 async def existing_keys(db,vacancy_id):
     rows=(await db.execute(select(Candidate.fingerprint,Candidate.email,Candidate.phone,Candidate.telegram_username).where(Candidate.vacancy_id==vacancy_id))).mappings()
-    return set().union(*(row_keys(dict(row)) for row in rows))
+    return {key for row in rows for key in row_keys(row)}
 
 @router.post('/imports/{ident}/preview')
 async def preview_import(ident:uuid.UUID,body:ImportInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -464,7 +507,10 @@ async def confirm_import(ident:uuid.UUID,body:ImportInput,db:AsyncSession=Depend
         seen.update(row_keys(row));added+=1
     batch.result=info|{'added':added,'duplicates':duplicates}
     batch.payload={}  # candidate answers are now durable; do not keep a second copy
-    await db.flush();return batch.result
+    await db.flush()
+    if added:
+        notify_after_commit(db)
+    return batch.result
 
 from app.api.v1.hr_ai import router as ai_router
 router.include_router(ai_router)

@@ -151,6 +151,38 @@ class LibraryFlow(TestCase):
         app.dependency_overrides[api.get_current_user] = lambda: profile
         self.api = self.enterContext(TestClient(app))
 
+    def test_practice_roundtrip(self):
+        client = self.api
+        url = LIB + "/practice"
+        self.profile.is_active = False
+        self.assertEqual(client.post(url).status_code, 403)
+        self.profile.is_active = True
+        response = client.post(url)
+        self.assertEqual(response.status_code, 200)
+        key = response.json()["invite"]
+        self.assertEqual(client.post(url).json()["invite"], key)
+        headers = {"X-Interview": key}
+        item, = client.get(LIB + "/sessions").json()["items"]
+        self.assertEqual(item["name"], self.profile.name)
+        self.assertEqual(item["vacancy"], "Пробное интервью")
+        self.assertEqual(client.get("/interviews", headers=headers).json()["videos"], [True])
+        video = client.get("/interviews/questions/0", headers=headers)
+        self.assertEqual(video.content, api.PRACTICE_VIDEO.read_bytes())
+        self.assertEqual(client.get(url + "/question").content, video.content)
+        self.assertIn(b"ftyp", video.content[:16])
+        self.assertEqual(client.get("/interviews/questions/0").status_code, 404)
+        self.assertEqual(client.post("/interviews/consent", headers={
+            **headers, "X-Interview-Consent": "video-v1"}).status_code, 204)
+        self.assertEqual(client.post("/interviews/0", headers={
+            **headers, "Content-Type": "video/webm"}, content=synthetic_clip()).status_code, 201)
+        with patch.object(self.profile, "id", uuid4()):
+            self.profile.page_access = ["hr_workspace", "hr_preview_recruitment"]
+            seen, = client.get(LIB + "/sessions", params={"pending": "true"}).json()["items"]
+            self.assertEqual(seen["id"], item["id"])
+            self.assertEqual(seen["answered"], 1)
+        self.assertNotEqual(client.post(url).json()["invite"], key)
+        self.assertEqual(len(client.get(LIB + "/sessions").json()["items"]), 2)
+
     def test_legacy_invite_stays_public_without_analysis(self):
         self.profile.is_active = False
         info = self.api.post(

@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
 from app.api.v1.crm_reports import detail, owner, page_of
 from app.core.config import settings
 from app.services.page_access import authorize_request
+from app.services.sales import report_data
 from app.services.sales.report_archive import (
     archive,
     space_available,
@@ -279,6 +280,35 @@ class Reports(TestCase):
         self.assertEqual(item["basis"], "current")
         self.assertEqual(item["last_call"]["actor"], "caller")
 
+    def test_opportunity_and_contact_names_and_creation_time_are_independent(self):
+        self.deal(id="second", contact_name="Private Client", name="Living room",
+                  created_at=(START + timedelta(hours=1)).isoformat(), created=END)
+        self.deal(id="other", cid="other", contact_name="Client", name="((VERONA)) Test")
+        self.b.finish()
+        found = page_of(self.b, "leads", "", 1, "living ROOM")
+        self.assertEqual(found["total"], 1)
+        item = found["items"][0]
+        self.assertEqual(item["name"], "Private Client")
+        self.assertEqual(item["deals"][0]["name"], "Living room")
+        self.assertEqual(item["at"], START + timedelta(hours=1))
+        self.assertEqual(page_of(self.b, "leads", "", 1, "Private Client")["total"], 2)
+        self.assertNotIn("other", self.b.deals)
+
+    def test_dated_reentry_does_not_move_first_qualification_into_new_period(self):
+        self.b.meta = {"errors": [], "complete": False}
+        self.b.transition("o", "qualified", START + timedelta(hours=4), None, "snapshot")
+        event = dict(opportunityId="o", before={"pipelineStageId": "start", "assignedTo": None},
+                     after={"pipelineStageId": "qual", "assignedTo": "owner"},
+                     stageAt=(START - timedelta(days=8)).isoformat())
+        with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "STORAGE_PATH", tmp):
+            report_data.assemble(self.b, [], [], [(START, event)], [])
+        self.assertFalse(self.b.hits("qualified"))
+
+    def test_simultaneous_owner_updates_allow_unassigned(self):
+        self.b.handoffs["o"].extend([(START, None), (START, "owner")])
+        self.b.finish()
+        self.assertEqual(len(self.b.hits("leads")), 1)
+
     def test_callback_direction_and_evidence(self):
         for stage in ("NEW LEAD", "FOLLOW UP CALL"):
             for offer in (
@@ -438,6 +468,24 @@ class Reports(TestCase):
 
 
 class Archive(IsolatedAsyncioTestCase):
+    async def test_manual_refresh_reads_mirror_and_coalesces_bursts(self):
+        day = START.date()
+        with (
+            patch.object(report_data, "load", side_effect=["first", "next"]) as loader,
+            patch.object(report_data, "_snapshot", None),
+            patch.object(report_data, "_expiry", None),
+            patch.object(report_data, "time") as clock,
+        ):
+            clock.monotonic.return_value = 100
+            args = (None, day, day, "", ())
+            self.assertEqual(await report_data.snapshot(*args, preview=True), "first")
+            clock.monotonic.return_value = 103
+            self.assertEqual(await report_data.snapshot(*args, preview=True), "first")
+            self.assertEqual(await report_data.snapshot(*args, preview=True, refresh=True), "next")
+            self.assertEqual(await report_data.snapshot(*args, preview=True, refresh=True), "next")
+            self.assertEqual(loader.await_count, 2)
+            report_data._expiry.cancel()
+
     def test_volume_guards_leave_headroom_for_live_calendars(self):
         mib = 1024**2
         disk = SimpleNamespace(total=1024 * mib, free=300 * mib)

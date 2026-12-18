@@ -4,7 +4,7 @@ import { useAuth } from "../../lib/auth";
 import Share from "./Share";
 import { CallReview } from "./CallReview";
 import { Dialog } from "@base-ui/react/dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BriefcaseBusiness,
@@ -164,6 +164,21 @@ export function RecordItem({
         </ul>
       )}
       <dl className="cr-facts">
+        {selected &&
+          h.deals.length === 1 &&
+          deal.name &&
+          deal.name !== h.name && (
+            <>
+              <dt>{s("Сделка", "Opportunity")}</dt>
+              <dd>{deal.name}</dd>
+            </>
+          )}
+        {selected && h.deals.length === 1 && deal.pipeline && (
+          <>
+            <dt>{s("Воронка", "Pipeline")}</dt>
+            <dd>{deal.pipeline}</dd>
+          </>
+        )}
         {actor && (!isCurrent || deal?.owner || !owner) && (
           <>
             <dt>{primary}</dt>
@@ -206,7 +221,11 @@ export function RecordItem({
         )}
         {h.deals.map((d) => (
           <div className="cr-deal" key={d.id}>
-            <dt>{h.deals.length > 1 ? d.name : s("Этап", "Stage")}</dt>
+            <dt>
+              {h.deals.length > 1
+                ? d.name || s("Сделка", "Opportunity")
+                : s("Этап", "Stage")}
+            </dt>
             <dd>
               <span>{d.stage}</span>
               <small className="studio-tag" data-state={d.status}>
@@ -342,14 +361,18 @@ export function Items({
   person.forEach((id) => params.append("person", id));
   params.set("page", String(page));
   params.set("q", q);
+  const refresh = useRef(false);
   const result = useQuery({
     queryKey: ["crm", userId, "items", params.toString()],
-    queryFn: ({ signal }) =>
-      request<{ total: number; items: Item[] }>(
-        "/crm-reports/items?" + params,
-        { signal },
+    queryFn: ({ signal }) => {
+      const suffix = refresh.current ? "&refresh=true" : "";
+      refresh.current = false;
+      return request<{ total: number; items: Item[] }>(
+        "/crm-reports/items?" + params + suffix,
+        { signal, cache: "no-store" },
         90000,
-      ),
+      );
+    },
     staleTime: 10000,
     refetchInterval:
       preview && params.get("last") === today()
@@ -404,7 +427,10 @@ export function Items({
           <button
             className="cr-btn"
             disabled={result.isFetching}
-            onClick={() => void result.refetch()}
+            onClick={() => {
+              refresh.current = true;
+              void result.refetch();
+            }}
           >
             {s("Обновить", "Refresh")}
           </button>
@@ -448,6 +474,11 @@ export function Items({
                   aria-pressed={keyFor(h) === keyFor(current)}
                 >
                   <strong>{h.name}</strong>
+                  {h.deals.length === 1 &&
+                    h.deals[0].name &&
+                    h.deals[0].name !== h.name && (
+                      <span>{h.deals[0].name}</span>
+                    )}
                   <span>
                     {label(h.kind === "current" ? metric : h.kind, s, r)}
                     {h.seconds > 0 || period
@@ -500,6 +531,10 @@ export function Method({ r, s }: { r: Report; s: Text }) {
   return (
     <div className="cr-scroll cr-method">
       <h3>{s("Синхронизация", "Synchronization")}</h3>
+      <p>
+        {s("Последняя проверка сделок", "Last opportunity check")} ·{" "}
+        {m.deals_checked ? date(m.deals_checked, s) : "—"}
+      </p>
       <p>
         {s("Последняя проверка диалогов", "Last conversation check")} ·{" "}
         {m.last ? date(m.last, s) : "—"}

@@ -18,7 +18,8 @@ from .report_rules import CHANNELS, FORMS, STEPS
 from .store import loc, now, stamp
 
 DEALS = """select external_id as id, contact_id as cid,occurred_at as created,
- coalesce(nullif(payload#>>'{contact,name}',''),payload->>'name') as name,
+ payload->>'createdAt' as created_at, payload->>'name' as name,
+ payload#>>'{contact,name}' as contact_name,
  payload->>'assignedTo' as owner,payload->>'pipelineId' as pipeline_id,
  payload->>'pipelineStageId' as stage_id,payload->>'source' as source,
  payload->>'lastStageChangeAt' as stage_at,payload->>'lastStatusChangeAt' as status_at,
@@ -99,6 +100,13 @@ async def load(db, start, end, pipeline, source, *, preview=False):
         ).all()
     }
     recent = resources.get("recent")
+    # Per-page success does not mean we reached the end of an update window.
+    # Report the most recent completed scan or completed changes poll only.
+    opportunities = resources.get("opportunities")
+    changes_poll = resources.get("opportunity_changes")
+    full_scan = stamp(opportunities.state.get("completed_at")) if opportunities else None
+    checked = changes_poll.last_success if changes_poll and changes_poll.state.get("complete") else None
+    deals_checked = max(filter(None, (full_scan, checked)), default=None)
     jobs = await db.scalar(
         select(func.count())
         .select_from(SalesJob)
@@ -108,12 +116,10 @@ async def load(db, start, end, pipeline, source, *, preview=False):
         location=loc(),
         asof=end.isoformat(),
         last=recent.last_success if recent else None,
+        deals_checked=deals_checked,
         messages=jobs,
         errors=[k for k, r in resources.items() if r.error],
-        complete=bool(
-            resources.get("opportunities")
-            and resources["opportunities"].state.get("completed_at")
-        ),
+        complete=bool(full_scan),
     )
     # Release the pooled connection before reading the file or aggregating events.
     await db.commit()
@@ -230,20 +236,20 @@ def assemble(book, lookups, deals, changes, live):
                 key = STEPS.get(
                     book.stage_key(book.stage_names.get(after.get("pipelineStageId")))
                 )
-                book.transition(
-                    oid, key, stamp(r.get("stageAt")) or when, None, "observed"
-                )
+                stage_at = stamp(r.get("stageAt"))
+                book.transition(oid, key, stage_at or when, None, "snapshot" if stage_at else "observed")
             if before.get("status") != after.get("status") and after.get("status") in (
                 "won",
                 "lost",
                 "abandoned",
             ):
+                status_at = stamp(r.get("statusAt"))
                 book.transition(
                     oid,
                     after["status"],
-                    stamp(r.get("statusAt")) or when,
+                    status_at or when,
                     None,
-                    "observed",
+                    "status" if status_at else "observed",
                 )
         current = {r[0]: r for r in live if r[4] != "TYPE_EMAIL" or r[0] not in mail}
         history = events(db, book.start, book.end) if db else []
@@ -342,18 +348,23 @@ def expire():
     _snapshot = None
 
 
-async def snapshot(db, first, last, pipeline, source, *, preview=False):
+async def snapshot(db, first, last, pipeline, source, *, preview=False, refresh=False):
     global _snapshot, _expiry
     key = (loc(), first, last, pipeline, source, preview)
+    long_range = (last - first).days > 90
     async with _lock:
+        now_mono = time.monotonic()
         if (
             _snapshot
             and _snapshot[0] == key
-            and time.monotonic() < _snapshot[1]
+            and now_mono < _snapshot[1]
+            # A manual refresh reloads the local mirror. Bound repeated clicks
+            # and coalesce simultaneous requests without polling GHL per user.
+            and (not refresh or now_mono < _snapshot[5])
             and (
                 not preview
                 or _snapshot[3] == _revision
-                or time.monotonic() < _snapshot[4]
+                or now_mono < _snapshot[4]
             )
         ):
             return _snapshot[2]
@@ -366,12 +377,14 @@ async def snapshot(db, first, last, pipeline, source, *, preview=False):
         )
         revision = _revision
         book = await load(db, start, end, pipeline, source, preview=preview)
+        completed = time.monotonic()
         _snapshot = (
             key,
-            time.monotonic() + (90 if (last - first).days > 90 else 14),
+            completed + (90 if long_range else 14),
             book,
             revision,
-            time.monotonic() + (45 if (last - first).days > 90 else 6),
+            completed + (45 if long_range else 6),
+            completed + (10 if long_range else 2),
         )
         _expiry = asyncio.get_running_loop().call_later(120, expire)
         return book

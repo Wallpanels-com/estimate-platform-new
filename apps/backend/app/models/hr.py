@@ -6,6 +6,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 from sqlalchemy.dialects.postgresql import ARRAY
 
+# Reserved, archived workspace for internal interview rehearsals. Never a job opening.
+PRACTICE_VACANCY = uuid.UUID("3b156023-42aa-44aa-bb47-3434c32433f2")
+
+
 class Vacancy(Base):
     __tablename__ = 'hr_vacancies'
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

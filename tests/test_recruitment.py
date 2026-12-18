@@ -19,7 +19,7 @@ from app.core.config import settings
 from app.services import recruitment as feed
 from app.services.page_access import authorize_request
 from app.api.v1 import recruitment as api, hr
-from app.models.hr import Vacancy, Candidate
+from app.models.hr import Vacancy, Candidate, ImportBatch
 from app.models.recruitment import Mailbox, Outgoing, MailTemplate, CandidateMessage
 from app.models.employee_pilot import EmployeeAssignment
 from app.models.user import User
@@ -104,7 +104,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
         self.db=async_sessionmaker(self.engine,expire_on_commit=False)
         async with self.engine.begin() as conn:
             await conn.run_sync(lambda c: Base.metadata.create_all(c,tables=[m.__table__ for m in
-              (User,EmployeeAssignment,Vacancy,Candidate,Mailbox,Outgoing,MailTemplate,CandidateMessage,api.Incoming,CandidateStatus,CandidateAttachment,CandidateAIReview,HiddenVacancy)]))
+              (User,EmployeeAssignment,Vacancy,Candidate,ImportBatch,Mailbox,Outgoing,MailTemplate,CandidateMessage,api.Incoming,CandidateStatus,CandidateAttachment,CandidateAIReview,HiddenVacancy)]))
 
     async def asyncTearDown(self):
         await self.engine.dispose()
@@ -112,6 +112,98 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             await conn.execute(text('DROP SCHEMA '+self.schema+' CASCADE'))
         await self.admin.dispose()
 
+
+    async def test_manual_contacts_and_partial_edits(self):
+        from app.api.v1 import hr_tools
+        from app.services import hr_pm
+        actor = SimpleNamespace(name='QA')
+        role = hr_pm.JOB
+        async with self.db.begin() as db:
+            db.add(Vacancy(id=role, name='QA'))
+        revision = feed.health['revision']
+        async with self.db.begin() as db:
+            person = await hr_tools.add_candidate(role, hr_tools.ManualCandidate(
+                name='A', email='mistyped@example.org', phone='+380 (50) 111-22-33',
+                telegram_username='@First_user', notes='retain me'), db, actor)
+            self.assertEqual(feed.health['revision'], revision)
+        self.assertNotEqual(feed.health['revision'], revision)
+        revision = feed.health['revision']
+        async with self.db() as db:
+            await db.begin()
+            async with db.begin_nested():
+                await hr_tools.add_candidate(role, hr_tools.ManualCandidate(
+                    name='Rollback', email='qa@example.org'), db, actor)
+            await db.rollback()
+            async with db.begin():
+                self.assertEqual(await db.scalar(select(func.count()).select_from(Candidate)), 1)
+        self.assertEqual(feed.health['revision'], revision)
+        for other in [dict(phone='00380501112233'), dict(telegram_username='t.me/FIRST_USER')]:
+            with self.assertRaises(HTTPException) as caught:
+                async with self.db.begin() as db:
+                    await hr_tools.add_candidate(role, hr_tools.ManualCandidate(
+                        name='B', email='other@example.org', **other), db, actor)
+            self.assertEqual(caught.exception.status_code, 409)
+        async with self.db.begin() as db:
+            patch_body = dict(priority=True, status='review')
+            await hr.edit_candidate(person['id'], hr.CandidateInput(
+                **patch_body, version=1, location='Kyiv', location_verified=True), db, actor)
+            updated = await hr.edit_candidate(person['id'], hr.CandidateInput(
+                **patch_body, version=2, email='correct@example.org'), db, actor)
+            self.assertEqual((updated['location'], updated['location_verified'], updated['notes']),
+                             ('Kyiv', True, 'retain me'))
+            other = await hr_tools.add_candidate(role, hr_tools.ManualCandidate(
+                name='B', email='mistyped@example.org'), db, actor)
+            with self.assertRaises(HTTPException) as caught:
+                await hr.edit_candidate(other['id'], hr.CandidateInput(
+                    **patch_body, version=1, telegram_username='@first_USER'), db, actor)
+            self.assertEqual(caught.exception.status_code, 409)
+            with self.assertRaises(HTTPException) as caught:
+                await hr.edit_candidate(person['id'], hr.CandidateInput(
+                    **patch_body, version=1, notes='stale'), db, actor)
+            self.assertEqual(caught.exception.status_code, 409)
+            rows = hr_pm.parse_pm([['дата','источник','фио','контакт','телега','статус'],
+                        ['15.12.2026','ворк','A','correct@example.org']])
+            self.assertEqual(await hr_pm.append_pm(db, rows), 0)
+            self.assertEqual(await db.scalar(select(func.count()).select_from(Candidate)), 2)
+            found = await hr.candidates(role, channel=None, status=None, q='@first_user', contact='', sort='latest',
+                score_min=None, score_max=None, page=1, page_size=20, db=db, user=actor)
+            self.assertEqual([p['id'] for p in found['items']], [person['id']])
+
+    async def test_manual_import_race_and_excel_replay(self):
+        import asyncio
+        from app.api.v1 import hr_tools
+        actor = SimpleNamespace(name='QA')
+        role = uuid4()
+        async with self.db.begin() as db:
+            db.add(Vacancy(id=role, name='QA'))
+        async def manual(user):
+            async with self.db.begin() as db:
+                try:
+                    await hr_tools.add_candidate(role, hr_tools.ManualCandidate(
+                        name=user, email=user+'@example.org', telegram_username='@same_account'), db, actor)
+                except HTTPException as exc:
+                    return exc.status_code
+                return 201
+        self.assertEqual(sorted(await asyncio.gather(manual('first'), manual('second'))), [201, 409])
+        selection = hr.ImportInput(sheet='Sheet', mapping={
+            'name':'Name','email':'Email','phone':'Phone','telegram':'Telegram'})
+        async with self.db.begin() as db:
+            batch = ImportBatch(vacancy_id=role, filename='Candidates.xlsx', payload={'sheets': [
+                dict(name='Sheet', columns=['Name','Email','Phone','Telegram'], rows=[
+                    {'Name':'Same', 'Telegram':'@SAME_account'},
+                    {'Name':'Third', 'Email':'-', 'Phone':'123456789'},
+                    {'Name':'Fourth', 'Email':'-', 'Phone':'987654321'}])]})
+            db.add(batch)
+        revision = feed.health['revision']
+        async with self.db.begin() as db:
+            preview = await hr.preview_import(batch.id, selection, db, actor)
+            self.assertEqual((preview['duplicates'], preview['added']), (1,2))
+            saved = await hr.confirm_import(batch.id, selection, db, actor)
+            self.assertEqual((saved['duplicates'], saved['added']), (1,2))
+        self.assertNotEqual(feed.health['revision'], revision)
+        async with self.db.begin() as db:
+            self.assertEqual(await hr.confirm_import(batch.id, selection, db, actor), saved)
+            self.assertEqual(await db.scalar(select(func.count()).select_from(Candidate)), 3)
 
     async def test_private_visibility_and_filtered_excel(self):
         from io import BytesIO
@@ -669,6 +761,9 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             ident=c.id
         async with self.db.begin() as db:
             self.assertEqual(await feed.import_leads(db,rows),0)
+            self.assertEqual(await feed.import_leads(db,[]),0)
+        async with self.db.begin() as db:
+            self.assertEqual(await db.scalar(select(func.count()).select_from(Candidate)),1)
             self.assertEqual((await db.get(Candidate,ident)).notes,'Keep')
         user=SimpleNamespace(name='QA')
         send=api.Send(subject='Hello',body='Interview',recipient='qa@example.org',version=1)

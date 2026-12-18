@@ -92,11 +92,15 @@ class InterviewFlow(TestCase):
     def test_caps_revoke_expiry_and_tamper(self):
         headers = self.invite()
         token = headers["X-Interview"]
-        for bad in ("", token+"X", token.replace("invite", "viewer"), "invite.foo.bar"):
+        self.assertRegex(token, r"^i[A-Za-z0-9_-]{43}$")
+        old = {"X-Interview": api.token(self.db.row, "invite", legacy=True)}
+        self.assertEqual(self.client.get(self.link, headers=old).status_code, 200)
+        for bad in ("", token+"X", "v" + token[1:], token[:-2]+"!!", "invite.foo.bar"):
             self.assertEqual(self.client.get(self.link, headers={"X-Interview": bad}).status_code, 404)
         self.assertEqual(self.update("revoke_invite", 0).status_code, 409)
         self.assertEqual(self.update("revoke_invite", 1).status_code, 200)
         self.assertEqual(self.submit(headers).status_code, 404)
+        self.assertEqual(self.client.get(self.link, headers=old).status_code, 404)
         renewed = self.update("invite", 2).json()["invite"]
         self.assertNotEqual(renewed, token)
         self.assertEqual(self.submit(headers).status_code, 404)

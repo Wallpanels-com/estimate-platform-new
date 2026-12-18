@@ -239,6 +239,7 @@ function Board({
       const suffix = cursor ? "?after=" + encodeURIComponent(cursor) : "";
       return request<{
         cursor: string;
+        revision?: string;
         feeds: Record<
           string,
           { added: number; checked: string | null; error: boolean }
@@ -344,6 +345,7 @@ function Board({
     gcTime: 0,
   });
   const lastAdded = useRef<Record<string, number>>({});
+  const lastRevision = useRef<string>();
   const [incoming, setIncoming] = useState<{
     id: string;
     name: string;
@@ -351,7 +353,12 @@ function Board({
   }>();
   useEffect(() => {
     if (!workspace || !feed.data) return;
-    let refreshNeeded = false;
+    // Committed HR edits and Excel imports wake the same feed as Sheets.
+    // Keep these separate from the new-response counters.
+    let refreshNeeded =
+      lastRevision.current !== undefined &&
+      lastRevision.current !== feed.data.revision;
+    lastRevision.current = feed.data.revision;
     for (const [id, tick] of Object.entries(feed.data.feeds || {})) {
       const previous = lastAdded.current[id];
       lastAdded.current[id] = tick.added;

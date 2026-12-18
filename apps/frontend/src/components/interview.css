@@ -1227,17 +1227,20 @@ dialog.modal.iv-dialog.iv-delete {
     padding-top: 12px;
   }
   .iv-outline {
-    display: flex;
-    overflow: auto;
+    grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr));
     position: static;
   }
   .iv-outline button {
-    flex: none;
-    max-width: 70%;
-    padding: 10px;
+    gap: 5px;
+    font-size: 13px;
+    padding: 10px 5px;
+    min-height: 40px;
   }
   .iv-outline .iv-new-block {
     margin: 0;
+    gap: 3px;
+    padding-inline: 2px;
+    justify-content: center;
   }
   .iv-workbench .iv-line .iv-segments {
     order: 3;
@@ -1263,5 +1266,41 @@ dialog.modal.iv-dialog.iv-delete {
     padding-inline: 8px;
     gap: 5px;
     font-size: 13px;
+  }
+}
+@media (max-width: 360px) {
+  .iv-outline .iv-new-block,
+  .iv-workbench .iv-prompt > .iv-actions .button {
+    gap: 3px;
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+}
+.iv-practice {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.iv-practice p {
+  margin: 0;
+  line-height: 1.5;
+}
+.iv-practice label {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.iv-practice input {
+  min-width: 0;
+  width: 100%;
+}
+.iv-practice + .modal-footer {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .iv-practice + .modal-footer :is(.button, a.button) {
+    flex: 1 0 100%;
+    white-space: nowrap;
+    justify-content: center;
   }
 }

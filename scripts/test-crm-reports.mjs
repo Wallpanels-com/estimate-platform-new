@@ -93,6 +93,7 @@ try {
       {
         id: "o",
         name: "Living room",
+        pipeline: "PIPELINE",
         owner: "user0",
         stage: "NEW LEAD",
         status: "open",
@@ -159,6 +160,7 @@ try {
       json = {
         meta: {
           last: new Date().toISOString(),
+          deals_checked: new Date().toISOString(),
           location: "l",
           asof: new Date().toISOString(),
           complete: false,
@@ -403,6 +405,15 @@ try {
   });
   await p.goto(origin + "/crm-reports");
   await p.waitForSelector(".cr-team");
+  await Promise.all([
+    p.waitForResponse((response) => {
+      const u = new URL(response.url());
+      return (
+        u.pathname.endsWith("/crm-reports") && u.searchParams.has("refresh")
+      );
+    }),
+    p.locator(".cr-refresh").click(),
+  ]);
   const shot = async (name, w = 1440, h = 990) => {
     await p.setViewportSize({ width: w, height: h });
     await p.waitForTimeout(270);
@@ -687,6 +698,17 @@ try {
   assert.deepEqual(detail.getAll("person").sort(), multi.getAll("person"));
   assert.deepEqual(detail.getAll("source").sort(), multi.getAll("source"));
   assert.equal(detail.get("metric"), "calls");
+  assert.equal(detail.has("refresh"), false);
+  const facts = p.locator(".cr-selected .cr-facts");
+  await facts.getByText("Living room", { exact: true }).waitFor();
+  await facts.getByText("PIPELINE", { exact: true }).waitFor();
+  await Promise.all([
+    p.waitForResponse((response) => {
+      const u = new URL(response.url());
+      return u.pathname.endsWith("/items") && u.searchParams.has("refresh");
+    }),
+    p.locator(".cr-list-tools .cr-btn").click(),
+  ]);
   await close();
   await p.locator(".cr-ranking button").first().click();
   await p.waitForSelector(".cr-drawer .cr-record");

@@ -100,6 +100,11 @@ class Ledger:
     def deal(self, d):
         oid, cid = d["id"], d["cid"] or "deal:" + d["id"]
         d["cid"] = cid
+        # The generic mirror time can be a lastMessageDate. Pipeline cohorts
+        # are based on the opportunity's own creation time, never activity.
+        d["created"] = stamp(d.pop("created_at", None)) or d["created"]
+        contact = d.pop("contact_name", None)
+        d["name"] = d["name"] or contact or ""
         d["stage"] = self.stage_names.get(d["stage_id"], "")
         d["pipeline"] = self.pipes.get(d["pipeline_id"], "")
         if (
@@ -107,6 +112,7 @@ class Ledger:
             or d["stage"].upper() == "RECRUITING"
             or "verona" in str(d["source"]).lower()
             or "((verona))" in (d["name"] or "").lower()
+            or "((verona))" in (contact or "").lower()
         ):
             self.excluded.add(cid)
             return
@@ -121,7 +127,7 @@ class Ledger:
             return
         self.deals[oid] = d
         self.by_contact[cid].append(oid)
-        self.contacts[cid] = d["name"] or self.contacts.get(cid) or "—"
+        self.contacts[cid] = contact or self.contacts.get(cid) or d["name"] or "—"
         d["fields"] = card_values(d.get("fields"), self.fields)
         step = STEPS.get(self.stage_key(d["stage"]))
         if step:
@@ -413,7 +419,7 @@ class Ledger:
 
     def finish(self):
         for values in self.handoffs.values():
-            values.sort(reverse=True)
+            values.sort(key=lambda v: v[0], reverse=True)
         for oid, d in self.deals.items():
             at = d["created"]
             if at and self.start <= at < self.end:
