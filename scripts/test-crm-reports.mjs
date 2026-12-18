@@ -551,8 +551,66 @@ async function run() {
       "note1",
     );
     await shot("inbox");
+    const marker = p.locator(".cr-inbox .cr-selection");
+    const aligned = () =>
+      p.waitForFunction(() => {
+        const a = document
+          .querySelector(".cr-inbox .cr-selection")
+          ?.getBoundingClientRect();
+        const b = document
+          .querySelector(".cr-inbox button[aria-pressed=true]")
+          ?.getBoundingClientRect();
+        return (
+          a &&
+          b &&
+          ["top", "left", "bottom", "right"].every(
+            (key) => Math.abs(a[key] - b[key]) < 1.5,
+          )
+        );
+      });
+    await aligned();
+    await row.last().click();
+    assert.equal(await row.last().getAttribute("aria-pressed"), "true");
+    await p.waitForFunction(() => {
+      const marker = document.querySelector(".cr-selection");
+      const [a, b] = [...document.querySelectorAll(".cr-inbox button")];
+      const top = marker.getBoundingClientRect().top;
+      return (
+        top > a.getBoundingClientRect().top + 1 &&
+        top < b.getBoundingClientRect().top - 1
+      );
+    });
+    // Rapid reversals must never queue changes or steal pointer events.
+    for (const i of [0, 1, 0]) {
+      await row.nth(i).click();
+      assert.equal(await row.nth(i).getAttribute("aria-pressed"), "true");
+    }
+    await aligned();
+    await note.waitFor();
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    await row.last().click();
+    assert.equal(await marker.evaluate((el) => el.getAnimations().length), 0);
+    await aligned();
+    // The marker must follow the row in content coordinates after reflow and scrolling.
+    const inbox = p.locator(".cr-inbox");
+    await inbox.evaluate((el) => {
+      el.style.maxHeight = "130px";
+      el.querySelector("button").style.minHeight = "150px";
+      el.scrollTop = el.scrollHeight;
+    });
+    await aligned();
+    assert.ok(await inbox.evaluate((el) => el.scrollTop > 0));
+    await inbox.evaluate((el) => {
+      el.style.maxHeight = "";
+      el.querySelector("button").style.minHeight = "";
+    });
+    await aligned();
+    await row.first().click();
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+    await note.waitFor();
     reordered = true;
     await row.first().getByText("Taylor Morgan").waitFor({ timeout: 15000 });
+    await aligned();
     assert.match(
       await p.locator(".cr-selected .cr-record-title").innerText(),
       /Morgan Brooks/,
@@ -580,11 +638,17 @@ async function run() {
           [],
         );
       await assertFits();
+      if (width > 760) await aligned();
       if (width <= 760) {
         await p.locator(".cr-return").click();
         assert.equal(await chat.count(), 0);
         await shot("contacts-" + width, width, 700);
         await assertFits();
+        await row.last().click();
+        await note.waitFor();
+        await shot("note-" + width, width, 700);
+        await assertFits();
+        await p.locator(".cr-return").click();
         await row.first().click();
         await chat.waitFor();
       }

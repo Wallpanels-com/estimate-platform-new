@@ -444,6 +444,34 @@ export function Items({
       : recordKey(h);
   const current =
     data?.items.find((h) => keyFor(h) === chosen) || data?.items[0];
+  // Keep a single highlight inside the scroll container. The browser can
+  // retarget its current transition without delaying the next conversation.
+  const selection = useRef<HTMLDivElement>(null);
+  const searching = term !== q;
+  useLayoutEffect(() => {
+    const list = inbox.current;
+    const marker = selection.current;
+    const row = list?.querySelector<HTMLButtonElement>(
+      'button[aria-pressed="true"]',
+    );
+    if (!list || !row || !marker || compact || searching) return;
+    const align = () => {
+      const top = row.offsetTop;
+      const height = row.offsetHeight;
+      if (!height) return;
+      if (marker.style.height) marker.dataset.ready = "true";
+      marker.style.transform = `translateY(${top}px)`;
+      marker.style.height = `${height}px`;
+    };
+    align();
+    if (typeof ResizeObserver === "undefined") return;
+    // Rows before the selection may wrap as fonts load or the drawer resizes.
+    const observer = new ResizeObserver(align);
+    list
+      .querySelectorAll("button")
+      .forEach((button) => observer.observe(button));
+    return () => observer.disconnect();
+  }, [current, data, compact, searching]);
   useEffect(() => {
     if (!preview || !data) return;
     if (page > 1 && !data.items.length)
@@ -537,6 +565,9 @@ export function Items({
               className="cr-inbox"
               aria-label={s("События отчёта", "Report events")}
             >
+              {!compact && (
+                <div className="cr-selection" ref={selection} aria-hidden />
+              )}
               {data.items.map((h, i) => (
                 <InboxRow
                   key={keyFor(h) + (metric === "dialogs" ? "" : ":" + i)}

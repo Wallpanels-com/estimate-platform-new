@@ -28,10 +28,26 @@
   padding: 3px 8px 8px 3px;
 }
 .cr-pilot .cr-inbox {
+  position: relative;
   border-right: 1px solid #ebe8e5;
   padding-right: 14px;
 }
+.cr-pilot .cr-selection {
+  position: absolute;
+  inset: 0 14px auto 3px;
+  pointer-events: none;
+  border-radius: 14px;
+  background: #fbeee3;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cr-pilot .cr-selection[data-ready] {
+    transition:
+      transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
 .cr-pilot .cr-inbox button {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0,1fr) auto;
   align-items: baseline;
@@ -44,11 +60,11 @@
   overflow-wrap: anywhere;
   margin-bottom: 4px;
 }
-.cr-pilot .cr-inbox button:hover {
+.cr-pilot .cr-inbox button:hover:not([aria-pressed="true"]) {
   background: #f8f6f3;
 }
 .cr-pilot .cr-inbox button[aria-pressed="true"] {
-  background: #fbeee3;
+  background: transparent;
   color: #6a3615;
 }
 .cr-pilot .cr-inbox strong {
@@ -451,6 +467,10 @@
   .cr-pilot .cr-bubble {
     max-width: 96%;
     padding: 9px 11px;
+  }
+  .cr-pilot .cr-bubble[data-side="note"] > div:first-child span {
+    order: 1;
+    flex-basis: 100%;
   }
 }
 @container reports (max-width: 352px) {
