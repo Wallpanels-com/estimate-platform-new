@@ -166,6 +166,7 @@ class Reports(TestCase):
         self.assertEqual([h["cid"] for h in rows], ["b", "c"])
         note, sms = rows
         self.assertEqual(note["kind"], "INTERNAL_COMMENT")
+        self.assertFalse(note["delivery"])
         self.assertEqual(note["text"], "")
         self.assertIsNone(note["direction"])
         self.assertEqual(note["deals"][0]["pipeline"], "B2B Sales Pipeline")

@@ -4,6 +4,7 @@ import re
 from html import unescape
 
 STANDARD_PIPELINES = {"PIPELINE", "Cheap Leads PIPELINE"}
+NOTES = {"INTERNAL_COMMENT", "INTERNAL_NOTE", "NOTE"}
 EARLY = {
     "NEW LEAD",
     "NEW LEAD (CHEAP LEAD)",

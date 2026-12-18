@@ -258,9 +258,9 @@ class Evidence(IsolatedAsyncioTestCase):
             result = await brief.history(self.book, "c", "thread")
             self.assertEqual(result["before"], "cursor")
             events = result["events"]
-            self.assertEqual([e["role"] for e in events], ["client", "automation", "sales"])
-            self.assertEqual(events[-1]["actor"], "agent")
-            self.assertEqual(events[-1]["files"], ["https://storage.googleapis.com/photo.jpg"])
+            self.assertEqual([e["role"] for e in events], ["client", "automation", "sales", "note"])
+            self.assertEqual(events[2]["actor"], "agent")
+            self.assertEqual(events[2]["files"], ["https://storage.googleapis.com/photo.jpg"])
             prev = await brief.history(self.book, "c", "thread", "cursor")
             self.assertIsNone(prev["before"])
             self.assertEqual(get.await_args.args[1]["lastMessageId"], "cursor")
@@ -273,6 +273,35 @@ class Evidence(IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException):
                 await brief.history(self.book, "c", "thread")
             self.assertEqual(get.await_count, 2)
+
+    async def test_internal_notes_follow_calls_but_never_enter_ai_or_delivery_status(self):
+        note = dict(self.message, id="staff1", messageType="TYPE_INTERNAL_COMMENT",
+                    type=37, userId="writer", direction="outbound", source="app",
+                    status="delivered", body="Итог звонка\nСвязаться в пятницу.")
+        call = dict(note, id="call", type=1, messageType="TYPE_CALL",
+                    dateAdded="2025-01-01T12:45:00Z", status="completed", body="")
+        rows = [
+            note, call, dict(note, id="draft", status="draft"),
+            dict(note, id="other", conversationId="other"),
+            dict(note, id="wrong", contactId="other"),
+            dict(note, id="wrongloc", locationId="other"),
+            dict(note, id="scheduled", status="scheduled"),
+        ]
+        with patch.object(brief.GhlClient, "get", return_value={"messages": {"messages": rows}}):
+            events = (await brief.history(self.book, "c", "thread"))["events"]
+        self.assertEqual([e["role"] for e in events], ["recording", "note"])
+        self.assertEqual(events[-1]["actor"], "writer")
+        self.assertEqual(events[-1]["text"], note["body"])
+        self.assertNotIn("delivery", events[-1])
+        self.assertNotIn("outbound", events[-1])
+        self.assertNotIn("Итог", str(brief._events(rows, "c", "thread", set())))
+        for kind, code in (("", "37"), ("TYPE_INTERNAL_NOTE", None), ("TYPE_NOTE", None)):
+            row = dict(note, messageType=kind, type=code, userId=None, contentType="text/html",
+                       body="<p>Текст<br>заметки</p><script>hidden()</script>")
+            event, = brief._events([row], "c", "thread", set(), history=True)
+            self.assertEqual(event["text"], "Текст\nзаметки")
+            self.assertNotIn("actor", event)
+            self.assertEqual(brief._events([row], "c", "thread", set()), [])
 
     async def test_contact_activity_and_reactions_are_timeline_only(self):
         base = {**self.message, "status": "delivered", "body": ""}

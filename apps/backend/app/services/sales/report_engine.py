@@ -15,6 +15,7 @@ from .report_rules import (
     EARLY,
     FORMS,
     MANUAL,
+    NOTES,
     STANDARD_PIPELINES,
     QUALIFIED,
     SERVICE,
@@ -30,7 +31,6 @@ from .store import stamp
 ZONE = ZoneInfo("America/New_York")
 UNKNOWN = "unknown"
 
-NOTES = {"INTERNAL_COMMENT", "INTERNAL_NOTE", "NOTE"}
 INBOX_CHANNELS = CHANNELS | NOTES | {
     "CALL", "VOICEMAIL", "REACTION", "SMS_REACTION", "TIKTOK", "CUSTOM",
     "NO_SHOW", "LIVECHAT",
@@ -247,7 +247,8 @@ class Ledger:
         oid, owner = scope
         if note:
             channel = "INTERNAL_COMMENT"
-            direction = ""
+            # GHL reports "delivered" even for staff-only notes.
+            direction = status = ""
         elif channel == "SMS_REACTION":
             channel = "REACTION"
         if direction == "inbound":

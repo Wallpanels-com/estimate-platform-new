@@ -19,7 +19,7 @@ from fastapi import HTTPException
 from app.core.config import settings
 
 from .client import GhlClient, GhlError
-from .report_rules import AUTOMATION, BAD, CHANNELS, MANUAL, SERVICE, signal
+from .report_rules import AUTOMATION, BAD, CHANNELS, MANUAL, NOTES, SERVICE, signal
 from .report_transcript import ID, PRIVATE, _normalize
 from .store import loc, now, stamp
 from .transcription import speech_segments
@@ -295,7 +295,18 @@ def _events(raw, cid, thread, robots, *, history=False):
         if not at or not isinstance(ident, str) or not ID.fullmatch(ident) or (ident in robots and not history):
             continue
         channel = (row.get("messageType") or "").removeprefix("TYPE_")
-        if channel in {"INTERNAL_COMMENT", "INTERNAL_NOTE", "NOTE"} or str(row.get("type")) == "37":
+        if channel in NOTES or str(row.get("type")) == "37":
+            # Only the verified conversation displays internal notes. Never
+            # treat them as messages to the customer or as evidence for AI.
+            if history and row.get("status") not in ("draft", "scheduled"):
+                text = _display_text(row, channel)
+                author = row.get("userId")
+                item = dict(ref=ident, at=at.isoformat(), role="note", text=text)
+                if isinstance(author, str) and ID.fullmatch(author):
+                    item["actor"] = author
+                if not text or row.get("attachments"):
+                    item["openOriginal"] = True
+                events[ident] = item
             continue
         if history and (channel.startswith("ACTIVITY_") or row.get("activity")):
             events[ident] = dict(ref=ident, at=at.isoformat(), role="activity", text="",
@@ -697,7 +708,7 @@ async def brief(book, cid, thread, lang, audio_ref=""):
             through = timeline[-1]["at"] if timeline else None
             if events and any(
                 e["at"] > events[-1]["at"] and not e.get("automated")
-                and e["role"] not in ("activity", "automation") and not e.get("reaction") for e in timeline
+                and e["role"] not in ("activity", "automation", "note") and not e.get("reaction") for e in timeline
             ):
                 stages = {}
             if selected and not any(e["ref"] == audio_ref for e in events):

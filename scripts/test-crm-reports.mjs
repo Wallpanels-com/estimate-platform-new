@@ -296,6 +296,17 @@ async function run() {
                 delivery: "completed",
                 outbound: true,
               },
+              ...(u.searchParams.get("thread_id") === "th"
+                ? [
+                    {
+                      ref: "note1",
+                      role: "note",
+                      actor: "user1",
+                      at: when(60),
+                      text: "После звонка обсудили проект.\nОтправить презентацию в пятницу.",
+                    },
+                  ]
+                : []),
               ...(newReply
                 ? [
                     {
@@ -526,6 +537,19 @@ async function run() {
     assert.match(await row.first().innerText(), /20:54/);
     assert.match(await row.first().innerText(), /Внутренняя заметка/);
     assert.match(await row.last().innerText(), /We are looking/);
+    const note = chat.locator('[data-side="note"]');
+    await note.waitFor();
+    assert.match(await note.innerText(), /Внутренняя заметка/);
+    assert.match(await note.innerText(), /Jessica Taylor/);
+    assert.match(
+      await note.innerText(),
+      /После звонка обсудили проект.\nОтправить/,
+    );
+    assert.doesNotMatch(await note.innerText(), /Доставлено|Исходящее/);
+    assert.equal(
+      await chat.locator("[data-ref]").last().getAttribute("data-ref"),
+      "note1",
+    );
     await shot("inbox");
     reordered = true;
     await row.first().getByText("Taylor Morgan").waitFor({ timeout: 15000 });
@@ -535,6 +559,8 @@ async function run() {
     );
     await row.first().click();
     await chat.waitFor();
+    await chat.locator("[data-ref=call1]").waitFor();
+    assert.equal(await note.count(), 0);
     for (const width of [1440, 1280, 1024, 768, 390, 320]) {
       await shot("inbox-" + width, width, width > 760 ? 820 : 700);
       const assertFits = async () =>
@@ -954,7 +980,8 @@ async function run() {
     .locator(".cr-chat")
     .evaluate((el) => (el.scrollTop = el.scrollHeight));
   await modal.getByText("Prior message").waitFor();
-  assert.equal(await modal.locator(".cr-bubble").count(), 6);
+  assert.equal(await modal.locator(".cr-bubble").count(), 7);
+  assert.equal(await modal.locator('[data-side="note"]').count(), 1);
   await modal.locator(".cr-chat .cr-review>button").click();
   await modal.getByText("Возможно, ответила голосовая почта").waitFor();
   await modal.getByText("Discussed the kitchen.").waitFor();
@@ -979,7 +1006,8 @@ async function run() {
   await modal
     .getByText("NEW LEAD → CONTACTED LEAD")
     .waitFor({ state: "hidden" });
-  assert.equal(await modal.locator(".cr-bubble").count(), 7);
+  assert.equal(await modal.locator(".cr-bubble").count(), 8);
+  assert.equal(await modal.locator('[data-side="note"]').count(), 1);
   await modal.getByText("Prior message").waitFor();
   newReply = false;
   await checkSearch();

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Phone, RefreshCw, Sparkles } from "lucide-react";
+import { FileText, Phone, RefreshCw, Sparkles, StickyNote } from "lucide-react";
 import { request } from "../../lib/api";
 import { reportScope } from "./reportQuery";
 import { useAuth } from "../../lib/auth";
@@ -32,7 +32,13 @@ type Evidence = {
   openOriginal?: boolean;
   at: string;
   role:
-    "client" | "sales" | "recording" | "automation" | "unknown" | "activity";
+    | "client"
+    | "sales"
+    | "recording"
+    | "automation"
+    | "unknown"
+    | "activity"
+    | "note";
   text: string;
   outbound?: boolean;
   automated?: boolean;
@@ -189,6 +195,7 @@ export default function Brief({
         !e.activity &&
         !e.reaction &&
         !e.automated &&
+        e.role !== "note" &&
         e.role !== "automation" &&
         e.role !== "unknown",
     )
@@ -434,6 +441,7 @@ export default function Brief({
               const d = day(event.at);
               const out = d < params.get("first")! || d > params.get("last")!;
               const callEvent = event.role === "recording";
+              const note = event.role === "note";
               const analyzed =
                 !stale && data?.events.find((e) => e.ref === event.ref);
               const transcript =
@@ -462,22 +470,34 @@ export default function Brief({
                     <div
                       className="cr-bubble"
                       data-side={
-                        event.automated || event.role === "automation"
-                          ? "system"
-                          : event.outbound
-                            ? "right"
-                            : "left"
+                        note
+                          ? "note"
+                          : event.automated || event.role === "automation"
+                            ? "system"
+                            : event.outbound
+                              ? "right"
+                              : "left"
                       }
                     >
                       <div>
                         <strong>
-                          {callEvent && <Phone size={14} />} {who(event)}
+                          {callEvent && <Phone size={14} />}
+                          {note ? (
+                            <>
+                              <StickyNote size={14} aria-hidden />
+                              {s("Внутренняя заметка", "Internal note")}
+                            </>
+                          ) : (
+                            who(event)
+                          )}
                         </strong>
                         {!callEvent && (
                           <span>
-                            {event.reaction
-                              ? s("Реакция", "Reaction")
-                              : event.channel}
+                            {note
+                              ? who(event)
+                              : event.reaction
+                                ? s("Реакция", "Reaction")
+                                : event.channel}
                           </span>
                         )}
                         <time>{time(event.at)}</time>
@@ -524,15 +544,17 @@ export default function Brief({
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          {event.openOriginal
-                            ? s(
-                                "Открыть сообщение в CRM",
-                                "Open message in CRM",
-                              )
-                            : s("Вложения в CRM", "Attachments in CRM") +
-                              " (" +
-                              event.unavailableFiles +
-                              ")"}
+                          {note
+                            ? s("Открыть заметку в CRM", "View note in CRM")
+                            : event.openOriginal
+                              ? s(
+                                  "Открыть сообщение в CRM",
+                                  "Open message in CRM",
+                                )
+                              : s("Вложения в CRM", "Attachments in CRM") +
+                                " (" +
+                                event.unavailableFiles +
+                                ")"}
                         </a>
                       )}
                       {event.files?.map((url, i) => (

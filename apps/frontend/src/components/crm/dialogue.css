@@ -250,6 +250,16 @@
   background: #f9e4cf;
   border-radius: 16px 16px 5px 16px;
 }
+.cr-pilot .cr-bubble[data-side="note"] {
+  margin-left: auto;
+  background: #fff4d6;
+  color: #3b3022;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #efdba8;
+}
+.cr-pilot .cr-bubble[data-side="note"] > div:first-child strong {
+  color: #794907;
+}
 .cr-pilot .cr-bubble[data-side="system"] {
   margin: auto;
   background: transparent;
