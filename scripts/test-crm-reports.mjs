@@ -1,23 +1,26 @@
 // Browser regression against a local frontend with synthetic responses.
 import assert from "node:assert/strict";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
-const { chromium } = await import(
+const { chromium, webkit } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
 const origin = process.env.QA_ORIGIN || "http://127.0.0.1:5197";
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
 const dir = process.env.QA_OUT || ".local/reports-ui";
 await mkdir(dir, { recursive: true });
-const b = await chromium.launch({
+const safari = process.env.QA_WEBKIT === "1";
+const b = await (safari ? webkit : chromium).launch({
   headless: true,
-  executablePath: process.env.CHROMIUM_PATH,
+  executablePath: safari ? undefined : process.env.CHROMIUM_PATH,
 });
-try {
+async function run() {
   const p = await b.newPage({
     viewport: { width: 1440, height: 990 },
-    deviceScaleFactor: 0.78,
+    deviceScaleFactor: safari ? 1 : 0.78,
+    timezoneId: "Europe/Kiev",
   });
   p.setDefaultTimeout(6000);
+  let reordered = false;
   let preview = true,
     newReply = false;
   let empty = false,
@@ -173,6 +176,13 @@ try {
           errors: [],
         },
         people,
+        pipelines: [
+          "PIPELINE",
+          "Cheap Leads PIPELINE",
+          "Recruiting",
+          "B2B Sales Pipeline",
+          "Investors",
+        ],
         sources: [
           "Instagram",
           "Website · Lookbook",
@@ -370,6 +380,29 @@ try {
         ],
         total: 2,
       };
+      if (u.searchParams.get("metric") === "dialogs") {
+        const call = {
+          ...sample,
+          kind: "INTERNAL_COMMENT",
+          name: "Morgan Brooks",
+          text: "",
+          at: "2026-12-18T18:54:00Z",
+          deals: [{ ...sample.deals[0], pipeline: "B2B Sales Pipeline" }],
+        };
+        const message = {
+          ...sample,
+          name: "Taylor Morgan",
+          cid: "c2",
+          thread: "th2",
+          kind: "SMS",
+          direction: "inbound",
+          at: reordered ? "2026-12-18T18:55:00Z" : "2026-12-18T18:15:00Z",
+        };
+        json = {
+          items: reordered ? [message, call] : [call, message],
+          total: 2,
+        };
+      }
     }
     if (path.endsWith("/crm-reports")) {
       if (fail) return r.fulfill({ status: 503, json: { detail: "Offline" } });
@@ -433,6 +466,115 @@ try {
     );
     await p.screenshot({ path: dir + "/" + name + ".png" });
   };
+  async function checkInbox() {
+    const pipeline = p.locator(
+      ".cr-selects .choice:not(.cr-multi) .choice-trigger",
+    );
+    for (const width of [1440, 390, 320]) {
+      await p.setViewportSize({ width, height: 760 });
+      await pipeline.click();
+      const menu = p.locator(".cr-selects .choice-menu:popover-open");
+      await menu.waitFor();
+      assert.equal(await menu.getByRole("option").count(), 6);
+      await shot("pipelines-" + width, width, 760);
+      const rect = await menu.boundingBox();
+      assert(rect.x >= 0 && rect.x + rect.width <= width + 1);
+      await p.keyboard.press("Escape");
+      assert(await pipeline.evaluate((el) => document.activeElement === el));
+    }
+    await pipeline.click();
+    await p
+      .getByRole("option", { name: "B2B Sales Pipeline", exact: true })
+      .click();
+    await p.locator(".cr-team").waitFor();
+    assert.equal(
+      new URLSearchParams(queries.at(-1)).get("pipeline"),
+      "B2B Sales Pipeline",
+    );
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await shot("chosen-pipeline-" + width, width, 760);
+      const controls = await p
+        .locator(".cr-selects .choice-trigger, .cr-selects .cr-reset")
+        .evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect().toJSON()),
+        );
+      assert.equal(controls.length, 4);
+      controls.forEach((a, i) =>
+        controls
+          .slice(i + 1)
+          .forEach((b) =>
+            assert(
+              a.right <= b.left ||
+                a.left >= b.right ||
+                a.bottom <= b.top ||
+                a.top >= b.bottom,
+              JSON.stringify([a, b]),
+            ),
+          ),
+      );
+    }
+    await p.locator(".cr-reset").first().click();
+    await p.locator(".cr-team").waitFor();
+    await p.setViewportSize({ width: 1440, height: 980 });
+    await p.locator(".cr-tabs button").last().click();
+    await shot("communications");
+    await p.locator(".cr-strip button").first().click();
+    const row = p.locator(".cr-inbox button");
+    const chat = p.locator(".cr-selected .cr-chat");
+    await chat.waitFor();
+    assert.match(await row.first().innerText(), /Morgan Brooks/);
+    assert.match(await row.first().innerText(), /20:54/);
+    assert.match(await row.first().innerText(), /Внутренняя заметка/);
+    assert.match(await row.last().innerText(), /We are looking/);
+    await shot("inbox");
+    reordered = true;
+    await row.first().getByText("Taylor Morgan").waitFor({ timeout: 15000 });
+    assert.match(
+      await p.locator(".cr-selected .cr-record-title").innerText(),
+      /Morgan Brooks/,
+    );
+    await row.first().click();
+    await chat.waitFor();
+    for (const width of [1440, 1280, 1024, 768, 390, 320]) {
+      await shot("inbox-" + width, width, width > 760 ? 820 : 700);
+      const assertFits = async () =>
+        assert.deepEqual(
+          await p
+            .locator(
+              ".cr-drawer,.cr-split,.cr-selected,.cr-chat,.cr-inbox,.cr-search,.cr-list-tools",
+            )
+            .evaluateAll((nodes) =>
+              nodes
+                .filter(
+                  (el) =>
+                    el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1,
+                )
+                .map((e) => e.className),
+            ),
+          [],
+        );
+      await assertFits();
+      if (width <= 760) {
+        await p.locator(".cr-return").click();
+        assert.equal(await chat.count(), 0);
+        await shot("contacts-" + width, width, 700);
+        await assertFits();
+        await row.first().click();
+        await chat.waitFor();
+      }
+    }
+    await p.keyboard.press("Escape");
+    await p.locator(".cr-drawer").waitFor({ state: "hidden" });
+    assert.deepEqual(errors, []);
+    console.log(
+      "Inbox order, retained selection, device time, drill-down and back OK",
+    );
+    await p.setViewportSize({ width: 1440, height: 990 });
+    await p.locator(".cr-tabs button").first().click();
+    await p.locator(".cr-team").waitFor();
+  }
+  await checkInbox();
+  if (process.env.QA_INBOX) return;
   await shot("overview");
   // Exercise the actual clipboard item at each density. Verify the PNG is
   // independent of viewport width and includes the last row and measure.
@@ -505,6 +647,10 @@ try {
       ),
     );
   const wait = () => p.waitForSelector(".cr-team");
+  // The overview polls independently. Inspect the last detail request rather
+  // than whichever network operation happened to finish most recently.
+  const itemQuery = () =>
+    queries.findLast((q) => new URLSearchParams(q).has("metric"));
   const pause = (ms) => p.waitForTimeout(ms);
   const close = async () => {
     await p.keyboard.press("Escape");
@@ -522,9 +668,9 @@ try {
     assert.ok(geom[0] >= 8);
     await box.fill("Sample");
     await p.waitForFunction(
-      () => document.querySelector(".cr-drawer .cr-record") !== null,
+      () => document.querySelector(".cr-drawer .cr-inbox button") !== null,
     );
-    assert.ok(queries.at(-1).includes("q=Sample"));
+    assert.ok(itemQuery().includes("q=Sample"));
   };
   assert.equal(await p.locator(".cr-page select:visible").count(), 0);
   assert.equal(await p.locator(".cr-page input[type=date]:visible").count(), 0);
@@ -694,7 +840,7 @@ try {
   assert.deepEqual(multi.getAll("source"), ["Google Ads", "Instagram"]);
   await p.locator(".cr-strip button").nth(1).click();
   await p.waitForSelector(".cr-drawer .cr-record");
-  const detail = new URLSearchParams(queries.at(-1));
+  const detail = new URLSearchParams(itemQuery());
   assert.deepEqual(detail.getAll("person").sort(), multi.getAll("person"));
   assert.deepEqual(detail.getAll("source").sort(), multi.getAll("source"));
   assert.equal(detail.get("metric"), "calls");
@@ -733,7 +879,7 @@ try {
   });
   await p.locator(".cr-ranking button").first().click();
   await p.waitForSelector(".cr-drawer .cr-record");
-  const individual = new URLSearchParams(queries.at(-1));
+  const individual = new URLSearchParams(itemQuery());
   assert.deepEqual(individual.getAll("person"), ["user0"]);
   assert.deepEqual(individual.getAll("source").sort(), multi.getAll("source"));
   await close();
@@ -823,7 +969,7 @@ try {
   );
   await modal.locator("details summary").click();
   assert.match(await modal.innerText(), /Kitchen wall/);
-  await modal.locator(".cr-brief>button").click();
+  await modal.locator(".cr-brief .cr-summary-action").click();
   await modal.getByText("NEW LEAD → CONTACTED LEAD").waitFor();
   await modal.locator(".cr-cite").first().click();
   await modal.locator(".cr-evidence:visible").getByText(sample.text).waitFor();
@@ -853,19 +999,27 @@ try {
   );
   await p.mouse.up();
   await p.waitForSelector(".cr-drawer .cr-record");
-  assert.equal(new URLSearchParams(queries.at(-1)).get("person"), "user0");
-  assert.equal(new URLSearchParams(queries.at(-1)).get("metric"), "calls");
+  // This manager may already have a cached detail from the team table.
+  await Promise.all([
+    p.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith("/items") && url.searchParams.has("refresh");
+    }),
+    modal.locator(".cr-list-tools .cr-btn").click(),
+  ]);
+  assert.equal(new URLSearchParams(itemQuery()).get("person"), "user0");
+  assert.equal(new URLSearchParams(itemQuery()).get("metric"), "calls");
   await close();
   await p.locator(".cr-ratio").click();
   await p.waitForSelector(".cr-drawer .cr-record");
-  assert.equal(new URLSearchParams(queries.at(-1)).get("metric"), "converted");
+  assert.equal(new URLSearchParams(itemQuery()).get("metric"), "converted");
   await close();
   const missing = p.locator(".cr-breakdown button").last();
   assert.equal(await missing.locator("b").innerText(), "41");
   await missing.click();
   await p.waitForSelector(".cr-drawer .cr-record");
   assert.equal(
-    new URLSearchParams(queries.at(-1)).get("metric"),
+    new URLSearchParams(itemQuery()).get("metric"),
     "unconfirmed_qualification",
   );
   await close();
@@ -877,7 +1031,7 @@ try {
   await shot("comparison");
   await p.locator(".cr-ranking button[data-metric=qualified]").first().click();
   await p.waitForSelector(".cr-drawer .cr-record");
-  assert.equal(new URLSearchParams(queries.at(-1)).get("metric"), "qualified");
+  assert.equal(new URLSearchParams(itemQuery()).get("metric"), "qualified");
   await close();
   await p.locator(".cr-switch button").last().click();
   const bar = p.locator(".cr-bar:enabled").first();
@@ -896,11 +1050,11 @@ try {
   await frame();
   await p.mouse.up();
   await p.waitForSelector(".cr-drawer .cr-record");
-  assert.match(queries.at(-1), /bucket=\d{4}-\d{2}-\d{2}T\d{2}/);
+  assert.match(itemQuery(), /bucket=\d{4}-\d{2}-\d{2}T\d{2}/);
   await close();
   await p.locator(".cr-bar[data-metric=reached]:enabled").first().click();
   await p.waitForSelector(".cr-drawer .cr-record");
-  const reached = new URLSearchParams(queries.at(-1));
+  const reached = new URLSearchParams(itemQuery());
   assert.equal(reached.get("metric"), "reached");
   assert.equal(reached.get("bucket").slice(-3), "T08");
   await close();
@@ -912,7 +1066,7 @@ try {
     await p.keyboard.press("Enter");
     await p.waitForSelector(".cr-drawer .cr-record");
     assert.equal(
-      new URLSearchParams(queries.at(-1)).get("bucket").length,
+      new URLSearchParams(itemQuery()).get("bucket").length,
       i === 2 ? 10 : 7,
     );
     await close();
@@ -958,7 +1112,7 @@ try {
   await p.locator(".cr-outcome").scrollIntoViewIfNeeded();
   await shot("ring", 320);
   await p.locator(".cr-strip button").first().click();
-  await p.waitForSelector(".cr-drawer .cr-record");
+  await p.waitForSelector(".cr-drawer .cr-inbox button");
   await shot("tinysearch", 320);
   await checkSearch();
   await close();
@@ -999,10 +1153,13 @@ try {
   await p.waitForSelector(".cr-record");
   await p.locator(".chart-copy").first().waitFor();
   await p.locator(".cr-strip button").nth(1).click();
-  await p.locator(".cr-drawer .cr-brief>button").first().waitFor();
+  await p.locator(".cr-drawer .cr-brief .cr-summary-action").first().waitFor();
   console.log("CRM reports checks passed", queries.length);
 
   assert.deepEqual(errors, []);
+}
+try {
+  await run();
 } finally {
   await b.close();
 }

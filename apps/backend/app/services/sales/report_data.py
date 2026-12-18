@@ -28,17 +28,78 @@ DEALS = """select external_id as id, contact_id as cid,occurred_at as created,
 
 # The live mirror fills the gap between export polls. Its date index bounds this
 # query even when the owner opens an all-time report.
-LIVE = """select external_id,contact_id,parent_id,occurred_at,payload->>'messageType',
+LIVE = """select external_id,contact_id,parent_id,occurred_at,
+ case when payload->>'type'='37' then 'TYPE_INTERNAL_COMMENT'
+      when payload->>'type'='45' then 'TYPE_REACTION'
+      else payload->>'messageType' end,
  payload->>'direction',payload->>'userId',payload->>'source',
  coalesce(payload#>>'{meta,call,status}',payload->>'status'),
  coalesce(payload#>>'{meta,call,duration}',payload->>'duration'),
- left(payload->>'body',420),payload->'activity'
+ case when payload->>'type'='37' or payload->>'messageType'='TYPE_INTERNAL_COMMENT' then ''
+      when payload->>'messageType' in ('TYPE_EMAIL','TYPE_CUSTOM_EMAIL')
+           and payload->>'direction'='outbound'
+           and lower(payload->>'to') like '%@wallpanels.com%'
+           and replace(lower(payload->>'to'),'@wallpanels.com','') not like '%@%'
+           then '[internal]'
+      else left(payload->>'body',420) end,payload->'activity'
  from sales_records where location_id=:loc and active and kind='messages'
  and occurred_at>=:start and occurred_at<:end order by occurred_at,external_id"""
 
 
-async def load(db, start, end, pipeline, source, *, preview=False):
-    book = Ledger(start, end, pipeline, source, preview=preview)
+# GHL's inbox index arrives before the separate message jobs finish. Fetch
+# only the same two-day window as LIVE. Never use a digest to infer a KPI.
+THREADS = """select external_id,contact_id,occurred_at,
+ coalesce(nullif(payload->>'fullName',''),payload->>'contactName') as name,
+ payload->>'assignedTo' as owner, payload->>'lastMessageDirection' as direction,
+ payload->>'lastMessageType' as kind, payload->>'lastMessageDate' as last_date,
+ payload->>'isLastMessageInternalComment' as note,
+ left(payload->>'lastMessageBody',420) as excerpt,
+ payload->'opportunities' as opportunities
+ from sales_records where location_id=:loc and active and kind='conversations'
+ and occurred_at>=:start and occurred_at<:end order by occurred_at,external_id"""
+
+
+def merge_threads(book, threads):
+    for row in threads:
+        cid = row["contact_id"]
+        thread = row["external_id"]
+        if not cid or not thread:
+            continue
+        # A header may predate the mirrored opportunity. Fail closed for
+        # known out-of-scope opportunities, even for mixed contacts.
+        if "((verona))" in (row["name"] or "").lower() or any(
+            not book.visible_pipeline(
+                book.pipes.get(o.get("pipelineId")),
+                book.stage_names.get(o.get("pipelineStageId")),
+            )
+            for o in (row["opportunities"] or []) if isinstance(o, dict)
+        ):
+            book.restricted_contacts.add(cid)
+            continue
+        if row["name"]:
+            book.contacts[cid] = row["name"]
+        book.threads[cid] = (thread, row["owner"] or book.threads.get(cid, ("", None))[1])
+
+
+def merge_digests(book, threads):
+    for row in threads:
+        # lastMessageType can reference a previous call when the actual
+        # newest item was a private staff comment. Never expose its body.
+        kind = "TYPE_INTERNAL_COMMENT" if row["note"] == "true" else row["kind"]
+        if not kind or not row["last_date"]:
+            continue
+        # Email recipients are only present on actual messages. A conversation
+        # header alone can't distinguish internal mail or a delivery alert.
+        if kind in ("TYPE_EMAIL", "TYPE_CUSTOM_EMAIL") and row["direction"] != "inbound":
+            continue
+        book.inbox_event((
+            "", row["contact_id"], row["external_id"], row["occurred_at"], kind,
+            row["direction"], None, None, None, None, row["excerpt"], None,
+        ), digest=True)
+
+
+async def load(db, start, end, pipeline, source, *, preview=False, recruitment=False):
+    book = Ledger(start, end, pipeline, source, preview=preview, recruitment=recruitment)
     await db.execute(text("SET LOCAL statement_timeout = '8s'"))
     args = {"loc": loc(), "start": max(start, now() - timedelta(days=2)), "end": end}
     lookups = (
@@ -79,6 +140,10 @@ async def load(db, start, end, pipeline, source, *, preview=False):
         )
     ).all()
     live = (await db.execute(text(LIVE), args)).all() if end > args["start"] else []
+    threads = (
+        (await db.execute(text(THREADS), args)).mappings().all()
+        if preview and end > args["start"] else []
+    )
     resources = {
         r.resource: r
         for r in (
@@ -123,10 +188,10 @@ async def load(db, start, end, pipeline, source, *, preview=False):
     )
     # Release the pooled connection before reading the file or aggregating events.
     await db.commit()
-    return await run_in_threadpool(assemble, book, lookups, deals, changes, live)
+    return await run_in_threadpool(assemble, book, lookups, deals, changes, live, threads)
 
 
-def assemble(book, lookups, deals, changes, live):
+def assemble(book, lookups, deals, changes, live, threads=()):
     with archive() as db:
         state = {}
         mail = set()
@@ -206,6 +271,7 @@ def assemble(book, lookups, deals, changes, live):
             if kind == "pipelines":
                 book.pipes[key] = row.get("name")
                 book.stage_options[key] = [s["name"] for s in row.get("stages", [])]
+                book.stage_pipes.update({s["id"]: key for s in row.get("stages", [])})
                 book.stage_names.update(
                     {s["id"]: s["name"] for s in row.get("stages", [])}
                 )
@@ -225,6 +291,7 @@ def assemble(book, lookups, deals, changes, live):
         for r in deals:
             book.deal(dict(r))
         deals.clear()
+        merge_threads(book, threads)
         for when, r in changes:
             oid = r.get("opportunityId")
             if oid not in book.deals:
@@ -234,7 +301,9 @@ def assemble(book, lookups, deals, changes, live):
                 book.handoffs[oid].append((when, before.get("assignedTo")))
             if before.get("pipelineStageId") != after.get("pipelineStageId"):
                 key = STEPS.get(
-                    book.stage_key(book.stage_names.get(after.get("pipelineStageId")))
+                    book.stage_key(book.stage_for(
+                        book.deals[oid]["pipeline_id"], after.get("pipelineStageId")
+                    ))
                 )
                 stage_at = stamp(r.get("stageAt"))
                 book.transition(oid, key, stage_at or when, None, "snapshot" if stage_at else "observed")
@@ -323,6 +392,7 @@ def assemble(book, lookups, deals, changes, live):
             key=lambda r: r[3],
         ):
             book.message(row)
+    merge_digests(book, threads)
     book.finish()
     return book
 
@@ -348,9 +418,24 @@ def expire():
     _snapshot = None
 
 
-async def snapshot(db, first, last, pipeline, source, *, preview=False, refresh=False):
+async def new_activity(db, book):
+    # The live mirror may commit in a different process. Probe only the new
+    # part of the date index, once per shared snapshot, never GHL per viewer.
+    until = now()
+    if book.end <= datetime.combine(until.astimezone(ZONE).date(), datetime.min.time(), ZONE):
+        return False
+    return bool(await db.scalar(text("""
+        select 1 from sales_records
+        where location_id=:loc and active and kind in ('messages', 'conversations')
+        and occurred_at>=:start and occurred_at<=:end limit 1
+    """), {"loc": loc(), "start": book.end, "end": until}))
+
+
+async def snapshot(
+    db, first, last, pipeline, source, *, preview=False, refresh=False, recruitment=False
+):
     global _snapshot, _expiry
-    key = (loc(), first, last, pipeline, source, preview)
+    key = (loc(), first, last, pipeline, source, preview, recruitment)
     long_range = (last - first).days > 90
     async with _lock:
         now_mono = time.monotonic()
@@ -367,7 +452,13 @@ async def snapshot(db, first, last, pipeline, source, *, preview=False, refresh=
                 or now_mono < _snapshot[4]
             )
         ):
-            return _snapshot[2]
+            if (
+                not preview or long_range or now_mono < _snapshot[4]
+                or not await new_activity(db, _snapshot[2])
+            ):
+                if now_mono >= _snapshot[4]:
+                    _snapshot = (*_snapshot[:4], now_mono + 4, _snapshot[5])
+                return _snapshot[2]
         if _expiry:
             _expiry.cancel()
         _snapshot = None
@@ -376,14 +467,14 @@ async def snapshot(db, first, last, pipeline, source, *, preview=False, refresh=
             datetime.combine(last + timedelta(days=1), datetime.min.time(), ZONE), now()
         )
         revision = _revision
-        book = await load(db, start, end, pipeline, source, preview=preview)
+        book = await load(db, start, end, pipeline, source, preview=preview, recruitment=recruitment)
         completed = time.monotonic()
         _snapshot = (
             key,
             completed + (90 if long_range else 14),
             book,
             revision,
-            completed + (45 if long_range else 6),
+            completed + (45 if long_range else 4),
             completed + (10 if long_range else 2),
         )
         _expiry = asyncio.get_running_loop().call_later(120, expire)

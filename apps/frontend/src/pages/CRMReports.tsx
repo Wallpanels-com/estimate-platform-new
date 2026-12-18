@@ -13,7 +13,7 @@ import {
   FileText,
 } from "../components/StudioIcons";
 import { useAuth } from "../lib/auth";
-import { request } from "../lib/api";
+import { reportQuery, reportScope } from "../components/crm/reportQuery";
 import { useSalesText } from "../components/sales/shared";
 import { Activity, Strip, Team, Bars } from "../components/crm/Charts";
 import {
@@ -32,7 +32,9 @@ import {
   num,
   pct,
   personName,
-  partial,
+  stamp,
+  timeHint,
+  pipelineLabel,
   type Report,
   type Open,
   type PanelProps,
@@ -42,7 +44,7 @@ import "./crm-reports.css";
 export default function CRMReports() {
   const { user } = useAuth();
   return user?.crm_reports_enabled ? (
-    <Workspace key={user.id} userId={user.id} />
+    <Workspace key={reportScope(user)} userId={reportScope(user)} />
   ) : (
     <Navigate to="/" replace />
   );
@@ -84,16 +86,8 @@ function Workspace({ userId }: { userId: string }) {
   const query = params.toString();
   const refresh = useRef(false);
   const res = useQuery({
-    queryKey: ["crm", userId, query, preview],
-    queryFn: ({ signal }) => {
-      const suffix = refresh.current ? "&refresh=true" : "";
-      refresh.current = false;
-      return request<Report>(
-        "/crm-reports?" + query + suffix,
-        { signal, cache: "no-store" },
-        90000,
-      );
-    },
+    ...reportQuery(userId, query, preview, refresh),
+    refetchOnWindowFocus: last === now,
     enabled: valid,
     refetchInterval: !preview
       ? view
@@ -105,8 +99,9 @@ function Workspace({ userId }: { userId: string }) {
         ? false
         : days === 0 || Date.parse(last) - Date.parse(first) > 90 * 86400000
           ? 90000
-          : 16000,
-    staleTime: 12000,
+          : tab === 4 || view?.metric === "dialogs"
+            ? 10000
+            : 16000,
   });
   const r = res.data;
   const [options, remember] = useState<Report>();
@@ -114,6 +109,11 @@ function Workspace({ userId }: { userId: string }) {
     if (r) remember(r);
   }, [r]);
   const lookups = r || options;
+  const pipelines = lookups?.pipelines ?? [];
+  useEffect(() => {
+    if (pipeline && r?.pipelines && !r.pipelines.includes(pipeline))
+      setPipe("");
+  }, [pipeline, r]);
   const open: Open = (metric, id, bucket) =>
     show({ metric, person: id ? [id] : people, bucket });
   const filtered = !!(sources.length || pipeline || people.length);
@@ -285,9 +285,12 @@ function Workspace({ userId }: { userId: string }) {
             value={pipeline}
             onChange={(e) => setPipe(e.target.value)}
           >
-            <option value="">{s("Обе воронки", "Both pipelines")}</option>
-            <option value="PIPELINE">{s("Основная", "Main pipeline")}</option>
-            <option value="Cheap Leads PIPELINE">Cheap Leads</option>
+            <option value="">{pipelineLabel("", s)}</option>
+            {pipelines.map((name) => (
+              <option value={name} key={name}>
+                {pipelineLabel(name, s)}
+              </option>
+            ))}
           </Select>
           <Filter
             label={s("Источники", "Sources")}
@@ -356,9 +359,7 @@ function Workspace({ userId }: { userId: string }) {
           ))}
           {pipeline && (
             <button onClick={() => setPipe("")}>
-              {pipeline === "PIPELINE"
-                ? s("Основная", "Main pipeline")
-                : pipeline}
+              {pipelineLabel(pipeline, s)}
               <X size={13} />
             </button>
           )}
@@ -376,8 +377,20 @@ function Workspace({ userId }: { userId: string }) {
           </button>
         </div>
       ) : !r || !props ? (
-        <div className="cr-skeleton" role="status">
-          <span>{s("Собираем события CRM…", "Loading CRM activity…")}</span>
+        <div
+          className="cr-skeleton"
+          role="status"
+          aria-label={s("Загрузка отчёта", "Loading report")}
+        >
+          <div className="cr-strip">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} />
+            ))}
+          </div>
+          <div className="cr-pair">
+            <div />
+            <div />
+          </div>
         </div>
       ) : (
         <>
@@ -671,11 +684,13 @@ function Communications(p: PanelProps) {
     <>
       <section className="cr-panel">
         <div className="cr-heading">
-          <h2>{s("Переписки", "Conversations")}</h2>
+          <h2>{s("Скорость ответа", "Reply times")}</h2>
           {preview ? (
             <button className="cr-btn" onClick={() => open("method")}>
-              {s("Проверка CRM", "CRM check")}{" "}
-              {r.meta.last ? date(r.meta.last, s) : "—"}
+              {r.meta.last
+                ? s("Проверка диалогов · ", "Inbox checked · ") +
+                  stamp(r.meta.last, s)
+                : s("Нет данных о проверке", "Check time unavailable")}
             </button>
           ) : (
             <button onClick={() => open("replies")}>
@@ -686,23 +701,18 @@ function Communications(p: PanelProps) {
         </div>
         <p>
           {s(
-            "От первого входящего до ручного ответа в той же переписке за период. Автоматизация не закрывает ожидание.",
-            "First incoming message to a manual reply in the period. Automated messages do not count as replies.",
-          )}
+            "Переписки включают сообщения, звонки и заметки за период. Непрочитанные в CRM считаются отдельно.",
+            "Conversations include messages, calls and notes in the period. CRM unread counts are separate.",
+          )}{" "}
+          {timeHint(s)}.
         </p>
         {preview && (
           <>
-            <p>
-              {s(
-                "Типичное время — медиана. Половина ответов быстрее или равна этому времени. Ожидание рассчитано на конец выбранного периода, для сегодняшнего дня — на момент загрузки.",
-                "Typical reply time is the median. Half of replies took this long or less. Pending messages are counted at period end or the latest snapshot for today.",
-              )}
-            </p>
             <div className="cr-entries">
               {[
                 [
                   "replies",
-                  s("Типичное время ответа", "Typical reply time"),
+                  s("Медиана первого ответа", "Median first reply"),
                   elapsed(r.totals.median, s),
                 ],
                 [
@@ -744,9 +754,14 @@ function Communications(p: PanelProps) {
             </div>
           </>
         )}
+        <p>
+          {s(
+            "Время ответа считаем до первого ручного сообщения менеджера. Автоответы не учитываем.",
+            "Reply times measure the first manual response. Automated replies do not count.",
+          )}
+        </p>
         <div className="cr-grid">
           {[
-            "dialogs",
             "incoming",
             "messages",
             ...(preview ? [] : ["waiting"]),

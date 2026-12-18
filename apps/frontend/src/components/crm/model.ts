@@ -12,6 +12,7 @@ export type Item = {
   name: string;
   actor: string;
   thread?: string;
+  direction?: "inbound" | "outbound" | null;
   kind: string;
   text: string;
   seconds: number;
@@ -51,7 +52,8 @@ export type Report = {
   hours: Record<string, Metrics>;
   people: Record<string, string>;
   sources: string[];
-  stages: { name: string; key: string }[];
+  pipelines: string[];
+  stages: { name: string; key: string; pipeline?: string }[];
   alerts: Item[];
 };
 export type Open = (key: string, person?: string, bucket?: string) => void;
@@ -62,6 +64,10 @@ export type PanelProps = {
   open: Open;
   s: Text;
 };
+export const pipelineLabel = (pipeline: string | null, s: Text) =>
+  pipeline === "Cheap Leads PIPELINE"
+    ? "Cheap Leads"
+    : pipeline || s("Все воронки", "All pipelines");
 export const zone = "America/New_York";
 export const today = () =>
   new Intl.DateTimeFormat("sv-SE", {
@@ -78,13 +84,29 @@ export const date = (d: string, s: Text, clock = true) =>
   new Date(d.length === 10 ? d + "T12:00:00Z" : d).toLocaleString(
     s("ru-RU", "en-US"),
     {
-      timeZone: zone,
+      // Calendar labels are report dates. Instants are read in device time.
+      timeZone: d.length === 10 ? zone : undefined,
       day: "numeric",
       month: "short",
       year: "numeric",
-      ...(clock ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}),
+      ...(clock
+        ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
+        : {}),
     },
   );
+const localClock = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const localDay = new Intl.DateTimeFormat("sv-SE");
+export const clock = (at: string) => localClock.format(new Date(at));
+export const calendarDay = (at: string) => localDay.format(new Date(at));
+export const stamp = (at: string, s: Text) =>
+  calendarDay(at) === localDay.format(new Date()) ? clock(at) : date(at, s);
+export const timeHint = (s: Text) =>
+  s("Период по Нью-Йорку · Время местное", "New York dates · Local times");
+
 const numbers = new Intl.NumberFormat("ru");
 export const num = (v: number) => numbers.format(v || 0);
 export const pct = (a: number, b: number) =>
@@ -214,6 +236,10 @@ export const labels = (s: Text): Record<string, string> => ({
     "Последнее соединение перед квалификацией",
     "Last connection before qualification",
   ),
+  delivered: s("Доставлено", "Delivered"),
+  sent: s("Отправлено", "Sent"),
+  undelivered: s("Не доставлено", "Not delivered"),
+  received: s("Получено", "Received"),
   completed: s("Завершён", "Completed"),
   connected: s("Соединение", "Connected"),
   "no-answer": s("Нет ответа", "No answer"),
@@ -225,12 +251,21 @@ export const labels = (s: Text): Record<string, string> => ({
 });
 export function label(key: string, s: Text, r: Report): string {
   const l = labels(s);
+  function stageLabel(k: string) {
+    const stage = r.stages.find((x) => x.key === k);
+    if (
+      !stage?.pipeline ||
+      !r.stages.some((x) => x.name === stage.name && x.key !== stage.key)
+    )
+      return stage?.name;
+    return stage.name + " · " + pipelineLabel(stage.pipeline, s);
+  }
   return key
     .split("|")
     .map(
       (k) =>
         l[k] ||
-        r.stages.find((x) => x.key === k)?.name ||
+        stageLabel(k) ||
         l[k.replace("cohort_", "")] ||
         k.replace("channel_", ""),
     )

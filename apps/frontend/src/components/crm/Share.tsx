@@ -6,6 +6,7 @@ import {
   type Text,
   type Metrics,
   personName,
+  pipelineLabel,
   partial,
   pct,
   num,
@@ -26,11 +27,7 @@ function makeReport(
     person.length
       ? person.map((id) => personName(r, id, s)).join(", ")
       : s("Все менеджеры", "All managers"),
-    pipeline === "PIPELINE"
-      ? s("Основная воронка", "Main pipeline")
-      : pipeline
-        ? "Cheap Leads"
-        : s("Обе воронки", "Both pipelines"),
+    pipelineLabel(pipeline, s),
     sources.length ? sources.join(", ") : s("Все источники", "All sources"),
   ].join("   /   ");
   const title = s("Отчёт CRM", "CRM report");

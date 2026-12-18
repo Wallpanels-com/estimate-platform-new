@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.services.page_access import can_view_crm_reports
+from app.services.page_access import can_view_crm_reports, can_view_hr_preview
 from app.services.sales import report_transcript
 from app.services.sales.report_data import snapshot
 from app.services.sales.report_engine import ZONE
@@ -46,13 +46,16 @@ async def report(
         pipeline,
         tuple(sorted(set(filter(None, source)))),
         preview=can_view_crm_reports(user),
+        recruitment=can_view_hr_preview(user, "recruitment"),
         refresh=refresh,
     )
 
 
-def detail(b, h):
+def detail(b, h, *, inbox=False):
     conv = b.threads.get(h.cid)
     thread = h.thread or (conv and conv[0])
+    if h.cid in b.restricted_contacts:
+        thread = None
     latest = b.last.get(thread)
     context = None
     call = b.last_call.get(h.cid)
@@ -69,6 +72,8 @@ def detail(b, h):
             for k in b.checks[h.oid]
         ]
     deals = [b.deals[k] for k in ([h.oid] if h.oid else b.by_contact.get(h.cid, []))]
+    if inbox:
+        extra["direction"] = h.direction or None
     return dict(
         at=h.at,
         cid="" if h.cid.startswith("deal:") else h.cid,
@@ -119,7 +124,7 @@ def detail(b, h):
 def overview(b, person):
     summary = b.summary(person)
     stages = [
-        {"key": "stage_" + k, "name": name}
+        {"key": "stage_" + k, "name": name, "pipeline": b.pipes.get(b.stage_pipes.get(k))}
         for k, name in b.stage_names.items()
         if summary["totals"].get("stage_" + k)
     ]
@@ -127,6 +132,10 @@ def overview(b, person):
         **summary,
         "meta": b.meta,
         "people": b.people,
+        "pipelines": sorted(
+            {name for name in b.pipes.values() if b.visible_pipeline(name)},
+            key=str.casefold,
+        ),
         "sources": sorted(b.sources),
         "stages": stages,
         "alerts": [
@@ -159,9 +168,11 @@ def page_of(b, metric, person, page, q, bucket=""):
             if term in (b.contacts.get(h.cid, "") + " " + h.text + " " + h.kind).casefold()
             or (h.oid and term in b.deals[h.oid]["name"].casefold())
         ]
-    rows = sorted(rows, key=lambda h: h.at, reverse=True)
+    inbox = metric == "dialogs"
+    rows = sorted(rows, key=lambda h: (h.at, h.thread if inbox else ""), reverse=True)
     return dict(
-        total=len(rows), items=[detail(b, h) for h in rows[(page - 1) * 40 : page * 40]]
+        total=len(rows),
+        items=[detail(b, h, inbox=inbox) for h in rows[(page - 1) * 40 : page * 40]],
     )
 
 

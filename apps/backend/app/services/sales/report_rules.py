@@ -3,7 +3,7 @@
 import re
 from html import unescape
 
-PIPELINES = {"PIPELINE", "Cheap Leads PIPELINE"}
+STANDARD_PIPELINES = {"PIPELINE", "Cheap Leads PIPELINE"}
 EARLY = {
     "NEW LEAD",
     "NEW LEAD (CHEAP LEAD)",
@@ -44,6 +44,10 @@ CHANNELS = {
     "CUSTOM_EMAIL",
     "FB",
     "IG",
+}
+AUTOMATION = {
+    "workflow", "campaign", "bulk", "bulk_actions", "automation", "api",
+    "bot", "conversation_ai", "voice_ai",
 }
 MANUAL = {"app", "mobile", "mobile_app", "web"}
 BAD = {

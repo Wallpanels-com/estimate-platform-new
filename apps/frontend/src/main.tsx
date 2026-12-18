@@ -27,6 +27,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import Auth from "./pages/Auth";
 import StaffFeedback from "./components/StaffFeedback";
 import Estimates from "./pages/Estimates";
+import { defaultReport, reportScope } from "./components/crm/reportQuery";
 import { shareImport, watchPageIntent } from "./lib/pageIntent";
 import "./styles.css";
 import "./workspace-preview.css";
@@ -90,6 +91,13 @@ function Protected() {
     if (!token || loading || !user?.is_active) return;
     return watchPageIntent(user, (page) => {
       void code[page]().catch(() => {});
+      if (
+        page === "CRMReports" &&
+        user.crm_reports_enabled &&
+        location.pathname !== "/crm-reports"
+      ) {
+        void client.prefetchQuery(defaultReport(reportScope(user)));
+      }
     });
   }, [token, loading, user]);
   return !token ? (

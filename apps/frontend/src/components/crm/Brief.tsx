@@ -2,8 +2,18 @@ import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Phone, RefreshCw, Sparkles } from "lucide-react";
 import { request } from "../../lib/api";
+import { reportScope } from "./reportQuery";
 import { useAuth } from "../../lib/auth";
-import { date, label, duration, zone, type Text, type Report } from "./model";
+import {
+  date,
+  label,
+  duration,
+  zone,
+  clock as time,
+  calendarDay,
+  type Text,
+  type Report,
+} from "./model";
 import { ghlLink } from "../sales/GhlLinks";
 import { CallReview } from "./CallReview";
 
@@ -51,8 +61,8 @@ type Analysis = {
   more: boolean;
 };
 
-const day = (d: string) =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: zone }).format(new Date(d));
+const nyDay = new Intl.DateTimeFormat("sv-SE", { timeZone: zone });
+const day = (d: string) => nyDay.format(new Date(d));
 
 export default function Brief({
   thread,
@@ -125,8 +135,27 @@ export default function Brief({
     last.current = latest;
   }, [events, latest]);
 
+  // Keep the newest message in view on rotation or after the layout settles.
+  // Never interrupt someone scrolling up through earlier messages.
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el || !latest || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (near.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [latest]);
+
   const summary = useQuery({
-    queryKey: ["crm", "brief", user?.id, suffix, s("ru", "en"), audio],
+    queryKey: [
+      "crm",
+      "brief",
+      user && reportScope(user),
+      suffix,
+      s("ru", "en"),
+      audio,
+    ],
     queryFn: ({ signal }) =>
       request<Analysis>(
         "/crm-reports/brief?" +
@@ -199,13 +228,6 @@ export default function Brief({
         ? s("Менеджер", "Manager")
         : s("Отправитель не указан", "Unknown sender");
   }
-  const time = (at: string) =>
-    new Date(at).toLocaleTimeString(s("ru-RU", "en-US"), {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
   const source = focus && data?.events[focus - 1];
   const status = summary.isFetching
     ? s(
@@ -245,19 +267,34 @@ export default function Brief({
                   );
   return (
     <div className="cr-review cr-brief cr-dialogue">
-      <button
-        disabled={summary.isFetching}
-        onClick={() => analyze()}
-        title={s(
-          "По последним сообщениям и аудио в Groq",
-          "Analyze recent messages and audio with Groq",
-        )}
-      >
-        <Sparkles size={15} />
-        {data
-          ? s("Обновить сводку ИИ", "Refresh AI summary")
-          : s("Кратко о клиенте · ИИ", "Summarize with AI")}
-      </button>
+      <div className="cr-live-head">
+        <button
+          className="cr-summary-action"
+          disabled={summary.isFetching}
+          onClick={() => analyze()}
+          title={s(
+            "По последним сообщениям и аудио в Groq",
+            "Analyze recent messages and audio with Groq",
+          )}
+        >
+          <Sparkles size={15} />
+          {data
+            ? s("Обновить сводку ИИ", "Refresh AI summary")
+            : s("Сводка ИИ", "AI summary")}
+        </button>
+        <span>
+          {history.data?.checked &&
+            s("Проверено ", "Checked at ") + time(history.data.checked)}
+        </span>
+        <button
+          className="cr-btn"
+          disabled={history.isFetching}
+          aria-label={s("Обновить переписку", "Refresh chat")}
+          onClick={() => void history.refetch()}
+        >
+          <RefreshCw size={14} />
+        </button>
+      </div>
       {localHighlight && (
         <div className="cr-local">
           <strong>
@@ -333,21 +370,6 @@ export default function Brief({
                   )}
             </p>
           ))}
-      <div className="cr-live-head">
-        <strong>{s("Переписка в CRM", "CRM conversation")}</strong>
-        <span>
-          {history.data?.checked &&
-            time(history.data.checked) + s(" Нью-Йорк", " New York")}
-        </span>
-        <button
-          className="cr-btn"
-          disabled={history.isFetching}
-          aria-label={s("Обновить переписку", "Refresh chat")}
-          onClick={() => void history.refetch()}
-        >
-          <RefreshCw size={14} />
-        </button>
-      </div>
       {history.isError && (
         <p role="alert">
           {s(
@@ -421,7 +443,9 @@ export default function Brief({
                   : "");
               return (
                 <div key={event.ref} data-ref={event.ref}>
-                  {(!i || day(events[i - 1].at) !== d) && (
+                  {(!i ||
+                    calendarDay(events[i - 1].at) !== calendarDay(event.at) ||
+                    day(events[i - 1].at) !== d) && (
                     <div className="cr-chat-day">
                       {date(event.at, s, false)}
                       {out && s(" · вне периода", " · outside period")}

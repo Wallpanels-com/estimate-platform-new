@@ -1,0 +1,40 @@
+import { request } from "../../lib/api";
+import type { User } from "../../lib/types";
+import { today, type Report } from "./model";
+
+export const reportScope = (user: User) =>
+  JSON.stringify([
+    user.id,
+    user.role,
+    user.hr_preview_sections?.includes("recruitment"),
+  ]);
+
+export function reportQuery(
+  userId: string,
+  query: string,
+  preview: boolean,
+  refresh?: { current: boolean },
+) {
+  return {
+    queryKey: ["crm", userId, query, preview],
+    queryFn: ({ signal }: { signal: AbortSignal }) => {
+      const suffix = refresh?.current ? "&refresh=true" : "";
+      if (refresh) refresh.current = false;
+      return request<Report>(
+        "/crm-reports?" + query + suffix,
+        { signal, cache: "no-store" },
+        90000,
+      );
+    },
+    staleTime: 8000,
+  };
+}
+
+export function defaultReport(userId: string) {
+  const day = today();
+  return reportQuery(
+    userId,
+    new URLSearchParams({ first: day, last: day, pipeline: "" }).toString(),
+    true,
+  );
+}

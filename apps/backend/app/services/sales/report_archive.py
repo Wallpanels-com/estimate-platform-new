@@ -14,7 +14,7 @@ from pathlib import Path
 
 from app.core.config import settings
 
-from .report_rules import SERVICE, plain
+from .report_rules import AUTOMATION, SERVICE, plain
 from .store import loc, stamp
 
 MIB = 1024**2
@@ -100,6 +100,10 @@ def project(item, thread="", cid="", mail=False):
         raise ValueError("Unexpected location")
     at = stamp(item.get("dateAdded"))
     kind = item.get("messageType") or ""
+    if str(item.get("type")) == "45":
+        kind = "TYPE_REACTION"
+    elif str(item.get("type")) == "37":
+        kind = "TYPE_INTERNAL_COMMENT"
     cid = item.get("contactId") or cid
     if not at or not item.get("id") or not cid or not kind:
         return
@@ -130,21 +134,9 @@ def project(item, thread="", cid="", mail=False):
     call = (item.get("meta") or {}).get("call") or {}
     source = item.get("source")
     body = plain((item.get("subject") or "") + " " + (item.get("body") or "")[:8000])
-    if (
-        source
-        in (
-            "campaign",
-            "workflow",
-            "automation",
-            "bulk",
-            "bulk_actions",
-            "api",
-            "bot",
-            "conversation_ai",
-            "voice_ai",
-        )
-        and item.get("direction") != "inbound"
-    ):
+    if kind in ("TYPE_INTERNAL_COMMENT", "TYPE_INTERNAL_NOTE", "TYPE_NOTE"):
+        body = ""
+    if source in AUTOMATION and item.get("direction") != "inbound":
         # Automated copy is not part of manager performance or conversation summaries.
         body = (
             "[internal]"

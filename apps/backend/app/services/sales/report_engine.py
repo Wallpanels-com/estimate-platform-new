@@ -8,13 +8,14 @@ from zoneinfo import ZoneInfo
 
 from .report_rules import (
     ADVANCED,
+    AUTOMATION,
     BAD,
     CHANNELS,
     DECLINE,
     EARLY,
     FORMS,
     MANUAL,
-    PIPELINES,
+    STANDARD_PIPELINES,
     QUALIFIED,
     SERVICE,
     STEPS,
@@ -29,6 +30,12 @@ from .store import stamp
 ZONE = ZoneInfo("America/New_York")
 UNKNOWN = "unknown"
 
+NOTES = {"INTERNAL_COMMENT", "INTERNAL_NOTE", "NOTE"}
+INBOX_CHANNELS = CHANNELS | NOTES | {
+    "CALL", "VOICEMAIL", "REACTION", "SMS_REACTION", "TIKTOK", "CUSTOM",
+    "NO_SHOW", "LIVECHAT",
+}
+
 
 class Hit(NamedTuple):
     at: datetime
@@ -42,6 +49,7 @@ class Hit(NamedTuple):
     seconds: int = 0
     ref: str = ""
     delivery: str = ""
+    direction: str = ""
 
 
 def selection(value):
@@ -51,8 +59,9 @@ def selection(value):
 
 
 class Ledger:
-    def __init__(self, start, end, pipeline="", source="", *, preview=False):
+    def __init__(self, start, end, pipeline="", source="", *, preview=False, recruitment=False):
         self.preview = preview
+        self.recruitment = recruitment
         self.start = start
         self.end = end
         self.pipeline = pipeline
@@ -78,6 +87,10 @@ class Ledger:
         self.pending_rows = defaultdict(list)
         self.checks = {}
         self.identifiers = {}
+        # The inbox covers all visible activity. self.last stays strictly
+        # human communication for response times, alerts and pending replies.
+        self.inbox = {}
+        self.restricted_contacts = set()
         self.last = {}
         self.hints = {}
         self.touched = {}
@@ -87,6 +100,7 @@ class Ledger:
         self.meta = {}
         self.stage_names = {}
         self.stage_options = {}
+        self.stage_pipes = {}
         self.pipes = {}
 
         self.missed = {}
@@ -97,6 +111,19 @@ class Ledger:
             return "DESIGN SOLD"
         return value
 
+    def visible_pipeline(self, name, stage=""):
+        if not name:
+            return False
+        return self.recruitment or all(
+            (value or "").strip().casefold() != "recruiting"
+            for value in (name, stage)
+        )
+
+    def stage_for(self, pipeline_id, stage_id):
+        if self.stage_pipes.get(stage_id, pipeline_id) != pipeline_id:
+            return ""
+        return self.stage_names.get(stage_id, "")
+
     def deal(self, d):
         oid, cid = d["id"], d["cid"] or "deal:" + d["id"]
         d["cid"] = cid
@@ -105,24 +132,22 @@ class Ledger:
         d["created"] = stamp(d.pop("created_at", None)) or d["created"]
         contact = d.pop("contact_name", None)
         d["name"] = d["name"] or contact or ""
-        d["stage"] = self.stage_names.get(d["stage_id"], "")
+        d["stage"] = self.stage_for(d["pipeline_id"], d["stage_id"])
         d["pipeline"] = self.pipes.get(d["pipeline_id"], "")
         if (
-            d["pipeline"] not in PIPELINES
-            or d["stage"].upper() == "RECRUITING"
+            not self.visible_pipeline(d["pipeline"], d["stage"])
             or "verona" in str(d["source"]).lower()
             or "((verona))" in (d["name"] or "").lower()
             or "((verona))" in (contact or "").lower()
         ):
             self.excluded.add(cid)
+            self.restricted_contacts.add(cid)
+            return
+        if self.pipeline and d["pipeline"] != self.pipeline:
+            self.excluded.add(cid)
             return
         self.sources[d["source"] or "—"] += 1
-        if (
-            self.pipeline
-            and d["pipeline"] != self.pipeline
-            or self.source
-            and (d["source"] or "—") not in self.source
-        ):
+        if self.source and (d["source"] or "—") not in self.source:
             self.excluded.add(cid)
             return
         self.deals[oid] = d
@@ -137,6 +162,9 @@ class Ledger:
 
     def transition(self, oid, step, at, author, basis):
         if not at or not step or oid not in self.deals or at >= self.end:
+            return
+        # A name shared by another pipeline is not evidence of this sales milestone.
+        if step in STEPS.values() and self.deals[oid]["pipeline"] not in STANDARD_PIPELINES:
             return
         key = oid, step
         previous = self.steps.get(key)
@@ -164,6 +192,8 @@ class Ledger:
         return who or UNKNOWN
 
     def identity(self, cid, thread=""):
+        if cid in self.restricted_contacts:
+            return None
         deals = self.by_contact.get(cid, [])
         if not deals and (cid in self.excluded or self.pipeline or self.source):
             return None
@@ -176,6 +206,65 @@ class Ledger:
         self.rows[metric].append(hit)
         if hit.oid:
             self.touched[hit.oid] = max(hit.at, self.touched.get(hit.oid, hit.at))
+
+    def can_read_thread(self, cid, thread):
+        # Multiple GHL conversations can belong to a single contact. Only
+        # trust a pair actually observed on a permitted report row.
+        if self.identity(cid) is None:
+            return False
+        event = self.inbox.get(thread)
+        if event:
+            return event.cid == cid
+        pair = self.threads.get(cid)
+        return bool(pair and pair[0] == thread)
+
+    def inbox_event(self, m, *, digest=False):
+        ident, cid, thread, at, kind, direction, author, source, status, duration, body, _ = m
+        if not cid or not kind or not at or not self.start <= at < self.end:
+            return
+        channel = kind.removeprefix("TYPE_")
+        if channel not in INBOX_CHANNELS or status in ("draft", "scheduled"):
+            return
+        scope = self.identity(cid)
+        if not scope:
+            return
+        thread = thread or "missing:" + cid
+        prior = self.inbox.get(thread)
+        if prior and (
+            prior.at > at or (digest and (at - prior.at).total_seconds() < 1)
+        ):
+            return
+        note = channel in NOTES
+        if not note and direction not in ("inbound", "outbound"):
+            return
+        automated = ident in self.voice or source in AUTOMATION
+        excerpt = "" if note or (digest and channel in ("CALL", "VOICEMAIL")) else plain(body)
+        if not note and (
+            excerpt == "[internal]"
+            or ((automated or digest) and direction == "outbound" and SERVICE.search(excerpt))
+        ):
+            return
+        oid, owner = scope
+        if note:
+            channel = "INTERNAL_COMMENT"
+            direction = ""
+        elif channel == "SMS_REACTION":
+            channel = "REACTION"
+        if direction == "inbound":
+            basis = "owner"
+        elif automated:
+            basis = "system"
+        elif author:
+            basis, owner = "author", author
+        else:
+            basis = "unknown"
+        seconds = 0
+        if channel in ("CALL", "VOICEMAIL") and str(duration).replace(".", "", 1).isdigit():
+            seconds = int(float(duration))
+        self.inbox[thread] = Hit(
+            at, cid, owner, oid, thread, channel, excerpt, basis, seconds,
+            ident or "", status or "", direction,
+        )
 
     def message(self, m):
         (
@@ -263,23 +352,14 @@ class Ledger:
             return
         if at < self.start or at >= self.end:
             return
+        self.inbox_event(m)
         scope = self.identity(cid, thread)
         if not scope:
             return
         oid, owner = scope
         channel = self.identifiers.setdefault(kind, kind.removeprefix("TYPE_"))
         inbound = direction == "inbound"
-        automated = source in (
-            "workflow",
-            "campaign",
-            "bulk",
-            "bulk_actions",
-            "automation",
-            "api",
-            "bot",
-            "conversation_ai",
-            "voice_ai",
-        )
+        automated = source in AUTOMATION
         actor = author or UNKNOWN
         hit = Hit(
             at,
@@ -351,7 +431,7 @@ class Ledger:
                 self.add("unconfirmed", hit)
             return
         if channel == "INTERNAL_COMMENT":
-            self.add("comments", hit._replace(text=plain(body)))
+            self.add("comments", hit)
             return
         if channel not in CHANNELS:
             return
@@ -556,8 +636,11 @@ class Ledger:
                     self.hints[oid] = hit._replace(
                         kind="meeting_hint", owner=owner, basis="owner"
                     )
+        for hit in self.inbox.values():
+            # Do not mark cards touched or credit an automated staff reply.
+            self.people.setdefault(hit.owner, "—")
+            self.rows["dialogs"].append(hit)
         for thread, hit in self.last.items():
-            self.add("dialogs", hit)
             if thread in self.pending:
                 if self.preview:
                     self.rows["unanswered"].extend(self.pending_rows[thread])
@@ -585,13 +668,14 @@ class Ledger:
             )
             self.add("cards", h)
             stage = self.stage_key(d["stage"])
-            if d["stage_id"]:
+            if d["stage_id"] and d["stage"]:
                 self.add("stage_" + d["stage_id"], h)
             values = d["fields"]
-            marked = values.get("qualified", "").casefold() == "qualified"
+            standard = d["pipeline"] in STANDARD_PIPELINES
+            marked = standard and values.get("qualified", "").casefold() == "qualified"
             observed = (oid, "qualified") in self.steps
             issues = []
-            if stage == QUALIFIED or marked or observed:
+            if standard and (stage == QUALIFIED or marked or observed):
                 self.add("checked", h)
                 if all(k in self.fields.values() for group in FORMS for k in group):
                     absent = missing(values)
@@ -608,7 +692,7 @@ class Ledger:
                     issues.append("flag_missing")
                 if marked and not observed:
                     issues.append("date_missing")
-            if stage in ADVANCED and not (marked or observed):
+            if standard and stage in ADVANCED and not (marked or observed):
                 issues.append("skipped")
             if not d["owner"] and d["status"] == "open":
                 issues.append("unassigned")

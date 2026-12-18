@@ -1,4 +1,5 @@
 import "./dialogue.css";
+import { InboxRow, activityName } from "./InboxRow";
 import Brief from "./Brief";
 import { useAuth } from "../../lib/auth";
 import Share from "./Share";
@@ -26,6 +27,7 @@ import {
   fields,
   label,
   date,
+  timeHint,
   personName,
   duration,
   elapsed,
@@ -41,9 +43,11 @@ export function RecordItem({
   s,
   query,
   selected = false,
+  conversation = false,
   review,
 }: {
   selected?: boolean;
+  conversation?: boolean;
   review?: () => void;
   h: Item;
   r: Report;
@@ -90,7 +94,9 @@ export function RecordItem({
     })[key] || key;
   const owner = h.contact_owner;
   const actor =
-    h.actor && h.actor !== "unknown" ? personName(r, h.actor, s) : "";
+    !["system", "unknown"].includes(h.basis) && h.actor && h.actor !== "unknown"
+      ? personName(r, h.actor, s)
+      : "";
   const deal = h.deals[0];
   const topics: Record<string, string> = {
     price: s("Цена и бюджет", "Price and budget"),
@@ -112,8 +118,9 @@ export function RecordItem({
         ? s("Сотрудник", "Team member")
         : label(h.basis, s, r).replaceAll(" · ", ", ");
   const last = h.last_call;
-  const event =
-    h.kind === "current"
+  const event = conversation
+    ? activityName(h, s)
+    : h.kind === "current"
       ? s("Карточка сделки", "Deal details")
       : label(h.kind, s, r);
   const recording = (h.call_ref || last?.ref) && (
@@ -126,22 +133,145 @@ export function RecordItem({
       s={s}
     />
   );
+  const facts = (
+    <dl className="cr-facts">
+      {selected &&
+        h.deals.length === 1 &&
+        deal.name &&
+        deal.name !== h.name && (
+          <>
+            <dt>{s("Сделка", "Opportunity")}</dt>
+            <dd>{deal.name}</dd>
+          </>
+        )}
+      {selected && h.deals.length === 1 && deal.pipeline && (
+        <>
+          <dt>{s("Воронка", "Pipeline")}</dt>
+          <dd>{deal.pipeline}</dd>
+        </>
+      )}
+      {actor && (!isCurrent || deal?.owner || !owner) && (
+        <>
+          <dt>{primary}</dt>
+          <dd>{actor}</dd>
+        </>
+      )}
+      {owner &&
+        (!actor ||
+          actor !== personName(r, owner, s) ||
+          (isCurrent && !deal?.owner)) && (
+          <>
+            <dt>{s("Владелец контакта", "Contact owner")}</dt>
+            <dd>{personName(r, owner, s)}</dd>
+          </>
+        )}
+      {!actor && !isCurrent && (
+        <>
+          <dt>{s("Автор события", "Event author")}</dt>
+          <dd>
+            {h.basis === "system"
+              ? s("Автоматизация", "Automation")
+              : s("В CRM не указан", "Not specified in CRM")}
+          </dd>
+        </>
+      )}
+      {!isCurrent &&
+        deal?.owner &&
+        (!actor || deal.owner !== h.actor) &&
+        deal.owner !== owner && (
+          <>
+            <dt>{s("Ведёт сделку", "Deal owner")}</dt>
+            <dd>{personName(r, deal.owner, s)}</dd>
+          </>
+        )}
+      {isCurrent && !responsible && !actor && (
+        <>
+          <dt>{s("Ответственный", "Owner")}</dt>
+          <dd>{s("Не назначен", "Unassigned")}</dd>
+        </>
+      )}
+      {h.deals.map((d) => (
+        <div className="cr-deal" key={d.id}>
+          <dt>
+            {h.deals.length > 1
+              ? d.name || s("Сделка", "Opportunity")
+              : s("Этап", "Stage")}
+          </dt>
+          <dd>
+            <span>{d.stage}</span>
+            <small className="studio-tag" data-state={d.status}>
+              {status(d.status)}
+            </small>
+          </dd>
+        </div>
+      ))}
+      {h.appointment && (
+        <>
+          <dt>{s("По календарю", "Scheduled for")}</dt>
+          <dd>{date(h.appointment, s)}</dd>
+          {h.host && (
+            <>
+              <dt>{s("Ведущий", "Host")}</dt>
+              <dd>{personName(r, h.host, s)}</dd>
+            </>
+          )}
+        </>
+      )}
+      {h.context && h.context.at !== h.at && (
+        <>
+          <dt>
+            {h.context.customer
+              ? s("Клиент написал", "Customer message")
+              : s("Менеджер написал", "Rep message")}
+          </dt>
+          <dd>
+            {topics[h.context.topic]} <time>{date(h.context.at, s)}</time>
+          </dd>
+        </>
+      )}
+      {last && (
+        <>
+          <dt>{s("Последнее соединение", "Last connection")}</dt>
+          <dd>
+            {last.actor !== "unknown" && personName(r, last.actor, s)}{" "}
+            <time>{date(last.at, s)}</time> <b>{duration(last.seconds)}</b>
+          </dd>
+        </>
+      )}
+    </dl>
+  );
   return (
-    <article className="cr-record">
+    <article
+      className="cr-record"
+      data-conversation={conversation || undefined}
+    >
       <div className="cr-record-title">
         <strong>{h.name}</strong>
         <time>{date(h.at, s)}</time>
       </div>
       <div className="cr-line">
         <span>{event}</span>
-        {h.delivery && <span>{h.delivery}</span>}
+        {h.delivery && <span>{label(h.delivery, s, r)}</span>}
+        {conversation &&
+          h.direction &&
+          !["CALL", "VOICEMAIL"].includes(h.kind) && (
+            <span>
+              {h.direction === "inbound"
+                ? s("От клиента", "From customer")
+                : h.basis === "system"
+                  ? s("Автоматизация", "Automation")
+                  : s("Исходящее", "Outgoing")}
+            </span>
+          )}
         {h.seconds > 0 && (
           <b>{selected ? elapsed(h.seconds, s) : duration(h.seconds)}</b>
         )}
       </div>
-      {h.text && !(selected && h.checks && issues.includes("missing")) && (
-        <div className="cr-excerpt">{h.text}</div>
-      )}
+      {!conversation &&
+        h.text &&
+        !(selected && h.checks && issues.includes("missing")) && (
+          <div className="cr-excerpt">{h.text}</div>
+        )}
       {selected && issues.length > 0 && (
         <div className="cr-next">
           {issues.map((k) => (
@@ -163,111 +293,17 @@ export function RecordItem({
           ))}
         </ul>
       )}
-      <dl className="cr-facts">
-        {selected &&
-          h.deals.length === 1 &&
-          deal.name &&
-          deal.name !== h.name && (
-            <>
-              <dt>{s("Сделка", "Opportunity")}</dt>
-              <dd>{deal.name}</dd>
-            </>
-          )}
-        {selected && h.deals.length === 1 && deal.pipeline && (
-          <>
-            <dt>{s("Воронка", "Pipeline")}</dt>
-            <dd>{deal.pipeline}</dd>
-          </>
-        )}
-        {actor && (!isCurrent || deal?.owner || !owner) && (
-          <>
-            <dt>{primary}</dt>
-            <dd>{actor}</dd>
-          </>
-        )}
-        {owner &&
-          (!actor ||
-            actor !== personName(r, owner, s) ||
-            (isCurrent && !deal?.owner)) && (
-            <>
-              <dt>{s("Владелец контакта", "Contact owner")}</dt>
-              <dd>{personName(r, owner, s)}</dd>
-            </>
-          )}
-        {!actor && !isCurrent && (
-          <>
-            <dt>{s("Автор события", "Event author")}</dt>
-            <dd>
-              {h.basis === "system"
-                ? s("Автоматизация", "Automation")
-                : s("В CRM не указан", "Not specified in CRM")}
-            </dd>
-          </>
-        )}
-        {!isCurrent &&
-          deal?.owner &&
-          deal.owner !== h.actor &&
-          deal.owner !== owner && (
-            <>
-              <dt>{s("Ведёт сделку", "Deal owner")}</dt>
-              <dd>{personName(r, deal.owner, s)}</dd>
-            </>
-          )}
-        {isCurrent && !responsible && !actor && (
-          <>
-            <dt>{s("Ответственный", "Owner")}</dt>
-            <dd>{s("Не назначен", "Unassigned")}</dd>
-          </>
-        )}
-        {h.deals.map((d) => (
-          <div className="cr-deal" key={d.id}>
-            <dt>
-              {h.deals.length > 1
-                ? d.name || s("Сделка", "Opportunity")
-                : s("Этап", "Stage")}
-            </dt>
-            <dd>
-              <span>{d.stage}</span>
-              <small className="studio-tag" data-state={d.status}>
-                {status(d.status)}
-              </small>
-            </dd>
-          </div>
-        ))}
-        {h.appointment && (
-          <>
-            <dt>{s("По календарю", "Scheduled for")}</dt>
-            <dd>{date(h.appointment, s)}</dd>
-            {h.host && (
-              <>
-                <dt>{s("Ведущий", "Host")}</dt>
-                <dd>{personName(r, h.host, s)}</dd>
-              </>
-            )}
-          </>
-        )}
-        {h.context && h.context.at !== h.at && (
-          <>
-            <dt>
-              {h.context.customer
-                ? s("Клиент написал", "Customer message")
-                : s("Менеджер написал", "Rep message")}
-            </dt>
-            <dd>
-              {topics[h.context.topic]} <time>{date(h.context.at, s)}</time>
-            </dd>
-          </>
-        )}
-        {last && (
-          <>
-            <dt>{s("Последнее соединение", "Last connection")}</dt>
-            <dd>
-              {last.actor !== "unknown" && personName(r, last.actor, s)}{" "}
-              <time>{date(last.at, s)}</time> <b>{duration(last.seconds)}</b>
-            </dd>
-          </>
-        )}
-      </dl>
+      {conversation ? (
+        <details className="cr-contact-info">
+          <summary>
+            {s("Карточка клиента", "Client details")}
+            {deal?.stage && " · " + deal.stage}
+          </summary>
+          {facts}
+        </details>
+      ) : (
+        facts
+      )}
       {!selected && recording}
       <div className="cr-links">
         {preview && review && (
@@ -344,6 +380,22 @@ export function Items({
 }) {
   const preview = useAuth().user?.crm_reports_enabled === true;
   const [chosen, pick] = useState(initial);
+  const [compact, setCompact] = useState(
+    () => window.matchMedia("(max-width: 760px)").matches,
+  );
+  const [reading, setReading] = useState(!!initial);
+  const back = useRef<HTMLButtonElement>(null);
+  const inbox = useRef<HTMLDivElement>(null);
+  const showingDetail = compact && reading;
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 760px)");
+    const update = () => setCompact(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useLayoutEffect(() => {
+    if (showingDetail) back.current?.focus({ preventScroll: true });
+  }, [showingDetail]);
   const [page, setPage] = useState(1),
     [term, setTerm] = useState("");
   const [q, search] = useState("");
@@ -373,13 +425,16 @@ export function Items({
         90000,
       );
     },
-    staleTime: 10000,
+    staleTime: 8000,
+    refetchOnWindowFocus: params.get("last") === today(),
     refetchInterval:
       preview && params.get("last") === today()
         ? Date.parse(params.get("last")!) - Date.parse(params.get("first")!) >
           90 * 86400000
           ? 90000
-          : 16000
+          : metric === "dialogs"
+            ? 10000
+            : 16000
         : false,
   });
   const data = result.data;
@@ -395,11 +450,24 @@ export function Items({
       setPage(Math.max(1, Math.ceil(data.total / 40)));
     if (current && keyFor(current) !== chosen) pick(keyFor(current));
   }, [data, preview, current, chosen, page]);
-  const period = ["waiting", "longest", "replies"].includes(metric);
+  function returnToList() {
+    setReading(false);
+    requestAnimationFrame(() =>
+      inbox.current
+        ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+        ?.focus(),
+    );
+  }
 
   return (
     <>
-      <div className="cr-list-tools">
+      {showingDetail && (
+        <button ref={back} className="cr-return" onClick={returnToList}>
+          <ChevronLeft size={18} />
+          {s("К списку", "Back to list")}
+        </button>
+      )}
+      <div className="cr-list-tools" hidden={showingDetail}>
         <label className="cr-search">
           <Search size={16} aria-hidden="true" />
           <input
@@ -446,6 +514,7 @@ export function Items({
       )}
       <div
         className={preview ? "cr-scroll cr-split" : "cr-scroll"}
+        data-detail={showingDetail || undefined}
         aria-busy={term !== q || result.isFetching}
         key={page + ":" + q}
       >
@@ -464,34 +533,32 @@ export function Items({
         ) : preview && current ? (
           <>
             <div
+              ref={inbox}
               className="cr-inbox"
               aria-label={s("События отчёта", "Report events")}
             >
               {data.items.map((h, i) => (
-                <button
-                  key={keyFor(h) + i}
-                  onClick={() => pick(keyFor(h))}
-                  aria-pressed={keyFor(h) === keyFor(current)}
-                >
-                  <strong>{h.name}</strong>
-                  {h.deals.length === 1 &&
-                    h.deals[0].name &&
-                    h.deals[0].name !== h.name && (
-                      <span>{h.deals[0].name}</span>
-                    )}
-                  <span>
-                    {label(h.kind === "current" ? metric : h.kind, s, r)}
-                    {h.seconds > 0 || period
-                      ? " · " + elapsed(h.seconds, s)
-                      : ""}
-                  </span>
-                  <time>{date(h.at, s)}</time>
-                </button>
+                <InboxRow
+                  key={keyFor(h) + (metric === "dialogs" ? "" : ":" + i)}
+                  {...{ h, r, s, metric }}
+                  selected={keyFor(h) === keyFor(current)}
+                  choose={() => {
+                    pick(keyFor(h));
+                    setReading(true);
+                  }}
+                />
               ))}
             </div>
-            <div className="cr-selected" key={keyFor(current)}>
-              <RecordItem selected h={current} {...{ r, s, query }} />
-            </div>
+            {(!compact || reading) && (
+              <div className="cr-selected" key={keyFor(current)}>
+                <RecordItem
+                  selected
+                  conversation={metric === "dialogs"}
+                  h={current}
+                  {...{ r, s, query }}
+                />
+              </div>
+            )}
           </>
         ) : (
           data.items.map((h, i) => (
@@ -502,7 +569,7 @@ export function Items({
           ))
         )}
       </div>
-      {data && term === q && data.total > 40 && (
+      {!showingDetail && data && term === q && data.total > 40 && (
         <div className="cr-pager">
           <button
             className="cr-btn"
@@ -584,8 +651,12 @@ export function Method({ r, s }: { r: Report; s: Text }) {
       <h3>{s("Как считаем", "Counting rules")}</h3>
       {[
         s(
-          "По времени Нью-Йорка. Включены PIPELINE и Cheap Leads. Без фильтров по сделкам также видны диалоги без сделки. Исключены Recruiting, B2B, Investors и источники Verona.",
-          "New York time. PIPELINE and Cheap Leads. Without deal filters, unlinked conversations are included. Recruiting, B2B, Investors and Verona sources are excluded.",
+          "Границы дней и часы графика — по Нью-Йорку. Время событий — на вашем устройстве. «Все воронки» учитывает доступные воронки CRM и контакты без сделки. Для Recruiting нужен доступ к рекрутингу. Клиенты Verona исключены.",
+          "Calendar days and chart hours use New York time. Events use device time. All pipelines includes accessible CRM pipelines and contacts without a deal. Recruiting requires recruitment access. Verona contacts are excluded.",
+        ),
+        s(
+          "В переписках одна строка на диалог. Сверху — последняя активность за период, включая звонки и заметки. Справа открывается вся доступная история, даже если она началась раньше.",
+          "One row per conversation, newest activity in the period first, including calls and notes. Opening a conversation shows available history even before the period.",
         ),
         s(
           "Исходящие — попытки звонка. Соединение — исходящий звонок со статусом completed или connected и ненулевой длительностью. Считаем уникальные контакты с такими звонками. CRM иногда отмечает ответ голосовой почты как completed.",
@@ -696,7 +767,7 @@ export function Drawer({
           </div>
           {metric !== "report" && (
             <div className="cr-sub">
-              {range}{" "}
+              {range} · {timeHint(s)}{" "}
               {person.length > 0 && (
                 <span>
                   {person.map((id) => personName(r, id, s)).join(", ")}

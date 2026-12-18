@@ -13,10 +13,10 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
-from app.api.v1.crm_reports import detail, owner, page_of
+from app.api.v1.crm_reports import detail, owner, overview, page_of, report
 from app.core.config import settings
 from app.services.page_access import authorize_request
-from app.services.sales import report_data
+from app.services.sales import report_brief, report_data
 from app.services.sales.report_archive import (
     archive,
     space_available,
@@ -148,6 +148,216 @@ class Reports(TestCase):
                 "data": {"id": "o", "stage": {"newStageName": "QUALIFIED LEAD"}},
             },
         )
+
+    def test_dialogs_include_b2b_across_funnel_calls_and_inbox_without_crediting_bots(self):
+        self.b.preview = True
+        self.b.pipes["business"] = "B2B Sales Pipeline"
+        self.deal(id="other", cid="b", name="Business", pipeline_id="business")
+        self.msg(10, "SMS", "inbound", None, text="Please call me")
+        self.msg(12, "SMS", source="workflow", text="We got your message.")
+        for minute, kind in ((17, "CALL"), (20, "INTERNAL_COMMENT")):
+            self.b.message((
+                str(minute), "b", "t2", START + timedelta(minutes=minute),
+                "TYPE_" + kind, "outbound", "seller", "app", "completed", 45,
+                "Private note", None,
+            ))
+        self.b.finish()
+        rows = page_of(self.b, "dialogs", [], 1, "")["items"]
+        self.assertEqual([h["cid"] for h in rows], ["b", "c"])
+        note, sms = rows
+        self.assertEqual(note["kind"], "INTERNAL_COMMENT")
+        self.assertEqual(note["text"], "")
+        self.assertIsNone(note["direction"])
+        self.assertEqual(note["deals"][0]["pipeline"], "B2B Sales Pipeline")
+        self.assertEqual(sms["direction"], "outbound")
+        self.assertEqual(sms["basis"], "system")
+        self.assertEqual(sms["text"], "We got your message.")
+        self.assertTrue(self.b.can_read_thread("b", "t2"))
+        self.assertFalse(self.b.can_read_thread("b", "thread"))
+        self.assertFalse(self.b.can_read_thread("c", "t2"))
+        self.assertEqual(page_of(self.b, "dialogs", [], 1, "business")["total"], 1)
+        totals = self.b.summary()["totals"]
+        self.assertEqual(totals["dialogs"], 2)
+        self.assertEqual(totals["leads"], 2)
+        self.assertEqual(totals["waiting"], 1)
+        self.assertEqual(totals["calls"], 1)
+        self.assertFalse(self.b.hits("messages"))
+        self.assertEqual(self.b.hits("waiting")[0].text, "Please call me")
+
+    def test_dynamic_pipelines_include_empty_and_keep_stages_scoped(self):
+        self.b.preview = True
+        self.b.pipes.update(other="Investors", empty="New pipeline", private="Recruiting")
+        self.b.stage_names["investor"] = "NEW LEAD"
+        self.b.stage_pipes.update(start="pipe", investor="other")
+        self.deal(id="investment", cid="other", pipeline_id="other", stage_id="investor")
+        self.deal(id="bad-link", cid="bad", pipeline_id="other", stage_id="start")
+        self.b.finish()
+        data = overview(self.b, [])
+        self.assertEqual(set(data["pipelines"]), {"Investors", "PIPELINE", "New pipeline"})
+        self.assertEqual(data["totals"]["leads"], 3)
+        self.assertEqual(self.b.deals["bad-link"]["stage"], "")
+        self.assertEqual({s["pipeline"] for s in data["stages"]}, {"Investors", "PIPELINE"})
+        self.assertEqual(data["totals"]["stage_start"], 1)
+        self.assertEqual(data["totals"]["stage_investor"], 1)
+
+    def test_recruitment_stage_and_pipeline_need_separate_grant(self):
+        for granted in (False, True):
+            self.b = Ledger(START, END, preview=True, recruitment=granted)
+            self.b.pipes.update(pipe="PIPELINE", hr="Recruiting", other="Investors")
+            self.b.stage_names.update(start="New", hr_stage="Recruiting")
+            self.deal(id="h", cid="c", pipeline_id="hr", source="Restricted source")
+            self.deal(id="s", cid="s", stage_id="hr_stage", source="Private stage")
+            self.msg(1, "SMS", "inbound", None, text="confidential")
+            self.b.finish()
+            data = overview(self.b, [])
+            self.assertEqual("Recruiting" in data["pipelines"], granted)
+            self.assertEqual("Restricted source" in data["sources"], granted)
+            self.assertEqual("Private stage" in data["sources"], granted)
+            self.assertEqual(len(self.b.hits("leads")), 2 if granted else 0)
+            self.assertEqual(len(self.b.hits("dialogs")), int(granted))
+            self.assertEqual(self.b.can_read_thread("c", "thread"), granted)
+            self.assertEqual(page_of(self.b, "incoming", ["owner"], 1, "")["total"], int(granted))
+
+    def test_selected_pipeline_scopes_calls_and_never_guesses_outbound_author(self):
+        self.b = Ledger(START, END, "Investors", preview=True)
+        self.b.pipes.update(pipe="PIPELINE", other="Investors")
+        self.deal(id="regular", cid="other", source="hidden")
+        self.deal(pipeline_id="other", source="visible")
+        self.msg(1)
+        self.msg(2, "SMS", author=None, source="uncertain", text="hello")
+        self.b.finish()
+        result = overview(self.b, [])
+        self.assertEqual(result["sources"], ["visible"])
+        self.assertEqual(result["totals"]["leads"], 1)
+        self.assertEqual(result["totals"]["calls"], 1)
+        self.assertFalse(self.b.hits("messages"))
+        row = page_of(self.b, "dialogs", ["owner"], 1, "")["items"][0]
+        self.assertEqual(row["basis"], "unknown")
+        self.assertEqual(row["direction"], "outbound")
+
+    def test_known_manager_is_not_claimed_as_author_of_automated_or_unknown_replies(self):
+        self.b.pipes["business"] = "B2B Sales Pipeline"
+        self.deal(id="business", cid="b", pipeline_id="business")
+        for ident, source in (("auto", "workflow"), ("unattributed", None)):
+            self.b.message((
+                ident, "b", ident, START, "TYPE_SMS", "outbound", None,
+                source, "sent", None, "hello", None,
+            ))
+        self.b.finish()
+        rows = page_of(self.b, "dialogs", ["owner"], 1, "")["items"]
+        self.assertEqual({h["basis"] for h in rows}, {"system", "unknown"})
+        self.assertFalse(self.b.hits("messages"))
+        self.assertFalse(self.b.hits("dialogs", "different-manager"))
+
+    def test_hidden_mail_and_activity_never_reappear_from_untrusted_headers(self):
+        header = dict(
+            external_id="thread", contact_id="c", occurred_at=START, owner="agent",
+            name="Client", direction="outbound", kind="TYPE_EMAIL",
+            last_date=START.isoformat(), note="false", excerpt="Internal", opportunities=[],
+        )
+        report_data.merge_digests(self.b, [
+            header, dict(header, kind="TYPE_SMS", excerpt="You have a new lead")
+        ])
+        self.assertFalse(self.b.inbox)
+        self.assertFalse(report_brief._activity_visible(
+            self.b, {"activity": {"previous": "Recruiting", "stage": "NEW LEAD"}}
+        ))
+        self.b.recruitment = True
+        self.assertTrue(report_brief._activity_visible(
+            self.b, {"activity": {"previous": "Recruiting", "stage": "NEW LEAD"}}
+        ))
+        self.assertFalse(report_brief._activity_visible(
+            self.b, {"activity": {"name": "((VERONA)) Private"}}
+        ))
+        self.msg(2, "INTERNAL_COMMENT", text="Private note")
+        self.b.finish()
+        for metric in ("dialogs", "comments"):
+            self.assertEqual(page_of(self.b, metric, "", 1, "")["items"][0]["text"], "")
+
+    def test_inbox_mixed_contact_and_explicit_pipeline_are_not_widened(self):
+        self.b.preview = True
+        self.b.pipes["business"] = "B2B Sales Pipeline"
+        self.deal(id="other", cid="b", pipeline_id="business")
+        self.deal(id="other2", cid="b", source="Verona")
+        self.b.pipeline = "PIPELINE"
+        self.deal(id="other3", cid="d", pipeline_id="business")
+        for cid in ["b", "d", "no-deal"]:
+            self.b.message((
+                cid, cid, "thread-" + cid, START, "TYPE_SMS", "inbound",
+                None, "app", None, None, "hello", None,
+            ))
+            self.assertFalse(self.b.can_read_thread(cid, "thread-" + cid))
+        self.b.finish()
+        self.assertEqual(self.b.hits("dialogs"), [])
+
+    def test_latest_activity_includes_calls_reactions_and_threads_without_deals(self):
+        self.b.preview = True
+        for i, channel in enumerate(["CALL", "VOICEMAIL", "TIKTOK", "SMS_REACTION", "SMS"]):
+            self.b.message((
+                str(i), "fresh", "t" + str(i), START + timedelta(minutes=i),
+                "TYPE_" + channel, "outbound", None, "unverified", "sent", 35, "", None,
+            ))
+        self.b.message((
+            "outside", "fresh", "t4", END, "TYPE_SMS", "inbound", None,
+            None, None, None, "out of range", None,
+        ))
+        self.b.finish()
+        rows = page_of(self.b, "dialogs", "", 1, "")["items"]
+        self.assertEqual(
+            [h["kind"] for h in rows], ["SMS", "REACTION", "TIKTOK", "VOICEMAIL", "CALL"]
+        )
+        self.assertEqual(rows[-1]["seconds"], 35)
+        self.assertTrue(all(self.b.can_read_thread("fresh", h["thread"]) for h in rows))
+        self.assertFalse(self.b.hits("messages"))
+        self.assertEqual(len(self.b.hits("calls")), 1)
+        self.assertEqual(len(self.b.hits("unverified")), 1)
+
+    def test_fresh_headers_cover_queued_threads_but_never_fabricate_a_kpi(self):
+        self.b.preview = True
+        base = dict(
+            external_id="t1", contact_id="fresh", occurred_at=START, name="Real Name",
+            owner="a", direction="outbound", kind="TYPE_CALL", last_date=START.isoformat(),
+            note="true", excerpt="Private note", opportunities=[],
+        )
+        headers = [
+            base,
+            dict(base, external_id="t2", contact_id="c", note="false", kind="TYPE_SMS",
+                 occurred_at=START + timedelta(minutes=5), excerpt="Recent reply"),
+            dict(base, external_id="t3", contact_id="excluded",
+                 opportunities=[{"pipelineId": "unknown"}]),
+        ]
+        report_data.merge_threads(self.b, headers)
+        report_data.merge_digests(self.b, headers)
+        self.b.finish()
+        rows = page_of(self.b, "dialogs", "", 1, "")["items"]
+        self.assertEqual([h["thread"] for h in rows], ["t2", "t1"])
+        self.assertEqual(rows[0]["text"], "Recent reply")
+        self.assertEqual(rows[1]["name"], "Real Name")
+        self.assertEqual(rows[1]["text"], "")
+        self.assertEqual(rows[1]["kind"], "INTERNAL_COMMENT")
+        self.assertTrue(self.b.can_read_thread("fresh", "t1"))
+        for metric in ("messages", "calls", "waiting", "comments"):
+            self.assertFalse(self.b.hits(metric))
+
+    def test_latest_row_per_thread_with_stable_pagination_and_untrusted_digests(self):
+        self.b.preview = True
+        for i in range(45):
+            self.b.message((
+                "m" + str(i), "c", f"t{i:02}", START, "TYPE_SMS", "inbound", None,
+                "app", "received", None, "Real", None,
+            ))
+        for seconds, source, text in [(0.2, None, "Stale"), (3, "workflow", "You have a new lead")]:
+            self.b.inbox_event((
+                "", "c", "t01", START + timedelta(seconds=seconds), "TYPE_SMS", "outbound",
+                None, source, "", None, text, None,
+            ), digest=True)
+        self.b.finish()
+        first, second = [page_of(self.b, "dialogs", "", p, "") for p in (1, 2)]
+        self.assertEqual(first["total"], 45)
+        self.assertEqual(len(first["items"]), 40)
+        self.assertEqual(len(second["items"]), 5)
+        self.assertEqual(len({e["thread"] for e in first["items"] + second["items"]}), 45)
+        self.assertEqual(second["items"][-2]["text"], "Real")
 
     def test_preview_metrics_follow_period_and_ignore_automation(self):
         self.b.preview = True
@@ -484,6 +694,52 @@ class Archive(IsolatedAsyncioTestCase):
             self.assertEqual(await report_data.snapshot(*args, preview=True, refresh=True), "next")
             self.assertEqual(await report_data.snapshot(*args, preview=True, refresh=True), "next")
             self.assertEqual(loader.await_count, 2)
+            report_data._expiry.cancel()
+
+    async def test_recruitment_is_derived_from_grants_and_isolated_in_cache(self):
+        uid = uuid.uuid4()
+        day = START.date()
+        with (
+            patch.object(settings, "ACCESS_MANAGER_USER_ID", uid),
+            patch.object(report_data, "load", side_effect=["limited", "full", "limited"]) as loader,
+            patch.object(report_data, "_snapshot", None),
+            patch.object(report_data, "_expiry", None),
+            patch("app.api.v1.crm_reports.now", return_value=END),
+        ):
+            limited = SimpleNamespace(id=uuid.uuid4(), is_active=True, page_access=["crm_reports"])
+            granted = SimpleNamespace(
+                id=uuid.uuid4(), is_active=True,
+                page_access=["crm_reports", "hr_workspace", "hr_preview_recruitment"],
+            )
+            account = SimpleNamespace(id=uid, is_active=True)
+            for user, expected in [
+                (limited, "limited"), (granted, "full"), (account, "full"), (limited, "limited")
+            ]:
+                result = await report(day, day, "Recruiting", [], db=None, user=user)
+                self.assertEqual(result, expected)
+            self.assertEqual(
+                [c.kwargs["recruitment"] for c in loader.await_args_list], [False, True, False]
+            )
+            report_data._expiry.cancel()
+
+    async def test_cached_report_checks_for_new_messages_and_coalesces_followers(self):
+        db = SimpleNamespace(scalar=AsyncMock(return_value=1))
+        day = START.date()
+        with (
+            patch.object(report_data, "load", side_effect=[Ledger(START, START + timedelta(seconds=1)), "next"]) as loader,
+            patch.object(report_data, "_snapshot", None),
+            patch.object(report_data, "_expiry", None),
+            patch.object(report_data, "now", return_value=START + timedelta(minutes=4)),
+            patch.object(report_data, "time") as clock,
+        ):
+            args = (db, day, day, "", ())
+            clock.monotonic.return_value = 100
+            await report_data.snapshot(*args, preview=True)
+            clock.monotonic.return_value = 105
+            self.assertEqual(await report_data.snapshot(*args, preview=True), "next")
+            self.assertEqual(await report_data.snapshot(*args, preview=True), "next")
+            self.assertEqual(loader.await_count, 2)
+            db.scalar.assert_awaited_once()
             report_data._expiry.cancel()
 
     def test_volume_guards_leave_headroom_for_live_calendars(self):

@@ -219,7 +219,13 @@ export function Activity({
             ? s("Динамика", "Activity")
             : s("Сравнение менеджеров", "Manager comparison")
         }
-        period={(!time && p.rankingPeriod) || p.copyPeriod || ""}
+        period={
+          time && p.first === p.last
+            ? [p.copyPeriod, s("Время Нью-Йорка", "New York time")]
+                .filter(Boolean)
+                .join(" · ")
+            : (!time && p.rankingPeriod) || p.copyPeriod || ""
+        }
       >
         {keys.length === 1 ? (
           <button className="cr-total" onClick={() => open(keys[0])}>
@@ -247,6 +253,9 @@ export function Activity({
           <Ranking {...p} key={keys.join(",")} />
         )}
       </ReportChart>
+      {time && p.first === p.last && (
+        <div className="cr-sub">{s("Время Нью-Йорка", "New York time")}</div>
+      )}
     </section>
   );
 }

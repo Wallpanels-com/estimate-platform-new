@@ -19,7 +19,7 @@ from fastapi import HTTPException
 from app.core.config import settings
 
 from .client import GhlClient, GhlError
-from .report_rules import BAD, CHANNELS, MANUAL, SERVICE, signal
+from .report_rules import AUTOMATION, BAD, CHANNELS, MANUAL, SERVICE, signal
 from .report_transcript import ID, PRIVATE, _normalize
 from .store import loc, now, stamp
 from .transcription import speech_segments
@@ -304,10 +304,12 @@ def _events(raw, cid, thread, robots, *, history=False):
         inbound = row.get("direction") == "inbound"
         if not inbound and row.get("direction") != "outbound":
             continue
-        automated = ident in robots or row.get("source") in (
-            "workflow", "campaign", "bulk", "bulk_actions", "automation", "api",
-            "bot", "conversation_ai", "voice_ai",
-        )
+        automated = ident in robots or row.get("source") in AUTOMATION
+        if not inbound and channel in ("EMAIL", "CUSTOM_EMAIL"):
+            recipients = row.get("to") or ((row.get("meta") or {}).get("email") or {}).get("to")
+            domains = re.findall(r"@([a-z0-9._-]+)", str(recipients or "").lower())
+            if domains and all(domain == "wallpanels.com" for domain in domains):
+                continue
         if not inbound and row.get("source") not in MANUAL and not history:
             continue
         status = row.get("status")
@@ -352,7 +354,7 @@ def _events(raw, cid, thread, robots, *, history=False):
             item["text"] = _display_text(row, channel)
             if item["text"] == "[internal]" or (not inbound and automated and SERVICE.search(item["text"])):
                 continue
-            if not channel and str(row.get("type")) == "45":
+            if channel in ("SMS_REACTION", "REACTION") or str(row.get("type")) == "45":
                 item["reaction"] = True
             if channel == "EMAIL":
                 subject = ((row.get("meta") or {}).get("email") or {}).get("subject")
@@ -602,19 +604,32 @@ async def _analyze(events, current, stages, lang):
 def _require_thread(book, cid, thread):
     if not book.preview:
         raise HTTPException(403, "Private CRM preview.", headers=PRIVATE)
-    pair = book.threads.get(cid)
     if (
         not ID.fullmatch(cid)
         or not ID.fullmatch(thread)
         or not ID.fullmatch(loc())
         or book.meta.get("location") != loc()
-        or not pair
-        or pair[0] != thread
-        or book.identity(cid) is None
+        or not book.can_read_thread(cid, thread)
     ):
         raise HTTPException(
             404, "Conversation not found in this report.", headers=PRIVATE
         )
+
+
+def _activity_visible(book, event):
+    # Activity history can contain moves from a restricted stage/pipeline
+    # even after a contact has been reassigned to a public sales pipeline.
+    data = event.get("activity")
+    if not data:
+        return True
+    if "((verona))" in data.get("name", "").casefold():
+        return False
+    if not book.recruitment and any(
+        "recruiting" in data.get(k, "").casefold()
+        for k in ("stage", "previous", "pipeline", "title")
+    ):
+        return False
+    return True
 
 
 async def history(book, cid, thread, before=""):
@@ -630,6 +645,7 @@ async def history(book, cid, thread, before=""):
         try:
             data = (await c.get(f"/conversations/{thread}/messages", params))["messages"]
             events = _events(data["messages"], cid, thread, book.voice, history=True)
+            events = [e for e in events if _activity_visible(book, e)]
             for e in events:
                 if not (e.get("audio") or e.get("playable")):
                     continue

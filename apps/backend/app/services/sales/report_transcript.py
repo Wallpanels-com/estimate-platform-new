@@ -36,11 +36,16 @@ def _verified_history_call(book, message_id, contact_id):
         return False
     from .report_brief import _cached
 
-    thread = book.threads.get(contact_id)
-    if not thread or book.identity(contact_id) is None:
-        return False
-    item = _cached((loc(), "verified", contact_id, thread[0], message_id))
-    return bool(item and item["role"] == "recording" and not item.get("voice"))
+    primary = book.threads.get(contact_id)
+    threads = {primary[0]} if primary else set()
+    threads.update(h.thread for h in book.inbox.values() if h.cid == contact_id)
+    for thread in threads:
+        if not book.can_read_thread(contact_id, thread):
+            continue
+        item = _cached((loc(), "verified", contact_id, thread, message_id))
+        if item and item["role"] == "recording" and not item.get("voice"):
+            return True
+    return False
 
 
 def _require_call(book, message_id, contact_id):
