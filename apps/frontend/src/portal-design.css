@@ -1021,22 +1021,7 @@ body[data-portal-design] {
       translate: 0 0;
     }
   }
-  body[data-portal-design]
-    :is(
-      .ep-metric,
-      .hrp-overview-stats,
-      .cr-strip,
-      .estimate-pulse,
-      .sales-metrics,
-      .zone-overview,
-      .hrp-overview-grid > section,
-      .ep-overview-grid > section,
-      .kb-lane,
-      .hrp-data-panel,
-      .hr-board,
-      .payments-filter-panel,
-      .cr-panel
-    ) {
+  body[data-portal-design] .sales-metrics {
     animation: design-rise 210ms cubic-bezier(0.2, 0.75, 0.2, 1);
   }
   body[data-portal-design]

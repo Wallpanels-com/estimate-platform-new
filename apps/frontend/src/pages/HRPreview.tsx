@@ -1,3 +1,4 @@
+import CountUp from "../components/CountUp";
 import { RosterSync } from "../components/RosterSync";
 import {DocumentLink} from "../components/DocumentLink";
 import { useStudio } from "../components/studioContext";
@@ -1399,7 +1400,7 @@ function Overview({
                 return (
                   <Link key={metric.label} to={"/hr-preview/" + to}>
                     <Icon size={34} weight="duotone" aria-hidden />
-                    <strong>{metric.value}</strong>
+                    <strong><CountUp value={metric.value} /></strong>
                     <span>
                       {ru
                         ? metric.label

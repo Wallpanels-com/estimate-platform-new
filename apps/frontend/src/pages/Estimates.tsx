@@ -1,3 +1,4 @@
+import CountUp from "../components/CountUp";
 import { useStudio } from "../components/studioContext";
 import StableLabel from "../components/StableLabel";
 import {
@@ -305,7 +306,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                     {t(["All estimates", "Pre-estimate", "Final"][i])}
                   </span>
                   <strong>
-                    {scoped.filter((e) => !i || e.type === v).length}
+                    <CountUp value={scoped.filter((e) => !i || e.type === v).length} />
                   </strong>
                 </button>
               ))}

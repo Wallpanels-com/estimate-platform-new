@@ -1,3 +1,4 @@
+import CountUp from "../components/CountUp";
 import { isStaffFounder } from "../lib/staffHierarchy";
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -166,7 +167,7 @@ function Directory() {
               {s ? statusName(s) : L("All employees", "Все сотрудники")}
             </span>
             <span className="staff-filter-count">
-              {all.filter((p) => !s || p.status === s).length}
+              <CountUp value={all.filter((p) => !s || p.status === s).length} />
             </span>
           </button>
         ))}

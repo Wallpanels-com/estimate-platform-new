@@ -1275,6 +1275,7 @@ function Board({
               ) : query.data?.items.length ? (
                 <>
                   <div
+                    key={studio ? String(query.data.items[0].hidden) : undefined}
                     className="hr-table-wrap"
                     aria-busy={query.isPlaceholderData}
                     ref={(node) => {

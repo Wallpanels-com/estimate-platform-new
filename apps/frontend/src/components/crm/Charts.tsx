@@ -1,3 +1,4 @@
+import CountUp from "../CountUp";
 import ChartCopy from "../ChartCopy";
 import type { ComponentProps } from "react";
 import MetricIcon from "../MetricIcon";
@@ -28,7 +29,7 @@ export function Strip({ r, open, s, keys }: { keys: string[] } & PanelProps) {
           <button key={k} onClick={() => open(k)}>
             <MetricIcon metric={k} />
             <span>{label(k, s, r)}</span>
-            <strong>{num(t[k])}</strong>
+            <strong><CountUp value={t[k] || 0} format={num} /></strong>
           </button>
         );
       })}

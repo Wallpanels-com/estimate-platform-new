@@ -1,3 +1,4 @@
+import CountUp from "../components/CountUp";
 import {lazy as corpLazy,Suspense as CorpLoad} from "react";
 import {DocumentLink} from "../components/DocumentLink";
 import {PersonalLeave,useLeaveProfile,requestedDays} from "../components/LeavePolicy";
@@ -406,6 +407,9 @@ function Workspace({ section }: { section: EmployeeSection }) {
     </section>
   );
 }
+
+const formatMetric = new Intl.NumberFormat("ru-RU").format;
+
 function Metric({
   label,
   value,
@@ -445,7 +449,7 @@ function Metric({
         <></>
       )}
       <strong>
-        {typeof value === "number" ? value.toLocaleString("ru-RU") : value}
+        <CountUp value={value} format={formatMetric} />
       </strong>
       <span>{label}</span>
     </>
@@ -513,7 +517,7 @@ function Overview({
           >
             {studio && <PathIcon weight="duotone" size={30} />}
             <strong>
-              {completed}{" "}
+              <CountUp value={completed} />{" "}
               <small>
                 {language === "en" ? "of" : "из"} {steps.length}
               </small>

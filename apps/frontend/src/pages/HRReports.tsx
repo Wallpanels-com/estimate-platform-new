@@ -1,3 +1,4 @@
+import CountUp from "../components/CountUp";
 import { useState, useRef, useLayoutEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -473,7 +474,7 @@ export default function HRReports() {
                     ) : (
                       <CandidateStatusMark status={m.slice(7)} />
                     )}
-                    <b>{d.totals[m] ?? 0}</b>
+                    <b><CountUp value={d.totals[m] ?? 0} /></b>
                     <span>{label(m)}</span>
                   </button>
                 );
