@@ -65,6 +65,8 @@ try {
       localStorage.setItem("wallpanels.ui-language", "ru");
     });
     let edited;
+    let deleted = 0;
+    const invited_at = "2026-12-15T12:00:00.012343Z";
     const mock = async (route) => {
       const req = route.request(),
         url = new URL(req.url());
@@ -72,6 +74,13 @@ try {
       if (!url.pathname.startsWith("/api/")) return route.continue();
       const path = url.pathname.slice("/api/v1".length);
       const reply = (json) => route.fulfill({ json });
+      if (req.method() === "DELETE" && path === lib + "/sessions/candidate") {
+        assert.equal(url.searchParams.get("revision"), "2");
+        assert.equal(url.searchParams.get("invited_at"), invited_at);
+        deleted++;
+        answer = undefined;
+        return route.fulfill({ status: 204 });
+      }
       if (req.method() === "DELETE" && path === lib + "/i") {
         assert.equal(
           url.searchParams.get("revision"),
@@ -227,6 +236,8 @@ try {
             },
           ],
         });
+      if (path === lib + "/sessions" && deleted)
+        return reply({ items: [], more: false });
       if (path === lib + "/sessions")
         return reply({
           items: [
@@ -235,6 +246,9 @@ try {
               name: "QA Applicant",
               vacancy: job.name,
               title: session.title,
+              invited_at,
+              can_delete: req.headers()["authorization"] !== "Bearer colleague",
+              revision: 2,
               answered: 1,
               total: 1,
               completed_at: new Date().toISOString(),
@@ -256,6 +270,7 @@ try {
         return reply({
           answered: 1,
           questions: session.questions,
+          invited_at,
           clips: ["answer"],
           revision: 2,
         });
@@ -535,7 +550,42 @@ try {
       await page.locator(".iv-analysis button[aria-current=time]").waitFor();
       assert(viewed);
       await capture("player");
+      await btn("Удалить прохождение").click();
+      await btn("Отмена").click();
+      assert.equal(deleted, 0);
       await page.keyboard.press("Escape");
+      const rowDelete = btn("Удалить прохождение · QA Applicant");
+      await rowDelete.waitFor();
+      await verify();
+      await rowDelete.click();
+      await btn("Отмена").click();
+      assert.equal(deleted, 0);
+
+      const reviewer = await browser.newPage();
+      await reviewer.addInitScript(() => {
+        localStorage.setItem("wallpanels.token", "colleague");
+        localStorage.setItem("wallpanels.ui-language", "ru");
+      });
+      await reviewer.route("**/*", mock);
+      await reviewer.goto(origin.origin + "/hr-preview/video-interviews");
+      await reviewer.getByRole("button", { name: "Прохождение" }).click();
+      await reviewer.getByText("QA Applicant").click();
+      await reviewer.locator("dialog .iv-access").waitFor();
+      assert.equal(await reviewer.locator(".iv-remove-session").count(), 0);
+      if (width > 390) {
+        await page.getByText("QA Applicant").click();
+        await btn("Удалить прохождение").click();
+      } else await rowDelete.click();
+      await btn("Удалить для всех").click();
+      await page.getByText("Нет интервью для показа").waitFor();
+      await reviewer
+        .locator("dialog[open]")
+        .waitFor({ state: "detached", timeout: 9000 });
+      await reviewer.getByText("Нет интервью для показа").waitFor();
+      await reviewer.close();
+      assert.equal(deleted, 1);
+      assert.ok(current);
+      await btn("Пробное интервью").waitFor();
       await btn("Записи").click();
       await btn("Удалить запись").click();
       await btn("Отмена").click();

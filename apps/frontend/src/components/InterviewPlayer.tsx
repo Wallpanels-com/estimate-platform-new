@@ -223,7 +223,12 @@ export function useLibrary(enabled = true, watching = false) {
     if (!enabled || typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel("interview-updates");
     channel.onmessage = () => {
-      for (const key of ["video-library", "hr-interview"])
+      for (const key of [
+        "video-library",
+        "hr-interview",
+        "video-sessions",
+        "interview-badge",
+      ])
         void cache.invalidateQueries({ queryKey: [key] });
     };
     return () => channel.close();

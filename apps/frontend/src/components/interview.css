@@ -297,6 +297,25 @@
   background: white;
   overflow-wrap: anywhere;
 }
+.iv-session-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.iv-session-row .iv-remove-session {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.iv-dialog .iv-remove-session {
+  justify-self: start;
+  align-self: flex-start;
+}
+.iv-session-row .iv-remove-session:hover,
+.iv-dialog .iv-remove-session {
+  color: #a03b2d;
+}
 .iv-session:hover {
   border-color: #c2a28f;
 }

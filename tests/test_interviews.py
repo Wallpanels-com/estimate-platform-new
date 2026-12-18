@@ -141,3 +141,102 @@ class InterviewFlow(TestCase):
         self.assertEqual(self.update("revoke_viewer", 4).status_code, 200)
         self.assertEqual(self.client.get(self.link+"/0", headers=viewer).status_code, 404)
         self.assertEqual(self.client.get(self.staff+"/0").content, self.clip)
+
+
+class SubmissionStore(Session):
+    def __init__(self):
+        self.owner = uuid4()
+        self.candidate = SimpleNamespace(id=uuid4(), name="Trial", vacancy_id=api.PRACTICE_VACANCY,
+                                         updated_by=str(self.owner))
+        now = datetime.now(timezone.utc)
+        self.answer = uuid4()
+        self.clips = {
+            self.answer: api.VideoClip(id=self.answer, candidate_id=self.candidate.id),
+            uuid4(): api.VideoClip(candidate_id=uuid4()),
+            uuid4(): api.VideoClip(candidate_id=None),
+        }
+        self.row = api.Interview(
+            candidate_id=self.candidate.id, template_id=uuid4(), revision=3, invited_at=now,
+            invite_nonce=uuid4(), invite_until=now + timedelta(days=1),
+            viewer_nonce=uuid4(), viewer_until=now + timedelta(days=1),
+            questions=["Question"], answers=[{"id": str(self.answer), "mime": "video/webm"}],
+        )
+
+    async def get(self, table, key, **kwargs):
+        if table is api.VideoClip:
+            return self.clips.get(key)
+        return await super().get(table, key, **kwargs)
+
+    async def delete(self, row):
+        if isinstance(row, api.VideoClip):
+            del self.clips[row.id]
+        elif row is self.row:
+            self.row = None
+        else:
+            raise AssertionError("Unexpected deletion")
+
+
+class SubmissionDeletion(TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(api.settings, "STORAGE_PATH", self.enterContext(TemporaryDirectory())))
+        self.db = db = SubmissionStore()
+        self.user = SimpleNamespace(id=db.owner, is_active=True,
+                                    page_access=["hr_workspace", "hr_preview_recruitment"])
+        app = isolated_app(db)
+        app.dependency_overrides[api.get_current_user] = lambda: self.user
+        self.client = self.enterContext(TestClient(app))
+        self.path = api.media_path(db.candidate.id, db.answer)
+        self.path.parent.mkdir(parents=True)
+        self.path.write_bytes(b"synthetic")
+        self.url = "/api/v1/hr/video-interviews/sessions/" + str(db.candidate.id)
+        self.params = {"invited_at": db.row.invited_at.isoformat(), "revision": 3}
+
+    def delete(self):
+        return self.client.delete(self.url, params=self.params).status_code
+
+    def test_only_practice_owner_with_hr_access_can_remove(self):
+        self.user.page_access = ["hr_workspace", "hr_preview_employees"]
+        self.assertEqual(self.delete(), 403)
+        self.user.page_access.append("hr_preview_recruitment")
+        self.user.id = uuid4()
+        self.assertEqual(self.delete(), 403)
+        self.assertTrue(self.path.is_file())
+        self.db.candidate.vacancy_id = uuid4()
+        self.assertEqual(self.delete(), 204)
+
+    def test_reject_changed_or_reissued_session_and_empty_invite(self):
+        self.params["revision"] = 2
+        self.assertEqual(self.delete(), 409)
+        self.params["revision"] = 3
+        original = self.db.row.invited_at
+        self.db.row.invited_at += timedelta(microseconds=1)
+        self.assertEqual(self.delete(), 409)
+        self.db.row.invited_at = None
+        self.assertEqual(self.delete(), 404)
+        self.db.row.invited_at = original
+        self.db.row.answers = []
+        self.assertEqual(self.delete(), 409)
+        self.assertTrue(self.path.is_file())
+        self.assertIn(self.db.answer, self.db.clips)
+
+    def test_delete_revokes_both_links_and_keeps_unrelated_media(self):
+        headers = [{"X-Interview": api.token(self.db.row, role)} for role in ("viewer", "invite")]
+        other = api.media_path(self.db.candidate.id, uuid4())
+        other.write_bytes(b"unrelated")
+        self.assertEqual(self.delete(), 204)
+        self.assertFalse(self.path.exists())
+        self.assertTrue(other.is_file())
+        self.assertNotIn(self.db.answer, self.db.clips)
+        self.assertEqual(len(self.db.clips), 2)
+        self.assertEqual(self.delete(), 404)
+        for header in headers:
+            self.assertEqual(self.client.get("/api/v1/interviews", headers=header).status_code, 404)
+        detail = f"/api/v1/hr/candidates/{self.db.candidate.id}/interview"
+        self.assertEqual(self.client.get(detail).json()["answered"], 0)
+        self.assertEqual(self.client.get(detail+"/0").status_code, 404)
+
+    def test_commit_failure_keeps_file(self):
+        with patch.object(self.db, "commit", side_effect=ConnectionError("interrupted")):
+            with self.assertRaises(ConnectionError):
+                self.delete()
+        self.assertTrue(self.path.exists())

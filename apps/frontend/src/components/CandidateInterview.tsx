@@ -1,7 +1,7 @@
 import { useAuth } from "../lib/auth";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Link2, Mail, Plus, X } from "lucide-react";
+import { Check, Copy, Link2, Mail, Plus, Trash2, X } from "lucide-react";
 import { ApiError, errorMessage, post, request } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, Loading } from "./ui";
@@ -17,9 +17,15 @@ type Props = {
   candidateId: string;
   vacancyId?: string;
   templateId?: string;
+  session?: {
+    invitedAt: string;
+    onStale: () => void;
+    onDelete?: (revision: number) => void;
+  };
   onInvite?: (url: string) => void;
 };
 type Interview = {
+  invited_at?: string;
   template_id?: string;
   clips?: (string | null)[];
   invitation?: InterviewTemplate;
@@ -39,6 +45,7 @@ export default function CandidateInterview(props: Props) {
 
 function InterviewEditor({
   candidateId,
+  session,
   onInvite,
   vacancyId,
   templateId,
@@ -60,13 +67,19 @@ function InterviewEditor({
     queryFn: () => request<Interview>(path),
     staleTime: 0,
     gcTime: 0,
-    refetchInterval: 15000,
+    refetchInterval: session ? 5000 : 15000,
+    refetchOnWindowFocus: "always",
   });
+  const stale = session && data && data.invited_at !== session.invitedAt;
+  useEffect(() => {
+    if (stale) session?.onStale();
+  }, [stale, session]);
   const [draft, edit] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
   const [fallback, setFallback] = useState("");
+  if (stale) return null;
   if (isError && !data)
     return (
       <ErrorNotice retry={() => void refetch()}>
@@ -241,6 +254,17 @@ function InterviewEditor({
             clips={data.clips}
           />
         </>
+      )}
+      {session?.onDelete && data.answered > 0 && (
+        <Button
+          className="iv-remove-session"
+          variant="ghost"
+          disabled={!!busy}
+          onClick={() => session.onDelete?.(data.revision)}
+        >
+          <Trash2 size={16} />
+          {ru ? "Удалить прохождение" : "Delete submission"}
+        </Button>
       )}
       <div className="iv-access">
         <div>

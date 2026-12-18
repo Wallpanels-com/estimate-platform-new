@@ -180,8 +180,19 @@ class LibraryFlow(TestCase):
             seen, = client.get(LIB + "/sessions", params={"pending": "true"}).json()["items"]
             self.assertEqual(seen["id"], item["id"])
             self.assertEqual(seen["answered"], 1)
-        self.assertNotEqual(client.post(url).json()["invite"], key)
-        self.assertEqual(len(client.get(LIB + "/sessions").json()["items"]), 2)
+            self.assertFalse(seen["can_delete"])
+            path = LIB + "/sessions/" + item["id"]
+            params = {k: seen[k] for k in ("invited_at", "revision")}
+            self.assertEqual(client.delete(path, params=params).status_code, 403)
+        another = client.post(url).json()["invite"]
+        self.assertNotEqual(another, key)
+        submitted, empty = client.get(LIB + "/sessions").json()["items"]
+        self.assertTrue(submitted["can_delete"])
+        self.assertFalse(empty["can_delete"])
+        self.assertEqual(client.delete(path, params=params).status_code, 204)
+        self.assertEqual(client.get("/interviews", headers=headers).status_code, 404)
+        self.assertEqual(client.get(LIB + "/sessions").json()["items"], [empty])
+        self.assertEqual(client.post(url).json()["invite"], another)
 
     def test_legacy_invite_stays_public_without_analysis(self):
         self.profile.is_active = False
@@ -678,3 +689,18 @@ class LibraryFlow(TestCase):
         self.assertEqual(data["transcript"]["segments"][0]["start"], 0.5)
         self.assertEqual(len(data["summary"]["points"]), 1)
         self.assertEqual(client.get(LIB + "/clips/" + question).json()["summary"]["points"][0]["start"], 0.5)
+
+        # The now-transcribed answer can be removed without touching the question.
+        entry, = client.get(LIB + "/sessions").json()["items"]
+        self.assertTrue(entry["can_delete"])
+        path = LIB + "/sessions/" + entry["id"]
+        params = {k: entry[k] for k in ("invited_at", "revision")}
+        self.assertEqual(client.delete(path, params=params).status_code, 204)
+        self.assertEqual(client.get(LIB + "/clips/" + answer).status_code, 404)
+        # The template was edited after inviting. Its current text and the recruiter
+        # file are untouched. Only the issued invitation referenced the old question.
+        self.assertTrue(media.clip_path(None, question).is_file())
+        self.assertEqual(client.get(LIB).json()[0]["title"], "New title")
+        self.assertEqual(client.get(LIB).json()[0]["completed"], 0)
+        self.assertEqual(client.get(self.staff).json()["answered"], 0)
+        self.assertFalse(api.media_path(self.person, answer).exists())

@@ -569,6 +569,11 @@ async def library(response: Response, db: AsyncSession = Depends(get_db), user=D
     ]
 
 
+def can_remove_session(vacancy_id, owner, user):
+    # Practice links are personal. Other candidate submissions are shared by HR.
+    return vacancy_id != PRACTICE_VACANCY or owner == str(user.id)
+
+
 @router.get(LIB + "/sessions")
 async def sessions(
     response: Response,
@@ -594,6 +599,9 @@ async def sessions(
             Interview.answers,
             Interview.questions,
             Interview.invite_until,
+            Interview.revision,
+            Candidate.vacancy_id,
+            Candidate.updated_by,
         )
         .select_from(Interview)
         .join(Candidate, Candidate.id == Interview.candidate_id)
@@ -633,12 +641,48 @@ async def sessions(
                 "answered": len(answers),
                 "total": len(questions),
                 "invite_until": until,
+                "revision": revision,
+                "can_delete": bool(answers) and can_remove_session(vacancy_id, owner, user),
             }
-            for cid, name, vacancy, tid, title, invited, sent, opened, started, done, review, answers, questions, until in rows[
-                :25
-            ]
+            for (
+                cid, name, vacancy, tid, title, invited, sent, opened, started,
+                done, review, answers, questions, until, revision, vacancy_id, owner,
+            ) in rows[:25]
         ],
     }
+
+
+@router.delete(LIB + "/sessions/{candidate_id}", status_code=204)
+async def delete_session(
+    candidate_id: UUID,
+    invited_at: datetime = Query(...),
+    revision: int = Query(..., ge=1),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(require_interview_pilot),
+):
+    candidate = await application(db, candidate_id, True)
+    if not can_remove_session(candidate.vacancy_id, candidate.updated_by, user):
+        raise HTTPException(403, "Only the creator can remove a practice response.")
+    row = await db.get(Interview, candidate_id, with_for_update=True)
+    if not row or not row.invited_at:
+        raise HTTPException(404, "Interview unavailable.")
+    # A new invitation for this candidate can reuse the same revision.
+    if not row.answers or row.invited_at != invited_at or row.revision != revision:
+        raise HTTPException(409, CONFLICT)
+    retired = []
+    for answer in row.answers:
+        ident = UUID(answer["id"])
+        job = await db.get(VideoClip, ident, with_for_update=True)
+        if job:
+            if job.candidate_id != candidate_id:
+                raise HTTPException(409, CONFLICT)
+            await db.delete(job)
+        retired.append(media_path(candidate_id, ident))
+    # Both token roles require this row. Keep the candidate and recruiter media.
+    await db.delete(row)
+    await db.commit()
+    interview_library.unlink_retired(retired)
+    return Response(status_code=204, headers=PRIVATE)
 
 
 @router.delete(LIB + "/{ident}", status_code=204)

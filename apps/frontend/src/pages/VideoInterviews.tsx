@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import {
   Button,
+  Confirm,
   ErrorNotice,
   Loading,
   Modal,
@@ -54,7 +55,9 @@ type Session = {
   name: string;
   vacancy: string;
   template_id?: string;
-  invited_at?: string;
+  invited_at: string;
+  revision: number;
+  can_delete: boolean;
   sent_at?: string;
   opened_at?: string;
   started_at?: string;
@@ -123,6 +126,7 @@ export default function VideoInterviews() {
   const [view, open] = useState<InterviewTemplate>();
   const [invite, choose] = useState<InterviewTemplate>();
   const [selected, show] = useState<Session>();
+  const [removing, removeSession] = useState<Session>();
   const library = useLibrary(
     true,
     !!(editing || view || invite || deleting) || mode === "recordings",
@@ -154,9 +158,22 @@ export default function VideoInterviews() {
         libraryPath + "/sessions?page=" + page + "&pending=" + pending,
       ),
     enabled: mode === "sessions",
-    refetchInterval: mode === "sessions" ? 30000 : false,
+    refetchInterval: mode === "sessions" ? 15000 : false,
+    refetchOnWindowFocus: "always",
     gcTime: 0,
   });
+  useEffect(() => {
+    if (page > 1 && sessions.data?.items.length === 0) setPage(page - 1);
+  }, [page, sessions.data]);
+  function dismissSession(item: Session) {
+    const keepOther = (current?: Session) =>
+      current?.id === item.id && current.invited_at === item.invited_at
+        ? undefined
+        : current;
+    show(keepOther);
+    removeSession(keepOther);
+    void sessions.refetch();
+  }
   const vacancy = (id: string) =>
     jobs.data?.find((j) => j.id === id)?.name || "—";
   return (
@@ -352,26 +369,41 @@ export default function VideoInterviews() {
               </div>
             )}
             {sessions.data.items.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className="iv-session"
-                data-pending={!!s.completed_at && !s.reviewed_at}
-                onClick={() => show(s)}
-              >
-                <span>
-                  <strong>{s.name}</strong>
-                  <small>{s.vacancy}</small>
-                </span>
-                <span>
-                  {s.title || (ru ? "Свои вопросы" : "Custom questions")}
-                </span>
-                <span>
-                  {s.answered} / {s.total}
-                </span>
-                <span className="iv-label">{state(s, ru)}</span>
-                <ArrowRight size={16} />
-              </button>
+              <div className="iv-session-row" key={s.id}>
+                <button
+                  type="button"
+                  className="iv-session"
+                  data-pending={!!s.completed_at && !s.reviewed_at}
+                  onClick={() => show(s)}
+                >
+                  <span>
+                    <strong>{s.name}</strong>
+                    <small>{s.vacancy}</small>
+                  </span>
+                  <span>
+                    {s.title || (ru ? "Свои вопросы" : "Custom questions")}
+                  </span>
+                  <span>
+                    {s.answered} / {s.total}
+                  </span>
+                  <span className="iv-label">{state(s, ru)}</span>
+                  <ArrowRight size={16} />
+                </button>
+                {s.can_delete && (
+                  <Button
+                    variant="ghost"
+                    className="iv-remove-session"
+                    aria-label={
+                      (ru ? "Удалить прохождение · " : "Delete submission · ") +
+                      s.name
+                    }
+                    title={ru ? "Удалить прохождение" : "Delete submission"}
+                    onClick={() => removeSession(s)}
+                  >
+                    <Trash2 size={17} />
+                  </Button>
+                )}
+              </div>
             ))}
             <div className="iv-actions">
               <Button
@@ -480,12 +512,94 @@ export default function VideoInterviews() {
                   </div>
                 ))}
               </div>
-              <CandidateInterview candidateId={selected.id} />
+              <CandidateInterview
+                candidateId={selected.id}
+                session={{
+                  invitedAt: selected.invited_at,
+                  onStale: () => dismissSession(selected),
+                  onDelete: selected.can_delete
+                    ? (revision) => removeSession({ ...selected, revision })
+                    : undefined,
+                }}
+              />
             </div>
           </Modal>
         )}
       </ModalPresence>
+      <ModalPresence>
+        {removing && (
+          <DeleteSession
+            session={removing}
+            cancel={() => removeSession(undefined)}
+            finish={() => dismissSession(removing)}
+          />
+        )}
+      </ModalPresence>
     </div>
+  );
+}
+
+function DeleteSession({
+  session,
+  cancel,
+  finish,
+}: {
+  session: Session;
+  cancel: () => void;
+  finish: () => void;
+}) {
+  const ru = useI18n().language === "ru";
+  const notice = useNotice();
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const params = new URLSearchParams({
+        revision: String(session.revision),
+        invited_at: session.invited_at,
+      });
+      await erase(libraryPath + "/sessions/" + session.id + "?" + params);
+      notice(ru ? "Прохождение удалено" : "Submission deleted");
+      publishUpdate();
+    } catch (e) {
+      if (!(e instanceof ApiError && [404, 409].includes(e.status))) {
+        fail(errorMessage(e));
+        setBusy(false);
+        return;
+      }
+      notice(
+        ru
+          ? "Прохождение изменилось или уже удалено. Проверьте список."
+          : "The submission was changed or removed. Check the list.",
+      );
+    }
+    finish();
+    for (const key of ["video-library", "hr-interview", "interview-badge"])
+      void client.invalidateQueries({ queryKey: [key] });
+  }
+  return (
+    <Confirm
+      title={ru ? "Удалить прохождение?" : "Delete submission?"}
+      action={ru ? "Удалить для всех" : "Delete for everyone"}
+      onConfirm={() => void confirm()}
+      onClose={cancel}
+      busy={busy}
+      error={error}
+    >
+      <strong>
+        {session.name} · {session.title || session.vacancy}
+      </strong>
+      <br />
+      {date(session.completed_at || session.invited_at, ru, true)}
+      <br />
+      <br />
+      {ru
+        ? "Видеоответы и расшифровки исчезнут у всей команды. Ссылки перестанут работать. Карточка кандидата и шаблон сохранятся."
+        : "Answers and transcripts will be deleted for everyone. Links will stop working. The candidate profile and template will remain."}
+    </Confirm>
   );
 }
 
