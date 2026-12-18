@@ -5725,3 +5725,217 @@ body[data-portal-design="studio"] {
     }
   }
 }
+
+/* Compact Studio workspaces. Keep the same touch geometry in both languages. */
+@media (max-width: 600px) {
+  body[data-portal-design="studio"] {
+    --touch-control: 44px;
+    --dialog-inset: clamp(14px, 4vw, 20px);
+
+    .studio-head {
+      .studio-logo img {
+        max-width: 100%;
+      }
+      :is(.studio-access-mobile, .studio-logout) {
+        width: var(--touch-control);
+        height: var(--touch-control);
+      }
+      .language-switch button {
+        width: 34px;
+        height: 36px;
+      }
+      .studio-sections {
+        &:not(:has(a:nth-child(3):not(.studio-access))) {
+          grid-template-columns: repeat(auto-fit, minmax(45%, 1fr));
+        }
+        a {
+          min-height: var(--touch-control);
+          height: auto;
+          padding-inline: 4px;
+          gap: 4px;
+          font-size: clamp(12px, 3.2vw, 14px);
+          line-height: 1.15;
+          text-align: center;
+          white-space: normal;
+          text-wrap: balance;
+        }
+        .stable-label {
+          min-width: 0;
+          white-space: normal;
+        }
+      }
+    }
+    .design-tabs {
+      gap: 15px;
+      padding-inline: 8px;
+      scroll-padding-inline: 8px;
+      mask-image: linear-gradient(to right, transparent, #000 8px, #000 calc(100% - 8px), transparent);
+      a {
+        min-height: var(--touch-control);
+      }
+    }
+    /* Keep input text at iOS focus size without restricting pinch zoom. */
+    &:not(:has(.sales-workspace, .crm)) :is(
+      input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+      textarea,
+      [contenteditable="true"]
+    ) {
+      font-size: 16px !important;
+    }
+    :is(
+      .ep-dialog,
+      dialog.modal:not(.rc-profile, .iv-dialog, .studio-items, .studio-vacancy, .sales-contact-modal)
+    ) {
+      max-height: calc(100dvh - 24px);
+      width: calc(100% - 24px);
+      overscroll-behavior: contain;
+      scroll-padding-block: 80px;
+      > :is(header, .modal-header) {
+        padding: 12px var(--dialog-inset);
+        gap: 10px;
+        > :is(.button.ghost, .ep-icon-button) {
+          flex: 0 0 var(--touch-control);
+          height: var(--touch-control);
+          min-height: var(--touch-control);
+          width: var(--touch-control);
+          padding: 0;
+          border-radius: 50%;
+          &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: -3px;
+          }
+        }
+        h2 {
+          font-size: clamp(18px, 4.8vw, 20px);
+          line-height: 1.25;
+          text-wrap: balance;
+        }
+      }
+      :is(.modal-body, .ep-dialog-body) {
+        padding: var(--dialog-inset);
+      }
+      .modal-footer {
+        padding: 12px var(--dialog-inset);
+        .button {
+          padding-inline: 8px;
+          min-height: var(--touch-control);
+        }
+      }
+    }
+    .modal .access-options {
+      gap: 8px;
+      .access-option {
+        min-height: var(--touch-control);
+        padding: 8px;
+        gap: 7px;
+        font-size: 13px;
+        input {
+          min-height: 0;
+          padding: 0;
+        }
+      }
+    }
+    .main-page {
+      .estimate-register .register-toolbar {
+        padding: 14px;
+        gap: 16px;
+        .register-people {
+          padding: 0;
+          column-gap: clamp(10px, 4vw, 20px);
+          row-gap: 12px;
+          button.person-filter {
+            flex: none;
+            width: var(--touch-control);
+            height: var(--touch-control);
+            padding: 0;
+          }
+        }
+      }
+      .hrp-workspace .roster-nav :is(.hrp-employee-views, .roster-office) {
+        width: 100%;
+        button {
+          flex: 1 1 auto;
+          justify-content: center;
+          gap: 5px;
+          padding-inline: 6px;
+          font-size: 12px;
+          min-height: 38px;
+        }
+      }
+      .ep-header-actions:has(.ep-shortcuts),
+      .ep-shortcuts {
+        width: 100%;
+      }
+      .ep-shortcuts {
+        display: grid;
+        gap: 8px;
+        > button {
+          min-height: var(--touch-control);
+          justify-content: center;
+        }
+      }
+      .ep-workspace .kb-tools {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        margin-bottom: 14px;
+        > :is(.ep-search, .ept-boxes, .ept-segments) {
+          width: 100%;
+          min-height: var(--touch-control);
+        }
+        .ept-segments button {
+          flex: 1;
+          justify-content: center;
+        }
+      }
+      .ep-workspace .kb-board {
+        grid-template-columns: repeat(3, minmax(85%, 1fr));
+        scroll-snap-type: x proximity;
+        overscroll-behavior-x: contain;
+        .kb-lane {
+          scroll-snap-align: start;
+        }
+      }
+      .payments-filters {
+        gap: 12px 8px;
+        :is(.studio-date-trigger, .choice-trigger) {
+          font-size: 13px;
+          gap: 5px;
+          padding-inline: 8px;
+          min-height: var(--touch-control);
+        }
+      }
+    }
+  }
+}
+@media (max-width: 360px) {
+  body[data-portal-design="studio"] .main-page {
+    .estimate-pulse button {
+      padding-inline: 5px;
+    }
+    .payments-filters {
+      :is(.studio-date-trigger, .choice-trigger) {
+        font-size: 12px;
+        padding-inline: 6px;
+      }
+    }
+    .hrp-workspace .roster-nav .hrp-employee-views svg {
+      display: none;
+    }
+    .team-table .row-actions {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      .button {
+        justify-content: center;
+        padding-inline: 4px;
+        gap: 4px;
+        font-size: 12px;
+      }
+    }
+    .hrp-workspace.rc-board .hrp-header .studio-recruit > .button {
+      padding-inline: 5px;
+      > svg:first-child {
+        display: none;
+      }
+    }
+  }
+}

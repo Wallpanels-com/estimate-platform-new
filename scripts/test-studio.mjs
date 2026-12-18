@@ -426,8 +426,26 @@ try {
     );
     for (const viewport of width >= 768
       ? [1100, 1321, width]
-      : [320, 601, 768, 390]) {
+      : [320, 375, 430, 601, 768, 390]) {
       await page.setViewportSize({ width: viewport, height: 920 });
+      if (viewport <= 430) {
+        const buttons = page.locator(".person-filter");
+        assert(
+          await buttons.evaluateAll((nodes) =>
+            nodes.every((el) => {
+              const { width, height } = el.getBoundingClientRect();
+              return width >= 44 && Math.abs(width - height) < 1;
+            }),
+          ),
+          `Manager avatars must stay round and tappable at ${viewport}px`,
+        );
+        assert(
+          await el(".register-toolbar input").evaluate(
+            (input) => parseFloat(getComputedStyle(input).fontSize) >= 16,
+          ),
+          "Do not trigger iPhone zoom when focusing search",
+        );
+      }
       const overlapping = await page.evaluate(() => {
         const boxes = Array.from(
           document.querySelectorAll(
@@ -496,6 +514,20 @@ try {
     await go();
     await el(".studio-reply").waitFor();
     assert.equal(await el(".studio-reply").innerText(), "1");
+    if (width === 390) {
+      await page.setViewportSize({ width: 320, height: 640 });
+      const pager = el(".hr-pagination");
+      await pager.waitFor();
+      assert(
+        await pager.evaluate(
+          (node) =>
+            node.getBoundingClientRect().top >=
+            document.querySelector(".hr-toolbar").getBoundingClientRect().bottom,
+        ),
+        "Recruitment pagination must not cover the filters on a short screen",
+      );
+      await page.setViewportSize({ width, height: 920 });
+    }
     if (width === 1440) {
       // A manual update on another account must refresh the visible board
       // without waiting for the 20 / 30 second periodic refetches.

@@ -499,7 +499,10 @@ body[data-portal-design="studio"] {
       text-underline-offset: 3px;
     }
     @container (width<720px) {
+      /* Two sticky rows cover search and status controls on short screens. */
       .hr-pagination {
+        position: static;
+        box-shadow: none;
         display: grid;
         grid-template-columns: 1fr auto;
         gap: 6px 4px;
@@ -519,8 +522,9 @@ body[data-portal-design="studio"] {
         white-space: normal;
         font-size: 12px;
       }
-      .hr-page-size {
-        width: 106px;
+      .hr-page-size .choice-trigger {
+        min-height: 42px;
+        padding-inline: 10px;
       }
       .hr-page-gap {
         padding: 0 3px;
