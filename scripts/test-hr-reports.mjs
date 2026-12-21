@@ -35,6 +35,7 @@ try {
   });
   let spike = false,
     cards = [];
+  let record;
   const jobs = Array.from({ length: 12 }, (_, i) => ({
     id: "job" + i,
     count: [1382, 153, 7, 0][i] ?? i,
@@ -67,6 +68,7 @@ try {
     processed: 4,
     waiting: 0,
     interviews: 1,
+    "status:rejected": i === 2 ? 9 : 0,
     "status:screening": i === 3 ? 1 : 0,
   });
   await page.route("**/*", (route) => {
@@ -129,6 +131,24 @@ try {
         if (route.request().method() === "POST")
           cards = route.request().postDataJSON().stages;
         return send(cards);
+      case "/hr/reports/boards":
+        return send(
+          record && record.vacancy_id === u.searchParams.get("vacancy")
+            ? [record]
+            : [],
+        );
+      case "/hr/reports/reviews":
+        if (route.request().method() === "POST") {
+          const data = route.request().postDataJSON();
+          record = {
+            ...data,
+            version: data.version + 1,
+            mine: true,
+            author: "Tester",
+          };
+          return send({ version: record.version });
+        }
+        return send({ items: record ? [record] : [], more: false });
       case "/hr/reports": {
         requests.push(u.searchParams);
         const start = Date.parse(u.searchParams.get("start")),
@@ -139,6 +159,9 @@ try {
             row(new Date(start + i * 86400000).toISOString().slice(0, 10), i),
         );
         return send({
+          reviews: record
+            ? [{ source: record.source, quantity: record.quantity }]
+            : [],
           totals: Object.fromEntries(
             [
               "new",
@@ -148,6 +171,7 @@ try {
               "waiting",
               "interviews",
               "status:screening",
+              "status:rejected",
             ].map((k) => [k, daily.reduce((s, r) => s + r[k], 0)]),
           ),
           daily,
@@ -173,6 +197,73 @@ try {
   await page.goto(origin.origin + "/hr-preview/reports");
   await page.locator(".hrr-plot circle").first().waitFor();
   await shot("report");
+  const rejected = page
+    .locator(".hrr-metrics button")
+    .filter({ hasText: "Отказано" });
+  await rejected.click();
+  await page
+    .locator(".hrr-series .hrr-legend span")
+    .filter({ hasText: /Отказано.*9/ })
+    .first()
+    .waitFor();
+  await rejected.click();
+  const openLog = page.locator(".hrr-review-title button[aria-expanded]");
+  for (const width of [1360, 390]) {
+    await page.setViewportSize({ width, height: 780 });
+    await page.getByRole("button", { name: "Внести итог" }).click();
+    const editor = page.locator(".hrr-review-modal[open]");
+    const vacancy = editor.getByRole("combobox", { name: "Вакансия" });
+    await vacancy.press("ArrowDown");
+    const search = editor.getByRole("searchbox");
+    await search.waitFor();
+    await page.waitForTimeout(200);
+    const menu = await editor.locator(".choice-menu:visible").boundingBox();
+    assert.ok(menu.x >= 0 && menu.x + menu.width <= width + 1);
+    await shot("manual" + width);
+    await search.press("Escape");
+    await page.waitForFunction(() =>
+      document.activeElement?.closest(".hrr-review-modal .choice-trigger"),
+    );
+    await vacancy.click();
+    await search.fill("Project Manager");
+    await search.press("Enter");
+    await editor
+      .getByRole("combobox", { name: "Площадка", exact: true })
+      .click();
+    await editor.getByRole("option", { name: "Djinni" }).click();
+    await editor.getByLabel("Ваш итог за день").fill("20");
+    await shot("review" + width);
+    assert.ok(
+      await editor.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    );
+    if (width === 390) {
+      await editor.getByRole("button", { name: "Заменить итог" }).waitFor();
+      await editor.getByRole("button", { name: "Отмена" }).click();
+    } else {
+      await editor.getByRole("button", { name: "Сохранить" }).click();
+      await page
+        .locator(".hrr-review-row")
+        .filter({ hasText: /Djinni.*20/ })
+        .waitFor();
+      assert.equal(record.source, "Djinni");
+      assert.equal(record.vacancy_id, "job1");
+      assert.equal(record.quantity, 20);
+    }
+    await editor.waitFor({ state: "hidden" });
+    await openLog.scrollIntoViewIfNeeded();
+    await shot("reviewLog" + width);
+  }
+  await page.getByRole("button", { name: /Исправить итог/ }).click();
+  const revise = page.locator(".hrr-review-modal[open]");
+  assert.ok(
+    await revise.getByRole("combobox", { name: "Вакансия" }).isDisabled(),
+  );
+  await revise.getByLabel("Ваш итог за день").fill("19");
+  await revise.getByRole("button", { name: "Сохранить" }).click();
+  await openLog.filter({ hasText: "19" }).waitFor();
+  assert.equal(record.version, 2);
+  await openLog.click();
+  await page.setViewportSize({ width: 1360, height: 850 });
   async function checkPNG(i, name) {
     const card = page.locator(".hrr .chart-export").nth(i);
     await page.evaluate(() => (window.chartData = null));
@@ -363,7 +454,7 @@ try {
     await remove.click();
     await extra.waitFor({ state: "detached" });
     assert.deepEqual(cards, []);
-    assert.equal(await page.locator(".hrr-metrics button").count(), 6);
+    assert.equal(await page.locator(".hrr-metrics button").count(), 7);
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -372,7 +463,7 @@ try {
   }
   const pickMetrics = async (n) => {
     const cards = page.locator(".hrr-metrics button");
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 7; k++) {
       const card = cards.nth(k);
       if (((await card.getAttribute("aria-pressed")) === "true") !== k < n)
         await card.click();
@@ -386,6 +477,7 @@ try {
     [0, 1],
     [2, 2],
     [3, 6],
+    [1, 7],
   ]) {
     await page.locator(".hrr-period button").nth(index).click();
     await page.locator(".hrr-plot").first().waitFor();

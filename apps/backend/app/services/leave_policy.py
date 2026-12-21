@@ -257,9 +257,10 @@ def evaluate(item, plans, items, submitted, *, validate=False):
         current = usage([r for r in items if r["id"] != item["id"]], year, p, kind)
         if kind == "sick":
             sick = limits(p, t)[1]
-            unpaid = max(0, len(year_days) * weight + sum(current.values()) - max(0, sick + t.sick_delta))
+            available = max(0, sick + t.sick_delta - sum(current.values()))
+            unpaid = max(0, len(year_days) * weight - available)
             if unpaid:
-                notes.append(f"{year} г. Сверх оплачиваемого лимита больничных за год — {unpaid} дн.")
+                notes.append(f"{year} г. Без оплаты по этой заявке — {unpaid} дн.")
         if kind != "annual":
             continue
         _, _, wait, monthly = limits(p, t)
@@ -353,7 +354,7 @@ async def enforce(db, person, state, command, actor):
     computed = evaluate(item, plans, state["requests"], submitted, validate=True)
     if not computed:
         if item.get("policy_versions"):
-            raise HTTPException(409, "Условия изменились. Проверьте договор до согласования.")
+            raise HTTPException(409, "Настройки изменились. Проверьте лимиты сотрудника до согласования.")
         return
     if computed["manager_required"]:
         if not item.get("handover") and not item.get("comment"):
@@ -391,7 +392,7 @@ async def save(db, user, body):
         and previous.data.get("contract") in ("fixed", "hourly")
         and body.data.contract == "unset"
     ):
-        raise HTTPException(422, "Укажите условия договора.")
+        raise HTTPException(422, "Укажите тип оплаты сотрудника или выберите отдельный учёт.")
     value = body.data.model_dump(mode="json")
     if previous and previous.data == value:
         return {"version": previous.version}

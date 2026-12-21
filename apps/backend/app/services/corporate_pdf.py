@@ -155,6 +155,16 @@ def sizes(raw):
     ]
 
 
+def reorder(raw, order):
+    source = PdfReader(io.BytesIO(raw))
+    writer = PdfWriter()
+    for number in order:
+        writer.add_page(source.pages[number - 1])
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 def preview(raw, index):
     with LOCK, pdfium.PdfDocument(raw) as doc:
         if not 1 <= index <= len(doc):

@@ -183,12 +183,14 @@ body[data-portal-design="studio"] {
   .lp-panel button.lp-line {
     display: grid;
     align-items: center;
-    grid-template-columns: minmax(140px, 2fr) repeat(3, minmax(94px, 1fr)) 20px;
+    grid-template-columns:
+      minmax(128px, 1.75fr) minmax(94px, 1fr) minmax(100px, 1.25fr)
+      minmax(90px, 1fr) 20px;
     gap: 8px;
     padding: 10px 12px;
     width: 100%;
     border-radius: 10px;
-    min-width: 520px;
+    min-width: 0;
   }
   .lp-panel .lp-line.lp-head {
     position: sticky;
@@ -207,7 +209,7 @@ body[data-portal-design="studio"] {
     cursor: default;
   }
   .lp-panel button.lp-line:enabled:hover {
-    background: #fbf7f2;
+    background: #faf6f0;
   }
   .lp-search {
     display: flex;
@@ -279,7 +281,7 @@ body[data-portal-design="studio"] {
       max-height: 14vh;
       overflow: auto;
     }
-    @media (max-height: 500px), (max-width: 540px) {
+    @media (max-height: 500px) {
       .ep-form-footer {
         position: static;
       }
@@ -311,6 +313,19 @@ body[data-portal-design="studio"] {
   .lp-grid input {
     min-width: 0;
     font-variant-numeric: tabular-nums;
+  }
+  dialog.ep-dialog .lp-form .ep-field .choice-trigger,
+  dialog.ep-dialog .lp-form .ep-field .studio-date-trigger {
+    min-height: 40px;
+    height: 40px;
+    font-size: 14px;
+  }
+  .lp-form .ep-field > .studio-date {
+    margin-bottom: 0;
+  }
+  .lp-form .ep-field textarea {
+    border-radius: 12px;
+    min-height: 66px;
   }
   .lp-form .ep-field input[type="number"] {
     appearance: textfield;
@@ -354,10 +369,154 @@ body[data-portal-design="studio"] {
   .ep-dialog .lp-rules summary {
     margin: 12px 0;
   }
+  .lp-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .lp-toolbar .lp-search {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .lp-progress {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: #fcf1e7;
+    font-weight: 500;
+    color: #834516;
+    font-size: 13px;
+  }
+  .lp-progress[data-live="true"] {
+    background: #edf6ef;
+    color: #2f664c;
+  }
+  .lp-none {
+    padding: 10px 12px;
+  }
+  .lp-setup {
+    grid-column: 2 / -2;
+    color: #8a481f;
+    font-weight: 500;
+  }
+  .lp-line svg {
+    justify-self: end;
+    color: #716b65;
+  }
+  .lp-line.lp-head {
+    z-index: 1;
+  }
+  .lp-panel button.lp-line {
+    min-height: 62px;
+    border-radius: 14px;
+    transition: background-color 130ms ease-out;
+    font: 400 14px/1.45 var(--font-ui);
+  }
+  .lp-line:focus-visible {
+    outline: 2px solid #725f50;
+    outline-offset: -2px;
+  }
+  .lp-title svg,
+  .lp-rules summary svg {
+    flex-shrink: 0;
+    transition: transform 130ms ease-out;
+  }
+  .ep-dialog .lp-custom {
+    border: 1px solid #ebe7e2;
+    border-radius: 14px;
+    padding: 0 16px;
+  }
+  .ep-dialog .lp-custom > :not(summary) {
+    margin: 12px 0 16px;
+  }
+  .ep-dialog .lp-custom summary {
+    width: 100%;
+    color: var(--ink);
+    font-size: 14px;
+    margin: 0;
+    padding: 13px 0;
+  }
+  .ep-dialog .lp-warning {
+    width: 100%;
+    color: #864319;
+  }
+  .ep-requests-table .lp-refusal {
+    display: block;
+    max-width: 36ch;
+    margin: 5px 0 0;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: #8d3d2e;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .lp-form .ep-field .choice,
+  .lp-form .ep-field .choice-trigger {
+    min-width: 0;
+    width: 100%;
+  }
+  .lp-form .ep-field input[type="number"]::placeholder {
+    color: #766f68;
+    opacity: 1;
+  }
+  .ep-dialog .lp-notice {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: #6a625a;
+    line-height: 1.5;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lp-panel button.lp-line,
+    .lp-title svg,
+    .lp-rules summary svg {
+      transition: none;
+    }
+  }
   @media (max-width: 780px) {
     .lp-panel {
       padding: 16px;
       gap: 12px;
+    }
+    .lp-panel .lp-line.lp-head {
+      display: none;
+    }
+    .lp-panel button.lp-line {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      background: #faf9f7;
+      padding: 14px;
+      position: relative;
+      font-size: 13px;
+    }
+    .lp-panel button.lp-line + button.lp-line {
+      margin-top: 8px;
+    }
+    .lp-line span:first-child {
+      grid-column: 1/-1;
+      padding-right: 22px;
+      font-size: 14px;
+    }
+    .lp-line .lp-setup {
+      grid-column: 1/-1;
+    }
+    .lp-line svg {
+      position: absolute;
+      top: 17px;
+      right: 14px;
+    }
+    .lp-line [data-label] {
+      align-self: start;
+    }
+    .lp-line [data-label]::before {
+      display: block;
+      content: attr(data-label);
+      color: #69645f;
+      font-size: 11px;
+      padding-bottom: 3px;
     }
     .lp-grid {
       grid-template-columns: minmax(0, 1fr);

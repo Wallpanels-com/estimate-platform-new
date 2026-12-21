@@ -30,7 +30,7 @@ export default function PracticeInterview() {
           timeStyle: "short",
         }),
       );
-      setLink(window.location.origin + "/interview#" + data.invite);
+      setLink(window.location.origin + "/i#" + data.invite);
       void client.invalidateQueries({ queryKey: ["video-sessions"] });
     } catch (e) {
       fail(errorMessage(e));
@@ -66,8 +66,8 @@ export default function PracticeInterview() {
               </p>
               <p>
                 {ru
-                  ? "Запись увидят сотрудники с доступом к видеоинтервью на вкладке «Прохождение». Проба не входит в отчёты о найме."
-                  : "Your recording will appear in Sessions for teammates with interview access. It won’t affect hiring reports."}
+                  ? "Запись увидят сотрудники с доступом к видеоинтервью на вкладке «Приглашения и ответы». Проба не входит в отчёты о найме."
+                  : "Your recording will appear in Invites and answers for teammates with interview access. It won’t affect hiring reports."}
               </p>
               {link && (
                 <label>

@@ -19,9 +19,11 @@ export function parseAmount(input: string): string | null {
 /** Visual grouping only: the saved value remains an unformatted decimal. */
 export default function AgreementAmountInput({
   value,
+  id,
   onChange,
 }: {
   value: string;
+  id?: string;
   onChange: (value: string) => void;
 }) {
   const field = useContext(FieldContext);
@@ -58,7 +60,7 @@ export default function AgreementAmountInput({
   return (
     <input
       ref={ref}
-      id={field?.id}
+      id={id ?? field?.id}
       aria-labelledby={field?.labelId}
       aria-describedby={field?.hintId}
       type="text"

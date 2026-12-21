@@ -42,8 +42,9 @@ function ActiveTabs() {
     enabled:
       (hr || pathname.startsWith("/employee-pilot/")) &&
       canAccess(user, hr ? "hr_preview_documents" : "employee_pilot_documents"),
-    refetchInterval: 60000,
-    staleTime: 30000,
+    refetchInterval: 20000,
+    refetchOnWindowFocus: "always",
+    staleTime: 10000,
     retry: false,
   });
   if (!hr && !pathname.startsWith("/employee-pilot/")) return null;

@@ -26,10 +26,12 @@ import {
 } from "../lib/api";
 import { Modal, Loading, ErrorNotice, ModalPresence } from "./ui";
 import StudioDate, { dateKey } from "./StudioDate";
+import AgreementAmountInput from "./AgreementAmountInput";
 import Select from "./Select";
 import "./corporate.css";
 
 type Box = {
+  literal?: string;
   key: string;
   x: number;
   y: number;
@@ -44,6 +46,7 @@ type Row = {
   revision: number;
   category: string;
   status: string;
+  purpose?: "read" | "sign";
   unseen: boolean;
   name?: string;
   email?: string;
@@ -123,6 +126,7 @@ function useWords() {
         draft: "Подготовлен",
         pending: "На подпись",
         viewed: "Просмотрен",
+        read: "Ознакомлен",
         signed: "Подписан",
         declined: "Отклонён",
         upload: "Файл загружен",
@@ -150,6 +154,7 @@ function useWords() {
         draft: "Prepared",
         pending: "Pending",
         viewed: "Viewed",
+        read: "Read",
         signed: "Signed",
         declined: "Declined",
         upload: "Uploaded",
@@ -165,6 +170,11 @@ function useWords() {
         ack: "Acknowledged",
       };
   return { word, label: (s: string) => words[s] || s };
+}
+function jumpTo(key: string) {
+  const input = document.getElementById("co-" + key);
+  input?.focus({ preventScroll: true });
+  input?.scrollIntoView({ block: "center", inline: "nearest" });
 }
 export default function CorporateDocuments({
   mine = false,
@@ -186,8 +196,8 @@ export default function CorporateDocuments({
   const view = params.get("view");
   const reading = mine && view !== "sign" && view !== "archive";
   const archive = mine && view === "archive";
-  const mayAssign =
-    !!user?.employee_sections?.includes("documents");
+
+  const [purpose, setPurpose] = useState("sign");
   const base = "/corporate/" + (mine ? "mine" : "hr");
   const [library, tab] = useState(!mine && !location.state?.email),
     [search, find] = useState<string>(location.state?.email || ""),
@@ -201,21 +211,29 @@ export default function CorporateDocuments({
   const [busy, wait] = useState(false),
     [err, fail] = useState(""),
     [message, notify] = useState("");
+  const reviewing = useRef<Item[]>([]);
   const upload = useRef<HTMLInputElement>(null);
   const q = useQuery({
     queryKey: ["corporate", user?.id, mine],
     queryFn: () => request<Library>(base + "/list"),
     retry: false,
-    refetchInterval: 60000,
+    refetchInterval: 30000,
+    refetchOnWindowFocus: "always",
   });
   const data = q.data || { items: [], people: [] };
   const pendingCount = data.items.filter((r) =>
     tasks.includes(r.status),
   ).length;
+  const unread = data.items.filter(
+    (r) => tasks.includes(r.status) && r.purpose === "read",
+  ).length;
   const available = data.items.filter(
     (r) =>
       (r.status === "template") === library &&
-      (!mine || (!reading && tasks.includes(r.status) !== archive)),
+      (!mine ||
+        (archive
+          ? !tasks.includes(r.status)
+          : tasks.includes(r.status) && (r.purpose === "read") === reading)),
   );
   const groups = [
     ...new Set(available.map((r) => (library ? r.category : r.status))),
@@ -241,10 +259,32 @@ export default function CorporateDocuments({
             .includes(search.trim().toLowerCase())),
   );
   const pending = tasks.includes(current?.status || "");
-  const selected = [
-    ...new Set(pack.flatMap((r) => r.fields.map((f) => f.key))),
-  ].filter((k) => !["signature", "signedDate"].includes(k));
-
+  const sourceEmail = location.state?.email?.trim().toLowerCase();
+  const match =
+    sourceEmail &&
+    data.people.find((p) => p.email?.toLowerCase() === sourceEmail);
+  function recipient(p?: Person) {
+    if (p && people[0] === p.id) return;
+    select(p ? [p.id] : []);
+    fill({
+      date: date(),
+      ...(p && !people.length ? values : {}),
+      name: p?.name || "",
+      role: p?.role || (p && !people.length && values.role) || "",
+      start:
+        officeDate(p?.start || "") ||
+        (p && !people.length && values.start) ||
+        "",
+    });
+  }
+  function begin(item: Item) {
+    if (item.status === "template") {
+      if (!people.length && match) recipient(match);
+      if (!item.fields.some((f) => f.key === "signature")) setPurpose("read");
+      else if (!pack.length) setPurpose("sign");
+    }
+    open(item);
+  }
   function refresh() {
     void client.invalidateQueries({ queryKey: ["corporate"] });
     void client.invalidateQueries({ queryKey: ["corporate-badge"] });
@@ -257,7 +297,19 @@ export default function CorporateDocuments({
     try {
       await fn();
     } catch (e) {
-      fail(errorMessage(e));
+      const error = errorMessage(e);
+      const tooLong = error.split("Слишком длинное значение — ")[1];
+      if (tooLong && Object.hasOwn(values, tooLong)) {
+        fail(
+          word(
+            "Сократите значение поля или увеличьте его ширину в шаблоне",
+            "Shorten the value or widen the template field",
+          ) +
+            " — " +
+            label(tooLong),
+        );
+        jumpTo(tooLong);
+      } else fail(error);
     } finally {
       wait(false);
     }
@@ -274,13 +326,14 @@ export default function CorporateDocuments({
       await post(base + "/assign", { ids });
       open(undefined);
       choose([]);
+      recipient();
       setBatch([]);
       change(false);
       refresh();
       notify(
         word(
-          "Назначено. Документ доступен в личном кабинете во вкладке «На подпись». Письмо не отправлялось.",
-          "Assigned in My workspace under To sign. No email was sent.",
+          "Документ отправлен в личный кабинет сотрудника.",
+          "Sent to the employee’s workspace.",
         ),
       );
     });
@@ -293,6 +346,16 @@ export default function CorporateDocuments({
       });
       open(item);
       refresh();
+      if (action === "read" || action === "sign") {
+        notify(
+          action === "sign"
+            ? word(
+                "Подписанный документ отправлен в HR",
+                "Signed document sent to HR",
+              )
+            : word("Прочтение подтверждено", "Reading confirmed"),
+        );
+      }
       if (action === "email" || action === "remind") notify(label(action));
     });
   }
@@ -303,22 +366,158 @@ export default function CorporateDocuments({
         return;
       }
       const item = await get(r);
-      if (!item.fields.some((f) => f.key === "signature")) {
-        open(item);
-        return;
-      }
+      if (!item.fields.some((f) => f.key === "signature")) setPurpose("read");
       choose([...pack.filter((p) => p.family !== r.family), item]);
-      if (!people.length && data.people.length === 1) {
-        const p = data.people[0];
-        select([p.id]);
-        fill({
-          date: date(),
-          role: p.role,
-          name: p.name,
-          start: officeDate(p.start),
-        });
+      if (!people.length) {
+        if (match) recipient(match);
+        else if (!sourceEmail && data.people.length === 1)
+          recipient(data.people[0]);
       }
     });
+  }
+  function prepareForm(templates: Item[]) {
+    const selected = [
+      ...new Set(
+        templates.flatMap((r) =>
+          r.fields.filter((f) => !f.literal).map((f) => f.key),
+        ),
+      ),
+    ].filter((k) => !["signature", "signedDate"].includes(k));
+
+    const missing = selected.filter((k) => !validValue(k, values[k]));
+    return (
+      <div className="co-fields">
+        <label>
+          {word("Сотрудник", "Employee")}
+          <Select
+            value={people[0] || ""}
+            onChange={(e) => {
+              const p = data.people.find((v) => v.id === e.target.value);
+              recipient(p);
+            }}
+          >
+            <option value="">
+              {word("Выберите сотрудника", "Choose an employee")}
+            </option>
+            {data.people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.email}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <div className="co-nav">
+          <button
+            aria-pressed={purpose === "read"}
+            onClick={() => setPurpose("read")}
+          >
+            {word("К прочтению", "To read")}
+          </button>
+          <button
+            aria-pressed={purpose === "sign"}
+            onClick={() => setPurpose("sign")}
+          >
+            {word("На подпись", "To sign")}
+          </button>
+        </div>
+        {purpose === "sign" &&
+          templates.some(
+            (t) => !t.fields.some((f) => f.key === "signature"),
+          ) && (
+            <p role="alert">
+              {word(
+                "Откройте шаблон и добавьте поле подписи на страницу.",
+                "Add a signature field to each template.",
+              )}
+            </p>
+          )}
+        {!!selected.length &&
+          (missing.length ? (
+            <button className="co-next" onClick={() => jumpTo(missing[0])}>
+              {word("Осталось заполнить", "Fields remaining")} ·{" "}
+              {missing.length} — {label(missing[0])}
+            </button>
+          ) : (
+            <small className="co-ready">
+              <Check />
+              {word("Все поля заполнены", "All fields complete")}
+            </small>
+          ))}
+        {selected.map((k) => (
+          <div className="co-value" data-field={k} key={k}>
+            <label htmlFor={"co-" + k}>{label(k)}</label>
+            {["start", "date"].includes(k) ? (
+              <StudioDate
+                id={"co-" + k}
+                aria-label={label(k)}
+                required
+                value={values[k] || ""}
+                onChange={(e) => fill({ ...values, [k]: e.target.value })}
+              />
+            ) : ["trialUSD", "monthlyUSD"].includes(k) ? (
+              <AgreementAmountInput
+                id={"co-" + k}
+                value={values[k] || ""}
+                onChange={(v) => fill({ ...values, [k]: v })}
+              />
+            ) : (
+              <input
+                autoComplete="off"
+                id={"co-" + k}
+                inputMode={k.endsWith("USD") ? "decimal" : "text"}
+                value={values[k] || ""}
+                aria-invalid={!!values[k] && !validValue(k, values[k])}
+                onChange={(e) => fill({ ...values, [k]: e.target.value })}
+                maxLength={150}
+              />
+            )}
+            {!!values[k] && !validValue(k, values[k]) && (
+              <small role="alert">
+                {word(
+                  "Укажите сумму, например 2500,00",
+                  "Enter an amount, e.g. 2500.00",
+                )}
+              </small>
+            )}
+          </div>
+        ))}
+        <p>
+          {word(
+            "Проверьте получателя и каждую страницу перед отправкой.",
+            "Check the recipient and all pages before sending.",
+          )}
+        </p>
+        <button
+          className="co-primary co-prepare"
+          disabled={
+            busy ||
+            !people.length ||
+            (purpose === "sign" &&
+              templates.some(
+                (t) => !t.fields.some((f) => f.key === "signature"),
+              )) ||
+            missing.length > 0
+          }
+          onClick={() =>
+            run(async () => {
+              const result = await post<Item[]>(base + "/prepare", {
+                templates: templates.map((p) => p.id),
+                recipients: people,
+                purpose,
+                values: normalizedValues(selected, values),
+              });
+              reviewing.current = templates;
+              setBatch(result);
+              open(result[0]);
+              refresh();
+            })
+          }
+        >
+          <FolderOpen />
+          {word("Подготовить и проверить", "Prepare and review")}
+        </button>
+      </div>
+    );
   }
   const notices = (
     <>
@@ -338,13 +537,13 @@ export default function CorporateDocuments({
             {
               key: "read",
               title: word("К прочтению", "To read"),
-              count: guides.unreadCount,
+              count: guides.unreadCount + unread,
               active: reading,
             },
             {
               key: "sign",
               title: word("На подпись", "To sign"),
-              count: q.data ? pendingCount : "–",
+              count: q.data ? pendingCount - unread : "–",
               active: !reading && !archive,
             },
             {
@@ -374,6 +573,7 @@ export default function CorporateDocuments({
       )}
       {reading &&
         guides &&
+        (!!guides.unreadCount || (!unread && !q.isLoading && !q.isError)) &&
         (guides.unreadCount ? (
           guides.unread
         ) : (
@@ -382,7 +582,7 @@ export default function CorporateDocuments({
           </p>
         ))}
       {archive && !!guides?.readCount && guides.read}
-      {!reading && (
+      {(!reading || !!unread || !!current || q.isError) && (
         <section className="corp">
           {!mine && (
             <div className="co-head">
@@ -411,7 +611,7 @@ export default function CorporateDocuments({
                         body: form,
                       });
                       change(true);
-                      open(item);
+                      begin(item);
                       refresh();
                     });
                 }}
@@ -426,6 +626,34 @@ export default function CorporateDocuments({
               </button>
             </div>
           )}
+          {!mine &&
+            sourceEmail &&
+            !current &&
+            q.data &&
+            !library &&
+            search === location.state?.email && (
+              <div className="co-line">
+                {match ? (
+                  <button
+                    onClick={() => {
+                      recipient(match);
+                      change(true);
+                    }}
+                  >
+                    <PenLine />
+                    {word("Подготовить документ", "Prepare document")} ·{" "}
+                    {match.name}
+                  </button>
+                ) : (
+                  <p>
+                    {word(
+                      "Для отправки нужен личный кабинет с доступом к документам. По этому адресу кабинет не найден.",
+                      "No workspace with document access was found for this email.",
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
           {!current && notices}
           {q.isLoading ? (
             <Loading />
@@ -497,7 +725,7 @@ export default function CorporateDocuments({
                       onClick={() =>
                         run(async () => {
                           setBatch([]);
-                          open(await get(r));
+                          begin(await get(r));
                         })
                       }
                     >
@@ -506,11 +734,7 @@ export default function CorporateDocuments({
                         <strong>{r.title}</strong>
                         {r.reminder && (
                           <small>
-                            <Bell />{" "}
-                            {word(
-                              "Напоминание о подписи",
-                              "Signature reminder",
-                            )}
+                            <Bell /> {word("Напоминание от HR", "HR reminder")}
                           </small>
                         )}
                         <small>
@@ -534,8 +758,8 @@ export default function CorporateDocuments({
                   <p>
                     {search && search === location.state?.email
                       ? word(
-                          "У этого адреса нет документов в вашем аккаунте. Вы можете назначать документы только себе.",
-                          "No documents for this email in your account. You can assign documents to yourself only.",
+                          "Документы по этому адресу не найдены.",
+                          "No documents for this email in your account. ",
                         )
                       : search || group
                         ? word(
@@ -569,20 +793,20 @@ export default function CorporateDocuments({
                   <h3>{word("Подготовить комплект", "Prepare a packet")}</h3>
                   <p>
                     {word(
-                      "Выберите шаблоны и заполните поля. Проверить PDF можно до назначения. Назначить документ можно только себе.",
-                      "Select templates and fill in the fields to review the PDFs. You can assign documents to yourself only.",
+                      "Отметьте нужные шаблоны. Перед отправкой вы сможете проверить заполненный PDF.",
+                      "Select templates, then review the completed PDF before sending.",
                     )}
                   </p>
                   {pack.map((r) => (
                     <div className="co-line" key={r.id}>
-                      <button className="co-open" onClick={() => open(r)}>
+                      <button className="co-open" onClick={() => begin(r)}>
                         <FileText />
                         <span>
                           <strong>{r.title}</strong>
                           <small>
                             {word(
-                              "Предпросмотр с моими данными",
-                              "Preview with entered values",
+                              "Заполнить или проверить",
+                              "Fill in or review",
                             )}
                           </small>
                         </span>
@@ -595,102 +819,7 @@ export default function CorporateDocuments({
                       </button>
                     </div>
                   ))}
-                  {!!pack.length && (
-                    <div className="co-fields">
-                      {data.people.map((p) => (
-                        <label key={p.id}>
-                          <input
-                            type="checkbox"
-                            checked={people.includes(p.id)}
-                            onChange={(e) => {
-                              select(
-                                e.target.checked
-                                  ? [...people, p.id]
-                                  : people.filter((k) => k !== p.id),
-                              );
-                              if (e.target.checked)
-                                fill({
-                                  ...values,
-                                  name: p.name,
-                                  role: p.role,
-                                  start: officeDate(p.start),
-                                });
-                            }}
-                          />
-                          {p.email}
-                        </label>
-                      ))}
-                      {selected.map((k) => (
-                        <div className="co-value" key={k}>
-                          <label htmlFor={"co-" + k}>{label(k)}</label>
-                          {["start", "date"].includes(k) ? (
-                            <StudioDate
-                              id={"co-" + k}
-                              aria-label={label(k)}
-                              required
-                              value={values[k] || ""}
-                              onChange={(e) =>
-                                fill({ ...values, [k]: e.target.value })
-                              }
-                            />
-                          ) : (
-                            <input
-                              id={"co-" + k}
-                              inputMode={k.endsWith("USD") ? "decimal" : "text"}
-                              value={values[k] || ""}
-                              aria-invalid={
-                                !!values[k] && !validValue(k, values[k])
-                              }
-                              onChange={(e) =>
-                                fill({ ...values, [k]: e.target.value })
-                              }
-                              maxLength={150}
-                            />
-                          )}
-                          {!!values[k] && !validValue(k, values[k]) && (
-                            <small role="alert">
-                              {word(
-                                "Укажите сумму, например 2500,00",
-                                "Enter an amount, e.g. 2500.00",
-                              )}
-                            </small>
-                          )}
-                        </div>
-                      ))}
-                      <p>
-                        {word(
-                          "Проверьте ФИО, условия и применимость положений о Флориде. Подпись компании оформляется отдельно.",
-                          "Verify legal name, terms and Florida provisions. Company countersignature is separate.",
-                        )}
-                      </p>
-                      <button
-                        className="co-primary"
-                        disabled={
-                          busy ||
-                          !people.length ||
-                          selected.some((k) => !validValue(k, values[k]))
-                        }
-                        onClick={() =>
-                          run(async () => {
-                            const result = await post<Item[]>(
-                              base + "/prepare",
-                              {
-                                templates: pack.map((p) => p.id),
-                                recipients: people,
-                                values: normalizedValues(selected, values),
-                              },
-                            );
-                            setBatch(result);
-                            open(result[0]);
-                            refresh();
-                          })
-                        }
-                      >
-                        <FolderOpen />
-                        {word("Подготовить и проверить", "Prepare and review")}
-                      </button>
-                    </div>
-                  )}
+                  {!!pack.length && !current && prepareForm(pack)}
                 </aside>
               )}
             </div>
@@ -716,8 +845,13 @@ export default function CorporateDocuments({
                       notices={notices}
                       key={current.id + current.status}
                       item={current}
-                      values={
-                        pack.some((p) => p.id === current.id) ? values : undefined
+                      values={values}
+                      purpose={purpose}
+                      form={
+                        current.status === "template" &&
+                        current.family !== "W-8BEN"
+                          ? prepareForm([current])
+                          : null
                       }
                       base={base}
                       busy={busy}
@@ -732,7 +866,7 @@ export default function CorporateDocuments({
                             base + "/item/" + current.id + "/revision",
                             payload,
                           );
-                          open(r);
+                          begin(r);
                           choose(pack.filter((p) => p.family !== r.family));
                           notify(word("Версия сохранена", "Revision saved"));
                           refresh();
@@ -754,7 +888,13 @@ export default function CorporateDocuments({
                         </div>
                       )}
                       <div className="co-line">
-                        <b data-state={current.status}>{label(current.status)}</b>
+                        <b data-state={current.status}>
+                          {label(current.status)}
+                        </b>
+                        {current.status !== "template" &&
+                          (current.purpose === "read"
+                            ? word("К прочтению", "To read")
+                            : word("На подпись", "To sign"))}{" "}
                         v{current.revision}
                       </div>
                       {current.name && (
@@ -772,15 +912,22 @@ export default function CorporateDocuments({
                           )}
                         </p>
                       )}
-                      {!mine && !mayAssign && current.status === "draft" && (
-                        <p>
-                          {word(
-                            "PDF сохранён. В этом аккаунте доступны просмотр и скачивание.",
-                            "Saved. You can review and download the PDF in this account.",
-                          )}
-                        </p>
-                      )}
-                      {!mine && mayAssign && current.status === "draft" && (
+                      {!mine &&
+                        current.status === "draft" &&
+                        batch.length > 0 && (
+                          <button
+                            disabled={busy}
+                            onClick={() => {
+                              setBatch([]);
+                              if (reviewing.current.length === 1)
+                                open(reviewing.current[0]);
+                              else open(undefined);
+                            }}
+                          >
+                            {word("Изменить данные", "Edit details")}
+                          </button>
+                        )}
+                      {!mine && current.status === "draft" && (
                         <button
                           className="co-primary"
                           disabled={busy}
@@ -793,13 +940,18 @@ export default function CorporateDocuments({
                           }
                         >
                           <PenLine />
-                          {word("Назначить на подпись", "Assign for signature")} (
-                          {batch.length || 1})
+                          {current.purpose === "read"
+                            ? word("Отправить к прочтению", "Send for reading")
+                            : word(
+                                "Назначить на подпись",
+                                "Assign for signature",
+                              )}{" "}
+                          ({batch.length || 1})
                         </button>
                       )}
                       {!mine &&
                         current.status === "template" &&
-                        current.fields.some((f) => f.key === "signature") && (
+                        current.family !== "W-8BEN" && (
                           <button
                             className="co-primary"
                             onClick={() => {
@@ -808,26 +960,46 @@ export default function CorporateDocuments({
                             }}
                           >
                             {pack.some((p) => p.id === current.id)
-                              ? word("Убрать из комплекта", "Remove from packet")
+                              ? word(
+                                  "Убрать из комплекта",
+                                  "Remove from packet",
+                                )
                               : word("В комплект", "Include in packet")}
                           </button>
                         )}
-                      {mine && pending && current.status === "viewed" && (
-                        <Signing
-                          disabled={busy}
-                          perform={action}
-                          sha={current.sha!}
-                        />
-                      )}
+                      {mine &&
+                        current.purpose === "read" &&
+                        current.status === "viewed" && (
+                          <button
+                            className="co-primary"
+                            disabled={busy}
+                            onClick={() => action("read", { sha: current.sha })}
+                          >
+                            {word("Подтвердить прочтение", "Confirm reading")}
+                          </button>
+                        )}
+                      {mine &&
+                        current.purpose !== "read" &&
+                        pending &&
+                        current.status === "viewed" && (
+                          <Signing
+                            disabled={busy}
+                            perform={action}
+                            sha={current.sha!}
+                          />
+                        )}
                       {!mine && pending && (
-                        <button disabled={busy} onClick={() => action("remind")}>
+                        <button
+                          disabled={busy}
+                          onClick={() => action("remind")}
+                        >
                           <Bell />
                           {word("Напомнить в кабинете", "Remind in workspace")}
                         </button>
                       )}
                       {!mine &&
-                        mayAssign &&
                         current.email &&
+                        current.status !== "draft" &&
                         current.status !== "declined" && (
                           <ConfirmEmail
                             email={current.email}
@@ -851,7 +1023,8 @@ export default function CorporateDocuments({
                             : []),
                         ].map((mode) => {
                           const ext =
-                            mode === "source" && standard.includes(current.family)
+                            mode === "source" &&
+                            standard.includes(current.family)
                               ? "docx"
                               : "pdf";
                           return (
@@ -947,6 +1120,8 @@ function ConfirmEmail({
 
 function Viewer({
   notices,
+  form,
+  purpose,
   values,
   base,
   item,
@@ -959,7 +1134,9 @@ function Viewer({
   base: string;
   item: Item;
   notices: React.ReactNode;
-  values?: Record<string, string>;
+  form: React.ReactNode;
+  purpose: string;
+  values: Record<string, string>;
   busy: boolean;
   fail: (s: string) => void;
   save: (data: object) => void;
@@ -975,15 +1152,60 @@ function Viewer({
     [category, categorize] = useState(item.category),
     [type, pick] = useState("signature"),
     [custom, name] = useState("");
+  const [zoom, scale] = useState(100);
+  const [activeField, focus] = useState(-1);
+  const [order, reorder] = useState(() => item.sizes.map((_, i) => i + 1));
+  const [undo, remember] = useState<
+    { fields: Box[]; order: number[]; page: number }[]
+  >([]);
+  const sourcePage = order[page - 1] ?? page;
+  const [literal, write] = useState("");
+  function swap(target: number) {
+    const next = [...order];
+    [next[page - 1], next[target - 1]] = [next[target - 1], next[page - 1]];
+    changeFields(
+      fields.map((f) => ({
+        ...f,
+        page: f.page === page ? target : f.page === target ? page : f.page,
+      })),
+    );
+    reorder(next);
+    go(target);
+  }
+  const drag = useRef<{
+    index: number;
+    x: number;
+    y: number;
+    original: Box[];
+    rect: DOMRect;
+  } | null>(null);
+  function changeFields(next: Box[]) {
+    remember((history) => [...history.slice(-29), { fields, order, page }]);
+    put(next);
+  }
+  function move(original: Box[], index: number, dx: number, dy: number) {
+    return original.map((box, j) =>
+      j !== index
+        ? box
+        : {
+            ...box,
+            x: Math.max(0, Math.min(w - box.width, Math.round(box.x + dx))),
+            y: Math.max(0, Math.min(h - box.height, Math.round(box.y + dy))),
+          },
+    );
+  }
   const pages = useRef<HTMLDivElement>(null);
   useEffect(() => {
     pages.current?.scrollTo(0, 0);
   }, [page]);
   const signed = item.status === "signed",
     total = item.sizes.length + Number(signed);
-  const [w, h] = item.sizes[page - 1] || [595, 842];
+  const [w, h] = item.sizes[sourcePage - 1] || [595, 842];
+  const [proof, setProof] = useState(false);
+  const filling = !!form && !proof && !editing;
+  const [highlight, mark] = useState("");
   const preview =
-    values && !editing
+    form && proof && !editing
       ? JSON.stringify({
           values: normalizedValues(
             item.fields.filter((f) => f.page === page).map((f) => f.key),
@@ -1002,7 +1224,14 @@ function Viewer({
       base +
         "/item/" +
         item.id +
-        (preview ? "/preview/" + page : "/page/" + page + "?signed=" + signed),
+        (preview
+          ? "/preview/" + page
+          : "/page/" +
+            sourcePage +
+            "?signed=" +
+            signed +
+            "&editing=" +
+            editing),
       {
         signal: controller.signal,
         ...(preview ? { method: "POST", body: preview } : {}),
@@ -1025,7 +1254,7 @@ function Viewer({
       controller.abort();
       if (source) URL.revokeObjectURL(source);
     };
-  }, [page, item.id, base, signed, preview]);
+  }, [sourcePage, page, editing, item.id, base, signed, preview]);
   const key = type === "custom" ? custom.trim() : type;
   return (
     <>
@@ -1038,7 +1267,17 @@ function Viewer({
           >
             <ChevronLeft />
           </button>
-          {page} / {total}
+          <Select
+            aria-label={word("Страница", "Page")}
+            value={String(page)}
+            onChange={(e) => go(Number(e.target.value))}
+          >
+            {Array.from({ length: total }, (_, i) => (
+              <option value={i + 1} key={i}>
+                {i + 1} / {total}
+              </option>
+            ))}
+          </Select>
           <button
             disabled={page === total}
             aria-label={word("Далее", "Next page")}
@@ -1046,15 +1285,60 @@ function Viewer({
           >
             <ChevronRight />
           </button>
+          <button
+            onClick={() => scale(zoom === 100 ? 150 : zoom === 150 ? 200 : 100)}
+            aria-label={word("Масштаб", "Zoom")}
+          >
+            {zoom}%
+          </button>
+          {editing && total > 1 && !standard.includes(item.family) && (
+            <>
+              <button disabled={page === 1} onClick={() => swap(page - 1)}>
+                {word("Сдвинуть влево", "Move left")}
+              </button>
+              <button disabled={page === total} onClick={() => swap(page + 1)}>
+                {word("Сдвинуть вправо", "Move right")}
+              </button>
+            </>
+          )}
+          {editing && (
+            <button
+              disabled={!undo.length}
+              onClick={() => {
+                const last = undo[undo.length - 1];
+                if (!last) return;
+                put(last.fields);
+                reorder(last.order);
+                go(last.page);
+                remember(undo.slice(0, -1));
+                focus(-1);
+              }}
+            >
+              {word("Отменить", "Undo")}
+            </button>
+          )}
         </div>
         <div
           className="co-paper"
           data-editing={editing}
-          style={{ aspectRatio: w + "/" + h }}
+          style={{ aspectRatio: w + "/" + h, width: zoom + "%" }}
           onClick={(e) => {
-            if (!editing || !key || !url) return;
+            if (
+              !editing ||
+              !key ||
+              (type === "text" && !literal.trim()) ||
+              !url ||
+              fields.length >= 60 ||
+              (e.target as HTMLElement).closest("[data-box]")
+            )
+              return;
             const r = e.currentTarget.getBoundingClientRect(),
-              width = key === "signature" ? 125 : 110,
+              width =
+                key === "signature"
+                  ? 125
+                  : type === "text"
+                    ? Math.min(220, w)
+                    : 110,
               height = key === "signature" ? 36 : 11;
             const x = Math.min(
               w - width,
@@ -1064,7 +1348,23 @@ function Viewer({
               h - height,
               Math.max(0, ((r.bottom - e.clientY) * h) / r.height - height / 2),
             );
-            put([...fields, { key, page, x, y, width, height }]);
+            focus(fields.length);
+            changeFields([
+              ...fields,
+              {
+                ...(type === "text"
+                  ? {
+                      key: "text-" + crypto.randomUUID(),
+                      literal: literal.trim(),
+                    }
+                  : { key }),
+                page,
+                x,
+                y,
+                width,
+                height,
+              },
+            ]);
           }}
         >
           {loadError ? (
@@ -1085,9 +1385,104 @@ function Viewer({
             (f, i) =>
               f.page === page &&
               !!url &&
-              (editing || (!signed && f.key === "signature")) && (
+              (editing ||
+                (filling &&
+                  !f.literal &&
+                  !["signature", "signedDate"].includes(f.key)) ||
+                (!signed &&
+                  f.key === "signature" &&
+                  (form ? purpose : item.purpose) !== "read")) && (
                 <span
                   key={i}
+                  data-box={i}
+                  data-entry={
+                    filling && f.key !== "signature"
+                      ? highlight === f.key
+                        ? "active"
+                        : "field"
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (filling) jumpTo(f.key);
+                  }}
+                  data-selected={activeField === i}
+                  role={editing ? "button" : undefined}
+                  tabIndex={editing ? 0 : undefined}
+                  aria-label={(f.literal || label(f.key)) + " " + (i + 1)}
+                  title={f.literal || label(f.key)}
+                  onFocus={() => focus(i)}
+                  onKeyDown={(e) => {
+                    if (!editing) return;
+                    if (e.key === "Delete") {
+                      changeFields(fields.filter((_, j) => i !== j));
+                      return;
+                    }
+                    if (
+                      ![
+                        "ArrowLeft",
+                        "ArrowRight",
+                        "ArrowUp",
+                        "ArrowDown",
+                      ].includes(e.key)
+                    )
+                      return;
+                    e.preventDefault();
+                    const n = e.shiftKey ? 10 : 1;
+                    changeFields(
+                      move(
+                        fields,
+                        i,
+                        e.key === "ArrowLeft"
+                          ? -n
+                          : e.key === "ArrowRight"
+                            ? n
+                            : 0,
+                        e.key === "ArrowDown"
+                          ? -n
+                          : e.key === "ArrowUp"
+                            ? n
+                            : 0,
+                      ),
+                    );
+                  }}
+                  onPointerDown={(e) => {
+                    if (!editing || !e.isPrimary || e.button !== 0) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    focus(i);
+                    drag.current = {
+                      index: i,
+                      x: e.clientX,
+                      y: e.clientY,
+                      original: fields,
+                      rect: e.currentTarget.parentElement!.getBoundingClientRect(),
+                    };
+                  }}
+                  onPointerMove={(e) => {
+                    const d = drag.current;
+                    if (
+                      !d ||
+                      d.index !== i ||
+                      !e.currentTarget.hasPointerCapture(e.pointerId)
+                    )
+                      return;
+                    put(
+                      move(
+                        d.original,
+                        i,
+                        ((e.clientX - d.x) * w) / d.rect.width,
+                        ((d.y - e.clientY) * h) / d.rect.height,
+                      ),
+                    );
+                  }}
+                  onLostPointerCapture={() => {
+                    const d = drag.current;
+                    drag.current = null;
+                    if (d && d.original !== fields)
+                      remember((history) => [
+                        ...history.slice(-29),
+                        { fields: d.original, order, page },
+                      ]);
+                  }}
                   style={{
                     left: (f.x / w) * 100 + "%",
                     bottom: (f.y / h) * 100 + "%",
@@ -1095,24 +1490,52 @@ function Viewer({
                     height: (f.height / h) * 100 + "%",
                   }}
                 >
-                  {editing ? i + 1 : label(f.key)}
+                  {editing
+                    ? i + 1 + " · " + (f.literal || label(f.key))
+                    : (filling && values[f.key]) || label(f.key)}
                 </span>
               ),
           )}
         </div>
       </div>
-      <aside className="co-fields">
+      <aside
+        className="co-fields"
+        onFocus={(e) => {
+          if (!filling) return;
+          const k =
+            e.target.closest<HTMLElement>("[data-field]")?.dataset.field;
+          mark(k || "");
+          const target =
+            fields.find((f) => f.key === k && f.page === page) ||
+            fields.find((f) => f.key === k);
+          if (target) go(target.page);
+        }}
+      >
         {notices}
-        {!editing && children}
+        {form && !editing && (
+          <div className="co-nav co-mode">
+            <button aria-pressed={!proof} onClick={() => setProof(false)}>
+              {word("Заполнить", "Fill in")}
+            </button>
+            <button aria-pressed={proof} onClick={() => setProof(true)}>
+              {word("Предпросмотр", "Preview")}
+            </button>
+          </div>
+        )}
+        {!editing && !form && children}
         {item.status === "template" && item.family !== "W-8BEN" && (
           <>
             <button
               onClick={() => {
                 if (editing) {
                   put(item.fields);
+                  reorder(item.sizes.map((_, i) => i + 1));
                   titleSet(item.title);
                   categorize(item.category);
                 }
+                remember([]);
+                focus(-1);
+                setProof(false);
                 edit(!editing);
               }}
             >
@@ -1121,6 +1544,8 @@ function Viewer({
                 ? word("Отменить правки", "Cancel edits")
                 : word("Редактировать шаблон", "Edit template")}
             </button>
+            {filling && form}
+            {proof && !editing && children}
             {editing && (
               <>
                 <label>
@@ -1149,10 +1574,24 @@ function Viewer({
                       {label(k)}
                     </option>
                   ))}
+                  <option value="text">
+                    {word("Текст на странице", "Page text")}
+                  </option>
                   <option value="custom">
                     {word("Своё поле", "Custom field")}
                   </option>
                 </Select>
+                {type === "text" && (
+                  <input
+                    value={literal}
+                    maxLength={200}
+                    onChange={(e) => write(e.target.value)}
+                    placeholder={word(
+                      "Введите текст и нажмите на страницу",
+                      "Type text and click the page",
+                    )}
+                  />
+                )}
                 {type === "custom" && (
                   <input
                     aria-label={word("Имя поля", "Field label")}
@@ -1163,8 +1602,8 @@ function Viewer({
                 )}
                 <p>
                   {word(
-                    "Нажмите на страницу в месте начала поля. Удалите лишние поля из списка.",
-                    "Click the page where the field should start. Remove unused fields below.",
+                    "Нажмите на страницу, чтобы поставить поле. Перетащите его мышью или двигайте стрелками.",
+                    "Click to place a field. Drag or use the arrow keys to move it.",
                   )}
                 </p>
                 <div className="co-placement co-columns">
@@ -1175,9 +1614,44 @@ function Viewer({
                 {fields.map(
                   (f, i) =>
                     f.page === page && (
-                      <div className="co-placement" key={i}>
-                        <b className="co-id">{i + 1}</b>
-                        <span>{label(f.key)}</span>
+                      <div
+                        className="co-placement"
+                        key={i}
+                        data-selected={activeField === i}
+                        onClick={() => focus(i)}
+                      >
+                        <button
+                          type="button"
+                          className="co-id"
+                          onClick={() => {
+                            const field =
+                              pages.current?.querySelector<HTMLElement>(
+                                '[data-box="' + i + '"]',
+                              );
+                            field?.focus();
+                            field?.scrollIntoView({ block: "center" });
+                          }}
+                        >
+                          {i + 1}
+                        </button>
+                        {f.literal !== undefined ? (
+                          <input
+                            aria-label={word("Текст", "Text") + " " + (i + 1)}
+                            value={f.literal}
+                            maxLength={200}
+                            onChange={(e) =>
+                              changeFields(
+                                fields.map((b, j) =>
+                                  i === j
+                                    ? { ...b, literal: e.target.value }
+                                    : b,
+                                ),
+                              )
+                            }
+                          />
+                        ) : (
+                          <span>{label(f.key)}</span>
+                        )}
                         <input
                           type="number"
                           aria-label={
@@ -1191,7 +1665,7 @@ function Viewer({
                           min={30}
                           value={f.width}
                           onChange={(e) =>
-                            put(
+                            changeFields(
                               fields.map((b, j) =>
                                 i === j ? { ...b, width: +e.target.value } : b,
                               ),
@@ -1202,7 +1676,9 @@ function Viewer({
                           aria-label={
                             word("Удалить поле ", "Remove field ") + (i + 1)
                           }
-                          onClick={() => put(fields.filter((_, j) => i !== j))}
+                          onClick={() =>
+                            changeFields(fields.filter((_, j) => i !== j))
+                          }
                         >
                           <Trash2 />
                         </button>
@@ -1210,18 +1686,25 @@ function Viewer({
                     ),
                 )}
                 <button
-                  className="co-primary"
+                  className="co-primary co-save"
                   disabled={
                     busy ||
+                    fields.some(
+                      (f) => f.literal !== undefined && !f.literal.trim(),
+                    ) ||
+                    fields.some(
+                      (f) =>
+                        !/^[-a-zA-Z0-9а-яА-ЯёЁіІїЇєЄґҐ_ ]{1,45}$/u.test(f.key),
+                    ) ||
                     !title.trim() ||
                     !category.trim() ||
                     fields.some(
                       (f) =>
                         f.width < 30 ||
-                        f.x + f.width > item.sizes[f.page - 1][0],
+                        f.x + f.width > item.sizes[order[f.page - 1] - 1][0],
                     )
                   }
-                  onClick={() => save({ title, category, fields })}
+                  onClick={() => save({ title, category, fields, order })}
                 >
                   {word("Сохранить новую версию", "Save new version")}
                 </button>
@@ -1321,7 +1804,7 @@ function Signing({
           })
         }
       >
-        {word("Подписать PDF", "Sign PDF")}
+        {word("Подписать и отправить в HR", "Sign and return to HR")}
       </button>
       <details>
         <summary>{word("Отклонить документ", "Decline document")}</summary>

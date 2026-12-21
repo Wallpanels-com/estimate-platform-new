@@ -18,19 +18,23 @@ export function DocumentLink({
 }) {
   const { user } = useAuth(),
     ru = useI18n().language === "ru";
-  const enabled =
-    canAccess(user, mine ? "employee_pilot_documents" : "hr_preview_documents");
-  const count =
-    useQuery({
-      queryKey: ["corporate-badge", user?.id, !mine],
-      queryFn: () =>
-        request<{ count: number }>(
-          "/corporate/" + (mine ? "mine" : "hr") + "/badge",
-        ),
-      enabled: enabled && email === undefined,
-      staleTime: 30000,
-      retry: false,
-    }).data?.count || 0;
+  const enabled = canAccess(
+    user,
+    mine ? "employee_pilot_documents" : "hr_preview_documents",
+  );
+  const badge = useQuery({
+    queryKey: ["corporate-badge", user?.id, !mine],
+    queryFn: () =>
+      request<{ count: number; reading?: number }>(
+        "/corporate/" + (mine ? "mine" : "hr") + "/badge",
+      ),
+    enabled: enabled && email === undefined,
+    staleTime: 30000,
+    retry: false,
+  }).data;
+  const count = badge?.count || 0;
+  const read = badge?.reading || 0;
+  const onlyRead = count > 0 && read === count;
   if (!enabled || (mine && !count) || (email !== undefined && !email?.trim()))
     return null;
   return (
@@ -40,15 +44,25 @@ export function DocumentLink({
       state={{ email }}
       to={
         mine
-          ? "/employee-pilot/documents?view=sign"
+          ? onlyRead
+            ? "/employee-pilot/documents?view=read"
+            : "/employee-pilot/documents?view=sign"
           : "/hr-preview/documents?view=corporate"
       }
     >
-      {mine ? <FileSignature size={17} /> : <FileText size={17} />}
+      {mine && !onlyRead ? <FileSignature size={17} /> : <FileText size={17} />}
       {mine
         ? ru
-          ? "Документы на подпись"
-          : "Pending signatures"
+          ? onlyRead
+            ? "Документы к прочтению"
+            : read
+              ? "Документы от HR"
+              : "Документы на подпись"
+          : onlyRead
+            ? "Documents to read"
+            : read
+              ? "HR documents"
+              : "Pending signatures"
         : email
           ? ru
             ? "Найти документы по email"

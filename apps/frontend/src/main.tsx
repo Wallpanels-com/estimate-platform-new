@@ -121,6 +121,7 @@ function App() {
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
+        <Route path="/i" element={<InterviewPortal />} />
         <Route path="/interview" element={<InterviewPortal />} />
         <Route path="/login" element={<Auth />} />
         <Route path="/register" element={<Auth register />} />

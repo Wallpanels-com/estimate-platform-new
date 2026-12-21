@@ -62,7 +62,14 @@ const person = {
     holidays_paid: true,
   },
 };
-const team = { policy, people: [person], history: [], version: 1 };
+const colleague = {
+  ...person,
+  id: "colleague",
+  name: "Виктория Иванова",
+  balance: null,
+  terms: { ...person.terms, contract: "unset", hired: null },
+};
+const team = { policy, people: [person, colleague], history: [], version: 1 };
 try {
   for (const width of [1360, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -115,7 +122,18 @@ try {
         return send({
           revision: 2,
           profile: { display_name: "" },
-          requests: [],
+          requests: [
+            {
+              id: "test-rejected",
+              type: "annual",
+              status: "rejected",
+              start_date: "2027-07-12",
+              end_date: "2027-07-13",
+              days: 2,
+              created_at: "2027-06-02",
+              review_comment: "Проверьте даты с руководителем",
+            },
+          ],
           tasks: [],
           documents: [],
           onboarding: [],
@@ -169,7 +187,7 @@ try {
     }
     await page.goto(origin.origin + "/hr-preview/leave");
     await page.locator(".lp-title").click();
-    await page.locator("button.lp-line").waitFor();
+    await page.locator("button.lp-line").first().waitFor();
     await check("HR");
     const year = page.locator(".lp-year button").first();
     await year.press("Enter");
@@ -192,9 +210,22 @@ try {
     await page.locator(".lp-form").waitFor({ state: "hidden" });
     assert.equal(update.person, null);
     assert.equal(update.data.published, true);
-    await page.locator("button.lp-line").click();
+    await page.getByRole("button", { name: /Александра Соловьёва/ }).click();
     await page.locator(".lp-form").waitFor();
     await check("Terms");
+    if (width > 780) {
+      const dateRect = await page
+        .locator(".lp-form .studio-date-trigger")
+        .boundingBox();
+      const payRect = await page
+        .locator(".lp-form .choice-trigger")
+        .first()
+        .boundingBox();
+      assert.ok(
+        Math.abs(dateRect.y - payRect.y) < 2,
+        "Start date and pay type should be aligned",
+      );
+    }
     await page.locator(".lp-form textarea").last().fill("Test change");
     await page.locator(".lp-form button[type=submit]").first().click();
     await page.locator(".lp-form").waitFor({ state: "hidden" });
@@ -202,6 +233,7 @@ try {
     assert.equal(update.version, 1);
     await page.goto(origin.origin + "/employee-pilot/leave");
     await page.locator(".lp-totals").waitFor();
+    await page.getByText(/Причина отказа — Проверьте даты/).waitFor();
     await check("Self");
     owner = false;
 
@@ -216,7 +248,41 @@ try {
     team.policy = { ...policy, published: false };
     await page.goto(origin.origin + "/hr-preview/leave");
     await page.locator(".lp-title").click();
-    await page.getByRole("button", { name: "Настроить правила" }).click();
+    const search = page.getByPlaceholder("Найти сотрудника");
+    await search.fill("Виктория");
+    assert.equal(await page.locator("button.lp-line").count(), 1);
+    await page.locator("button.lp-line").click();
+    const pay = page.locator(".lp-form .choice-trigger").first();
+    await pay.press("Enter");
+    await page.getByRole("option", { name: "Фиксированная ставка" }).waitFor();
+    await check("Pay");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() =>
+      document.activeElement?.closest(".lp-form .choice"),
+    );
+    await pay.click();
+    await page.getByRole("option", { name: "Фиксированная ставка" }).click();
+    await page.getByLabel("Дни отпуска за год").fill("16");
+    await page.getByLabel("Оплачиваемые дни болезни").fill("6");
+    await page.locator(".lp-form textarea").last().fill("Individual limits");
+    await page.locator(".lp-form button[type=submit]").first().click();
+    await page.getByText("Укажите дату начала работы.").waitFor();
+    await check("MissingDate");
+    await page.getByRole("button", { name: "Дата начала работы" }).click();
+    await check("Calendar");
+    await page
+      .locator(".lp-form [data-day] button:not(:disabled)")
+      .first()
+      .click();
+    await page.getByRole("button", { name: /Начислять 1,34/ }).click();
+    await page.locator(".lp-form button[type=submit]").first().click();
+    await page.locator(".lp-form").waitFor({ state: "hidden" });
+    assert.equal(update.person, colleague.id);
+    assert.equal(update.data.vacation, "16");
+    assert.equal(update.data.sick, "6");
+    assert.equal(update.data.monthly, "1.34");
+    assert.match(update.data.hired, /^\d{4}-\d{2}-\d{2}$/);
+    await page.getByRole("button", { name: "Настройки года" }).click();
     await page.locator(".lp-form").waitFor();
     await check("Operator");
     await page
@@ -224,6 +290,8 @@ try {
       .last()
       .fill("Team policy publication test");
     await page.getByRole("button", { name: "Применить для команды" }).click();
+    assert.equal(update.person, colleague.id);
+    await page.getByRole("button", { name: "Подтвердить включение" }).click();
     await page.locator(".lp-form").waitFor({ state: "hidden" });
     assert.equal(update.person, null);
     assert.equal(update.data.published, true);

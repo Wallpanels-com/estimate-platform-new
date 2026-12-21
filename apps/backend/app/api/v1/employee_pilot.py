@@ -3,7 +3,7 @@ from uuid import UUID
 from typing import Annotated
 from starlette.concurrency import run_in_threadpool
 from fastapi import Query, APIRouter, Depends, HTTPException, Response
-from pydantic import Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import load_only
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,7 +41,8 @@ def authorize(user, command=None):
             if command.action == 'avatar_update' and not can_use_owner_preview(user):
                 continue
             if command.action in ('task_set', 'task_update'):
-                onboard = command.task_id in ('profile', 'handbook', 'first-request')
+                onboard = (command.task_id in ('profile', 'handbook', 'first-request')
+                           or str(command.task_id).startswith("step-"))
                 if onboard and command.action == 'task_update' and 'onboarding' in sections:
                     return sections
                 if onboard != (section == 'onboarding'):
@@ -121,6 +122,63 @@ def team_projection(user, records):
                 result['people'].append(person)
     result['requests'].sort(key=lambda r: (r.get('changes') or [r])[0]['created_at'], reverse=True)
     return result
+
+
+class OnboardingPlan(BaseModel, extra="forbid"):
+    account: UUID
+    key: UUID
+    steps: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]] = Field(min_length=1, max_length=20)
+    material: UUID | None = None
+
+
+@router.post("/onboarding")
+async def assign_onboarding(plan: OnboardingPlan, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    from sqlalchemy.dialects.postgresql import insert
+    from app.services.employee_pilot import initial_data
+
+    if not can_view_hr_preview(user, "onboarding"):
+        raise HTTPException(403, "Нет доступа к адаптации.")
+    account = await db.get(User, plan.account, with_for_update=True)
+    if not account or "onboarding" not in employee_sections(account):
+        raise HTTPException(422, "Сотруднику нужен доступ к адаптации в кабинете.")
+    await db.execute(insert(EmployeePilotState).values(user_id=account.id, revision=0, data=initial_data())
+                     .on_conflict_do_nothing(index_elements=[EmployeePilotState.user_id]))
+    row = await db.get(EmployeePilotState, account.id, with_for_update=True, populate_existing=True)
+    prefix = f"step-{plan.key}-"
+    tasks = row.data["tasks"]
+    existing = [t for t in tasks if t["id"].startswith(prefix)]
+    if existing:
+        if (existing[0].get("assigned_by") != str(user.id)
+                or [t["title"] for t in existing] != plan.steps
+                or existing[0].get("material") != (str(plan.material) if plan.material else None)):
+            raise HTTPException(409, "Этот план уже назначен. Откройте новый план.")
+        return {"count": len(existing)}
+    titles = {s.casefold() for s in plan.steps}
+    if len(titles) != len(plan.steps) or any(t["category"] == "onboarding" and not t["completed"]
+                                           and t["title"].casefold() in titles for t in tasks):
+        raise HTTPException(409, "Такой шаг уже есть в плане. Проверьте названия.")
+    if len(tasks) + len(plan.steps) > 500:
+        raise HTTPException(409, "Превышен лимит задач.")
+    material = None
+    if plan.material:
+        if not can_view_hr_preview(user, "documents") or "documents" not in employee_sections(account):
+            raise HTTPException(403, "Для отправки материала нужен доступ к документам.")
+        from app.api.v1 import corporate
+        key = str(plan.material)
+        template = await corporate.lookup(db, user, "hr", key)
+        if template.status != "template" or any(not f.get("literal") for f in template.meta["fields"]):
+            raise HTTPException(422, "Выберите готовый PDF без полей для заполнения.")
+        doc, = await corporate.prepare(corporate.Assignment(templates=[key], recipients=[account.id],
+                                                          purpose="read", values={}), db, user)
+        await corporate.assign(corporate.Batch(ids=[doc["id"]]), db, user)
+        material = key
+    steps = [dict(id=prefix + str(i), title=title, category="onboarding", assigned_by=str(user.id),
+                  material=material, completed=False, completed_at=None, due_date=None)
+             for i, title in enumerate(plan.steps)]
+    row.data = {**row.data, "tasks": [*tasks, *steps]}
+    row.revision += 1
+    await db.flush()
+    return {"count": len(steps)}
 
 
 @router.get('/team')
@@ -223,6 +281,4 @@ async def leave_team(response: Response,year:int=Query(ge=2027,le=2200),
 async def save_policy(body:leave_policy.Update,user=Depends(get_current_user),db:AsyncSession=Depends(get_db)):
     if not can_use_hr_pilot(user) or not can_view_hr_preview(user,'leave'):
         raise HTTPException(403,'Нет доступа к политике отпусков.')
-    if body.person and body.person!=user.id:
-        raise HTTPException(403,'Можно менять только собственные условия.')
     return await leave_policy.save(db,user,body)

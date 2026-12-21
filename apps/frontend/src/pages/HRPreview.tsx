@@ -24,6 +24,7 @@ import RequestCalendar from "../components/RequestCalendar";
 import PilotAvatar from "../components/PilotAvatar";
 import { PopupDetails } from "../components/Popup";
 import { useHRSync } from "../lib/useHRSync";
+import AssignOnboarding from "../components/AssignOnboarding";
 import { HRProgress } from "../components/HRProgress";
 import {
   HRSourcePanel,
@@ -299,7 +300,7 @@ function PreviewWorkspace({
     enabled: !library && !!user?.hr_preview_sections?.includes(section),
   });
   const sync = useHRSync("hr-preview", section, library ? undefined : query.data);
-  const { state: pilot } = useHRTeam();
+  const { state: pilot } = useHRTeam(section === "onboarding");
   const [selection, setSelection] = useState<{ id: string } | null>(null);
   const data = useMemo(
     () => projectPilot(query.data, pilot, user),
@@ -665,8 +666,8 @@ function PreviewWorkspace({
                 <> Сотрудники Майами</>
               )}
             </button>
+            {hasLibrary && <button aria-pressed={library} onClick={() => setParams({view:"corporate"},{replace:true})}>{locale === "ru" ? "Корпоративные документы" : "Corporate documents"}</button>}
           </div>
-          {hasLibrary && <DocumentLink active={library} />}
           {!library && miamiFiles && !!data?.unassigned?.length && (
             <div
               className="hrp-view-switch hrp-employee-views"
@@ -807,8 +808,8 @@ function PreviewWorkspace({
               Не удалось получить данные Estimate
             </p>
           )}
-          {section === "onboarding" && pilot && !rows.length ? (
-            <HRProgress team={pilot} />
+          {section === "onboarding" && pilot ? (
+            <><AssignOnboarding people={pilot.people}/><HRProgress team={pilot} /></>
           ) : section === "overview" ? (
             <Overview
               data={data}

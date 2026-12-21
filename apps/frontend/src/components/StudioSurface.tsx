@@ -1,3 +1,4 @@
+import {rowHover} from "./rowHover";
 import { useLayoutEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { IconContext } from "@phosphor-icons/react";
@@ -16,6 +17,7 @@ const styles = [base, theme, recruitment, calendar, mail].join("\n");
 // The style node belongs to this authenticated route tree only. Even global
 // dialog and popover rules disappear on sign-out or an account change.
 export default function StudioSurface() {
+  useLayoutEffect(rowHover, []);
   useLayoutEffect(() => {
     document.body.dataset.portalDesign = "studio";
     return () => {

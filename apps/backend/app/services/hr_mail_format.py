@@ -29,7 +29,7 @@ class MailBody(BaseModel):
         for line in lines:
             for r in line:
                 # Interview URLs must remain visible to the existing per-candidate token check.
-                if r.href and '/interview#' in unquote(r.href).lower() and r.href != r.text:
+                if r.href and any(path in unquote(r.href).lower() for path in ('/interview#', '/i#')) and r.href != r.text:
                     raise ValueError('Вставьте полную ссылку на интервью.')
         return self
 

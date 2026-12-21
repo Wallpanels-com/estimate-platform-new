@@ -190,21 +190,21 @@ export default function VideoInterviews() {
               aria-pressed={mode === "library"}
               onClick={() => setMode("library")}
             >
-              {ru ? "Библиотека" : "Library"}
+              {ru ? "Интервью" : "Interviews"}
             </button>
             <button
               type="button"
               aria-pressed={mode === "recordings"}
               onClick={() => setMode("recordings")}
             >
-              {ru ? "Записи" : "Recordings"}
+              {ru ? "Видео рекрутеров" : "Recruiter videos"}
             </button>
             <button
               type="button"
               aria-pressed={mode === "sessions"}
               onClick={() => setMode("sessions")}
             >
-              {ru ? "Прохождение" : "Sessions"}
+              {ru ? "Приглашения и ответы" : "Invites and answers"}
             </button>
           </div>
           {mode === "sessions" && <PracticeInterview />}
@@ -239,7 +239,7 @@ export default function VideoInterviews() {
               void library.refetch();
             }}
           >
-            {ru ? "Не удалось открыть библиотеку" : "Could not open library"}
+            {ru ? "Не удалось загрузить интервью" : "Could not open library"}
           </ErrorNotice>
         ) : !library.data || !jobs.data ? (
           <Loading />
@@ -257,7 +257,7 @@ export default function VideoInterviews() {
           !library.data.length ? (
             <div className="iv-placeholder">
               <Video size={35} />
-              <h3>{ru ? "Библиотека пока пуста" : "Your library is empty"}</h3>
+              <h3>{ru ? "Пока нет интервью" : "Your library is empty"}</h3>
               <p>
                 {jobs.data.some((j) => !j.archived)
                   ? ru
@@ -437,6 +437,7 @@ export default function VideoInterviews() {
             value={editing}
             jobs={jobs.data}
             focusClip={selectedClip}
+            invite={choose}
             close={() => {
               edit(undefined);
               pickClip(undefined);
@@ -749,7 +750,7 @@ function DeleteDialog({
         <p>
           {all
             ? ru
-              ? "Интервью и все его видеовопросы исчезнут из библиотеки и записей у всей команды."
+              ? "Интервью и все его видеовопросы исчезнут из списка интервью и видео рекрутеров у всей команды."
               : "The interview and its question videos will be deleted from the library and recordings for everyone."
             : pause
               ? ru
@@ -885,6 +886,7 @@ function LocalPreview({ file }: { file: Blob }) {
   ) : null;
 }
 function Editor({
+  invite,
   latest,
   focusClip,
   value,
@@ -893,6 +895,7 @@ function Editor({
 }: {
   value: InterviewTemplate;
   jobs: Job[];
+  invite: (template: InterviewTemplate)=>void;
   latest?: InterviewTemplate[];
   focusClip?: string;
   close: () => void;
@@ -1014,7 +1017,7 @@ function Editor({
     mark(true);
     update((prev) => prev.map((p) => (p.key === key ? { ...p, ...patch } : p)));
   }
-  async function save() {
+  async function save(inviteAfter=false) {
     if (busy || locked) return;
     if (!questionCount) {
       fail(
@@ -1038,11 +1041,12 @@ function Editor({
     saveBusy(true);
     fail("");
     try {
-      await storeTemplate(item, prompts, false, removed);
+      const saved = await storeTemplate(item, prompts, false, removed);
       publishUpdate();
       await client.invalidateQueries({ queryKey: ["video-library"] });
       notice(ru ? "Интервью сохранено" : "Interview saved");
       close();
+      if(inviteAfter) invite(saved);
     } catch (e) {
       fail(errorMessage(e));
     } finally {
@@ -1364,7 +1368,7 @@ function Editor({
                             });
                             notice(
                               ru
-                                ? "Видео добавлено в «Записи»"
+                                ? "Видео сохранено в разделе «Видео рекрутеров»"
                                 : "Added to Recordings",
                             );
                           } catch (err) {
@@ -1506,7 +1510,7 @@ function Editor({
           ) : (
             <>
               {item.draft
-                ? bilingual("Видео в записях · ", "Video saved · ")
+                ? bilingual("Видео сохранено · ", "Video saved · ")
                 : ""}
               {bilingual("Вопросов", "Questions")} · {questionCount}
             </>
@@ -1516,13 +1520,16 @@ function Editor({
           {ru ? "Отмена" : "Cancel"}
         </Button>
         <Button
-          variant="primary"
+          variant={item.active ? "secondary":"primary"}
           busy={busy}
           disabled={locked || stale}
           onClick={() => void save()}
         >
           {ru ? "Сохранить" : "Save"}
         </Button>
+        {item.active && <Button variant="primary" disabled={locked || stale || busy} onClick={()=>void save(true)}>
+          {ru ? "Сохранить и пригласить" : "Save and invite"}
+        </Button>}
       </footer>
     </Modal>
   );
@@ -1560,7 +1567,7 @@ function Invitation({
     <Modal
       className={"iv-dialog" + (link ? " rc-profile" : "")}
       wide
-      title={person?.name || value.title}
+      title={person?.name || (ru ? "Кого пригласить" : "Invite a candidate")}
       onClose={close}
     >
       <div className="modal-body rc-profile-scroll">
@@ -1581,8 +1588,9 @@ function Invitation({
                 candidateId={person.id}
                 vacancyId={value.vacancy_id}
                 templateId={value.id}
-                onInvite={send}
+                onInvite={person.email ? send : undefined}
               />
+              {!person.email && <p>{ru ? "У кандидата нет email. Скопируйте ссылку или добавьте адрес в карточку." : "No email. Copy the link or add an address to the candidate profile."}</p>}
               <Button variant="ghost" onClick={() => choose(undefined)}>
                 <ArrowLeft size={15} />
                 {ru ? "Другой кандидат" : "Another candidate"}
@@ -1591,7 +1599,7 @@ function Invitation({
           )
         ) : (
           <div className="iv-choose">
-            <p>{vacancy}</p>
+            <p>{[vacancy,value.title].filter(Boolean).join(" · ")}</p>
             <input
               value={term}
               onChange={(e) => input(e.target.value)}

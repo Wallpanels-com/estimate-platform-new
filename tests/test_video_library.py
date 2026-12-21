@@ -570,7 +570,7 @@ class LibraryFlow(TestCase):
         path = "/hr/recruitment/mail/" + str(self.person)
         message = {
             "subject": "Video interview",
-            "body": "Please open https://example.org/interview#" + info["invite"],
+            "body": "Please open https://example.org/i#" + info["invite"],
             "recipient": "qa@example.org",
             "version": 1,
         }

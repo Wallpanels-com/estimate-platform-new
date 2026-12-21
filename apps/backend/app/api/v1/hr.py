@@ -8,6 +8,7 @@ from sqlalchemy import select, func, or_, delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
+from app.api.v1 import vacancy_folders
 from app.core.database import get_db
 from app.models.hr import PRACTICE_VACANCY, Vacancy, Candidate, ImportBatch, HiddenVacancy, vacancy_order
 from app.models.governance import AuditEvent
@@ -20,6 +21,7 @@ from app.services.hr_match import Rubric, DEFAULT, match_profile, match_candidat
 from app.services.hr_statuses import validate_status, validate_extra
 
 router=APIRouter(prefix='/hr', tags=['HR'])
+router.include_router(vacancy_folders.router)
 Status=str
 
 class Worksheet(BaseModel):

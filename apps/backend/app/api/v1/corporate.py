@@ -21,8 +21,8 @@ from app.core.database import get_db
 from app.models.user import User
 from app.models.corporate import Document
 from app.services import corporate_pdf as pdf
-from app.services.employee_directory import directory_entry
-from app.services.page_access import employee_sections, can_use_owner_preview, can_use_hr_pilot
+from app.services.employee_directory import directory_entries
+from app.services.page_access import employee_sections, can_use_owner_preview, can_view_hr_preview
 
 router = APIRouter(prefix="/corporate")
 Scope = Literal["hr", "mine"]
@@ -81,6 +81,8 @@ def summary(row):
         family=row.family,
         revision=row.revision,
         status=row.status,
+        purpose=m.get("purpose", "sign"),
+        material=bool(row.id and row.status == "template" and all(f.get("literal") for f in m["fields"])),
         unseen=bool(row.unseen),
         title=m["title"],
         category=m["category"],
@@ -154,44 +156,25 @@ async def flush(db):
 def visible(scope, user):
     if scope == "mine":
         return (Document.recipient == user.id) & (Document.status != "draft")
-    # HR pilot participants share the original templates, never each other's
-    # saved revisions, uploads, drafts, or signed personal documents.
-    return (Document.recipient == user.id) | (
-        (Document.status == "template") &
-        (Document.meta["history"][0]["account"].as_string() == str(user.id))
-    )
+    # Previously private files stay private. HR shares new uploads and sent envelopes.
+    mine = Document.meta["history"][0]["account"].as_string() == str(user.id)
+    shared = Document.meta["shared"].as_boolean().is_(True)
+    return shared | mine | ((Document.recipient == user.id) & Document.meta["purpose"].as_string().is_(None))
 
 
 @router.get("/{scope}/badge")
 async def badge(scope: Scope, db=Depends(get_db), user=Depends(get_current_user)):
-    return {
-        "count": await db.scalar(
-            select(func.count())
-            .select_from(Document)
-            .where(
-                visible(scope, user),
-                (
-                    Document.status.in_(OPEN)
-                    if scope == "mine"
-                    else Document.unseen.is_(True)
-                ),
-            )
-        )
-    }
+    pending = Document.status.in_(OPEN) if scope == "mine" else Document.unseen.is_(True)
+    count, reading = (await db.execute(
+        select(func.count(), func.count().filter(Document.meta["purpose"].as_string() == "read"))
+        .select_from(Document).where(visible(scope, user), pending)
+    )).one()
+    return {"count": count, "reading": reading}
 
 
 def can_prepare(person, actor):
-    return bool(person and person.id == actor.id and can_use_hr_pilot(actor))
-
-
-def eligible(person, actor):
-    # Assignment and mail remain restricted to the authenticated recipient.
-    return (
-        person
-        and person.id == actor.id
-        and can_use_hr_pilot(actor)
-        and "documents" in employee_sections(person)
-    )
+    return bool(person and can_view_hr_preview(actor, "documents")
+                and "documents" in employee_sections(person))
 
 
 @router.get("/{scope}/list")
@@ -207,19 +190,18 @@ async def library(scope: Scope, db=Depends(get_db), user=Depends(get_current_use
     people = []
     if scope == "hr":
         items.extend(summary(builtin(key)) for key in pdf.DEFAULTS)
-        for u in (
-            await db.scalars(
-                select(User).where(
-                    User.is_active, User.deleted_at.is_(None), User.id == user.id
-                )
-            )
-        ).all():
-            if not can_prepare(u, user):
-                continue
-            try:
-                info = await run(directory_entry, u.id, u.email) or {}
-            except (ValueError, RuntimeError, OSError, KeyError, HTTPException):
-                info = {}
+        active = (await db.scalars(
+            select(User).where(User.is_active, User.deleted_at.is_(None)).order_by(User.name, User.id)
+        )).all()
+        eligible = [u for u in active if can_prepare(u, user)]
+        team = can_view_hr_preview(user, "employees")
+        accounts = [(u.id, u.email) for u in eligible if team or u.id == user.id]
+        try:
+            profiles = await run(directory_entries, accounts)
+        except (ValueError, RuntimeError, OSError, KeyError, HTTPException):
+            profiles = {}
+        for u in eligible:
+            info = profiles.get(u.id) or {}
             people.append(
                 dict(
                     id=u.id,
@@ -249,6 +231,7 @@ async def upload(
         revision=1,
         status="template",
         meta=dict(
+            shared=True,
             title=(document.filename or "Document").removesuffix(".pdf")[:100]
             or "Document",
             category="PDF",
@@ -264,6 +247,7 @@ async def upload(
 
 
 class Placement(BaseModel):
+    literal: str | None = Field(default=None, min_length=1, max_length=200)
     key: str = Field(pattern=r"^[\w -]{1,45}$")
     page: int = Field(ge=1, le=25)
     x: float = Field(ge=0, le=1500)
@@ -273,6 +257,7 @@ class Placement(BaseModel):
 
 
 class Revision(BaseModel):
+    order: list[int] | None = Field(default=None, min_length=1, max_length=25)
     title: str = Field(min_length=1, max_length=100, pattern=r"^[^\r\n]+$")
     category: str = Field(min_length=1, max_length=48)
     fields: list[Placement] = Field(max_length=60)
@@ -286,7 +271,14 @@ async def revision(
     if base.status != "template" or base.family == "W-8BEN":
         raise HTTPException(409)
     sizes = base.meta["sizes"]
+    normal = list(range(1, len(sizes) + 1))
+    order = data.order or normal
+    if sorted(order) != normal or (base.family in pdf.DEFAULTS and order != normal):
+        raise HTTPException(422, "Проверьте порядок страниц")
+    sizes = [sizes[i - 1] for i in order]
     for f in data.fields:
+        if f.literal is not None and (not f.literal.strip() or not f.key.startswith("text-")):
+            raise HTTPException(422, "Заполните текст на странице")
         if (
             not f.key.strip()
             or f.page > len(sizes)
@@ -306,13 +298,25 @@ async def revision(
         raise HTTPException(409, "Откройте последнюю версию шаблона.")
     # (family, revision) is globally unique, even for private revisions.
     latest = await db.scalar(versions) or 1
-    files = base.meta["files"] or {"original": await run(pdf.store, file(base))}
+    files = dict(base.meta["files"]) or {"original": await run(pdf.store, file(base))}
+    literals = [f.model_dump() for f in data.fields if f.literal is not None]
+    if order != normal or literals or "background" in files:
+        async with LIMIT:
+            background = await run(pdf.read, files.pop("background", files["original"]))
+            if order != normal:
+                background = await run(pdf.reorder, background, order)
+            files["original"] = await run(pdf.store, background)
+            if literals:
+                files["background"] = files["original"]
+                raw = await run(pdf.render, background, literals, {f["key"]: f["literal"] for f in literals})
+                files["original"] = await run(pdf.store, raw)
     row = Document(
         family=base.family,
         revision=latest + 1,
         status="template",
         meta={
-            **data.model_dump(),
+            **data.model_dump(exclude={"order"}, exclude_none=True),
+            "shared": base.meta.get("shared", False),
             "files": files,
             "sizes": sizes,
             "history": [*base.meta["history"], event(user, "revision", base=key)],
@@ -324,6 +328,7 @@ async def revision(
 
 
 class Assignment(BaseModel):
+    purpose: Literal["read", "sign"] = "sign"
     templates: list[str] = Field(min_length=1, max_length=8)
     recipients: list[UUID] = Field(min_length=1, max_length=20)
     values: dict[str, str] = Field(max_length=60)
@@ -343,15 +348,17 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
     for uid in sorted(set(data.recipients)):
         target = await db.get(User, uid, with_for_update=True)
         if not can_prepare(target, user):
-            raise HTTPException(403, "Private preview")
+            raise HTTPException(403, "У сотрудника нет доступа к документам в кабинете.")
         for tpl in templates:
-            fields = tpl.meta["fields"]
+            fields = [f for f in tpl.meta["fields"] if not f.get("literal")]
             if (
                 tpl.status != "template"
                 or tpl.family == "W-8BEN"
-                or not any(f["key"] == "signature" for f in fields)
+                or (data.purpose == "sign" and not any(f["key"] == "signature" for f in fields))
             ):
                 raise HTTPException(422, "Сначала разместите подпись")
+            if data.purpose == "read":
+                fields = [f for f in fields if f["key"] not in ("signature", "signedDate")]
             values = {
                 **data.values,
                 "name": (
@@ -372,7 +379,7 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
                     raise HTTPException(422, "Проверьте сумму в долларах.")
             async with LIMIT:
                 raw = await run(file, tpl)
-                prepared = await run(pdf.render, raw, fields, values)
+                prepared = await run(pdf.render, raw, fields, values) if fields else raw
                 ref = await run(pdf.store, prepared)
             ident = uuid4()
             row = Document(
@@ -386,6 +393,8 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
                         k: tpl.meta[k] for k in ("fields", "title", "category", "sizes")
                     },
                     "base": identity(tpl),
+                    "fields": fields,
+                    "purpose": data.purpose,
                     "email": target.email,
                     "name": values["name"],
                     "files": {"original": ref},
@@ -427,7 +436,7 @@ async def preview(
         raise HTTPException(422)
     placements = [
         f for f in template.meta["fields"]
-        if f["page"] == page and data.values.get(f["key"], "").strip()
+        if not f.get("literal") and f["page"] == page and data.values.get(f["key"], "").strip()
     ]
     async with LIMIT:
         raw = await run(file, template)
@@ -443,12 +452,15 @@ async def page(
     key: str,
     page: int,
     signed: bool = False,
+    editing: bool = False,
     db=Depends(get_db),
     user=Depends(get_current_user),
 ):
     row = await lookup(db, user, scope, key)
     async with LIMIT:
-        data = await run(file, row, "signed" if signed else "original")
+        background = (scope == "hr" and editing and row.status == "template"
+                      and "background" in row.meta["files"])
+        data = await run(file, row, "background" if background else "signed" if signed else "original")
         image = await run(pdf.preview, data, page)
     return Response(image, media_type="image/png")
 
@@ -492,11 +504,12 @@ async def assign(data: Batch, db=Depends(get_db), user=Depends(get_current_user)
         target = await db.get(User, row.recipient) if row.recipient else None
         if (
             row.status != "draft"
-            or not eligible(target, user)
+            or not can_prepare(target, user)
             or target.email != row.meta["email"]
         ):
             raise HTTPException(409)
         await run(file, row)
+        row.meta = {**row.meta, "shared": True}
         row.status = "pending"
         record(row, user, "assign")
     await flush(db)
@@ -504,7 +517,7 @@ async def assign(data: Batch, db=Depends(get_db), user=Depends(get_current_user)
 
 
 class Action(BaseModel):
-    action: Literal["view", "sign", "decline", "ack", "remind", "email"]
+    action: Literal["read", "view", "sign", "decline", "ack", "remind", "email"]
     reason: str = Field(default="", max_length=500)
     consent: bool = False
     sha: str = ""
@@ -516,7 +529,7 @@ async def send(row, user, db):
 
     target = await db.get(User, row.recipient)
     if (
-        not eligible(target, user)
+        not can_prepare(target, user)
         or target.email != row.meta["email"]
         or not re.fullmatch(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]+", target.email)
     ):
@@ -537,7 +550,9 @@ async def send(row, user, db):
     msg.set_content(
         "Your individual document is attached."
         + (
-            " For electronic signing, open Documents in your Estimate Platform workspace."
+            (" Open Documents in your Estimate Platform workspace to confirm reading."
+             if row.meta.get("purpose") == "read" else
+             " For electronic signing, open Documents in your Estimate Platform workspace.")
             if row.status in OPEN
             else ""
         )
@@ -576,13 +591,20 @@ async def action(
 ):
     row = await lookup(db, user, scope, key, True)
     a = data.action
-    if scope == "mine" and a in ("view", "sign", "decline") and row.status in OPEN:
+    if scope == "mine" and a in ("view", "sign", "decline", "read") and row.status in OPEN:
         if row.status == "pending" and a != "view":
             raise HTTPException(409)
         if a == "view":
             if row.status == "pending":
                 row.status = "viewed"
                 record(row, user, a)
+        elif row.meta.get("purpose") == "read":
+            if a != "read" or data.sha != row.meta["files"]["original"]["sha"]:
+                raise HTTPException(409)
+            await run(file, row)
+            row.status = "read"
+            row.unseen = True
+            record(row, user, "read")
         elif a == "decline" and data.reason.strip():
             row.status = "declined"
             row.unseen = True
@@ -630,6 +652,8 @@ async def action(
         else:
             raise HTTPException(422, "Подтвердите документ или укажите причину отказа")
     elif scope == "hr" and row.recipient:
+        if a == "email" and row.status == "draft":
+            raise HTTPException(403, "Сначала назначьте документ сотруднику.")
         if a == "ack" and row.unseen:
             row.unseen = False
             record(row, user, a)

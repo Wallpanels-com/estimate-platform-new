@@ -27,6 +27,8 @@ class Session:
             return self.candidate if table is api.Candidate else self.row
 
     async def scalar(self, query):
+        if "invite_fingerprint" in str(query):
+            return self.candidate.id if self.row else None
         return "Synthetic vacancy"
 
     def add(self, row):
@@ -92,7 +94,9 @@ class InterviewFlow(TestCase):
     def test_caps_revoke_expiry_and_tamper(self):
         headers = self.invite()
         token = headers["X-Interview"]
-        self.assertRegex(token, r"^i[A-Za-z0-9_-]{43}$")
+        self.assertRegex(token, r"^i[A-Za-z0-9_-]{22}$")
+        previous = {"X-Interview": api.token(self.db.row, "invite", compact=False)}
+        self.assertEqual(self.client.get(self.link, headers=previous).status_code, 200)
         old = {"X-Interview": api.token(self.db.row, "invite", legacy=True)}
         self.assertEqual(self.client.get(self.link, headers=old).status_code, 200)
         for bad in ("", token+"X", "v" + token[1:], token[:-2]+"!!", "invite.foo.bar"):

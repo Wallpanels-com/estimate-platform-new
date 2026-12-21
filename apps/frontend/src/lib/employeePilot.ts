@@ -61,6 +61,7 @@ export type TaskDetailsInput = {
   images: ({ id: string } | { data: string })[];
 };
 export type EmployeeTask = {
+  material?:string|null;
   details?: TaskDetails | null;
   in_progress?: boolean;
   priority?: TaskPriority;

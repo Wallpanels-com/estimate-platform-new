@@ -52,7 +52,7 @@ try {
         path: process.env.QA_CORPORATE_PATH + "/" + name + width + ".png",
       });
     };
-    let input;
+    let input, plan;
     page.setDefaultTimeout(5000);
     page.on("pageerror", (e) => {
       pageErrors.push(e.message);
@@ -76,7 +76,16 @@ try {
           body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842"><text x="100" y="90">Offer Letter • QA Person</text></svg>',
         });
       }
+      if (path === "/employee-pilot/team")
+        return reply({
+          requests: [],
+          people: [{ id: "qa", name: "Олена QA", steps: [], documents: [] }],
+        });
       if (r.request().method() !== "GET") {
+        if (path === "/employee-pilot/onboarding") {
+          plan = r.request().postDataJSON();
+          return reply({ count: plan.steps.length });
+        }
         if (path === "/corporate/hr/prepare") {
           input = r.request().postDataJSON();
           return reply([
@@ -173,9 +182,25 @@ try {
     const button = (name) => page.getByRole("button", { name, exact: true });
     try {
       await page.goto(origin + "/hr-preview/documents");
-      await page.locator(".co-entry").click();
+      await button("Корпоративные документы").click();
       await page.getByText("Подготовить комплект").waitFor();
       await shot("templates");
+      await page.locator(".co-row .co-open").click();
+      await page.locator("dialog .co-next").click();
+      assert.equal(
+        await page.evaluate(() => document.activeElement.id),
+        "co-name",
+      );
+      await page.locator("dialog #co-name").fill("QA Example");
+      await page.locator("dialog [data-box='2']").click();
+      assert.equal(
+        await page.evaluate(() => document.activeElement.id),
+        "co-role",
+      );
+      assert(await button("Подготовить и проверить").isDisabled());
+      await shot("fill");
+      await page.keyboard.press("Escape");
+      await page.locator("dialog").waitFor({ state: "detached" });
       await page.getByLabel("В комплект Offer").click();
       await page.locator("#co-role").waitFor();
       assert.equal(await page.locator("#co-role").inputValue(), "Architect");
@@ -192,6 +217,13 @@ try {
       await shot("packet");
       await page.locator(".co-row .co-open").click();
       await page.locator("dialog .co-paper img").waitFor();
+      assert.equal(
+        await page.locator("dialog #co-trialUSD").inputValue(),
+        "1 000.50",
+      );
+      await button("Предпросмотр").click();
+      await page.locator("dialog .co-paper img").waitFor();
+      await button("Заполнить").click();
       await button("Редактировать шаблон").click();
       await page.locator(".co-placement.co-columns").waitFor();
       await shot("editor");
@@ -204,7 +236,27 @@ try {
         );
       assert.equal(align.length, 7);
       for (const row of align) assert.deepEqual(row, align[0]);
-      const choice = page.locator("dialog .choice button").first();
+      const box = page.locator('[data-box="0"]');
+      await box.focus();
+      const x = await box.evaluate((el) => el.style.left);
+      await page.keyboard.press("ArrowRight");
+      assert.notEqual(await box.evaluate((el) => el.style.left), x);
+      await button("Отменить").click();
+      assert.equal(await box.evaluate((el) => el.style.left), x);
+      if (width > 900) {
+        const rect = await box.boundingBox();
+        await page.mouse.move(rect.x + 5, rect.y + 3);
+        await page.mouse.down();
+        await page.mouse.move(rect.x + 39, rect.y + 20, { steps: 6 });
+        await page.mouse.up();
+        assert.notEqual(await box.evaluate((el) => el.style.left), x);
+        assert.equal(
+          await page.locator(".co-placement:not(.co-columns)").count(),
+          7,
+        );
+        await button("Отменить").click();
+      }
+      const choice = page.locator("dialog .co-fields .choice button").first();
       await choice.click();
       await shot("fields");
       await page.keyboard.press("ArrowDown");
@@ -221,18 +273,63 @@ try {
       );
       await button("Отменить правки").click();
       await page.keyboard.press("Escape");
+      await page.locator("dialog").waitFor({ state: "detached" });
       await button("Подготовить и проверить").click();
       await page.getByText("Назначить на подпись", { exact: false }).waitFor();
       assert.equal(input.values.start, "2026-12-18");
       assert.equal(input.values.trialUSD, "1000.50");
+      await button("Изменить данные").click();
+      assert.equal(
+        await page.locator("dialog #co-role").inputValue(),
+        "Architect",
+      );
+      await page.locator("dialog #co-role").fill("QA Engineer");
+      await button("Подготовить и проверить").click();
+      await button("Изменить данные").waitFor();
+      assert.equal(input.values.role, "QA Engineer");
+      assert.deepEqual(input.recipients, ["u"]);
       await page.keyboard.press("Escape");
       await button("Сотрудники Майами").click();
       await page.waitForURL("**/documents?office=miami");
       await page.goto(origin + "/hr-preview/onboarding");
       await page.locator(".hrp-workspace").waitFor();
       assert.equal(await page.locator(".co-entry").count(), 0);
+      await button("Назначить адаптацию").click();
+      const picker = page.locator(".hs-plan .choice button").first();
+      await picker.click();
+      await page.keyboard.press("Escape");
+      assert(await picker.evaluate((el) => el === document.activeElement));
+      await picker.click();
+      await page.getByRole("option", { name: "Олена QA" }).click();
+      await page
+        .getByLabel("Шаг 1", { exact: true })
+        .fill("Встреча с командой");
+      await button("Добавить шаг").click();
+      await page
+        .getByLabel("Шаг 2", { exact: true })
+        .fill("Знакомство с проектом");
+      await shot("plan");
+      assert(
+        await page
+          .locator("dialog[open]")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      );
+      await button("Назначить").click();
+      await page.locator("dialog[open]").waitFor({ state: "hidden" });
+      assert.equal(plan.account, "qa");
+      assert.equal(plan.steps.length, 2);
       await page.goto(origin + "/employee-pilot/documents");
       await page.getByText("Памятка для чтения").waitFor();
+      const guide = page.locator(".ep-document-row").first();
+      await guide.hover();
+      await page
+        .locator(".ep-documents .studio-row-tint")
+        .waitFor({ state: "attached" });
+      assert(
+        await page
+          .locator(".studio-row-tint")
+          .evaluate((el) => getComputedStyle(el).pointerEvents === "none"),
+      );
       await shot("guides");
       await page.getByText("На подпись", { exact: false }).first().click();
       await page

@@ -444,22 +444,25 @@ try {
         await page.getByLabel("Текст блока 1").inputValue(),
         "Расскажите о работе и вашем опыте.",
       );
-      await page.getByText(/Видео в записях/).waitFor({ state: "attached" });
+      await page.getByText(/Видео сохранено ·/).waitFor({ state: "attached" });
       if (width === 1280) {
         await page.reload();
-        await btn("Записи").click();
+        await btn("Видео рекрутеров").click();
         await btn("Изменить").click();
         await btn("Перезаписать").waitFor();
       }
       await exposed(btn("Сохранить"));
-      await btn("Сохранить").click();
-      await btn("Библиотека").click();
+      await exposed(btn("Сохранить и пригласить"));
+      await btn("Сохранить и пригласить").click();
+      await page.getByText("QA Applicant").waitFor();
+      await page.keyboard.press("Escape");
+      await btn("Интервью").click();
       await btn("Пригласить").waitFor();
       assert(saved);
       await capture("library");
       await verify();
       await page.reload();
-      await btn("Записи").click();
+      await btn("Видео рекрутеров").click();
       await btn("Посмотреть запись").click();
       await page.waitForFunction(
         () => document.querySelector(".iv-takes video")?.readyState >= 1,
@@ -486,7 +489,7 @@ try {
         await btn("Отмена").click();
       }
       await page.reload();
-      await btn("Библиотека").click();
+      await btn("Интервью").click();
       await btn("Пригласить").click();
       await page.getByText("QA Applicant").click();
       await btn("Создать ссылку").waitFor();
@@ -496,12 +499,12 @@ try {
       await btn("Отправить по почте").click();
       await page
         .locator(".mail-compose")
-        .getByText(/interview#synthetic/)
+        .getByText(/i#synthetic/)
         .first()
         .waitFor();
       await capture("email");
       await verify();
-      await page.goto(origin.origin + "/interview#synthetic");
+      await page.goto(origin.origin + "/i#synthetic");
       const consent = btn("Продолжить");
       await page.getByText("Добро пожаловать!").waitFor();
       await videoFrames(page.locator(".iv-portal article .iv-playback video"));
@@ -524,14 +527,14 @@ try {
       await page.getByText("Спасибо за интервью!").waitFor();
       assert.equal(delivered, 2);
       await page.goto(origin.origin + "/hr-preview/video-interviews");
-      await btn("Прохождение").click();
+      await btn("Приглашения и ответы").click();
       await btn("Пробное интервью").click();
       await btn("Получить ссылку").click();
       const openPractice = page.getByRole("link", { name: "Открыть интервью" });
       await openPractice.waitFor();
       assert.equal(
         await openPractice.getAttribute("href"),
-        origin.origin + "/interview#synthetic",
+        origin.origin + "/i#synthetic",
       );
       await exposed(openPractice);
       if (width <= 390) {
@@ -568,7 +571,7 @@ try {
       });
       await reviewer.route("**/*", mock);
       await reviewer.goto(origin.origin + "/hr-preview/video-interviews");
-      await reviewer.getByRole("button", { name: "Прохождение" }).click();
+      await reviewer.getByRole("button", { name: "Приглашения и ответы" }).click();
       await reviewer.getByText("QA Applicant").click();
       await reviewer.locator("dialog .iv-access").waitFor();
       assert.equal(await reviewer.locator(".iv-remove-session").count(), 0);
@@ -586,7 +589,7 @@ try {
       assert.equal(deleted, 1);
       assert.ok(current);
       await btn("Пробное интервью").waitFor();
-      await btn("Записи").click();
+      await btn("Видео рекрутеров").click();
       await btn("Удалить запись").click();
       await btn("Отмена").click();
       await btn("Удалить запись").click();
@@ -605,11 +608,11 @@ try {
       await peer
         .locator("dialog[open]")
         .waitFor({ state: "detached", timeout: 9000 });
-      await peer.getByText("Библиотека пока пуста").waitFor();
+      await peer.getByText("Пока нет интервью").waitFor();
       await peer.close();
       await page.getByText("Пока нет записей вопросов").waitFor();
       await page.reload();
-      await btn("Записи").click();
+      await btn("Видео рекрутеров").click();
       await page.getByText("Пока нет записей вопросов").waitFor();
       assert.equal(current, undefined);
       await verify();

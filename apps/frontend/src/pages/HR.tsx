@@ -64,6 +64,7 @@ import {
 } from "lucide-react";
 import {
   request,
+  ApiError,
   post,
   patch,
   errorMessage,
@@ -87,7 +88,7 @@ import CopyContact from "../components/CopyContact";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { Filter } from "../components/crm/Filter";
-import VacancyList from "../components/VacancyList";
+import VacancyList, { VacancyPicker, useVacancyLayout } from "../components/VacancyList";
 import HRStatusManager from "../components/HRStatusManager";
 import ManualCandidate from "../components/ManualCandidate";
 import CandidateFiles from "../components/CandidateFiles";
@@ -104,6 +105,16 @@ import {
 import CandidateAI from "../components/CandidateAI";
 import ImportDialog, { type ImportResult } from "../components/CandidateImport";
 import { useHRLocalization } from "../lib/hrLocalization";
+
+// Retry a transient read once after a deployment. Mutations are never replayed.
+function retryRead(attempt: number, error: Error) {
+  return (
+    attempt === 0 &&
+    (error instanceof ApiError
+      ? error.status >= 500
+      : error instanceof TypeError || error.name === "TimeoutError")
+  );
+}
 
 type Vacancy = {
   rubric?: Rubric;
@@ -261,10 +272,13 @@ function Board({
         : 5000,
   });
   const [sort, setSort] = useState(workspace ? "latest" : "match");
+  const layout = useVacancyLayout(workspace, user?.id);
+  const [organize, setOrganize] = useState<"list" | "create" | null>(null);
   const vacancies = useQuery({
     refetchInterval: workspace ? 30000 : false,
     queryKey: ["hr-vacancies", user?.id],
-    queryFn: () => request<Vacancy[]>("/hr/vacancies"),
+    queryFn: ({ signal }) => request<Vacancy[]>("/hr/vacancies", { signal }),
+    retry: retryRead,
   });
   const vacancyText = useHRLocalization(
     { scope: "vacancies" },
@@ -449,6 +463,7 @@ function Board({
     ],
     enabled: !!ident,
     queryFn: ({ signal }) => request<Results>(resultURL, { signal }),
+    retry: retryRead,
     placeholderData: (prev, old) =>
       studio && old?.queryKey[1] === ident ? prev : undefined,
     staleTime: workspace ? 10000 : 0,
@@ -937,13 +952,17 @@ function Board({
             {workspace ? (
               <>
                 {!!current && (
-                  <Select
-                    className="rc-vacancies"
-                    menuWidth={390}
-                    aria-label={ru ? "Вакансия" : "Vacancy"}
+                  <VacancyPicker
+                    jobs={visible.map((job) => ({
+                      id: job.id,
+                      name: vacancyText.display(job.name),
+                      count: job.count,
+                    }))}
+                    layout={layout.data}
+                    create={() => setOrganize("create")}
                     value={ident || ""}
-                    onChange={(e) => {
-                      setSelected(e.target.value);
+                    choose={(id) => {
+                      setSelected(id);
                       setPage(1);
                       setQ("");
                       setSearch("");
@@ -951,14 +970,7 @@ function Board({
                       setPriority(false);
                       setHiddenView(false);
                     }}
-                  >
-                    {visible.map((v) => (
-                      <option key={v.id} value={v.id} data-count={v.count}>
-                        {vacancyText.display(v.name)}
-                        {v.archived ? " · " + t("Archived") : ""}
-                      </option>
-                    ))}
-                  </Select>
+                  />
                 )}
                 <div className="rc-vacancy-actions">
                   {current && (
@@ -973,6 +985,9 @@ function Board({
                   )}
                   {!!available.length && (
                     <VacancyList
+                      mode={organize}
+                      setMode={setOrganize}
+                      layout={layout}
                       jobs={available}
                       changed={(id, muted) => {
                         client.setQueryData<Vacancy[]>(

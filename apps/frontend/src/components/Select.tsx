@@ -32,6 +32,7 @@ export type Choice = {
   keywords?: string;
   count?: number;
   create?: boolean;
+  disclosure?: { expanded: boolean; toggle: () => void };
 };
 const text = (node: ReactNode): string =>
   Children.toArray(node)
@@ -114,11 +115,16 @@ export function useChoices(
     node.style.top = `${upwards ? Math.max(12, rect.top - node.getBoundingClientRect().height - 6) : rect.bottom + 6}px`;
   }, [minWidth, maxHeight, sideAnchor]);
   useLayoutEffect(() => {
-    if (!open || !sideAnchor || !menu.current) return;
+    if (
+      !open ||
+      !menu.current ||
+      (!sideAnchor && !items.some((i) => i.disclosure))
+    )
+      return;
     const resize = new ResizeObserver(position);
     resize.observe(menu.current);
     return () => resize.disconnect();
-  }, [open, position, sideAnchor]);
+  }, [open, position, sideAnchor, items.length]);
   useEffect(() => {
     const node = menu.current!;
     // Native auto light-dismiss can close a list opened by input focus during
@@ -183,6 +189,13 @@ export function useChoices(
     setOpen(true);
   }
   function select(value: string) {
+    const index = items.findIndex((item) => item.value === value);
+    const folder = items[index]?.disclosure;
+    if (folder) {
+      setActive(index);
+      folder.toggle();
+      return;
+    }
     choose(value);
     close();
     trigger.current?.focus();
@@ -202,6 +215,12 @@ export function useChoices(
     const available = items
       .map((item, index) => (item.disabled ? -1 : index))
       .filter((index) => index >= 0);
+    const folder = items[active]?.disclosure;
+    if (open && folder && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+      event.preventDefault();
+      if (folder.expanded !== (event.key === "ArrowRight")) folder.toggle();
+      return;
+    }
     if (["ArrowDown", "ArrowUp"].includes(event.key)) {
       event.preventDefault();
       if (!open) show();
@@ -305,6 +324,7 @@ export function ChoiceMenu({
             id={`${c.id}-${index}`}
             role="option"
             aria-selected={checked(item)}
+            aria-expanded={item.disclosure?.expanded}
             aria-disabled={item.disabled || undefined}
             className={item.create ? "choice-create" : undefined}
             data-active={index === c.active}

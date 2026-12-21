@@ -27,7 +27,7 @@ from reportlab.pdfgen.canvas import Canvas
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.api.v1 import recruitment, corporate, hr_reports
+from app.api.v1 import recruitment, corporate, hr_reports, employee_pilot
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import create_access_token
@@ -74,7 +74,7 @@ class ReleaseCase(unittest.IsolatedAsyncioTestCase):
                 PORTAL_EMBED_ENABLED=False,
             )
         )
-        self.enterContext(patch.object(corporate, "directory_entry", return_value={}))
+        self.enterContext(patch.object(corporate, "directory_entries", return_value={}))
         if not settings.CORPORATE_LIBRARY_KEY:
             # CI uses blank pages only. Never publish internal agreements in test fixtures.
             buf = io.BytesIO()
@@ -116,7 +116,7 @@ class ReleaseCase(unittest.IsolatedAsyncioTestCase):
                     raise
 
         app = FastAPI()
-        for router in (corporate.router, hr_reports.router):
+        for router in (corporate.router, hr_reports.router, employee_pilot.router):
             app.include_router(router, prefix="/api/v1")
         app.dependency_overrides[get_db] = request_session
         self.http = httpx.AsyncClient(
@@ -156,7 +156,7 @@ class CorporateTests(ReleaseCase):
     async def test_library_security_and_batch(self):
         library = await self.doc("hr/list")
         self.assertEqual({x["family"] for x in library["items"]}, set(corporate.pdf.DEFAULTS))
-        self.assertEqual([p["id"] for p in library["people"]], [str(self.owner)])
+        self.assertEqual({p["id"] for p in library["people"]}, {str(self.owner), str(self.other)})
         async with self.sessions.begin() as db:
             (await db.get(User, self.other)).page_access = ["hr_workspace", "hr_preview_recruitment"]
         for path in (
@@ -194,7 +194,7 @@ class CorporateTests(ReleaseCase):
             pilot = await db.get(User, self.other)
             pilot.email = "mariana"
             pilot.studio_pilot = True
-        self.assertEqual((await self.doc("hr/list", account=self.other))["people"][0]["id"], str(self.other))
+        self.assertIn(str(self.other), [p["id"] for p in (await self.doc("hr/list", account=self.other))["people"]])
         self.assertEqual((await self.doc("mine/list", account=self.other))["items"], [])
         tpl = await self.doc("hr/item/Offer")
         revision = {k: tpl[k] for k in ("title", "category", "fields")}
@@ -227,6 +227,69 @@ class CorporateTests(ReleaseCase):
         self.assertEqual((await self.doc("mine/badge"))["count"],0)
         self.smtp.assert_not_called()
         self.gmail.assert_not_called()
+
+    async def test_send_for_reading_and_return_to_hr(self):
+        async with self.sessions.begin() as db:
+            (await db.get(User, self.other)).page_access = ["employee_pilot", "employee_pilot_documents"]
+        (draft,) = await self.doc("hr/prepare", self.batch(["NDA"], self.other) | {"purpose": "read"})
+        uid = draft["id"]
+        await self.doc("hr/assign", {"ids": [uid]})
+        path = "mine/item/" + uid
+        await self.doc(path, code=404)
+        await self.doc("hr/item/" + uid, account=self.other, code=403)
+        self.assertEqual((await self.doc("mine/badge", account=self.other))["count"], 1)
+        self.assertEqual((await self.doc("mine/badge", account=self.other))["reading"], 1)
+        viewed = await self.doc(path + "/action", {"action":"view"}, account=self.other)
+        self.assertEqual(viewed["purpose"], "read")
+        await self.doc(path + "/action", {"action":"sign"}, account=self.other, code=409)
+        await self.doc(path + "/action", {"action":"read", "sha":draft["sha"]}, account=self.other)
+        self.assertEqual((await self.doc("mine/badge", account=self.other))["count"], 0)
+        self.assertEqual((await self.doc("hr/item/" + uid))["status"], "read")
+        self.assertEqual((await self.doc("hr/badge"))["count"], 1)
+        self.smtp.assert_not_called()
+        self.gmail.assert_not_called()
+
+    async def test_other_employee_signs_and_both_hr_reviewers_can_open(self):
+        (draft,) = await self.doc("hr/prepare", self.batch(["NDA"], self.other))
+        key = draft["id"]
+        await self.doc("hr/item/" + key, account=self.other, code=404)
+        await self.doc("hr/assign", {"ids": [key]})
+        mine = "mine/item/" + key
+        await self.doc(mine, code=404)
+        await self.doc(mine + "/action", {"action":"view"}, account=self.other)
+        await self.doc(mine + "/action", dict(action="sign", consent=True, sha=draft["sha"], png=drawing()),
+                       account=self.other)
+        path = "hr/item/" + key + "/file/signed"
+        raw = await self.doc(path)
+        self.assertEqual(raw, await self.doc(path, account=self.other))
+        self.assertEqual(raw, await self.doc(mine + "/file/signed", account=self.other))
+        self.assertEqual((await self.doc("mine/badge", account=self.other))["count"], 0)
+
+    async def test_assign_onboarding_steps_and_material_once(self):
+        out = io.BytesIO()
+        doc = Canvas(out)
+        doc.drawString(30, 500, "Welcome")
+        doc.save()
+        tpl = await self.doc("hr/upload", files={"document": ("Welcome.pdf", out.getvalue(), "application/pdf")})
+        self.assertTrue(tpl["material"])
+        await self.doc("hr/item/" + tpl["id"], account=self.other)
+        async with self.sessions.begin() as db:
+            (await db.get(User, self.other)).page_access = [
+                "employee_pilot", "employee_pilot_documents", "employee_pilot_onboarding"]
+        plan = dict(key=str(uuid4()), account=str(self.other), steps=["Meet HR", "Read welcome"], material=tpl["id"])
+        send = "employee-pilot/onboarding"
+        await self.call(send, plan, account=self.other, code=403)
+        self.assertEqual(await self.call(send, plan), {"count": 2})
+        await self.call(send, plan)
+        await self.call(send, plan | {"key":str(uuid4())}, code=409)
+        self.assertEqual((await self.doc("mine/badge", account=self.other))["count"], 1)
+        state = await self.call("employee-pilot", account=self.other)
+        self.assertEqual([t["title"] for t in state["tasks"][-2:]],plan["steps"])
+        updated = await self.call("employee-pilot/actions", dict(action="task_set", completed=True,
+                                 task_id=state["tasks"][-1]["id"],revision=state["revision"]), account=self.other)
+        self.assertTrue(updated["tasks"][-1]["completed"])
+        team = await self.call("employee-pilot/team")
+        self.assertTrue(next(p for p in team["people"] if p["id"] == str(self.other))["steps"][-1]["completed"])
 
     async def test_signature_and_evidence(self):
         (row,) = await self.doc("hr/prepare", self.batch(["NDA"]))
@@ -279,6 +342,30 @@ class CorporateTests(ReleaseCase):
             item.meta = {**item.meta, "signedAt": "2000-01-01"}
         await self.doc(hr + "/file/signed", code=409)
 
+    async def test_reorder_and_change_text_without_overwriting_the_source(self):
+        out = io.BytesIO()
+        doc = Canvas(out, pagesize=(595, 842))
+        doc.showPage()
+        doc.setPageSize((842, 595))
+        doc.drawString(50, 310, "Landscape")
+        doc.save()
+        tpl = await self.doc("hr/upload", files={"document":("Pages.pdf",out.getvalue(),"application/pdf")})
+        field = dict(key="text-one", page=1, width=180, height=12, x=30, y=120, literal="First draft")
+        data = dict(title="Pages", category="HR", fields=[field], order=[2,1])
+        path = "hr/item/"+tpl["id"]
+        await self.doc(path + "/revision", data | {"order":[1,1]}, 422)
+        revised = await self.doc(path + "/revision", data)
+        self.assertGreater(revised["sizes"][0][0], revised["sizes"][0][1])
+        field["literal"]="Team guide"
+        final = await self.doc("hr/item/"+revised["id"]+"/revision", data | {"order":[1,2]})
+        raw = await self.doc("hr/item/"+final["id"]+"/file/original")
+        text = PdfReader(io.BytesIO(raw)).pages[0].extract_text()
+        self.assertIn("Team guide", text)
+        self.assertNotIn("First draft", text)
+        self.assertEqual(await self.doc(path+"/file/source"), out.getvalue())
+        row, = await self.doc("hr/prepare", self.batch([final["id"]]) | {"purpose":"read"})
+        self.assertEqual(raw, await self.doc("hr/item/"+row["id"]+"/file/original"))
+
     async def test_revision_decline_and_retry(self):
         out = io.BytesIO()
         doc = Canvas(out)
@@ -314,6 +401,21 @@ class CorporateTests(ReleaseCase):
         )
         await self.doc("hr" + action, {"action": "email"}, 409)
         self.smtp.assert_not_called()
+
+    async def test_recipient_autofill_and_no_draft_email(self):
+        with patch.object(corporate, "directory_entries", return_value={
+            self.other: {"display_name": "QA Employee", "title": "Engineer",
+                         "start_date": "2031-02-01", "phone": "private-field"}
+        }) as lookup:
+            entry = next(p for p in (await self.doc("hr/list"))["people"] if p["id"] == str(self.other))
+            lookup.assert_called_once()
+            self.assertEqual((entry["name"], entry["role"], entry["start"]),
+                             ("QA Employee", "Engineer", "2031-02-01"))
+            self.assertNotIn("phone", entry)
+        (draft,) = await self.doc("hr/prepare", self.batch(["NDA"], self.other))
+        await self.doc("hr/item/" + draft["id"] + "/action", {"action": "email"}, 403)
+        self.smtp.assert_not_called()
+        self.gmail.assert_not_called()
 
     async def test_mail_failure_and_recipient_change(self):
         # A transport timeout could be a successful delivery. Never immediately resend.

@@ -62,6 +62,24 @@ class Accounting(TestCase):
         self.assertFalse(sick["manager_required"])
         self.assertTrue(self.apply("2027-04-02", "2027-04-02", "unpaid")["exceptions"])
 
+    def test_sick_excess_counts_only_days_in_this_request(self):
+        prior = [
+            dict(id="B", start_date="2027-07-01", end_date="2027-07-09", type="sick", status="approved")
+        ]
+        result = self.apply("2027-07-12", "2027-07-12", "sick", prior=prior)
+        self.assertEqual(result["policy_notes"], ["2027 г. Без оплаты по этой заявке — 1 дн."])
+        self.assertEqual(self.apply("2027-07-12", "2027-07-14", "sick")["policy_notes"], [])
+
+    def test_notice_and_additional_approval(self):
+        self.t.contract = "hourly"
+        self.assertTrue(self.apply("2027-04-05", "2027-04-06")["exceptions"])
+        self.assertFalse(self.apply("2027-04-06", "2027-04-07")["exceptions"])
+        self.assertTrue(self.apply("2027-04-14", "2027-04-16")["exceptions"])
+        self.assertFalse(self.apply("2027-04-15", "2027-04-21")["exceptions"])
+        self.assertTrue(self.apply("2027-04-30", "2027-05-07")["exceptions"])
+        self.assertFalse(self.apply("2027-05-03", "2027-05-14")["exceptions"])
+        self.assertIn("отдельное согласование", self.apply("2027-05-03", "2027-05-17")["exceptions"][0])
+
     def test_year_boundary(self):
         self.t.contract = "hourly"
         with self.assertRaises(HTTPException):
@@ -85,6 +103,39 @@ class LeaveFlow(IsolatedAsyncioTestCase):
     asyncSetUp = fixtures.EmployeePilotPostgresTests.asyncSetUp
     asyncTearDown = fixtures.EmployeePilotPostgresTests.asyncTearDown
 
+    async def test_employee_limits_from_hr_and_scope(self):
+        async with self.sessions.begin() as db:
+            hr = await db.get(User, self.owner)
+            worker = await db.get(User, self.other)
+            hr.page_access = ["hr_workspace", "hr_preview_leave"]
+            worker.page_access = ["employee_pilot", "employee_pilot_leave"]
+            settings = leave.Update(
+                year=2027, version=0, reason="Personal days", person=self.other,
+                data={"contract": "hourly", "hired": "2026-01-01", "vacation": "18", "sick": "4"},
+            )
+            with self.assertRaises(HTTPException) as denied:
+                await api.save_policy(settings, worker, db)
+            self.assertEqual(denied.exception.status_code, 403)
+            await api.save_policy(settings, hr, db)
+            self.assertIsNone((await api.leave_account(Response(), 2027, worker, db))["balance"])
+            with self.assertRaises(HTTPException) as conflict:
+                await api.save_policy(settings, hr, db)
+            self.assertEqual(conflict.exception.status_code, 409)
+            await api.save_policy(
+                leave.Update(year=2027, version=0, reason="Publish", data={"published": True}),
+                hr, db,
+            )
+            with patch.object(leave, "today", return_value=date(2027, 7, 1)):
+                profile = await api.leave_account(Response(), 2027, worker, db)
+            self.assertEqual(profile["balance"]["annual"]["available"], 18)
+            self.assertEqual(profile["balance"]["sick"]["total"], 4)
+            self.assertFalse(profile["balance"]["paid"])
+            self.assertEqual((await api.leave_team(Response(), 2027, hr, db))["history"][0]["author"], str(hr.id))
+            worker.is_active = False
+            with self.assertRaises(HTTPException) as inactive:
+                await api.save_policy(settings.model_copy(update={"version": 1}), hr, db)
+            self.assertEqual(inactive.exception.status_code, 404)
+
     async def test_approval_and_reversal(self):
         self.enterContext(patch.object(fixtures.access.settings, "ACCESS_MANAGER_USER_ID", self.owner))
         async with self.sessions.begin() as db:
@@ -107,18 +158,6 @@ class LeaveFlow(IsolatedAsyncioTestCase):
                 await api.save_policy(update, worker, db)
             with self.assertRaises(HTTPException):
                 await api.leave_team(Response(), 2027, worker, db)
-            with self.assertRaises(HTTPException):
-                await api.save_policy(
-                    leave.Update(
-                        year=2027,
-                        version=0,
-                        reason="Denied",
-                        person=self.other,
-                        data={"contract": "fixed", "hired": "2026-01-01"},
-                    ),
-                    hr,
-                    db,
-                )
             await api.save_policy(update, hr, db)
             with self.assertRaises(HTTPException) as conflict:
                 await api.save_policy(update, hr, db)

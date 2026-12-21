@@ -121,3 +121,12 @@ class ReportCards(Base):
     __tablename__ = "hr_report_cards"
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     stages: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+
+
+class VacancyLayout(Base):
+    """One ordered map for the team, without changing job records on a move."""
+    __tablename__ = 'hr_vacancy_layout'
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    revision: Mapped[int]
+    folders: Mapped[list[dict]] = mapped_column(JSON)
+    root: Mapped[list[str]] = mapped_column(JSON)

@@ -61,16 +61,24 @@ def resolve_employee(rows, user_id, login, bindings, *, allow_email):
 
 
 def directory_entry(user_id, login):
+    return directory_entries([(user_id, login)]).get(user_id)
+
+
+def directory_entries(accounts):
+    """Use one consistent register snapshot for a group of authorized accounts."""
     if not settings.HR_PREVIEW_SYNC_ENABLED:
-        return None
+        return {}
     try:
         bindings = json.loads(settings.EMPLOYEE_DIRECTORY_HANDLES or '{}')
     except ValueError:
-        return None
+        return {}
     path = settings.HR_PREVIEW_SNAPSHOT_PATH or Path(settings.STORAGE_PATH) / 'hr-preview' / 'snapshot.json'
     data = get_section(path, 'employees')
-    return resolve_employee(data['rows'], user_id, login, bindings,
-                            allow_email=not settings.ALLOW_SELF_REGISTRATION)
+    return {
+        uid: resolve_employee(data['rows'], uid, login, bindings,
+                              allow_email=not settings.ALLOW_SELF_REGISTRATION)
+        for uid, login in accounts
+    }
 
 
 def with_directory(state, entry):

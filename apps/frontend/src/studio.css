@@ -5939,3 +5939,26 @@ body[data-portal-design="studio"] {
     }
   }
 }
+
+body[data-portal-design="studio"] {
+  [data-row-host] {position:relative}
+  .studio-row-tint {
+    position:absolute;pointer-events:none;display:block;top:0;left:0;
+    background:rgba(103,87,66,.066);border-radius:12px;z-index:1;
+    transition:transform 175ms cubic-bezier(.22,.78,.26,1),height 160ms ease-out,opacity 120ms ease-out;
+  }
+  .main-page tr[data-row-tinted]:not([data-has-reply]):hover,
+  .main-page tr[data-row-tinted]:not([data-has-reply]):hover > td,
+  :is(.ep-document-row,.estimate-row,.hrp-agenda-row,.lp-line,.iv-session,.co-row)[data-row-tinted]:hover {
+    background-color:transparent !important;
+  }
+  .main-page tr[data-row-tinted]:has(.rc-unread, .rc-reply-count, .hr-number input:checked) {
+    background-color:#eef7f2 !important;
+  }
+  :is(.ep-document-row,.estimate-row,.hrp-agenda-row,.lp-line,.iv-session,.co-row,.ep-onboarding-step) {
+    border-radius:12px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .studio-row-tint {display:none}
+  }
+}

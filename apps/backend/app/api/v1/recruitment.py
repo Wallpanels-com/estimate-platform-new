@@ -214,14 +214,14 @@ async def messages(ident:UUID,response:Response,user=Depends(get_current_user),d
     # readable without exposing that credential to other users of the shared mailbox.
     from app.services.page_access import can_use_recruitment_pilot
     mail = outgoing + replies
-    if not can_use_recruitment_pilot(user) and any('/interview#' in (m.get('body') or '') + (m.get('subject') or '') for m in mail):
+    if not can_use_recruitment_pilot(user) and any(re.search(r'/(?:i|interview)#', (m.get('body') or '') + (m.get('subject') or '')) for m in mail):
         from app.models.interview import Interview
         interview = await db.get(Interview, ident)
         if interview and interview.invited_at:
             for message in mail:
                 for field in ('subject', 'body'):
-                    if '/interview#' in (message.get(field) or ''):
-                        message[field] = re.sub(r'/interview#[^\s]+', '/interview#[…]', message[field])
+                    if re.search(r'/(?:i|interview)#', message.get(field) or ''):
+                        message[field] = re.sub(r'/(?:i|interview)#[^\s]+', '/interview#[…]', message[field])
                         message.pop('formatting',None)
     return {'inbox':status['inbox'],'replies':replies,'sender':SENDER,'connected':status['google_connected'] or bool(await password(db)),
             'google_connected':status['google_connected'], 'oauth_ready':status['oauth_ready'], 'host':settings.HR_SMTP_HOST,
@@ -293,14 +293,14 @@ async def send(ident:UUID, data:Send, user=Depends(get_current_user),db=Depends(
     if c.email.strip().casefold()!=data.recipient.casefold() or c.version!=data.version:
         raise HTTPException(409,'Карточка изменилась. Проверьте получателя.')
     # Never send another candidate's invite or a private reviewer link.
-    links = re.findall(r'/interview#([^\s]+)',data.body + ' ' + data.subject)
+    links = re.findall(r'/(?:i|interview)#([^\s]+)',data.body + ' ' + data.subject)
     if links:
         from app.models.interview import Interview
         from app.api.v1.interviews import token, check_interview_access
         record = await db.get(Interview, ident)
         check_interview_access(record, user)
         if not record or len(links) != 1 or links[0] not in (
-            token(record, 'invite'), token(record, 'invite', legacy=True)
+            token(record, 'invite'), token(record, 'invite', compact=False), token(record, 'invite', legacy=True)
         ):
             raise HTTPException(409,'Проверьте ссылку на интервью в карточке кандидата.')
     mailbox = await db.get(Mailbox, SENDER)

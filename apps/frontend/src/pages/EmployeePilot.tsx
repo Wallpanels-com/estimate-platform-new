@@ -637,6 +637,12 @@ function RequestsTable({
               </td>
               <td>
                 <Status item={item} />
+                {item.status === "rejected" && item.review_comment && (
+                  <span className="lp-refusal">Причина отказа — {item.review_comment}</span>
+                )}
+                {item.status === "approved" && item.changes?.[0]?.status === "rejected" && (
+                  <span className="lp-refusal">Изменение отклонено — {item.changes[0].review_comment}</span>
+                )}
               </td>
               <td>
                 <button
@@ -954,6 +960,8 @@ function Onboarding({
                 <TaskRow task={task} act={act} busy={busy} />
                 {task.completed ? (
                   <span className="ep-step-done">Выполнено</span>
+                ) : task.material && employeeAllowed(user, "documents") ? (
+                  <Link className="ep-inline-link" to="/employee-pilot/documents?view=read">К материалам</Link>
                 ) : task.id === "profile" &&
                   employeeAllowed(user, "profile") ? (
                   <Link className="ep-inline-link" to="/employee-pilot/profile">
@@ -1178,7 +1186,8 @@ function RequestForm({
       item.start_date <= end &&
       item.end_date >= start,
   );
-  const invalid = !days || days > 366 || overlap || profile.isLoading || calc?.days===0 || (!!policy&&!policy.enabled.includes(type));
+  const early = type === "annual" && d?.balance && calc?.first && calc.first < d.balance.eligible;
+  const invalid = !days || days > 366 || overlap || !!early || profile.isLoading || calc?.days===0 || (!!policy&&!policy.enabled.includes(type));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (invalid || busy) return;
@@ -1248,8 +1257,22 @@ function RequestForm({
             )
           : "Проверьте период"}
       </div>
+      {profile.isError && <p className="lp-notice" role="alert">Не удалось получить рабочий календарь. Дни проверим при отправке.</p>}
+      {early && d?.balance && <p className="ep-form-error" role="alert">Отпуск доступен с {previewDate(d.balance.eligible)}.</p>}
+      {policy && planned && !!calc?.days && (
+        <p className="lp-notice">
+          {calc.days <= 2
+            ? "Срок подачи — за " + policy.short_notice + " раб. дн."
+            : "Срок подачи — за " + (calc.days <= 5 ? policy.medium_notice : policy.long_notice) + " кал. дн."}
+          {" "}Нужно письменное подтверждение руководителя.
+          {calc.days > policy.consecutive && " Длительный отпуск согласуйте отдельно."}
+        </p>
+      )}
       {policy&&planned&&<Field label="План передачи дел"><textarea required rows={2} maxLength={2000} placeholder="Кто примет задачи и что нужно закончить" value={handover} onChange={e=>plan(e.target.value)}/></Field>}
-      {policy&&type==="sick"&&<p>Предупредите руководителя до начала работы или при первой возможности.</p>}
+      {type === "sick" && <p className="lp-notice">
+        Предупредите руководителя до начала работы или при первой возможности.
+        {policy && calc?.days && calc.days > policy.certificate ? " Могут запросить подтверждение болезни." : ""}
+      </p>}
       {policy&&type==="other"&&<p>Укажите договорённость о переносе часов или выходном. Для списания отпуска выберите «Отпуск».</p>}
       <Field label="Комментарий">
         <textarea

@@ -12,3 +12,5 @@ from app.models.staff_ops import RosterEdit
 
 from app.models.interview import Interview
 from app.models.recruitment import Mailbox, MailTemplate, Outgoing
+
+from app.models.hr_resume_reviews import ResumeReview

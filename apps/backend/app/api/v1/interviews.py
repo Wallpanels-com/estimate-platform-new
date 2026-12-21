@@ -47,7 +47,7 @@ class Change(BaseModel):
     revision: int = Field(ge=0)
 
 
-def token(row: Interview, role: str, *, legacy=False) -> str | None:
+def token(row: Interview, role: str, *, legacy=False, compact=None) -> str | None:
     """The nonce stays server-side. Re-issue invalidates only the selected role."""
     expiry = getattr(row, role + "_until")
     nonce = getattr(row, role + "_nonce")
@@ -60,6 +60,8 @@ def token(row: Interview, role: str, *, legacy=False) -> str | None:
     ).digest()
     if legacy:
         return f"{prefix}.{signature.hex()}"
+    if role == "invite" and (compact if compact is not None else getattr(row, "invite_fingerprint", None)):
+        return "i" + base64.urlsafe_b64encode(signature[:16]).decode("ascii").rstrip("=")
     # 16 bytes for indexed lookup plus a 128-bit role/expiry-bound tag.
     raw = row.candidate_id.bytes + signature[:16]
     return role[0] + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -71,10 +73,18 @@ async def authorized(db: AsyncSession, request: Request, *, required=None, lock=
     supplied = request.headers.get("X-Interview", "")
     error = HTTPException(404, "This link is invalid or has expired.", headers=PRIVATE)
     legacy = "." in supplied
+    compact = len(supplied) == 23 and supplied.startswith("i") and supplied.isascii()
     try:
         if legacy:
             role, raw_id, _ = supplied.split(".")
             ident = UUID(hex=raw_id)
+        elif compact:
+            role = "invite"
+            ident = await db.scalar(select(Interview.candidate_id).where(
+                Interview.invite_fingerprint == sha256(supplied.encode()).hexdigest()
+            ))
+            if ident is None:
+                raise error
         elif len(supplied) == 44 and supplied[0] in "iv":
             role = "invite" if supplied[0] == "i" else "viewer"
             raw = base64.b64decode(supplied[1:] + "=", altchars=b"-_", validate=True)
@@ -86,7 +96,7 @@ async def authorized(db: AsyncSession, request: Request, *, required=None, lock=
     if role not in ("invite", "viewer") or (required and role != required):
         raise error
     row = await db.get(Interview, ident, with_for_update=lock, populate_existing=True)
-    expected = token(row, role, legacy=legacy) if row else None
+    expected = token(row, role, legacy=legacy, compact=compact) if row else None
     if (
         not expected
         or not supplied.isascii()
@@ -207,6 +217,7 @@ async def change(
             row.opened_at = row.sent_at = row.started_at = None
         row.invite_nonce = uuid4()
         row.invite_until = now + timedelta(days=7)
+        row.invite_fingerprint = sha256(token(row, "invite", compact=True).encode()).hexdigest()
     elif body.action == "share":
         if len(row.answers) != len(row.questions):
             raise HTTPException(409, "The interview must be complete before sharing.")
@@ -215,7 +226,7 @@ async def change(
     elif body.action == "revoke_viewer":
         row.viewer_nonce = row.viewer_until = None
     else:
-        row.invite_nonce = row.invite_until = None
+        row.invite_nonce = row.invite_until = row.invite_fingerprint = None
     row.revision += 1
     await db.flush()
     return summary(row)
@@ -529,6 +540,7 @@ async def practice(response: Response, db: AsyncSession = Depends(get_db),
                             instructions="", preview=True,
                             prompts=[dict(name="Личный вклад", text=question, seconds=20, practice=True)]),
         )
+        current.invite_fingerprint = sha256(token(current, "invite", compact=True).encode()).hexdigest()
         db.add(current)
         await db.flush()
     return {"invite": token(current, "invite"), "until": current.invite_until}

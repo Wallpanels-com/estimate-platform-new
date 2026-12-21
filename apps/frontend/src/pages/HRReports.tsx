@@ -1,3 +1,4 @@
+import ResumeReviews from "../components/ResumeReviews";
 import CountUp from "../components/CountUp";
 import { useState, useRef, useLayoutEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,6 +51,7 @@ type Report = {
     archived: boolean;
   }[];
   channels: string[];
+  reviews: { source: string; quantity: number }[];
 };
 const icons = [UserPlus, Send, MessagesSquare, CheckCheck, Clock3, Video];
 const colors = [
@@ -95,9 +97,16 @@ export default function HRReports() {
     queryFn: ({ signal }) => request<string[]>("/hr/reports/cards", { signal }),
   });
   const [editing, edit] = useState(false);
-  const saved = cards.data || [];
+  const statuses = useHRStatuses();
+  const stagesList = statuses.data || defaultStatuses;
+  const declined =
+    stagesList.find((row) =>
+      /^(отказано|отказ|отказали)$/i.test(row.name_ru.trim()),
+    )?.key || stagesList.find((row) => row.key === "rejected")?.key;
+  const saved = (cards.data || []).filter((k) => k !== declined);
   const metrics: Metric[] = [
     ...base,
+    ...(declined ? [`status:${declined}` as const] : []),
     ...saved.map((k) => `status:${k}` as const),
   ];
   const color = (m: Metric) =>
@@ -131,7 +140,10 @@ export default function HRReports() {
       client.setQueryData(cardKey, keys);
       const added = keys.find((k) => !saved.includes(k));
       const keep = chosen.filter(
-        (m) => !m.startsWith("status:") || keys.includes(m.slice(7)),
+        (m) =>
+          !m.startsWith("status:") ||
+          m.slice(7) === declined ||
+          keys.includes(m.slice(7)),
       );
       if (added) keep.push(`status:${added}`);
       set(keep.length ? keep : ["new"]);
@@ -151,21 +163,22 @@ export default function HRReports() {
     queryFn: ({ signal }) =>
       request<Report>("/hr/reports?" + params, { signal }),
     enabled: valid,
-    retry: false,
+    retry: 1,
     staleTime: 15000,
     refetchInterval: 60000,
   });
-  const statuses = useHRStatuses(),
-    d = report.data;
+  const d = report.data;
   const lastData = useRef<Report>();
   useLayoutEffect(() => {
     if (d) lastData.current = d;
   }, [d]);
   const available = d || lastData.current;
   const stageName = (id: string) =>
-    id === "sheet"
-      ? s("Из таблицы", "Imported")
-      : statusLabel(statuses.data || defaultStatuses, id, language);
+    id === declined
+      ? s("Отказано", "Rejected")
+      : id === "sheet"
+        ? s("Из таблицы", "Imported")
+        : statusLabel(statuses.data || defaultStatuses, id, language);
   const plot = useRef<HTMLDivElement>(null);
   const [width, resize] = useState(800);
   useLayoutEffect(() => {
@@ -201,7 +214,7 @@ export default function HRReports() {
       "sheet",
     ]),
   ];
-  const remaining = options.filter((k) => !saved.includes(k));
+  const remaining = options.filter((k) => k !== declined && !saved.includes(k));
   const peak = (rows: Row[], series = chosen) =>
     Math.max(1, ...rows.map((r) => Math.max(...series.map((m) => r[m] ?? 0))));
   const title = s("Динамика по дням", "Daily activity");
@@ -442,7 +455,10 @@ export default function HRReports() {
               {metrics.map((m, i) => {
                 const Icon = icons[i],
                   on = chosen.includes(m),
-                  removable = editing && m.startsWith("status:");
+                  removable =
+                    editing &&
+                    m.startsWith("status:") &&
+                    m.slice(7) !== declined;
                 return (
                   <button
                     aria-pressed={removable ? undefined : on}
@@ -474,7 +490,9 @@ export default function HRReports() {
                     ) : (
                       <CandidateStatusMark status={m.slice(7)} />
                     )}
-                    <b><CountUp value={d.totals[m] ?? 0} /></b>
+                    <b>
+                      <CountUp value={d.totals[m] ?? 0} />
+                    </b>
                     <span>{label(m)}</span>
                   </button>
                 );
@@ -525,8 +543,8 @@ export default function HRReports() {
               {s("Как считаются показатели", "How metrics work")}
             </summary>
             {s(
-              "Новые — по дате добавления анкеты. Статусы — в день назначения по Киеву. Обработано — отправлено письмо или назначен рабочий статус. Без обработки — новые анкеты без этих действий до конца выбранного дня или периода. Каждую анкету учитываем один раз за день и один раз за период по каждому показателю, включая скрытые. Фильтр учитывает статус на момент события.",
-              "New applications count on arrival. Statuses count on the day assigned in Kyiv. Processed means emailed or assigned a working status. Unprocessed counts new applications without either action by the end of the day or period. Each metric counts an application once per day and once per period, including hidden applications. Filters use the status at the time of each event.",
+              "Новые — по дате добавления анкеты. Статусы — в день назначения по Киеву. Обработано — отправлено письмо или назначен рабочий статус. Без обработки — новые анкеты без этих действий до конца выбранного дня или периода. Каждую анкету учитываем один раз за день и один раз за период по каждому показателю, включая скрытые. Фильтр учитывает статус на момент события. Показатели пересекаются. Если кандидату написали и отказали, в «Обработано» он попадёт один раз. Видеоинтервью учитывается в день завершения.",
+              "New applications count on arrival. Statuses count on the day assigned in Kyiv. Processed means emailed or assigned a working status. Unprocessed counts new applications without either action by the end of the day or period. Each metric counts an application once per day and once per period, including hidden applications. Filters use the status at the time of each event. Metrics overlap. An applicant emailed and rejected counts only once as processed. Video interviews count on completion.",
             )}
           </details>
           <section className="hrr-panel">
@@ -689,20 +707,21 @@ export default function HRReports() {
               </div>
             </ChartCopy>
           </section>
+          <ResumeReviews
+            key={[start, end, ...jobs].join("/")}
+            start={start}
+            end={end}
+            selected={jobs}
+            boards={d.reviews || []}
+            jobs={d.jobs}
+          />
           <div className="hrr-grid">
             {groups(s("Вакансии", "Vacancies"), d.vacancies, jobName)}
             {groups(s("Источники", "Sources"), d.sources, sourceName)}
             {groups(
               s("Назначенные статусы", "Assigned statuses"),
               d.stages,
-              (key) =>
-                key === "sheet"
-                  ? s("Из таблицы", "Imported")
-                  : statusLabel(
-                      statuses.data || defaultStatuses,
-                      key,
-                      language,
-                    ),
+              stageName,
             )}
           </div>
         </>

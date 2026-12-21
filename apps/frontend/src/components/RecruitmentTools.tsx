@@ -892,7 +892,7 @@ export function MailTab({
                       linkOpen ||
                       !letter.body.trim() ||
                       (personal && unchanged) ||
-                      !!letter.body.match(/\/interview#/i)
+                      !!letter.body.match(/\/(?:i|interview)#/i)
                     }
                     onClick={() =>
                       void run(async () => {

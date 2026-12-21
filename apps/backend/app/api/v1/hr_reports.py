@@ -7,7 +7,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy import JSON, String, select, union_all, literal, exists, func, case, DateTime
 from app.api.deps import get_current_user
@@ -17,10 +17,113 @@ from app.services.hr_statuses import DEFAULT_STATUSES, status_rows
 from app.models.hr import PRACTICE_VACANCY, ReportCards, Vacancy, Candidate, HiddenVacancy, vacancy_order
 from app.models.recruitment import Incoming, Outgoing
 from app.models.interview import Interview
+from app.models.hr_resume_reviews import ResumeReview
 
 router = APIRouter(prefix="/hr")
 KYIV = ZoneInfo("Europe/Kyiv")
 METRICS = ("new", "sent", "replied", "processed", "waiting", "interviews")
+
+
+class ReviewEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    day: date
+    vacancy_id: UUID
+    source: str = Field(min_length=1, max_length=60)
+    quantity: int = Field(strict=True, ge=0, le=100000)
+    version: int = Field(default=0, strict=True, ge=0)
+
+
+def board_name(raw):
+    source = " ".join(raw.split())
+    key = source.casefold()
+    aliases = {
+        "workua": "Work.ua", "robotaua": "Robota.ua", "djinni": "Djinni",
+        "telegram": "Telegram", "facebook": "Facebook",
+    }
+    label = aliases.get(key.replace(".", "").replace(" ", ""), source)
+    if not any(c.isalnum() for c in source) or len(label.casefold()) > 160:
+        raise HTTPException(422, "Укажите название площадки.")
+    return label.casefold(), label
+
+
+@router.post("/reports/reviews")
+async def save_review(body: ReviewEntry, db=Depends(get_db), user=Depends(get_current_user)):
+    if body.day > datetime.now(KYIV).date() or not (body.version or body.quantity):
+        raise HTTPException(422, "Проверьте дату и количество резюме.")
+    job = await db.get(Vacancy, body.vacancy_id)
+    if not job or job.id == PRACTICE_VACANCY:
+        raise HTTPException(404, "Вакансия не найдена.")
+    key, source = board_name(body.source)
+    identity = dict(day=body.day, vacancy_id=job.id, author_id=user.id, source_key=key)
+    actor = user.name or "HR"
+    if not body.version:
+        created = await db.scalar(
+            insert(ResumeReview).values(**identity, source=source, quantity=body.quantity,
+                                        author_name=actor, version=1)
+            .on_conflict_do_nothing().returning(ResumeReview.version)
+        )
+        if created:
+            return {"version": created}
+    row = await db.get(ResumeReview, identity, with_for_update=True, populate_existing=True)
+    if row and row.quantity == body.quantity:
+        return {"version": row.version}  # retry after a lost response
+    if not row or row.version != body.version:
+        raise HTTPException(409, "Итог уже записан. Откройте актуальную строку и исправьте число.")
+    row.quantity = body.quantity
+    row.version += 1
+    await db.flush()
+    return {"version": row.version}
+
+
+def review_scope(start, end, vacancy):
+    conditions = [ResumeReview.day.between(start, end)]
+    if vacancy:
+        conditions.append(ResumeReview.vacancy_id.in_(vacancy))
+    return conditions
+
+
+def check_range(start, end):
+    if start > end or end > datetime.now(KYIV).date() or (end - start).days > 365:
+        raise HTTPException(422, "Выберите до 366 дней включительно, без будущих дат.")
+
+
+@router.get("/reports/reviews")
+async def review_log(
+    start: date, end: date, response: Response,
+    vacancy: list[UUID] | None = Query(None, max_length=100),
+    page: int = Query(1, ge=1, le=100000),
+    db=Depends(get_db), user=Depends(get_current_user),
+):
+    check_range(start, end)
+    response.headers["Cache-Control"] = "private, no-store"
+    rows = (await db.scalars(
+        select(ResumeReview).where(*review_scope(start, end, vacancy))
+        .order_by(ResumeReview.day.desc(), ResumeReview.vacancy_id, ResumeReview.source_key, ResumeReview.author_id)
+        .offset((page - 1) * 20).limit(21)
+    )).all()
+    return dict(more=len(rows) > 20, items=[
+        dict(day=r.day, vacancy_id=r.vacancy_id, source=r.source, quantity=r.quantity,
+             author=r.author_name, mine=r.author_id == user.id, version=r.version)
+        for r in rows[:20]
+    ])
+
+
+@router.get("/reports/boards")
+async def review_boards(
+    vacancy: UUID, day: date, response: Response,
+    db=Depends(get_db), user=Depends(get_current_user),
+):
+    # Previously entered board names belong to the vacancy, not the reporting period.
+    response.headers["Cache-Control"] = "private, no-store"
+    mine = (ResumeReview.day == day) & (ResumeReview.author_id == user.id)
+    rows = await db.execute(
+        select(func.min(ResumeReview.source), func.max(ResumeReview.quantity).filter(mine),
+               func.max(ResumeReview.version).filter(mine))
+        .where(ResumeReview.vacancy_id == vacancy)
+        .group_by(ResumeReview.source_key)
+        .order_by(ResumeReview.source_key)
+    )
+    return [dict(source=name, quantity=quantity, version=version) for name, quantity, version in rows]
 
 
 class CardSelection(BaseModel):
@@ -136,8 +239,7 @@ async def reports(
     db=Depends(get_db),
     user=Depends(get_current_user),
 ):
-    if start > end or end > datetime.now(KYIV).date() or (end - start).days > 365:
-        raise HTTPException(422, "Выберите до 366 дней включительно, без будущих дат.")
+    check_range(start, end)
     response.headers["Cache-Control"] = "private, no-store"
     lo, hi = (
         datetime.combine(d, time.min, KYIV) for d in (start, end + timedelta(days=1))
@@ -224,4 +326,14 @@ async def reports(
             select(Candidate.channel).where(Candidate.vacancy_id != PRACTICE_VACANCY).distinct().order_by(Candidate.channel)
         )
     )
+    # Manual reviews have no applicant stage or candidate intake channel.
+    result["reviews"] = [
+        dict(source=source, quantity=quantity)
+        for source, quantity in await db.execute(
+            select(func.min(ResumeReview.source), func.sum(ResumeReview.quantity))
+            .where(*review_scope(start, end, vacancy))
+            .group_by(ResumeReview.source_key)
+            .order_by(func.sum(ResumeReview.quantity).desc(), ResumeReview.source_key)
+        )
+    ]
     return result

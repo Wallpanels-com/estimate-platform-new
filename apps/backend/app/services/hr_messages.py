@@ -29,7 +29,7 @@ Instagram: https://www.instagram.com/wallpanels_com"""
 
 
 def check_shared(body):
-    if '/interview#' in body.lower() or '/interview%23' in body.lower():
+    if any(path in body.lower() for path in ('/interview#', '/interview%23', '/i#', '/i%23')):
         raise HTTPException(422, 'Персональную ссылку нельзя сохранять в шаблоне.')
     if chr(0) in body:
         raise HTTPException(422, 'Проверьте текст сообщения.')

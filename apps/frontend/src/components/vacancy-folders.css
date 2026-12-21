@@ -1,0 +1,243 @@
+.rc-vacancies .vf-folder,
+.vf-dialog .vf-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rc-vacancies .vf-folder svg,
+.vf-dialog .vf-list svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.rc-vacancies .vf-folder small,
+.vf-dialog .vf-name small {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.rc-vacancies .vf-child {
+  display: block;
+  padding-left: 24px;
+}
+.rc-vacancies .vf-child small {
+  display: block;
+  color: var(--muted);
+}
+.rc-vacancies .choice-menu .choice-create > span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #924018;
+}
+.rc-vacancies .choice-menu [role="option"]:has(.vf-folder) > span {
+  grid-column: 1/-1;
+}
+dialog.modal.vf-dialog {
+  width: min(680px, calc(100vw - 24px));
+  overflow: hidden;
+}
+.vf-dialog .modal-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-y: auto;
+}
+.vf-dialog .vf-controls,
+.vf-edit,
+.vf-confirm,
+.vf-move {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vf-dialog :is(.vf-controls, .vf-edit) input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.vf-dialog .vf-controls .button,
+.vf-edit .button {
+  flex: none;
+}
+.vf-dialog .vf-list {
+  min-height: 140px;
+  max-height: 54dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 6px;
+}
+.vf-list section + section {
+  margin-top: 12px;
+}
+.vf-dialog :is(.vf-heading, .vf-job) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 6px;
+  min-height: 48px;
+  border-radius: 12px;
+}
+.vf-dialog .vf-heading {
+  background: var(--soft, #f7f5f3);
+}
+.vf-dialog .vf-job {
+  transition: background-color 120ms ease;
+}
+.vf-dialog .vf-job:hover {
+  background: #f9f8f7;
+}
+.vf-dialog .vf-job[data-muted="true"] > span {
+  color: var(--muted);
+}
+.vf-dialog .vf-job > span,
+.vf-dialog .vf-name {
+  flex: 1;
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  padding: 0 6px;
+}
+.vf-dialog .vf-drag {
+  cursor: grab;
+  color: #938e89;
+}
+.vf-dialog .vf-list button:not(.choice-trigger) {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px;
+  border-radius: 9px;
+  min-width: 32px;
+  min-height: 34px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ink);
+}
+.vf-dialog .vf-list button:not(.choice-trigger, .vf-name) {
+  justify-content: center;
+}
+.vf-dialog .vf-list button:not(.choice-trigger):disabled {
+  opacity: 0.3;
+}
+.vf-dialog .vf-list button:not(.choice-trigger):enabled:hover {
+  background: #0001;
+}
+.vf-dialog .vf-list .vf-job > button:last-child {
+  min-width: 94px;
+}
+.vf-dialog .vf-list [data-drop="true"] {
+  background: #fceada;
+  box-shadow: inset 0 2px #ba662d;
+}
+.vf-confirm,
+.vf-move {
+  padding: 6px 0 12px 24px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.vf-move .choice {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.vf-confirm span {
+  flex: 1 1 160px;
+}
+.vf-dialog .vf-confirm button:first-of-type {
+  color: #ad3f2e;
+}
+@media (max-width: 600px) {
+  body dialog.modal.vf-dialog .modal-body {
+    padding: 12px;
+    gap: 10px;
+  }
+  .vf-dialog .vf-list .vf-job > button:last-child {
+    min-width: 32px;
+  }
+  .vf-dialog .vf-job > button:last-child span,
+  .vf-dialog .vf-list svg.vf-drag {
+    display: none;
+  }
+  .vf-dialog :is(.vf-heading, .vf-job) {
+    gap: 0;
+    padding: 4px 1px;
+  }
+  .vf-dialog .vf-list button:not(.choice-trigger) {
+    min-height: 40px;
+  }
+  .vf-dialog .vf-list .vf-name {
+    gap: 4px;
+  }
+  .vf-dialog .vf-list .vf-name svg:nth-child(2) {
+    display: none;
+  }
+  .vf-dialog .vf-controls,
+  .vf-dialog .vf-edit {
+    gap: 4px;
+  }
+  .vf-dialog :is(.vf-controls, .vf-edit) button.button {
+    padding-inline: 8px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .vf-dialog .vf-list {
+    max-height: 51dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-dialog .vf-job {
+    transition: none;
+  }
+}
+.vf-dialog .vf-transfer {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.vf-dialog .vf-list .vf-name:disabled {
+  opacity: 1;
+  cursor: default;
+}
+@media (max-width: 450px) {
+  .vf-dialog .vf-edit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .vf-dialog .vf-edit input {
+    grid-column: 1/-1;
+  }
+  .vf-dialog .vf-list .vf-heading {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .vf-dialog .vf-list .vf-heading:has(button:nth-of-type(2)) .vf-name {
+    flex-basis: 100%;
+  }
+  .vf-dialog .vf-list button:not(.choice-trigger, .vf-name) {
+    min-width: 40px;
+  }
+  .vf-dialog .vf-list .vf-job {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .vf-dialog .vf-list .vf-job > span {
+    flex-basis: 100%;
+    line-height: 1.35;
+    padding-top: 6px;
+  }
+  .vf-dialog .vf-list .vf-job > button:last-child span {
+    display: inline;
+  }
+  .vf-dialog .vf-list .vf-job > button:last-child {
+    margin-right: auto;
+    order: -1;
+  }
+  .vf-dialog .vf-list .vf-job > span {
+    order: -2;
+  }
+}

@@ -439,3 +439,117 @@ body[data-portal-design="studio"] .hrr {
     transform: rotate(9deg);
   }
 }
+
+body[data-portal-design="studio"] .hrr {
+  .hrr-reviews {
+    margin: 14px 0;
+    padding-block: 14px;
+  }
+  .hrr-review-title,
+  .hrr-review-pages {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .hrr-review-title > button[aria-expanded] {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    font: 560 16px/1.4 var(--font-ui);
+    letter-spacing: -0.35px;
+    border: 0;
+    background: none;
+    min-height: 40px;
+    text-align: left;
+    color: var(--ink);
+    padding: 0;
+  }
+  .hrr-review-title > button[aria-expanded] svg {
+    flex: none;
+  }
+  .hrr-review-title > button[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .hrr-review-title strong {
+    font-variant-numeric: tabular-nums;
+  }
+  .hrr-review-row {
+    display: grid;
+    align-items: center;
+    grid-template-columns:
+      100px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.2fr)
+      62px 36px;
+    gap: 12px;
+    min-height: 46px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    font: 450 14px/1.35 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .hrr-review-row:is(:hover, :focus-within) {
+    background: #f7f6f4;
+  }
+  .hrr-review-row time,
+  .hrr-review-row span {
+    color: #655e59;
+  }
+  .hrr-review-row b {
+    text-align: right;
+  }
+  .hrr-review-row .button {
+    min-width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .hrr-review-pages {
+    justify-content: center;
+    margin: 12px 0 2px;
+  }
+  @media (max-width: 760px) {
+    .hrr-review-row {
+      grid-template-columns: minmax(0, 1fr) auto 36px;
+      gap: 5px 10px;
+      padding: 10px 4px;
+    }
+    .hrr-review-row > * {
+      grid-column: 1;
+    }
+    .hrr-review-row > b {
+      grid-column: 2;
+      grid-row: 1/5;
+    }
+    .hrr-review-row > .button {
+      grid-column: 3;
+      grid-row: 1/5;
+    }
+  }
+}
+body[data-portal-design="studio"] .hrr-review-modal {
+  .modal-body .choice-trigger {
+    min-height: 42px;
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+  .modal-body {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modal-body p {
+    margin: 0;
+    color: #68615a;
+    font: 440 13px/1.55 var(--font-ui);
+  }
+  .modal-body p[role="alert"] {
+    color: #983020;
+  }
+  .hrr-review-pair {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(162px, 100%), 1fr));
+  }
+}

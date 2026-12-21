@@ -143,3 +143,12 @@
     display: none;
   }
 }
+.hs-plan-bar {display:flex; justify-content:flex-end;margin-block:0 16px}
+.hs-plan, .hs-plan label {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.hs-plan label {gap:7px}
+.hs-plan-step {display:flex;align-items:center;gap:10px}
+.hs-plan-step span {font-variant-numeric:tabular-nums;color:#736e67;width:20px;text-align:center}
+.hs-plan-step input {flex:1;min-width:0;border-radius:12px;border:1px solid #e4e1dd;padding:11px 12px}
+.hs-plan>button {justify-self:start}
+.hs-plan details {font-size:14px;color:#645d57;overflow-wrap:anywhere}
+.hs-plan summary {cursor:pointer}

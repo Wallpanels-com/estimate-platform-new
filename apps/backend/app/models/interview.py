@@ -15,6 +15,7 @@ class Interview(Base):
     questions: Mapped[list[str]] = mapped_column(JSON)
     answers: Mapped[list[dict]] = mapped_column(JSON)
     revision: Mapped[int]
+    invite_fingerprint: Mapped[str | None]
     invite_nonce: Mapped[UUID | None]
     invite_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     viewer_nonce: Mapped[UUID | None]

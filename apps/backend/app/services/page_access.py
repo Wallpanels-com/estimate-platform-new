@@ -245,6 +245,10 @@ async def authorize_request(user, db, request):
             if path == '/employee-pilot/leave-policy' and method == 'GET' and 'leave' in employee_sections(user):
                 return
             raise HTTPException(403, 'Нет доступа к политике отпусков.')
+        if path == '/employee-pilot/onboarding' and method == 'POST':
+            if not can_view_hr_preview(user, 'onboarding'):
+                raise HTTPException(403, 'Нет доступа к адаптации.')
+            return
         if path == '/employee-pilot/team' and method == 'GET' and can_read_team(user):
             return
         if re.fullmatch(r'/employee-pilot/team/[0-9a-f-]{36}', path) and method == 'POST' and can_view_hr_preview(user, 'leave'):
@@ -316,7 +320,7 @@ async def authorize_request(user, db, request):
     if path.startswith('/auth/'):
         return  # Login/profile/password-self remain available even with no grants.
     if path == '/hr' or path.startswith('/hr/'):
-        if path in ('/hr/reports', '/hr/reports/cards') or path.startswith('/hr/video-interviews'):
+        if path in ('/hr/reports', '/hr/reports/cards', '/hr/reports/reviews', '/hr/reports/boards') or path.startswith('/hr/video-interviews'):
             if can_view_hr_preview(user, 'recruitment'):
                 return
             raise HTTPException(403, 'Нет доступа к рекрутингу.')

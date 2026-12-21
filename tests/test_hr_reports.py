@@ -314,3 +314,69 @@ class HRReportTests(ReleaseCase):
         report = await self.report(start="2025-12-15", end="2025-12-18")
         self.assertNotIn("status:screening", report["totals"])
         self.assertEqual(report["daily"][-1]["status:offer"], 1)
+
+    async def test_board_counts_are_personal_versioned_and_separate(self):
+        await self.seed()
+        before = await self.report()
+        path = "hr/reports/reviews"
+        entry = dict(day=self.period["start"], vacancy_id=self.a, source=" WORK.ua ", quantity=20)
+        self.assertEqual(await self.call(path, entry), {"version": 1})
+        self.assertEqual(await self.call(path, entry | {"source": "workua"}), {"version": 1})
+        await self.call(path, entry | {"quantity": 22}, code=409)
+        await self.call(path, entry | {"quantity": 22, "version": 1}, account=self.other, code=409)
+        await self.call(path, entry | {"quantity": 22, "version": 1})
+        await self.call(path, entry | {"quantity": 25, "version": 1}, code=409)
+        await self.call(path, entry | {"quantity": 6}, account=self.other)
+        await self.call(path, entry | {"source": " City    Jobs ", "vacancy_id": self.b})
+        result = await self.report()
+        for metric in ("totals", "daily", "jobs", "channels", "sources", "vacancies", "stages"):
+            self.assertEqual(before[metric], result[metric])
+        self.assertEqual(result["reviews"], [
+            dict(source="Work.ua", quantity=28), dict(source="City Jobs", quantity=20)
+        ])
+        self.assertEqual((await self.report(vacancy=self.a))["reviews"], result["reviews"][:1])
+        self.assertEqual((await self.report(start=self.period["end"]))["reviews"], [])
+        board = "hr/reports/boards"
+        params = dict(day=entry["day"], vacancy=self.a)
+        self.assertEqual(await self.call(board, params=params), [dict(source="Work.ua", quantity=22, version=2)])
+        self.assertEqual(await self.call(board, params=params, account=self.other),
+                         [dict(source="Work.ua", quantity=6, version=1)])
+        self.assertEqual(await self.call(board, params=dict(day=self.period["end"], vacancy=self.b)),
+                         [dict(source="City Jobs", quantity=None, version=None)])
+        rows = (await self.call(path, params=self.period | {"vacancy": self.a}))["items"]
+        self.assertEqual({r["mine"]: r["quantity"] for r in rows}, {True: 22, False: 6})
+        self.assertTrue(all(r["author"] == "Test Person" for r in rows))
+        await self.call(path, entry | {"quantity": 0, "version": 2})
+        self.assertEqual((await self.report(vacancy=self.a))["reviews"][0]["quantity"], 6)
+        for invalid in (dict(day="2199-12-01"), dict(source="   "), dict(quantity=-1),
+                        dict(quantity=0), dict(quantity=1.3), dict(author_id=str(self.other))):
+            await self.call(path, entry | invalid, code=422)
+        await self.call(path, entry | {"vacancy_id": str(PRACTICE_VACANCY)}, code=404)
+        async with self.sessions.begin() as db:
+            (await db.get(User, self.other)).page_access = ["hr_workspace", "hr_preview_overview", "hr"]
+        await self.call(board, params=params, account=self.other, code=403)
+        await self.call(path, params=self.period, account=self.other, code=403)
+        await self.call(path, entry, account=self.other, code=403)
+
+    async def test_rejection_is_in_processed_and_overlaps_other_actions(self):
+        async with self.sessions.begin() as db:
+            job = Vacancy(name="PM")
+            db.add(job)
+            await db.flush()
+            ident = uuid4()
+            db.add(Candidate(id=ident, vacancy_id=job.id, name="Test", fingerprint=ident.hex,
+                             status="rejected", created_at=utc("2025-03-30T11:00:00")))
+            await db.flush()
+            db.add(Outgoing(candidate_id=ident, digest=uuid4().hex, recipient="test@example.test",
+                            actor="HR", subject="Update", body="Test", state="sent",
+                            created_at=utc("2025-03-31T08:00:00")))
+            db.add(AuditEvent(entity="hr_candidates", entity_id=str(ident), actor_name="HR",
+                              action="update", created_at=utc("2025-03-31T08:10:00"),
+                              changes={"status": {"before": "new", "after": "rejected"}}))
+            db.add(Interview(candidate_id=ident, questions=["Test"], answers=[{"at": "2025-03-30T12:00:00Z"}],
+                             revision=2, completed_at=utc("2025-03-31T07:00:00")))
+        report = await self.report()
+        for key in ("status:rejected", "interviews", "processed", "sent"):
+            self.assertEqual(report["totals"][key], 1)
+            self.assertEqual([row.get(key, 0) for row in report["daily"]], [0, 1])
+        self.assertEqual(report["totals"]["waiting"], 0)

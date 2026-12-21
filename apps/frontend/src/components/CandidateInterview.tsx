@@ -93,7 +93,7 @@ function InterviewEditor({
   const key = done ? data.viewer : data.invite;
   const link =
     key && until && Date.parse(until) > Date.now()
-      ? window.location.origin + "/interview#" + key
+      ? window.location.origin + "/i#" + key
       : "";
   const resume = !!data.invitation && !selection && !draft;
   const editable = !data.answered && !link;
@@ -160,7 +160,7 @@ function InterviewEditor({
       )}
       {owner && editable && templates.length > 0 && (
         <div className="iv-picker">
-          <strong>{ru ? "Из библиотеки" : "From library"}</strong>
+          <strong>{ru ? "Выберите интервью" : "Choose interview"}</strong>
           <Select
             aria-label={ru ? "Интервью" : "Interview"}
             value={selection}
@@ -183,7 +183,7 @@ function InterviewEditor({
       )}
       {owner && editable && library.isError && (
         <ErrorNotice retry={() => void library.refetch()}>
-          {ru ? "Не удалось открыть библиотеку" : "Could not open library"}
+          {ru ? "Не удалось загрузить интервью" : "Could not open library"}
         </ErrorNotice>
       )}
       {editable && resume && data.invitation ? (
