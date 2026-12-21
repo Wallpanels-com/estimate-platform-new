@@ -102,6 +102,7 @@ class LibraryFlow(TestCase):
                         api.Candidate,
                         api.Vacancy,
                         api.Interview,
+                        api.InterviewReview,
                         api.VideoTemplate,
                         api.VideoClip,
                         mail.Mailbox,
@@ -193,6 +194,16 @@ class LibraryFlow(TestCase):
         self.assertEqual(client.get("/interviews", headers=headers).status_code, 404)
         self.assertEqual(client.get(LIB + "/sessions").json()["items"], [empty])
         self.assertEqual(client.post(url).json()["invite"], another)
+        inactive = LIB + "/sessions/" + empty["id"]
+        params = {k: empty[k] for k in ("invited_at", "revision")}
+        self.assertEqual(client.delete(inactive, params=params).status_code, 409)
+        revoked = client.post("/hr/candidates/" + empty["id"] + "/interview",
+                              json={"action": "revoke_invite", "revision": empty["revision"]})
+        self.assertEqual(revoked.status_code, 200)
+        self.assertTrue(client.get(LIB + "/sessions").json()["items"][0]["can_delete"])
+        params["revision"] = revoked.json()["revision"]
+        self.assertEqual(client.delete(inactive, params=params).status_code, 204)
+        self.assertEqual(client.get(LIB + "/sessions").json()["items"], [])
 
     def test_legacy_invite_stays_public_without_analysis(self):
         self.profile.is_active = False
@@ -634,6 +645,14 @@ class LibraryFlow(TestCase):
         self.assertEqual(client.get(LIB + "/badge").json()["pending"], 1)
         self.assertEqual(client.post(self.staff + "/reviewed").status_code, 204)
         self.assertEqual(client.get(LIB + "/badge").json()["pending"], 0)
+        self.assertIsNotNone(client.get(self.staff).json()["reviewed_at"])
+        with patch.object(self.profile, "id", uuid4()):
+            self.profile.page_access = ["hr_workspace", "hr_preview_recruitment"]
+            self.assertIsNone(client.get(self.staff).json()["reviewed_at"])
+            self.assertEqual(client.get(LIB + "/badge").json()["pending"], 1)
+            self.assertEqual(len(client.get(LIB + "/sessions?pending=true").json()["items"]), 1)
+            self.assertEqual(client.post(self.staff + "/reviewed").status_code, 204)
+            self.assertEqual(client.get(LIB + "/badge").json()["pending"], 0)
         answer = client.get(self.staff).json()["clips"][0]
         self.assertEqual(client.post(LIB + "/clips/" + answer + "/transcript",
                                      json={"revision":0,"lines":["Changed."]}).status_code, 404)

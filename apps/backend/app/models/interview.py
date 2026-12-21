@@ -56,3 +56,12 @@ class VideoClip(Base):
     attempts: Mapped[int] = mapped_column(default=0)
     transcript: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class InterviewReview(Base):
+    __tablename__ = "hr_interview_reviews"
+    candidate_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hr_interviews.candidate_id", ondelete="CASCADE"), primary_key=True
+    )
+    reviewer_id: Mapped[UUID] = mapped_column(primary_key=True)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

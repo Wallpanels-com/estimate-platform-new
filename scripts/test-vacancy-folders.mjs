@@ -18,7 +18,7 @@ try {
       localStorage.setItem("wallpanels.token", "synthetic");
       localStorage.setItem("wallpanels.ui-language", "ru");
     });
-    const jobs = Array.from({ length: 13 }, (_, i) => ({
+    const jobs = Array.from({ length: 52 }, (_, i) => ({
       id: "j" + i,
       name: i ? "Project manager " + i : "Architect",
       count: i,
@@ -54,14 +54,19 @@ try {
             layout.folders.push({
               id: "f" + layout.revision,
               name: b.name,
+              icon: b.icon,
               jobs: [],
             });
           else if (b.action === "move") {
             for (const f of layout.folders)
               f.jobs = f.jobs.filter((j) => j !== b.job);
-            layout.folders.find((f) => f.id === b.folder).jobs.push(b.job);
+            if (b.folder)
+              layout.folders.find((f) => f.id === b.folder).jobs.push(b.job);
           } else if (b.action === "rename")
-            layout.folders.find((f) => f.id === b.folder).name = b.name;
+            Object.assign(
+              layout.folders.find((f) => f.id === b.folder),
+              { name: b.name, icon: b.icon },
+            );
           else if (b.action === "remove")
             layout.folders = layout.folders.filter((f) => f.id !== b.folder);
           else if (b.action === "reorder") layout.folders.reverse();
@@ -128,7 +133,10 @@ try {
     assert.equal(attempts, 2);
     await pick.click();
     await menu.locator(".choice-create").click();
+    await button("Флаг").click();
+    await screenshot("icons");
     await save("Продажи США");
+    assert.equal(layout.folders[0].icon, "flag");
     await modal.locator(".vf-controls .button").click();
     await save("Проектный отдел");
     await check(modal);
@@ -139,8 +147,37 @@ try {
     const folder = modal
       .locator(".vf-heading")
       .filter({ hasText: "Проектный отдел" });
+    const drag = async (from, to, hold) => {
+      await from.scrollIntoViewIfNeeded();
+      const a = await from.boundingBox();
+      await page.mouse.move(a.x + 28, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + 45, a.y + a.height / 2, { steps: 4 });
+      await modal.locator(".vf-ghost").waitFor();
+      if (hold) await hold();
+      const b = await to.boundingBox();
+      await page.mouse.move(b.x + 38, b.y + b.height / 2, { steps: 15 });
+      await page.waitForTimeout(120);
+      await screenshot("drag-" + (await from.getAttribute("class")));
+      await page.mouse.up();
+    };
     if (width > 600) {
-      await job.dragTo(folder);
+      const lane = modal.locator(".vf-lane").first();
+      const usa = modal.locator("#vf-f0 .vf-heading");
+      await drag(modal.locator("#vf-job-j51"), usa, async () => {
+        const max = await lane.evaluate((el) => el.scrollTop);
+        assert(max > 1600);
+        const rect = await lane.boundingBox();
+        await page.mouse.move(rect.x + 68, rect.y + 9, { steps: 10 });
+        await page.waitForFunction(
+          (max) => document.querySelector(".vf-lane").scrollTop < max - 100,
+          max,
+          { timeout: 1400 },
+        );
+      });
+      await modal.locator("#vf-f0 #vf-job-j51").waitFor();
+      await screenshot("before");
+      await drag(job, folder);
     } else {
       await button("Переместить · Project manager 1").click();
       await modal.locator(".vf-move .choice-trigger").click();
@@ -150,7 +187,7 @@ try {
     await check(modal.locator(".vf-list"));
     await screenshot("list");
     if (width > 600) {
-      await folder.dragTo(modal.locator(".vf-heading").first());
+      await drag(folder, modal.locator(".vf-heading").first());
     } else await button("Выше · Проектный отдел").click();
     await modal
       .locator(".vf-heading")
@@ -158,15 +195,22 @@ try {
       .getByText("Проектный отдел", { exact: false })
       .waitFor();
     await button("Переименовать · Проектный отдел").click();
+    await button("Мир").click();
     await save("Проекты · Международное направление");
+    assert.equal(layout.folders[0].icon, "globe");
     await page.keyboard.press("Escape");
     await modal.waitFor({ state: "hidden" });
     await pick.press("ArrowDown");
     await menu.locator(".studio-choice-search").waitFor();
     await modal.page().locator(".vf-dialog").waitFor({ state: "detached" });
     await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
     await page.keyboard.press("Enter");
     await menu.locator(".vf-child").waitFor();
+    await menu
+      .locator(".vf-folder .lucide-globe-2, .vf-folder .lucide-earth")
+      .first()
+      .waitFor();
     await check(menu);
     await check(menu.locator("[role=listbox]"));
     await screenshot("menu");
@@ -191,6 +235,32 @@ try {
       .getByRole("option", { name: /Project manager 1/ })
       .first()
       .waitFor();
+    if (width === 1440) {
+      layout.folders.push(
+        ...Array.from({ length: 22 }, (_, i) => ({
+          id: "many" + i,
+          name: "Office " + i,
+          jobs: [],
+        })),
+      );
+      await page.reload();
+      await button("Список вакансий").click();
+      const right = modal.locator(".vf-lane").last();
+      await modal.locator("#vf-many21").scrollIntoViewIfNeeded();
+      const destination = modal.locator("#vf-f0 .vf-heading");
+      await drag(modal.locator("#vf-job-j49"), destination, async () => {
+        assert(await right.evaluate((el) => el.scrollTop > 600));
+        const rect = await right.boundingBox();
+        await page.mouse.move(rect.x + 70, rect.y + 11, { steps: 10 });
+        await page.waitForFunction(
+          () => document.querySelectorAll(".vf-lane")[1].scrollTop < 5,
+          null,
+          { timeout: 3000 },
+        );
+      });
+      await modal.locator("#vf-f0 #vf-job-j49").waitFor();
+      await check(right);
+    }
     await check(page.locator("html"));
     assert.ok(attempts >= 2);
     assert.deepEqual(errors, []);

@@ -138,8 +138,7 @@
   min-width: 0;
 }
 .iv-panel > .iv-line,
-.iv-grid article > .iv-line,
-.iv-history {
+.iv-grid article > .iv-line {
   justify-content: space-between;
   flex-wrap: wrap;
 }
@@ -241,8 +240,7 @@
   height: 42px;
   padding: 0;
 }
-.iv-meta,
-.iv-history {
+.iv-meta {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -333,14 +331,6 @@
 }
 .iv-choose .iv-session {
   grid-template-columns: minmax(0, 1fr) auto;
-}
-.iv-history {
-  margin-bottom: 4px;
-  gap: 12px;
-}
-.iv-history > div {
-  display: grid;
-  gap: 4px;
 }
 dialog.modal.iv-dialog {
   width: min(730px, 96vw);
@@ -708,12 +698,6 @@ main.iv-pilot {
 }
 .iv-dialog .iv-form .iv-actions:has(.iv-consent) {
   gap: 12px 20px;
-}
-.iv-dialog .iv-history > div {
-  padding: 3px 0;
-}
-.iv-dialog .iv-history > div small {
-  font-size: 12px;
 }
 .iv-choose .iv-session > span {
   overflow-wrap: anywhere;
@@ -1323,10 +1307,201 @@ dialog.modal.iv-dialog.iv-delete {
     justify-content: center;
   }
 }
-@media(max-width:620px) {
+@media (max-width: 620px) {
   dialog.iv-template > .modal-footer:has(button:nth-of-type(3)) {
-    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
-  dialog.iv-template > .modal-footer button:last-child:nth-of-type(3) {grid-column:1/-1}
-  dialog.iv-template > .modal-footer .button {width:100%;min-width:0;min-height:36px}
+  dialog.iv-template > .modal-footer button:last-child:nth-of-type(3) {
+    grid-column: 1/-1;
+  }
+  dialog.iv-template > .modal-footer .button {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+  }
+}
+
+/* Each invitation has a single status, a primary action and its questions. */
+.iv-segments .iv-unread {
+  display: inline-grid;
+  place-content: center;
+  margin-inline-start: 6px;
+  height: 20px;
+  min-width: 20px;
+  padding-inline: 5px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  border-radius: 20px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: #27634c;
+}
+.iv-segments [aria-pressed="true"] .iv-unread {
+  background: #fff;
+  color: #31302d;
+}
+dialog.modal.iv-dialog.iv-session-detail {
+  width: min(760px, 96vw);
+}
+.iv-session-detail .modal-header h2 {
+  font-size: 22px;
+  letter-spacing: -0.035em;
+}
+.iv-session-detail .modal-header p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  color: #6b6661;
+}
+.iv-session-detail .modal-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-content: start;
+}
+.iv-session-detail .iv-editor {
+  gap: 18px;
+}
+.iv-session-detail .iv-events {
+  margin: 0;
+  font-size: 13px;
+  color: #67635e;
+}
+.iv-session-detail :is(div.iv-events, .iv-events summary) {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.iv-session-detail .iv-events summary {
+  cursor: pointer;
+  list-style: none;
+}
+.iv-session-detail .iv-events summary::-webkit-details-marker {
+  display: none;
+}
+.iv-session-detail .iv-events summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.iv-session-detail .iv-events[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.iv-session-detail .iv-events dl {
+  margin: 12px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.iv-session-detail .iv-events dl div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+.iv-session-detail .iv-events dd {
+  margin: 0;
+}
+.iv-session-state {
+  background: #f1efeb;
+  color: #534e47;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 9px;
+}
+.iv-session-state[data-ready="true"] {
+  background: #e7f3eb;
+  color: #2d5a44;
+}
+.iv-session-detail .iv-access {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #f6f5f2;
+  border: 0;
+  padding: 16px;
+  border-radius: 16px;
+}
+.iv-session-detail .iv-access .iv-muted {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.iv-session-detail
+  .iv-editor[data-waiting="true"]:not(:has(.iv-editor-questions))
+  .iv-access {
+  order: -1;
+}
+.iv-session-detail .iv-scenario {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.iv-session-detail .iv-scenario > button {
+  justify-self: start;
+}
+.iv-session-detail .iv-scenario ol {
+  margin: 0;
+  padding-left: 24px;
+}
+.iv-session-detail .iv-scenario li {
+  padding: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.iv-session-detail .iv-editor h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.iv-session-detail .iv-editor details summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+.iv-session-detail .iv-editor details[open] summary {
+  margin-bottom: 12px;
+}
+.iv-session-detail .iv-prompt .iv-line {
+  align-items: flex-start;
+}
+.iv-session-detail .iv-prompt .iv-line .iv-script {
+  color: #524d47;
+  line-height: 1.55;
+}
+.iv-session-detail .iv-prompt .iv-number {
+  width: 20px;
+  color: #746c66;
+}
+.iv-session-detail .iv-prompt .iv-line strong {
+  font-size: 15px;
+}
+.iv-session-detail .iv-editor > .iv-remove-session {
+  justify-self: end;
+}
+@media (max-width: 560px) {
+  .iv-session-detail .iv-access .iv-actions,
+  .iv-session-detail .iv-access .iv-actions button {
+    width: 100%;
+  }
+  .iv-session-detail .iv-prompt .iv-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  .iv-session-detail .iv-prompt .iv-line button {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .iv-session-detail .iv-editor > .iv-remove-session {
+    justify-self: stretch;
+  }
 }

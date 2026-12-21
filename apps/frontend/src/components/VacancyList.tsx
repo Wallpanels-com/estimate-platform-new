@@ -1,14 +1,36 @@
 import {
   useLayoutEffect,
+  useCallback,
   useRef,
   useState,
-  type DragEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type Modifier,
+} from "@dnd-kit/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowUp,
+  BriefcaseBusiness,
+  Building2,
+  Globe2,
+  Flag,
+  Star,
+  Layers,
+  PenTool,
+  UsersRound,
+  MapPin,
   Check,
   ChevronDown,
   ChevronRight,
@@ -29,14 +51,33 @@ import { patch, post, request, errorMessage } from "../lib/api";
 import Select, { useChoices, ChoiceMenu, type Choice } from "./Select";
 import "./vacancy-folders.css";
 
+const icons = {
+  folder: [Folder, "Папка", "Folder"],
+  briefcase: [BriefcaseBusiness, "Портфель", "Briefcase"],
+  building: [Building2, "Офис", "Office"],
+  globe: [Globe2, "Мир", "World"],
+  flag: [Flag, "Флаг", "Flag"],
+  star: [Star, "Звезда", "Star"],
+  layers: [Layers, "Слои", "Layers"],
+  pen: [PenTool, "Дизайн", "Design"],
+  users: [UsersRound, "Команда", "Team"],
+  pin: [MapPin, "Город", "City"],
+} as const;
+type IconName = keyof typeof icons;
+function FolderIcon({ icon }: { icon?: IconName }) {
+  const Icon = icons[icon ?? "folder"]?.[0] ?? Folder;
+  return <Icon size={17} />;
+}
+
 type Job = { id: string; name: string; muted?: boolean; count?: number };
 type Layout = {
   revision: number;
   root: string[];
-  folders: { id: string; name: string; jobs: string[] }[];
+  folders: { icon?: IconName; id: string; name: string; jobs: string[] }[];
 };
 type Command = {
   action: "create" | "rename" | "remove" | "move" | "reorder";
+  icon?: IconName;
   name?: string;
   job?: string;
   folder?: string;
@@ -98,7 +139,10 @@ function grouped(jobs: Job[], layout: Layout = empty) {
   }
   const groups = layout.folders.map((f) => ({ ...f, jobs: take(f.jobs) }));
   const root = take(layout.root);
-  return [...groups, { id: "", name: "", jobs: [...lookup.values(), ...root] }];
+  return [
+    ...groups,
+    { id: "", name: "", icon: undefined, jobs: [...lookup.values(), ...root] },
+  ];
 }
 
 export function VacancyPicker({
@@ -131,7 +175,7 @@ export function VacancyPicker({
       const entries = all
         ? group.jobs
         : group.jobs.filter((j) => matches(j.name, term));
-      if (!entries.length) continue;
+      if (!entries.length && (term || !group.id)) continue;
       if (group.id && !term) {
         const open = expanded[group.id] ?? entries.some((j) => j.id === value);
         rows.push({
@@ -144,7 +188,7 @@ export function VacancyPicker({
           content: (
             <span className="vf-folder">
               {open ? <ChevronDown /> : <ChevronRight />}
-              <Folder />
+              <FolderIcon icon={group.icon} />
               {group.name}
               <small>{entries.length}</small>
             </span>
@@ -283,6 +327,131 @@ export default function VacancyList(props: Props) {
   );
 }
 
+type Card = {
+  kind: "job" | "folder";
+  id: string;
+  name: string;
+  icon?: IconName;
+  parent: string;
+  index: number;
+  next?: string;
+};
+const keyOf = (item: Card) => item.kind + "-" + item.id;
+
+function movesDown(moving: Card, target: Card) {
+  return (
+    moving.kind === target.kind &&
+    moving.parent === target.parent &&
+    moving.index < target.index
+  );
+}
+// Hit test the painted row, excluding offscreen rows behind the other lane and sticky controls.
+const hit: CollisionDetection = ({ pointerCoordinates, active }) => {
+  if (!pointerCoordinates) return [];
+  const element = document.elementFromPoint(
+    pointerCoordinates.x,
+    pointerCoordinates.y,
+  );
+  const movingFolder = active.data.current?.kind === "folder";
+  const target = element?.closest<HTMLElement>(
+    movingFolder ? "[data-vf-folder]" : "[data-vf-target]",
+  );
+  const id = movingFolder ? target?.dataset.vfFolder : target?.dataset.vfTarget;
+  return !id || id === active.id ? [] : [{ id }];
+};
+// Keep the target row visible even when the source card fills the lane.
+const followPointer: Modifier = ({ activatorEvent, active, transform }) => {
+  const bounds = active?.rect.current.initial;
+  const pointer =
+    activatorEvent instanceof MouseEvent
+      ? activatorEvent
+      : activatorEvent && "touches" in activatorEvent
+        ? (activatorEvent as TouchEvent).touches[0]
+        : null;
+  if (!bounds || !pointer) return transform;
+  const x = pointer.clientX + transform.x;
+  const y = pointer.clientY + transform.y;
+  const width = Math.min(276, bounds.width);
+  return {
+    ...transform,
+    x:
+      Math.max(8, Math.min(window.innerWidth - width - 8, x - width * 0.28)) -
+      bounds.left,
+    y: y - bounds.top + (activatorEvent instanceof MouseEvent ? 20 : -74),
+  };
+};
+function Lane({
+  folder,
+  children,
+  label,
+}: {
+  folder: boolean;
+  children: ReactNode;
+  label: string;
+}) {
+  const id = folder ? "end-folders" : "unfiled";
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <div
+      ref={setNodeRef}
+      aria-label={label}
+      role="region"
+      className="vf-lane"
+      data-vf-folder={folder ? id : undefined}
+      data-vf-target={folder ? undefined : id}
+      data-over={isOver}
+    >
+      {children}
+    </div>
+  );
+}
+function BoardCard({
+  item,
+  disabled,
+  children,
+  muted,
+}: {
+  item: Card;
+  disabled: boolean;
+  children: ReactNode;
+  muted?: boolean;
+}) {
+  const key = keyOf(item);
+  const drag = useDraggable({ id: key, data: item, disabled });
+  const drop = useDroppable({ id: key, data: item });
+  const folder = item.kind === "folder";
+  const ref = useCallback(
+    (node: HTMLDivElement | null) => {
+      drag.setNodeRef(node);
+      drop.setNodeRef(node);
+    },
+    [drag.setNodeRef, drop.setNodeRef],
+  );
+  const moving = drop.active?.data.current as Card | undefined;
+  return (
+    <div
+      ref={ref}
+      data-after={drop.isOver && moving && movesDown(moving, item)}
+      id={folder ? undefined : "vf-job-" + item.id}
+      data-vf-target={key}
+      data-muted={!!muted}
+      data-drop={drop.isOver}
+      data-moving={drag.isDragging}
+      className={folder ? "vf-heading" : "vf-job"}
+      onMouseDown={(e) => {
+        if (!(e.target as HTMLElement).closest("button:not(.vf-name)"))
+          drag.listeners?.onMouseDown(e);
+      }}
+      onTouchStart={(e) => {
+        if (!(e.target as HTMLElement).closest("button:not(.vf-name)"))
+          drag.listeners?.onTouchStart(e);
+      }}
+    >
+      <GripVertical className="vf-drag" aria-hidden />
+      {children}
+    </div>
+  );
+}
 function Organizer({
   title,
   jobs,
@@ -297,15 +466,19 @@ function Organizer({
     id?: string;
     name: string;
     job?: Job;
+    icon?: IconName;
   } | null>(mode === "create" ? { name: "" } : null);
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
   const [move, pick] = useState("");
   const [remove, confirm] = useState("");
-  const [drag, start] = useState<{ job?: string; folder?: string } | null>(
-    null,
+  const [drag, start] = useState<Card | null>(null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 190, tolerance: 6 },
+    }),
   );
-  const [drop, highlight] = useState("");
   const [closed, fold] = useState<Record<string, boolean>>({});
   const groups = grouped(jobs, layout.data);
   const root = ru ? "Без папки" : "Unfiled";
@@ -356,73 +529,8 @@ function Organizer({
             .querySelector<HTMLButtonElement>("button[aria-expanded]")
             ?.focus({ preventScroll: true });
         row.scrollIntoView({ block: "nearest" });
-        const list = row.closest(".vf-list");
-        const first = list?.firstElementChild;
-        if (
-          list &&
-          first &&
-          list.scrollTop < first.getBoundingClientRect().height &&
-          row.getBoundingClientRect().bottom -
-            list.getBoundingClientRect().top +
-            list.scrollTop <
-            list.clientHeight
-        )
-          list.scrollTop = 0;
       });
     });
-  }
-  function dragProps(kind: "folder" | "job", id: string) {
-    return {
-      draggable: !busy && !term && !!layout.data,
-      onDragStart: (e: DragEvent) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", id);
-        start({ [kind]: id });
-      },
-      onDragEnd: () => {
-        start(null);
-        highlight("");
-      },
-    };
-  }
-  function target(folder: string, before?: string) {
-    if (
-      !drag ||
-      busy ||
-      term ||
-      drag.folder === folder ||
-      (before && before === drag.job)
-    )
-      return {};
-    const key = before || "group:" + folder;
-    return {
-      "data-drop": drop === key,
-      onDragOver: (e: DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = "move";
-        highlight(key);
-      },
-      onDrop: (e: DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (drag.job)
-          save({
-            action: "move",
-            job: drag.job,
-            folder: folder || undefined,
-            before,
-          });
-        else
-          save({
-            action: "reorder",
-            folder: drag.folder,
-            before: folder || undefined,
-          });
-        start(null);
-        highlight("");
-      },
-    };
   }
   async function hide(j: Job) {
     const result = await patch<{ muted: boolean }>(
@@ -467,12 +575,99 @@ function Organizer({
       </>
     );
   };
-  let count = 0;
+  const unfiled = groups[groups.length - 1];
+  const folders = groups.slice(0, -1);
+  const visible = (g: typeof unfiled) =>
+    g.jobs.filter(
+      (j) =>
+        j.name.toLowerCase().includes(term) ||
+        g.name.toLowerCase().includes(term),
+    );
+  const jobRows = (group: typeof unfiled) => {
+    const entries = visible(group);
+    const id = group.id;
+    return entries.map((j, index) => (
+      <div key={j.id}>
+        <BoardCard
+          item={{
+            kind: "job",
+            id: j.id,
+            name: j.name,
+            parent: id,
+            index,
+            next: entries[index + 1]?.id,
+          }}
+          muted={j.muted}
+          disabled={busy || !layout.data}
+        >
+          <span>{j.name}</span>
+          {actions(j, id, index, entries)}
+          <button
+            disabled={busy || !layout.data}
+            aria-label={(ru ? "Переместить · " : "Move · ") + j.name}
+            title={ru ? "Переместить в папку" : "Move to folder"}
+            aria-expanded={move === j.id}
+            onClick={() => {
+              reset();
+              pick(move === j.id ? "" : j.id);
+            }}
+          >
+            <FolderInput />
+          </button>
+          <button
+            disabled={busy}
+            aria-label={
+              j.muted ? (ru ? "Вернуть" : "Restore") : ru ? "Скрыть" : "Hide"
+            }
+            onClick={() => void run(() => hide(j))}
+          >
+            {j.muted ? <Eye /> : <EyeOff />}
+            <span>
+              {j.muted ? (ru ? "Вернуть" : "Restore") : ru ? "Скрыть" : "Hide"}
+            </span>
+          </button>
+        </BoardCard>
+        {move === j.id && (
+          <div className="vf-move">
+            <Select
+              aria-label={ru ? "Переместить в папку" : "Move to folder"}
+              value={id}
+              disabled={busy}
+              onChange={(e) => {
+                if (id !== e.target.value)
+                  save({
+                    action: "move",
+                    job: j.id,
+                    folder: e.target.value || undefined,
+                  });
+              }}
+            >
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name || root}
+                </option>
+              ))}
+            </Select>
+            <button
+              onClick={() => {
+                reset();
+                edit({ name: "", job: j });
+              }}
+            >
+              {create}
+            </button>
+          </div>
+        )}
+      </div>
+    ));
+  };
+  const folderLabel = ru ? "Папки" : "Folders";
+
   return (
     <Modal
       className="rc-list-dialog vf-dialog"
       title={title}
-      dismissible={!busy}
+      dismissible={!busy && !drag}
       onClose={() => setMode(null)}
     >
       <div className="modal-body">
@@ -516,6 +711,7 @@ function Organizer({
                 save({
                   action: draft.id ? "rename" : "create",
                   name: draft.name,
+                  icon: draft.icon ?? "folder",
                   folder: draft.id,
                   job: draft.job?.id,
                 });
@@ -546,6 +742,28 @@ function Organizer({
             >
               <X size={16} />
             </Button>
+            <div
+              className="vf-icons"
+              role="group"
+              aria-label={ru ? "Значок папки" : "Folder icon"}
+            >
+              {(Object.keys(icons) as IconName[]).map((key) => {
+                const [Icon, ruLabel, enLabel] = icons[key];
+                const label = ru ? ruLabel : enLabel;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={(draft.icon || "folder") === key}
+                    onClick={() => edit({ ...draft, icon: key })}
+                  >
+                    <Icon size={17} />
+                  </button>
+                );
+              })}
+            </div>
           </form>
         )}
         {error && <ErrorNotice>{error}</ErrorNotice>}
@@ -555,174 +773,189 @@ function Organizer({
           </ErrorNotice>
         )}
         {!layout.data && !layout.failed && <Loading />}
-        <div className="vf-list">
-          {groups.map(({ id, name, jobs: all }, i) => {
-            const entries = all.filter(
-              (j) =>
-                j.name.toLowerCase().includes(term) ||
-                name.toLowerCase().includes(term),
-            );
-            if (term && !entries.length && !name.toLowerCase().includes(term))
-              return null;
-            count++;
-            const open = !!term || !closed[id];
-            return (
-              <section key={id} id={"vf-" + id}>
-                <div
-                  className="vf-heading"
-                  {...target(id)}
-                  {...(id ? dragProps("folder", id) : {})}
-                >
-                  {id && <GripVertical className="vf-drag" />}
-                  <button
-                    className="vf-name"
-                    aria-expanded={open}
-                    disabled={!!term}
-                    onClick={() => fold({ ...closed, [id]: open })}
-                  >
-                    {open ? <ChevronDown /> : <ChevronRight />}
-                    <Folder />
-                    {name || root}
-                    <small>{entries.length}</small>
-                  </button>
-                  {id && (
-                    <>
-                      {actions(undefined, id, i, groups.slice(0, -1))}
-                      <button
-                        aria-label={
-                          (ru ? "Переименовать · " : "Rename · ") + name
-                        }
-                        disabled={busy}
-                        onClick={() => {
-                          reset();
-                          edit({ id, name });
-                        }}
-                      >
-                        <Pencil />
-                      </button>
-                      <button
-                        aria-label={
-                          (ru ? "Удалить папку · " : "Remove folder · ") + name
-                        }
-                        disabled={busy}
-                        onClick={() => {
-                          reset();
-                          confirm(id);
-                        }}
-                      >
-                        <Trash2 />
-                      </button>
-                    </>
-                  )}
-                </div>
-                {remove === id && !!id && (
-                  <div className="vf-confirm">
-                    <span>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={hit}
+          autoScroll={{
+            canScroll: (el) => el.classList.contains("vf-lane"),
+            threshold: { x: 0, y: 0.18 },
+            acceleration: 13,
+            interval: 12,
+          }}
+          onDragStart={({ active }) => start(active.data.current as Card)}
+          onDragCancel={() => start(null)}
+          onDragEnd={({ active, over }) => {
+            start(null);
+            if (!over || busy) return;
+            const moving = active.data.current as Card;
+            const target = over.data.current as Card | undefined;
+            const before =
+              target && movesDown(moving, target) ? target.next : target?.id;
+            if (moving.kind === "folder") {
+              if (target && target.kind !== "folder") return;
+              save({
+                action: "reorder",
+                folder: moving.id,
+                before,
+              });
+            } else {
+              const dest =
+                target?.kind === "folder" ? target.id : target?.parent || "";
+              if (!target && over.id !== "unfiled") return;
+              if (moving.parent === dest && term) return;
+              save({
+                action: "move",
+                job: moving.id,
+                folder: dest || undefined,
+                before: target?.kind === "job" ? before : undefined,
+              });
+            }
+          }}
+        >
+          <div className="vf-list" data-drag={drag?.kind}>
+            <div className="vf-column">
+              <div className="vf-label">
+                {root}
+                <small>{visible(unfiled).length}</small>
+              </div>
+              <Lane folder={false} label={root}>
+                {jobRows(unfiled)}
+                {!visible(unfiled).length && (
+                  <p className="vf-empty">
+                    {term
+                      ? ru
+                        ? "Вакансии не найдены"
+                        : "No matches"
+                      : ru
+                        ? "Все вакансии в папках"
+                        : "All vacancies filed"}
+                  </p>
+                )}
+              </Lane>
+            </div>
+            <div className="vf-column">
+              <div className="vf-label">
+                {folderLabel}
+                <small>{folders.length}</small>
+              </div>
+              <Lane folder label={folderLabel}>
+                {!folders.length && (
+                  <div className="vf-empty">
+                    <FolderPlus size={24} />
+                    <p>
                       {ru
-                        ? "Удалить папку? Вакансии останутся в общем списке."
-                        : "Remove folder? Vacancies will stay in the list."}
-                    </span>
-                    <button
-                      disabled={busy}
-                      onClick={() => save({ action: "remove", folder: id })}
-                    >
-                      {ru ? "Удалить папку" : "Remove folder"}
-                    </button>
-                    <button onClick={reset}>{ru ? "Отмена" : "Cancel"}</button>
+                        ? "Создайте папку, чтобы сгруппировать вакансии."
+                        : "Create a folder to group vacancies."}
+                    </p>
                   </div>
                 )}
-                {open &&
-                  entries.map((j, index) => (
-                    <div key={j.id}>
-                      <div
-                        className="vf-job"
-                        id={"vf-job-" + j.id}
-                        data-muted={!!j.muted}
-                        {...dragProps("job", j.id)}
-                        {...target(id, drag?.job ? j.id : undefined)}
+                {folders.map((group, i) => {
+                  const { id, name, icon } = group;
+                  const entries = visible(group);
+                  const open = !!(term && entries.length) || !closed[id];
+                  return (
+                    <section
+                      key={id}
+                      id={"vf-" + id}
+                      data-vf-folder={"folder-" + id}
+                      data-vf-target={"folder-" + id}
+                    >
+                      <BoardCard
+                        item={{
+                          kind: "folder",
+                          id,
+                          name,
+                          icon,
+                          parent: "",
+                          index: i,
+                          next: folders[i + 1]?.id,
+                        }}
+                        disabled={busy || !!term || !layout.data}
                       >
-                        <GripVertical className="vf-drag" />
-                        <span>{j.name}</span>
-                        {actions(j, id, index, entries)}
                         <button
-                          disabled={busy || !layout.data}
-                          aria-label={
-                            (ru ? "Переместить · " : "Move · ") + j.name
-                          }
-                          title={ru ? "Переместить в папку" : "Move to folder"}
-                          aria-expanded={move === j.id}
-                          onClick={() => {
-                            reset();
-                            pick(move === j.id ? "" : j.id);
-                          }}
+                          className="vf-name"
+                          aria-expanded={open}
+                          disabled={!!term}
+                          onClick={() => fold({ ...closed, [id]: open })}
                         >
-                          <FolderInput />
+                          {open ? <ChevronDown /> : <ChevronRight />}
+                          <FolderIcon icon={icon} />
+                          {name || root}
+                          <small>{group.jobs.length}</small>
                         </button>
-                        <button
-                          disabled={busy}
-                          aria-label={
-                            j.muted
-                              ? ru
-                                ? "Вернуть"
-                                : "Restore"
-                              : ru
-                                ? "Скрыть"
-                                : "Hide"
-                          }
-                          onClick={() => void run(() => hide(j))}
-                        >
-                          {j.muted ? <Eye /> : <EyeOff />}
+                        {id && (
+                          <>
+                            {actions(undefined, id, i, folders)}
+                            <button
+                              aria-label={
+                                (ru ? "Переименовать · " : "Rename · ") + name
+                              }
+                              disabled={busy}
+                              onClick={() => {
+                                reset();
+                                edit({ id, name, icon });
+                              }}
+                            >
+                              <Pencil />
+                            </button>
+                            <button
+                              aria-label={
+                                (ru ? "Удалить папку · " : "Remove folder · ") +
+                                name
+                              }
+                              disabled={busy}
+                              onClick={() => {
+                                reset();
+                                confirm(id);
+                              }}
+                            >
+                              <Trash2 />
+                            </button>
+                          </>
+                        )}
+                      </BoardCard>
+                      {remove === id && !!id && (
+                        <div className="vf-confirm">
                           <span>
-                            {j.muted
-                              ? ru
-                                ? "Вернуть"
-                                : "Restore"
-                              : ru
-                                ? "Скрыть"
-                                : "Hide"}
+                            {ru
+                              ? "Удалить папку? Вакансии останутся в общем списке."
+                              : "Remove folder? Vacancies will stay in the list."}
                           </span>
-                        </button>
-                      </div>
-                      {move === j.id && (
-                        <div className="vf-move">
-                          <Select
-                            aria-label={
-                              ru ? "Переместить в папку" : "Move to folder"
-                            }
-                            value={id}
-                            disabled={busy}
-                            onChange={(e) => {
-                              if (id !== e.target.value)
-                                save({
-                                  action: "move",
-                                  job: j.id,
-                                  folder: e.target.value || undefined,
-                                });
-                            }}
-                          >
-                            {groups.map((g) => (
-                              <option key={g.id} value={g.id}>
-                                {g.name || root}
-                              </option>
-                            ))}
-                          </Select>
                           <button
-                            onClick={() => {
-                              reset();
-                              edit({ name: "", job: j });
-                            }}
+                            disabled={busy}
+                            onClick={() =>
+                              save({ action: "remove", folder: id })
+                            }
                           >
-                            {create}
+                            {ru ? "Удалить папку" : "Remove folder"}
+                          </button>
+                          <button onClick={reset}>
+                            {ru ? "Отмена" : "Cancel"}
                           </button>
                         </div>
                       )}
-                    </div>
-                  ))}
-              </section>
-            );
-          })}
-          {!count && <p>{ru ? "Вакансии не найдены" : "No matches"}</p>}
-        </div>
+                      {open && jobRows(group)}
+                    </section>
+                  );
+                })}
+              </Lane>
+            </div>
+          </div>
+          <DragOverlay
+            className="vf-float"
+            modifiers={[followPointer]}
+            dropAnimation={null}
+            style={{ pointerEvents: "none" }}
+          >
+            {drag && (
+              <div className="vf-ghost">
+                <GripVertical size={16} />
+                {drag.kind === "folder" && <FolderIcon icon={drag.icon} />}
+                <span>{drag.name}</span>
+              </div>
+            )}
+          </DragOverlay>
+        </DndContext>
       </div>
     </Modal>
   );

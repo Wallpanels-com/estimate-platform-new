@@ -1,3 +1,4 @@
+import { interviewLink } from "../lib/interviewLink";
 import { useAuth } from "../lib/auth";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ type Props = {
   templateId?: string;
   session?: {
     invitedAt: string;
+    practice?: boolean;
     onStale: () => void;
     onDelete?: (revision: number) => void;
   };
@@ -53,7 +55,7 @@ function InterviewEditor({
   const [selection, select] = useState(templateId || "");
   const { user } = useAuth();
   const owner = !!(user?.owner_preview || user?.hr_preview_pilot);
-  const library = useLibrary(owner);
+  const library = useLibrary(owner && !session);
   const templates =
     library.data?.filter((t) => t.active && t.vacancy_id === vacancyId) ?? [];
   const chosen = templates.find((x) => x.id === selection);
@@ -92,9 +94,7 @@ function InterviewEditor({
   const until = done ? data.viewer_until : data.invite_until;
   const key = done ? data.viewer : data.invite;
   const link =
-    key && until && Date.parse(until) > Date.now()
-      ? window.location.origin + "/i#" + key
-      : "";
+    key && until && Date.parse(until) > Date.now() ? interviewLink(key) : "";
   const resume = !!data.invitation && !selection && !draft;
   const editable = !data.answered && !link;
   const mismatch =
@@ -150,7 +150,7 @@ function InterviewEditor({
   }
 
   return (
-    <section className="iv-editor">
+    <section className="iv-editor" data-waiting={data.answered === 0}>
       {mismatch && (
         <p role="status">
           {ru
@@ -186,7 +186,25 @@ function InterviewEditor({
           {ru ? "Не удалось загрузить интервью" : "Could not open library"}
         </ErrorNotice>
       )}
-      {editable && resume && data.invitation ? (
+      {session && !data.answered && !draft ? (
+        <div className="iv-scenario">
+          <h3>{ru ? "Вопросы интервью" : "Interview questions"}</h3>
+          {data.invitation ? (
+            <LibraryPreview value={data.invitation} hideTitle />
+          ) : (
+            <ol>
+              {data.questions.map((q, i) => (
+                <li key={i}>{q}</li>
+              ))}
+            </ol>
+          )}
+          {editable && !session.practice && (
+            <Button variant="ghost" onClick={() => edit(data.questions)}>
+              {ru ? "Изменить вопросы" : "Edit questions"}
+            </Button>
+          )}
+        </div>
+      ) : editable && resume && data.invitation ? (
         <>
           <LibraryPreview value={data.invitation} />
           <Button onClick={() => edit(data.questions)}>
@@ -239,8 +257,10 @@ function InterviewEditor({
         <>
           {data.invitation && (
             <details>
-              <summary>{data.invitation.title}</summary>
-              <LibraryPreview value={data.invitation} />
+              <summary>
+                {ru ? "Вопросы интервью" : "Interview questions"}
+              </summary>
+              <LibraryPreview value={data.invitation} hideTitle />
             </details>
           )}
           <h3>
@@ -255,17 +275,6 @@ function InterviewEditor({
           />
         </>
       )}
-      {session?.onDelete && data.answered > 0 && (
-        <Button
-          className="iv-remove-session"
-          variant="ghost"
-          disabled={!!busy}
-          onClick={() => session.onDelete?.(data.revision)}
-        >
-          <Trash2 size={16} />
-          {ru ? "Удалить прохождение" : "Delete submission"}
-        </Button>
-      )}
       <div className="iv-access">
         <div>
           <strong>
@@ -273,9 +282,13 @@ function InterviewEditor({
               ? ru
                 ? "Ссылка для просмотра"
                 : "Viewing link"
-              : ru
-                ? "Приглашение кандидата"
-                : "Candidate invitation"}
+              : session?.practice
+                ? ru
+                  ? "Ссылка для пробы"
+                  : "Practice link"
+                : ru
+                  ? "Приглашение кандидата"
+                  : "Candidate invitation"}
           </strong>
           <p className="iv-muted">
             {link && until
@@ -307,7 +320,7 @@ function InterviewEditor({
                 </Button>
               )}
               <Button
-                variant={done ? "primary" : "secondary"}
+                variant={done || session ? "primary" : "secondary"}
                 onClick={() => void copy()}
                 disabled={!!busy}
               >
@@ -355,6 +368,23 @@ function InterviewEditor({
         )}
       </div>
       {error && <ErrorNotice>{error}</ErrorNotice>}
+      {session?.onDelete && (data.answered > 0 || !link) && (
+        <Button
+          className="iv-remove-session"
+          variant="ghost"
+          disabled={!!busy}
+          onClick={() => session.onDelete?.(data.revision)}
+        >
+          <Trash2 size={16} />
+          {data.answered
+            ? ru
+              ? "Удалить прохождение"
+              : "Delete submission"
+            : ru
+              ? "Удалить приглашение"
+              : "Delete invitation"}
+        </Button>
+      )}
     </section>
   );
 }

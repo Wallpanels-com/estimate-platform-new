@@ -208,6 +208,12 @@ class SubmissionDeletion(TestCase):
         self.db.candidate.vacancy_id = uuid4()
         self.assertEqual(self.delete(), 204)
 
+    def test_expired_invitation_without_answer_can_be_removed(self):
+        self.db.row.answers = []
+        self.db.row.invite_until = datetime.now(timezone.utc) - timedelta(days=1)
+        self.assertEqual(self.delete(), 204)
+        self.assertTrue(self.path.is_file())
+
     def test_reject_changed_or_reissued_session_and_empty_invite(self):
         self.params["revision"] = 2
         self.assertEqual(self.delete(), 409)

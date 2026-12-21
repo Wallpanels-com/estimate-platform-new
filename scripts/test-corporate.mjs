@@ -34,6 +34,7 @@ const doc = {
     x: 100,
     y: 700 - i * 45,
     width: 100,
+    maxWidth: key === "name" ? 415 : undefined,
     height: 12,
     page: key === "signature" ? 2 : 1,
   })),
@@ -141,6 +142,10 @@ try {
           state: "ok",
           can_view_staff_files: true,
         });
+      if (path === "/corporate/hr/portraits")
+        return reply({
+          u: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+        });
       if (path === "/corporate/hr/list")
         return reply({
           items: [doc],
@@ -152,6 +157,13 @@ try {
               start: "18.12.2026",
               role: "Architect",
             },
+            ...Array.from({ length: 10 }, (_, index) => ({
+              id: "p" + index,
+              name: "Casey Test " + index,
+              email: "user" + index + "@example.test",
+              start: "",
+              role: "",
+            })),
           ],
         });
       if (path === "/corporate/mine/list")
@@ -186,23 +198,67 @@ try {
       await page.getByText("Подготовить комплект").waitFor();
       await shot("templates");
       await page.locator(".co-row .co-open").click();
-      await page.locator("dialog .co-next").click();
+      const trigger = page.locator("dialog .co-recipients .choice-trigger");
+      await trigger.press("Enter");
+      await page
+        .locator("dialog .co-recipients [role=option] .co-portrait img")
+        .first()
+        .waitFor();
+      assert.equal(
+        await page
+          .locator("dialog .co-portrait:not(:has(img))")
+          .first()
+          .innerText(),
+        "CT",
+      );
+      await shot("recipients");
+      await page.keyboard.press("Escape");
+      assert(await trigger.evaluate((el) => el === document.activeElement));
+      await page.locator("dialog [data-box='1']").click();
       assert.equal(
         await page.evaluate(() => document.activeElement.id),
         "co-name",
       );
-      await page.locator("dialog #co-name").fill("QA Example");
+      const nameBox = page.locator("dialog [data-box='1']");
+      const before = await nameBox.boundingBox();
+      await page
+        .locator("dialog #co-name")
+        .fill("Dmytro Test Long Employee Full Name");
+      assert((await nameBox.boundingBox()).width > before.width);
+      await shot("long");
+
       await page.locator("dialog [data-box='2']").click();
       assert.equal(
         await page.evaluate(() => document.activeElement.id),
         "co-role",
       );
       assert(await button("Подготовить и проверить").isDisabled());
+      await trigger.click();
+      await page
+        .locator("dialog .co-recipients input[type=search]")
+        .fill("qa person");
+      await page.keyboard.press("Enter");
+      await trigger.locator("img").waitFor();
+      await page.locator("dialog #co-name").fill("");
+      await page.locator("dialog #co-role").fill("");
+      await button("Дата оффера").click();
+      await button("Очистить").click();
+      await button("Начало работы").click();
+      await button("Очистить").click();
+      assert(await button("Подготовить и проверить").isEnabled());
       await shot("fill");
+      await button("Подготовить и проверить").click();
+      await button("Изменить данные").waitFor();
+      assert.deepEqual(input.values, {});
+      await button("Изменить данные").click();
+      await trigger.click();
+      await page.getByRole("option", { name: "Выберите сотрудника" }).click();
       await page.keyboard.press("Escape");
       await page.locator("dialog").waitFor({ state: "detached" });
       await page.getByLabel("В комплект Offer").click();
       await page.locator("#co-role").waitFor();
+      await page.locator(".co-recipients .choice-trigger").click();
+      await page.getByRole("option", { name: /QA Person/ }).click();
       assert.equal(await page.locator("#co-role").inputValue(), "Architect");
       assert.match(await page.locator("#co-start").innerText(), /18.12.2026/);
       await button("Дата оффера").click();

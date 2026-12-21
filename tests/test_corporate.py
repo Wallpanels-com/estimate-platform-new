@@ -149,7 +149,7 @@ class CorporateTests(ReleaseCase):
             templates=templates,
             recipients=[str(recipient or self.owner)],
             values=dict(
-                date="2027-01-04", role="Designer", start="2027-02-01", trialUSD="2500", monthlyUSD="3000"
+                name="Test Person", date="2027-01-04", role="Designer", start="2027-02-01", trialUSD="2500", monthlyUSD="3000"
             ),
         )
 
@@ -161,6 +161,7 @@ class CorporateTests(ReleaseCase):
             (await db.get(User, self.other)).page_access = ["hr_workspace", "hr_preview_recruitment"]
         for path in (
             "hr/list",
+            "hr/portraits",
             "mine/list",
             "mine/badge",
             "hr/item/Offer/file/original",
@@ -169,7 +170,7 @@ class CorporateTests(ReleaseCase):
             await self.doc(path, account=self.other, code=403)
         await self.doc("hr/prepare", self.batch(["NDA"], self.other), 403)
         await self.doc("hr/prepare", self.batch(["W-8BEN"]), 422)
-        await self.doc("hr/prepare", self.batch(["Offer"]) | {"values": {}}, 422)
+        await self.doc("hr/prepare", self.batch(["Offer"]) | {"values": {"monthlyUSD":"2x"}}, 422)
         rows = await self.doc("hr/prepare", self.batch(["NDA", "Offer", "Non-solicitation", "NDA"]))
         self.assertEqual(len(rows), 3)
         ids = [r["id"] for r in rows]
@@ -188,6 +189,55 @@ class CorporateTests(ReleaseCase):
             self.assertIn("Test Person", PdfReader(io.BytesIO(raw)).pages[0].extract_text())
         self.smtp.assert_not_called()
         self.gmail.assert_not_called()
+
+    async def test_optional_values_preview_and_assignment(self):
+        batch = self.batch(["Offer"])
+        batch["values"] = {"name":" ", "date":"", "role":"", "monthlyUSD":""}
+        (blank,) = await self.doc("hr/prepare", batch)
+        self.assertEqual(blank["name"], "Test Person")
+        await self.doc("hr/assign", {"ids": [blank["id"]]})
+        file = await self.doc("mine/item/" + blank["id"] + "/file/original")
+        self.assertNotIn("Test Person", PdfReader(io.BytesIO(file)).pages[0].extract_text())
+        image = await self.doc("hr/item/Offer/preview/1", {"values":batch["values"]})
+        self.assertEqual(image, corporate.pdf.preview(file, 1))
+        batch["values"] = {"name": "Дмитро Олександрович Тестовий-Довгопрізвищенко"}
+        (filled,) = await self.doc("hr/prepare", batch)
+        file = await self.doc("hr/item/" + filled["id"] + "/file/original")
+        self.assertGreater(next(f for f in filled["fields"] if f["key"]=="name")["maxWidth"], 350)
+        for index in (1,3):
+            text = PdfReader(io.BytesIO(file)).pages[index-1].extract_text()
+            if index == 1:
+                self.assertIn(batch["values"]["name"], text)
+            else:
+                # The signature beside the name limits the final page to two lines.
+                self.assertIn(batch["values"]["name"], " ".join(text.split()))
+            image = await self.doc("hr/item/Offer/preview/" + str(index), {"values":batch["values"]})
+            self.assertEqual(image, corporate.pdf.preview(file, index))
+
+    async def test_uploaded_space_ends_before_ink_and_signature(self):
+        out = io.BytesIO()
+        doc = Canvas(out)
+        doc.drawString(270, 500, "Existing label")
+        doc.save()
+        tpl = await self.doc("hr/upload", files={"document": ("Form.pdf", out.getvalue(), "application/pdf")})
+        fields = [
+            dict(key="name", page=1, x=100, y=500, width=50, height=12),
+            dict(key="role", page=1, x=100, y=200, width=50, height=12),
+            dict(key="signature", page=1, x=200, y=200, width=120, height=26),
+        ]
+        revision = await self.doc("hr/item/" + tpl["id"] + "/revision",
+                                  dict(title="Form", category="HR", fields=fields))
+        name, role, _ = revision["fields"]
+        self.assertTrue(125 < name["maxWidth"] < 170)
+        self.assertTrue(80 < role["maxWidth"] < 100)
+
+    async def test_recipients_only_portraits(self):
+        async with self.sessions.begin() as db:
+            (await db.get(User, self.other)).page_access = []
+        with patch.object(corporate, "colleague_handles",return_value={str(self.owner): "handle"}) as roster, \
+             patch.object(corporate, "colleague_photos", return_value={str(self.owner): "thumbnail"}):
+            self.assertEqual(await self.doc("hr/portraits"), {str(self.owner): "thumbnail"})
+            self.assertEqual([u[0] for u in roster.call_args.args[0]], [self.owner])
 
     async def test_hr_preview_private_revisions_and_drafts(self):
         async with self.sessions.begin() as db:

@@ -21,7 +21,8 @@ from app.core.database import get_db
 from app.models.user import User
 from app.models.corporate import Document
 from app.services import corporate_pdf as pdf
-from app.services.employee_directory import directory_entries
+from app.services.employee_directory import colleague_handles, directory_entries
+from app.services.hr_avatars import colleague_photos
 from app.services.page_access import employee_sections, can_use_owner_preview, can_view_hr_preview
 
 router = APIRouter(prefix="/corporate")
@@ -109,12 +110,21 @@ def seal(row):
     ).hex()
 
 
+def template_fields(row):
+    fields = row.meta["fields"]
+    # Derive the extra room for existing templates too, without rewriting revisions.
+    if row.family == "Offer" and row.status == "template":
+        return pdf.offer_layout(fields)
+    return fields
+
+
 def details(row):
     if row.status == "signed" and not hmac.compare_digest(row.meta["seal"], seal(row)):
         raise HTTPException(409, "Invalid seal")
     return {
         **summary(row),
         **{k: v for k, v in row.meta.items() if k not in ("seal", "files")},
+        "fields": template_fields(row),
         "sha": row.meta["files"].get("original", {}).get("sha"),
         "signedSha": row.meta["files"].get("signed", {}).get("sha"),
     }
@@ -175,6 +185,17 @@ async def badge(scope: Scope, db=Depends(get_db), user=Depends(get_current_user)
 def can_prepare(person, actor):
     return bool(person and can_view_hr_preview(actor, "documents")
                 and "documents" in employee_sections(person))
+
+
+@router.get("/hr/portraits")
+async def portraits(response: Response, db=Depends(get_db), user=Depends(get_current_user)):
+    response.headers["Cache-Control"] = "private, no-store"
+    active = (await db.scalars(select(User).where(User.is_active, User.deleted_at.is_(None)))).all()
+    accounts = [(u.id, u.email, u.name) for u in active if can_prepare(u, user)]
+    try:
+        return await colleague_photos(await run(colleague_handles, accounts))
+    except (ValueError, RuntimeError, OSError, KeyError, HTTPException):
+        return {}
 
 
 @router.get("/{scope}/list")
@@ -310,12 +331,17 @@ async def revision(
                 files["background"] = files["original"]
                 raw = await run(pdf.render, background, literals, {f["key"]: f["literal"] for f in literals})
                 files["original"] = await run(pdf.store, raw)
+    fields = [f.model_dump(exclude_none=True) for f in data.fields]
+    if base.family not in pdf.DEFAULTS:
+        async with LIMIT:
+            fields = await run(pdf.uploaded_layout, await run(pdf.read, files["original"]), fields)
     row = Document(
         family=base.family,
         revision=latest + 1,
         status="template",
         meta={
             **data.model_dump(exclude={"order"}, exclude_none=True),
+            "fields": fields,
             "shared": base.meta.get("shared", False),
             "files": files,
             "sizes": sizes,
@@ -331,7 +357,7 @@ class Assignment(BaseModel):
     purpose: Literal["read", "sign"] = "sign"
     templates: list[str] = Field(min_length=1, max_length=8)
     recipients: list[UUID] = Field(min_length=1, max_length=20)
-    values: dict[str, str] = Field(max_length=60)
+    values: dict[str, str] = Field(default_factory=dict, max_length=60)
 
 
 @router.post("/hr/prepare")
@@ -350,7 +376,7 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
         if not can_prepare(target, user):
             raise HTTPException(403, "У сотрудника нет доступа к документам в кабинете.")
         for tpl in templates:
-            fields = [f for f in tpl.meta["fields"] if not f.get("literal")]
+            fields = [f for f in template_fields(tpl) if not f.get("literal")]
             if (
                 tpl.status != "template"
                 or tpl.family == "W-8BEN"
@@ -359,15 +385,10 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
                 raise HTTPException(422, "Сначала разместите подпись")
             if data.purpose == "read":
                 fields = [f for f in fields if f["key"] not in ("signature", "signedDate")]
-            values = {
-                **data.values,
-                "name": (
-                    data.values.get("name")
-                    if len(data.recipients) == 1 and data.values.get("name")
-                    else target.name or target.email
-                ),
-            }
-            for key in {field["key"] for field in fields}:
+            values = {k: v.strip() for k, v in data.values.items() if v.strip()}
+            if len(data.recipients) > 1 and "name" in values:
+                values["name"] = target.name or target.email
+            for key in {field["key"] for field in fields} & values.keys():
                 if key in ("date", "start"):
                     try:
                         date.fromisoformat(values.get(key, ""))
@@ -396,7 +417,7 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
                     "fields": fields,
                     "purpose": data.purpose,
                     "email": target.email,
-                    "name": values["name"],
+                    "name": target.name or target.email,
                     "files": {"original": ref},
                     "history": [event(user, "prepare")],
                 },
@@ -435,7 +456,7 @@ async def preview(
     if any(len(v) > 200 for v in data.values.values()):
         raise HTTPException(422)
     placements = [
-        f for f in template.meta["fields"]
+        f for f in template_fields(template)
         if not f.get("literal") and f["page"] == page and data.values.get(f["key"], "").strip()
     ]
     async with LIMIT:

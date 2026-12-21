@@ -66,6 +66,7 @@ try {
     });
     let edited;
     let deleted = 0;
+    let inactive = true;
     const invited_at = "2026-12-15T12:00:00.012343Z";
     const mock = async (route) => {
       const req = route.request(),
@@ -74,6 +75,12 @@ try {
       if (!url.pathname.startsWith("/api/")) return route.continue();
       const path = url.pathname.slice("/api/v1".length);
       const reply = (json) => route.fulfill({ json });
+      if (req.method() === "DELETE" && path === lib + "/sessions/practice") {
+        assert.equal(url.searchParams.get("revision"), "3");
+        assert.equal(url.searchParams.get("invited_at"), invited_at);
+        inactive = false;
+        return route.fulfill({ status: 204 });
+      }
       if (req.method() === "DELETE" && path === lib + "/sessions/candidate") {
         assert.equal(url.searchParams.get("revision"), "2");
         assert.equal(url.searchParams.get("invited_at"), invited_at);
@@ -216,7 +223,28 @@ try {
             ],
           },
         });
-      if (path === lib + "/badge") return reply({ pending: 0 });
+      if (path === lib + "/badge")
+        return reply({ pending: answer && !viewed ? 1 : 0 });
+      if (path === "/hr/candidates/practice/interview")
+        return reply({
+          answered: 0,
+          questions: ["Как организуете работу?"],
+          invited_at,
+          revision: 3,
+          invitation: {
+            title: "Ваш проект",
+            description: "Hidden description",
+            instructions: "Hidden instructions",
+            prompts: [
+              {
+                name: "Личный вклад",
+                text: "Как организуете работу?",
+                seconds: 20,
+                practice: true,
+              },
+            ],
+          },
+        });
       if (path === "/interviews") return reply(session);
       if (
         path === "/interviews/questions/-1" ||
@@ -253,6 +281,22 @@ try {
               total: 1,
               completed_at: new Date().toISOString(),
             },
+            ...(inactive
+              ? [
+                  {
+                    id: "practice",
+                    name: "QA Recruiter",
+                    vacancy: "Пробное интервью",
+                    title: "Ваш проект",
+                    practice: true,
+                    answered: 0,
+                    total: 1,
+                    revision: 3,
+                    invited_at,
+                    can_delete: true,
+                  },
+                ]
+              : []),
           ],
           more: false,
         });
@@ -527,7 +571,34 @@ try {
       await page.getByText("Спасибо за интервью!").waitFor();
       assert.equal(delivered, 2);
       await page.goto(origin.origin + "/hr-preview/video-interviews");
+      assert.equal(await page.locator(".iv-unread").innerText(), "1");
       await btn("Приглашения и ответы").click();
+      await page.getByText("QA Recruiter").click();
+      await btn("Удалить приглашение").waitFor();
+      assert.equal(
+        await page
+          .locator("dialog")
+          .getByText(/Hidden (description|instructions)/)
+          .count(),
+        0,
+      );
+      assert.equal(
+        await page
+          .locator("dialog")
+          .getByText("Заменить своими вопросами")
+          .count(),
+        0,
+      );
+      await verify();
+      await capture("inactive");
+      await btn("Удалить приглашение").click();
+      await btn("Удалить для всех").click();
+      await page
+        .locator(".iv-session-row")
+        .getByText("QA Recruiter")
+        .waitFor({ state: "detached" });
+      await page.waitForFunction(() => !document.querySelector("dialog"));
+      assert.equal(inactive, false);
       await btn("Пробное интервью").click();
       await btn("Получить ссылку").click();
       const openPractice = page.getByRole("link", { name: "Открыть интервью" });
@@ -552,6 +623,7 @@ try {
       await stamp.click();
       await page.locator(".iv-analysis button[aria-current=time]").waitFor();
       assert(viewed);
+      await page.locator(".iv-unread").waitFor({ state: "hidden" });
       await capture("player");
       await btn("Удалить прохождение").click();
       await btn("Отмена").click();
@@ -571,7 +643,9 @@ try {
       });
       await reviewer.route("**/*", mock);
       await reviewer.goto(origin.origin + "/hr-preview/video-interviews");
-      await reviewer.getByRole("button", { name: "Приглашения и ответы" }).click();
+      await reviewer
+        .getByRole("button", { name: "Приглашения и ответы" })
+        .click();
       await reviewer.getByText("QA Applicant").click();
       await reviewer.locator("dialog .iv-access").waitFor();
       assert.equal(await reviewer.locator(".iv-remove-session").count(), 0);

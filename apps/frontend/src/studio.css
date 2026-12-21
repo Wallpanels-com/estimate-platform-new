@@ -360,7 +360,9 @@ body[data-portal-design="studio"] .hrp-departments {
   opacity: 0.65;
 }
 body[data-portal-design="studio"] .hrp-upcoming {
-  padding-block: 10px;
+  padding: 12px 10px;
+  border: 0;
+  border-radius: 12px;
 }
 body[data-portal-design="studio"] .hrp-upcoming time {
   font-size: 12px;
@@ -532,9 +534,6 @@ body[data-portal-design="studio"] {
       border-color: var(--ds-rule);
       border-radius: var(--ds-control);
       color: var(--muted);
-    }
-    .staff-search:focus-within {
-      outline: 2px solid var(--ink);
     }
     .staff-view-switch {
       background: var(--soft);
@@ -5621,12 +5620,6 @@ body[data-portal-design="studio"] {
     gap: 6px;
     padding: 8px;
   }
-  .choice-menu input.studio-choice-search:focus-visible {
-    outline: 2px solid #554b45;
-    outline-offset: 1px;
-    border-color: transparent;
-    box-shadow: none;
-  }
   .choice-menu .studio-choice-search {
     flex: none;
     width: 100%;
@@ -5949,16 +5942,77 @@ body[data-portal-design="studio"] {
   }
   .main-page tr[data-row-tinted]:not([data-has-reply]):hover,
   .main-page tr[data-row-tinted]:not([data-has-reply]):hover > td,
-  :is(.ep-document-row,.estimate-row,.hrp-agenda-row,.lp-line,.iv-session,.co-row)[data-row-tinted]:hover {
+  .main-page .iv-session-row[data-row-tinted] .iv-session:hover,
+  :is(.ep-document-row,.estimate-row,.hrp-agenda-row,.lp-line,.iv-session,.co-row,.hrp-upcoming,.ep-onboarding-step,.hs-person li)[data-row-tinted]:hover {
     background-color:transparent !important;
   }
   .main-page tr[data-row-tinted]:has(.rc-unread, .rc-reply-count, .hr-number input:checked) {
     background-color:#eef7f2 !important;
   }
-  :is(.ep-document-row,.estimate-row,.hrp-agenda-row,.lp-line,.iv-session,.co-row,.ep-onboarding-step) {
+  :is(.ep-document-row,.estimate-row,.hrp-agenda-row,.lp-line,.iv-session,.co-row,.ep-onboarding-step,.hs-person li) {
     border-radius:12px;
   }
   @media (prefers-reduced-motion: reduce) {
     .studio-row-tint {display:none}
+  }
+}
+
+/* One neutral focus cue on the search control, including popovers and dialogs. */
+body[data-portal-design="studio"] {
+  :is(.search-field, .staff-search, .ep-search, .hrp-search, .hr-search,
+    .sales-search, .hr3-search, .cr-search, .cr-find, .lp-search,
+    .pilot-photo-search, .hs-tools label):focus-within {
+    border-color: #77716b !important;
+    outline: none !important;
+    box-shadow: none !important;
+    color: var(--ink);
+
+    input:focus {
+      border-color: transparent !important;
+      outline: none !important;
+      box-shadow: none !important;
+    }
+  }
+
+  :is(input[type="search"], input.studio-choice-search, .search-select input,
+    .photo-picker-search input, input.photo-picker-search):focus {
+    outline: none !important;
+    border-color: #77716b !important;
+    box-shadow: none !important;
+  }
+  @media (forced-colors: active) {
+    input:focus-visible {outline: 2px solid Highlight !important;}
+  }
+  .iv-practice .practice-pass {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 16px;
+    background: var(--soft);
+    border-radius: 16px;
+    label {font-weight: 600;}
+    input {
+      border: 0;
+      padding: 0;
+      background: transparent;
+      font-size: clamp(12px, 3.2vw, 14px);
+      text-overflow: ellipsis;
+    }
+    small { color: var(--muted); }
+  }
+}
+
+@media (max-width: 575px) {
+  body[data-portal-design="studio"] .main-page .hrp-overview-absences .hrp-upcoming {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    gap: 4px 10px;
+    > time {grid-column: 1;}
+    > svg:last-child {grid-column: 2; grid-row: 1 / span 2;}
+    &:has(img) {
+      grid-template-columns: 36px minmax(0, 1fr) 16px;
+      > .employee-avatar {grid-row: 1 / span 2;}
+      > time {grid-column: 2;}
+      > svg:last-child {grid-column: 3;}
+    }
   }
 }

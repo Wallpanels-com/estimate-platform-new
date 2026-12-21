@@ -32,16 +32,22 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  color: #924018;
+  color: #413f3c;
 }
 .rc-vacancies .choice-menu [role="option"]:has(.vf-folder) > span {
   grid-column: 1/-1;
 }
-dialog.modal.vf-dialog {
-  width: min(680px, calc(100vw - 24px));
+body dialog.modal.vf-dialog:is([open], [data-closing]) {
+  width: min(1120px, calc(100vw - 32px));
+  height: min(750px, calc(100dvh - 48px));
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
-.vf-dialog .modal-body {
+body dialog.modal.vf-dialog .modal-body {
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -65,31 +71,146 @@ dialog.modal.vf-dialog {
   flex: none;
 }
 .vf-dialog .vf-list {
-  min-height: 140px;
-  max-height: 54dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 200px;
+  flex: 1;
+  gap: 16px;
 }
-.vf-list section + section {
-  margin-top: 12px;
+.vf-dialog .vf-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: #f6f5f3;
+  border-radius: 19px;
+  padding: 10px;
+}
+.vf-label {
+  padding: 5px 8px 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  letter-spacing: -0.015em;
+  font-weight: 620;
+}
+.vf-label small,
+.vf-dialog .vf-name small {
+  background: #e8e6e3;
+  color: #524f4b;
+  border-radius: 7px;
+  text-align: center;
+  min-width: 24px;
+  padding: 2px 6px;
+  font-weight: 550;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.vf-dialog .vf-lane {
+  flex: 1;
+  min-height: 0;
+  border-radius: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 5px;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.vf-dialog .vf-lane > * + *,
+.vf-dialog .vf-lane section > div + div {
+  margin-top: 7px;
+}
+.vf-lane section {
+  border-radius: 12px;
+  box-shadow:
+    0 1px 3px #25211d0b,
+    0 0 0 1px #27201a0d;
+  background: #fff;
+}
+.vf-dialog .vf-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  text-wrap: balance;
+  gap: 8px;
+  color: var(--muted);
+  padding: 24px 8px;
 }
 .vf-dialog :is(.vf-heading, .vf-job) {
   display: flex;
   align-items: center;
-  gap: 3px;
-  padding: 5px 6px;
+  gap: 1px;
+  padding: 6px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #fff;
   min-height: 48px;
   border-radius: 12px;
 }
-.vf-dialog .vf-heading {
-  background: var(--soft, #f7f5f3);
+.vf-dialog .vf-lane > div > .vf-job {
+  box-shadow:
+    0 1px 3px #25211d0b,
+    0 0 0 1px #27201a0d;
 }
-.vf-dialog .vf-job {
-  transition: background-color 120ms ease;
+.vf-dialog section .vf-job {
+  margin-left: 18px;
+  background: #f8f8f7;
 }
-.vf-dialog .vf-job:hover {
-  background: #f9f8f7;
+.vf-dialog section:has(.vf-job) {
+  padding-bottom: 8px;
+}
+.vf-dialog section:has(.vf-job) > div + div {
+  margin: 0 8px 6px;
+}
+.vf-dialog section:has(.vf-job) > div:last-child {
+  margin-bottom: 0;
+}
+.vf-dialog :is(.vf-job, .vf-heading) {
+  transition:
+    background-color 130ms ease,
+    box-shadow 130ms ease;
+}
+.vf-dialog .vf-lane [data-moving="true"] {
+  opacity: 0.4;
+  box-shadow: none;
+}
+.vf-dialog .vf-list[data-drag] * {
+  cursor: grabbing;
+}
+.vf-ghost {
+  width: min(276px, 100%);
+  display: flex;
+  align-items: center;
+  font-weight: 570;
+  font-size: 14px;
+  color: #242320;
+  background: #fff;
+  box-shadow:
+    0 18px 36px -8px #25211d33,
+    0 4px 9px #27201a12,
+    0 0 0 1px #24231f12;
+  border-radius: 14px;
+  transform: perspective(900px) rotateY(-2deg) rotate(-2deg) scale(1.015);
+  padding: 12px;
+  min-height: 52px;
+  gap: 10px;
+}
+.vf-ghost span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vf-ghost svg {
+  flex: none;
+}
+.vf-ghost svg:first-child {
+  color: #8e8c89;
+}
+.vf-dialog .vf-list:not([data-drag]) .vf-job:hover {
+  background: #fcfcfb;
 }
 .vf-dialog .vf-job[data-muted="true"] > span {
   color: var(--muted);
@@ -105,6 +226,7 @@ dialog.modal.vf-dialog {
 }
 .vf-dialog .vf-drag {
   cursor: grab;
+  touch-action: none;
   color: #938e89;
 }
 .vf-dialog .vf-list button:not(.choice-trigger) {
@@ -113,12 +235,16 @@ dialog.modal.vf-dialog {
   align-items: center;
   padding: 6px;
   border-radius: 9px;
-  min-width: 32px;
-  min-height: 34px;
+  min-width: 38px;
+  min-height: 40px;
   border: none;
   background: transparent;
   font-size: 13px;
+  color: #5d5a57;
+}
+.vf-dialog .vf-list button.vf-name {
   color: var(--ink);
+  font-size: 14px;
 }
 .vf-dialog .vf-list button:not(.choice-trigger, .vf-name) {
   justify-content: center;
@@ -126,15 +252,32 @@ dialog.modal.vf-dialog {
 .vf-dialog .vf-list button:not(.choice-trigger):disabled {
   opacity: 0.3;
 }
-.vf-dialog .vf-list button:not(.choice-trigger):enabled:hover {
+.vf-dialog
+  .vf-list:not([data-drag])
+  button:not(.choice-trigger, .vf-name):enabled:hover {
   background: #0001;
 }
-.vf-dialog .vf-list .vf-job > button:last-child {
-  min-width: 94px;
+.vf-dialog .vf-list:not([data-drag]) .vf-name:enabled:hover {
+  color: #111;
 }
-.vf-dialog .vf-list [data-drop="true"] {
-  background: #fceada;
-  box-shadow: inset 0 2px #ba662d;
+.vf-dialog .vf-list .vf-job > button:last-child span {
+  display: none;
+}
+.vf-dialog .vf-list .vf-lane .vf-heading[data-drop="true"],
+.vf-dialog .vf-lane[data-over="true"] {
+  background: #e6edec;
+  box-shadow: inset 0 0 0 1.5px #5d7573;
+}
+.vf-dialog .vf-list .vf-lane .vf-job[data-drop="true"],
+.vf-dialog .vf-list[data-drag="folder"] .vf-lane .vf-heading[data-drop="true"] {
+  background: #e6edec;
+  box-shadow: inset 0 2px #4a6361;
+}
+.vf-dialog
+  .vf-list[data-drag]
+  .vf-lane
+  :is(.vf-heading, .vf-job)[data-after="true"] {
+  box-shadow: inset 0 -2px #4a6361;
 }
 .vf-confirm,
 .vf-move {
@@ -160,10 +303,7 @@ dialog.modal.vf-dialog {
   .vf-dialog .vf-list .vf-job > button:last-child {
     min-width: 32px;
   }
-  .vf-dialog .vf-job > button:last-child span,
-  .vf-dialog .vf-list svg.vf-drag {
-    display: none;
-  }
+
   .vf-dialog :is(.vf-heading, .vf-job) {
     gap: 0;
     padding: 4px 1px;
@@ -174,9 +314,7 @@ dialog.modal.vf-dialog {
   .vf-dialog .vf-list .vf-name {
     gap: 4px;
   }
-  .vf-dialog .vf-list .vf-name svg:nth-child(2) {
-    display: none;
-  }
+
   .vf-dialog .vf-controls,
   .vf-dialog .vf-edit {
     gap: 4px;
@@ -185,9 +323,6 @@ dialog.modal.vf-dialog {
     padding-inline: 8px;
     font-size: 13px;
     gap: 5px;
-  }
-  .vf-dialog .vf-list {
-    max-height: 51dvh;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -203,8 +338,68 @@ dialog.modal.vf-dialog {
   opacity: 1;
   cursor: default;
 }
-@media (max-width: 450px) {
-  .vf-dialog .vf-edit {
+body dialog.modal.vf-dialog .vf-edit {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.vf-icons {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.vf-dialog .vf-icons button {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  width: 40px;
+  border: 0;
+  background: #f6f5f3;
+  color: #565452;
+  border-radius: 12px;
+}
+.vf-dialog .vf-icons button:hover {
+  background: #eae9e7;
+}
+.vf-dialog .vf-icons button[aria-pressed="true"] {
+  background: #272623;
+  color: white;
+}
+.vf-dialog .vf-list button.vf-name:disabled {
+  opacity: 1;
+}
+@media (max-width: 850px) {
+  body dialog.modal.vf-dialog:is([open], [data-closing]) {
+    height: calc(100dvh - 24px);
+  }
+  .vf-dialog .vf-list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    min-height: 265px;
+  }
+  .vf-dialog .vf-column {
+    padding: 6px;
+    border-radius: 17px;
+  }
+  .vf-dialog .vf-label {
+    padding: 4px 6px 7px;
+  }
+  .vf-dialog section .vf-job {
+    margin-left: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-ghost {
+    transform: none;
+  }
+  .vf-dialog :is(.vf-job, .vf-heading) {
+    transition: none;
+  }
+}
+@media (max-width: 490px) {
+  body dialog.modal.vf-dialog .vf-edit {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -216,7 +411,7 @@ dialog.modal.vf-dialog {
     justify-content: flex-end;
   }
   .vf-dialog .vf-list .vf-heading:has(button:nth-of-type(2)) .vf-name {
-    flex-basis: 100%;
+    flex-basis: calc(100% - 20px);
   }
   .vf-dialog .vf-list button:not(.choice-trigger, .vf-name) {
     min-width: 40px;
@@ -226,7 +421,7 @@ dialog.modal.vf-dialog {
     justify-content: flex-end;
   }
   .vf-dialog .vf-list .vf-job > span {
-    flex-basis: 100%;
+    flex-basis: calc(100% - 20px);
     line-height: 1.35;
     padding-top: 6px;
   }
@@ -236,6 +431,9 @@ dialog.modal.vf-dialog {
   .vf-dialog .vf-list .vf-job > button:last-child {
     margin-right: auto;
     order: -1;
+  }
+  .vf-dialog .vf-list .vf-drag {
+    order: -3;
   }
   .vf-dialog .vf-list .vf-job > span {
     order: -2;

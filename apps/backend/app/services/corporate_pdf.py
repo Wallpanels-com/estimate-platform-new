@@ -196,19 +196,79 @@ def signature(uri):
         raise HTTPException(422, "Draw a visible signature")
 
 
-def text_lines(text, field):
+def offer_layout(fields):
+    # The printed salutation and position end with punctuation. Only the known
+    # Offer blanks have space to move those marks without obscuring other text.
+    result = []
+    for f in fields:
+        extra = {}
+        if f in DEFAULTS["Offer"][2] and f["key"] in ("name", "role"):
+            limit = 518 if f["page"] == 1 else 522
+            for other in fields:
+                if (other["page"] == f["page"] and other["x"] > f["x"]
+                        and other["y"] < f["y"] + f["height"] and f["y"] < other["y"] + other["height"]):
+                    limit = min(limit, other["x"] - 7)
+            if limit > f["x"] + f["width"]:
+                extra["maxWidth"] = limit - f["x"]
+                extra["underline"] = True
+                if f["page"] == 1:
+                    extra["suffix"] = "," if f["key"] == "name" else "."
+        result.append({**f, **extra})
+    return result
+
+
+def uploaded_layout(raw, fields):
+    """Measure usable whitespace once at template save, including flattened scans."""
+    result = [dict(f) for f in fields]
+    editable = [f for f in result if not f.get("literal") and f["key"] not in ("signature", "signedDate")]
+    if not editable:
+        return result
+    with LOCK, pdfium.PdfDocument(raw) as doc:
+        for number in sorted({f["page"] for f in editable}):
+            page = doc[number-1]
+            w, h = page.get_size()
+            image = page.render(scale=2).to_pil().convert("L")
+            for f in editable:
+                if f["page"] != number:
+                    continue
+                right = f["x"] + f["width"]
+                low, high = f["y"] - f["height"] * .25, f["y"] + f["height"]
+                end = w - 10
+                for other in fields:
+                    if (other["page"] == number and other["x"] > f["x"] and
+                            other["y"] < high and low < other["y"] + other["height"]):
+                        end = min(end, other["x"] - 3)
+                if end <= right + 2:
+                    continue
+                strip = image.crop((int(2*right), int(2*(h-high)), int(2*end), int(2*(h-low))))
+                ink = strip.point(lambda p: 255 if p < 235 else 0).getbbox()
+                if ink:
+                    end = min(end, right + ink[0] / 2 - 3)
+                if end > right + 2:
+                    f["maxWidth"] = end - f["x"]
+            page.close()
+    return result
+
+
+def text_lines(text, field, width):
     """Only use the verified extra headroom above the short Offer blanks."""
-    width, size = field["width"], field["height"]
+    size = field["height"]
     measure = lambda value: pdfmetrics.stringWidth(value, FONT, size)
     if (
         field["key"] in ("name", "role")
-        and field in DEFAULTS["Offer"][2]
+        and any(f.items() <= field.items() for f in DEFAULTS["Offer"][2])
         and measure(text) > width * 1.3
-        and " " in text
     ):
         parts = [(text[:i], text[i+1:]) for i, ch in enumerate(text) if ch == " "]
-        lines = min(parts, key=lambda pair: max(map(measure, pair)))
-        return lines, 8
+        if parts:
+            lines = min(parts, key=lambda pair: max(map(measure, pair)))
+            if max(map(measure, lines)) <= width * 2.5:
+                return lines, 8
+        # A compound surname can itself exceed one line. Use the reserved
+        # second line instead of clipping the name or drawing into the signature.
+        if measure(text) > width * 2:
+            mid = len(text) // 2
+            return [text[:mid], text[mid:]], 8
     return [text], size
 
 
@@ -229,10 +289,27 @@ def render(raw, fields, values, proof=None):
                 c.drawImage(ink, x, y, w, h, preserveAspectRatio=True, mask="auto")
                 continue
             text = values.get(k, "").strip()
-            if not text or any(ord(ch) < 32 for ch in text):
+            if not text:
+                continue
+            if any(ord(ch) < 32 for ch in text):
                 raise HTTPException(422, "Missing field / Заполните поле " + k)
-            lines, size = text_lines(text, f)
+            available = max(w, min(f.get("maxWidth", w), float(p.mediabox.width)-x-5))
+            lines, size = text_lines(text, f, available)
             length = max(pdfmetrics.stringWidth(line, FONT, size) for line in lines)
+            if available > w and length > w:
+                w = min(available, length + 2)
+                if f.get("underline"):
+                    # Move the trailing comma/period with the underline.
+                    c.saveState()
+                    c.setFillColorRGB(1, 1, 1)
+                    c.rect(x, y-3, max(w, f["width"] + 6), h+3, fill=1, stroke=0)
+                    c.setFillColorRGB(0, 0, 0)
+                    c.setLineWidth(.55)
+                    c.line(x, y-1.3, x+w, y-1.3)
+                    c.setFont(FONT, 11)
+                    if f.get("suffix"):
+                        c.drawString(x+w+.5, y, f["suffix"])
+                    c.restoreState()
             scale = min(1, w / max(1, length))
             if scale < 0.48:
                 raise HTTPException(

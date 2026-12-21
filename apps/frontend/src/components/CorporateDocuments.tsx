@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -15,6 +15,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 import SignaturePad from "signature_pad";
+import { previewInitials } from "../lib/hrPreview";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import {
@@ -31,6 +32,7 @@ import Select from "./Select";
 import "./corporate.css";
 
 type Box = {
+  maxWidth?: number;
   literal?: string;
   key: string;
   x: number;
@@ -92,9 +94,10 @@ function officeDate(raw: string) {
     : "";
 }
 function validValue(key: string, value: string) {
+  if (!value?.trim()) return true;
   if (["trialUSD", "monthlyUSD"].includes(key))
     return /^\d{1,8}([.,]\d{1,2})?$/.test(value);
-  return !!value?.trim();
+  return true;
 }
 const standard = ["Offer", "NDA", "Non-solicitation"];
 function normalizedValues(keys: string[], values: Record<string, string>) {
@@ -219,6 +222,14 @@ export default function CorporateDocuments({
     retry: false,
     refetchInterval: 30000,
     refetchOnWindowFocus: "always",
+  });
+  const { data: portraits } = useQuery({
+    queryKey: ["document-portraits", user?.id],
+    queryFn: ({ signal }) =>
+      request<Record<string, string>>(base + "/portraits", { signal }),
+    enabled: !mine && (!!pack.length || current?.status === "template"),
+    staleTime: 300000,
+    retry: false,
   });
   const data = q.data || { items: [], people: [] };
   const pendingCount = data.items.filter((r) =>
@@ -384,12 +395,25 @@ export default function CorporateDocuments({
       ),
     ].filter((k) => !["signature", "signedDate"].includes(k));
 
-    const missing = selected.filter((k) => !validValue(k, values[k]));
+    const invalid = selected.some((k) => !validValue(k, values[k]));
     return (
       <div className="co-fields">
         <label>
           {word("Сотрудник", "Employee")}
           <Select
+            className="co-recipients"
+            aria-label={word("Сотрудник", "Employee")}
+            renderIcon={(id, text) =>
+              id ? (
+                <span className="co-portrait" aria-hidden="true">
+                  {portraits?.[id] ? (
+                    <img src={portraits[id]} alt="" />
+                  ) : (
+                    previewInitials(text.split(" · ")[0])
+                  )}
+                </span>
+              ) : null
+            }
             value={people[0] || ""}
             onChange={(e) => {
               const p = data.people.find((v) => v.id === e.target.value);
@@ -431,18 +455,14 @@ export default function CorporateDocuments({
               )}
             </p>
           )}
-        {!!selected.length &&
-          (missing.length ? (
-            <button className="co-next" onClick={() => jumpTo(missing[0])}>
-              {word("Осталось заполнить", "Fields remaining")} ·{" "}
-              {missing.length} — {label(missing[0])}
-            </button>
-          ) : (
-            <small className="co-ready">
-              <Check />
-              {word("Все поля заполнены", "All fields complete")}
-            </small>
-          ))}
+        {!!selected.length && (
+          <small className="co-optional">
+            {word(
+              "Заполните только нужные поля. Остальные останутся пустыми.",
+              "Fill only the fields you need. The rest stay blank.",
+            )}
+          </small>
+        )}
         {selected.map((k) => (
           <div className="co-value" data-field={k} key={k}>
             <label htmlFor={"co-" + k}>{label(k)}</label>
@@ -450,7 +470,6 @@ export default function CorporateDocuments({
               <StudioDate
                 id={"co-" + k}
                 aria-label={label(k)}
-                required
                 value={values[k] || ""}
                 onChange={(e) => fill({ ...values, [k]: e.target.value })}
               />
@@ -468,7 +487,7 @@ export default function CorporateDocuments({
                 value={values[k] || ""}
                 aria-invalid={!!values[k] && !validValue(k, values[k])}
                 onChange={(e) => fill({ ...values, [k]: e.target.value })}
-                maxLength={150}
+                maxLength={200}
               />
             )}
             {!!values[k] && !validValue(k, values[k]) && (
@@ -496,7 +515,7 @@ export default function CorporateDocuments({
               templates.some(
                 (t) => !t.fields.some((f) => f.key === "signature"),
               )) ||
-            missing.length > 0
+            invalid
           }
           onClick={() =>
             run(async () => {
@@ -1118,6 +1137,43 @@ function ConfirmEmail({
   );
 }
 
+// The field is anchored to the PDF, so labels scale with the physical page.
+// Never use the full sidebar label for a short printed blank.
+function paperLabel(
+  key: string,
+  fallback: string,
+  word: (a: string, b: string) => string,
+) {
+  switch (key) {
+    case "name":
+      return word("ФИО", "Name");
+    case "start":
+      return word("Начало", "Start");
+    case "role":
+      return word("Должность", "Role");
+    case "trialUSD":
+      return word("Ставка 1, $", "Trial, $");
+    case "monthlyUSD":
+      return word("Ставка 2, $", "Regular, $");
+    case "date":
+      return word("Дата", "Date");
+    default:
+      return fallback;
+  }
+}
+
+// Container units keep this ratio stable as the page zooms. Scale only
+// once an entry has used up all available space up to the next field.
+function EntryText({ text, box }: { text: string; box: Box }) {
+  const scale = useMemo(() => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return 1;
+    context.font = "100px Arial";
+    const width = (context.measureText(text).width * box.height) / 100;
+    return Math.min(1, (box.maxWidth ?? box.width) / Math.max(1, width));
+  }, [text, box]);
+  return <i style={{ transform: "scaleX(" + scale + ")" }}>{text}</i>;
+}
 function Viewer({
   notices,
   form,
@@ -1409,7 +1465,9 @@ function Viewer({
                   role={editing ? "button" : undefined}
                   tabIndex={editing ? 0 : undefined}
                   aria-label={(f.literal || label(f.key)) + " " + (i + 1)}
-                  title={f.literal || label(f.key)}
+                  title={
+                    (filling && values[f.key]) || f.literal || label(f.key)
+                  }
                   onFocus={() => focus(i)}
                   onKeyDown={(e) => {
                     if (!editing) return;
@@ -1487,12 +1545,38 @@ function Viewer({
                     left: (f.x / w) * 100 + "%",
                     bottom: (f.y / h) * 100 + "%",
                     width: (f.width / w) * 100 + "%",
+                    ...(filling && f.key !== "signature"
+                      ? {
+                          fontSize:
+                            ((values[f.key]
+                              ? f.height
+                              : Math.min(f.height, 9)) /
+                              w) *
+                              100 +
+                            "cqw",
+                          ...(f.maxWidth &&
+                            values[f.key] && {
+                              width: "max-content",
+                              minWidth: (f.width / w) * 100 + "%",
+                              maxWidth: (f.maxWidth / w) * 100 + "%",
+                            }),
+                        }
+                      : {}),
                     height: (f.height / h) * 100 + "%",
                   }}
                 >
-                  {editing
-                    ? i + 1 + " · " + (f.literal || label(f.key))
-                    : (filling && values[f.key]) || label(f.key)}
+                  {editing ? (
+                    i + 1 + " · " + (f.literal || label(f.key))
+                  ) : filling ? (
+                    <EntryText
+                      box={f}
+                      text={
+                        values[f.key] || paperLabel(f.key, label(f.key), word)
+                      }
+                    />
+                  ) : (
+                    label(f.key)
+                  )}
                 </span>
               ),
           )}

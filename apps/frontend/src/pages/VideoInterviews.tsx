@@ -58,6 +58,7 @@ type Session = {
   invited_at: string;
   revision: number;
   can_delete: boolean;
+  practice?: boolean;
   sent_at?: string;
   opened_at?: string;
   started_at?: string;
@@ -125,7 +126,7 @@ export default function VideoInterviews() {
   const [selectedClip, pickClip] = useState<string>();
   const [view, open] = useState<InterviewTemplate>();
   const [invite, choose] = useState<InterviewTemplate>();
-  const [selected, show] = useState<Session>();
+  const [opened, show] = useState<Session>();
   const [removing, removeSession] = useState<Session>();
   const library = useLibrary(
     true,
@@ -151,6 +152,15 @@ export default function VideoInterviews() {
   }, [openTemplate, library.data, ru]);
   const [pending, filter] = useState(false);
   const [page, setPage] = useState(1);
+  const unread =
+    useQuery({
+      queryKey: ["interview-badge", user?.id],
+      queryFn: () => request<{ pending: number }>(libraryPath + "/badge"),
+      staleTime: 10000,
+      refetchInterval: 15000,
+      refetchOnWindowFocus: "always",
+      retry: false,
+    }).data?.pending ?? 0;
   const sessions = useQuery({
     queryKey: ["video-sessions", user?.id, page, pending],
     queryFn: () =>
@@ -165,6 +175,10 @@ export default function VideoInterviews() {
   useEffect(() => {
     if (page > 1 && sessions.data?.items.length === 0) setPage(page - 1);
   }, [page, sessions.data]);
+  const selected =
+    sessions.data?.items.find(
+      (s) => opened?.id === s.id && opened.invited_at === s.invited_at,
+    ) ?? opened;
   function dismissSession(item: Session) {
     const keepOther = (current?: Session) =>
       current?.id === item.id && current.invited_at === item.invited_at
@@ -187,6 +201,11 @@ export default function VideoInterviews() {
           <div className="iv-segments">
             <button
               type="button"
+              title={
+                ru
+                  ? "Вопросы и блоки для приглашения кандидатов"
+                  : "Questions and blocks for inviting candidates"
+              }
               aria-pressed={mode === "library"}
               onClick={() => setMode("library")}
             >
@@ -194,6 +213,11 @@ export default function VideoInterviews() {
             </button>
             <button
               type="button"
+              title={
+                ru
+                  ? "Записанные ролики и их расшифровки"
+                  : "Recorded clips and transcripts"
+              }
               aria-pressed={mode === "recordings"}
               onClick={() => setMode("recordings")}
             >
@@ -205,6 +229,11 @@ export default function VideoInterviews() {
               onClick={() => setMode("sessions")}
             >
               {ru ? "Приглашения и ответы" : "Invites and answers"}
+              {unread > 0 && (
+                <b className="iv-unread" aria-hidden="true">
+                  {unread}
+                </b>
+              )}
             </button>
           </div>
           {mode === "sessions" && <PracticeInterview />}
@@ -394,10 +423,23 @@ export default function VideoInterviews() {
                     variant="ghost"
                     className="iv-remove-session"
                     aria-label={
-                      (ru ? "Удалить прохождение · " : "Delete submission · ") +
-                      s.name
+                      (s.answered
+                        ? ru
+                          ? "Удалить прохождение · "
+                          : "Delete submission · "
+                        : ru
+                          ? "Удалить приглашение · "
+                          : "Delete invitation · ") + s.name
                     }
-                    title={ru ? "Удалить прохождение" : "Delete submission"}
+                    title={
+                      s.answered
+                        ? ru
+                          ? "Удалить прохождение"
+                          : "Delete submission"
+                        : ru
+                          ? "Удалить приглашение"
+                          : "Delete invitation"
+                    }
                     onClick={() => removeSession(s)}
                   >
                     <Trash2 size={17} />
@@ -495,28 +537,30 @@ export default function VideoInterviews() {
       <ModalPresence>
         {selected && (
           <Modal
-            className="iv-dialog iv-view"
+            className="iv-dialog iv-session-detail"
             wide
             title={selected.name}
-            description={selected.title || selected.vacancy}
+            description={
+              selected.practice
+                ? ru
+                  ? "Пробное интервью"
+                  : "Practice interview"
+                : [selected.vacancy, selected.title]
+                    .filter((v, i, a) => v && a.indexOf(v) === i)
+                    .join(" · ")
+            }
             onClose={() => {
               show(undefined);
               void sessions.refetch();
             }}
           >
             <div className="modal-body">
-              <div className="iv-history">
-                {sessionSteps(selected, ru).map(([when, label]) => (
-                  <div key={label}>
-                    <strong>{label}</strong>
-                    <small>{date(when!, ru, true)}</small>
-                  </div>
-                ))}
-              </div>
+              <SessionStatus item={selected} ru={ru} />
               <CandidateInterview
                 candidateId={selected.id}
                 session={{
                   invitedAt: selected.invited_at,
+                  practice: selected.practice,
                   onStale: () => dismissSession(selected),
                   onDelete: selected.can_delete
                     ? (revision) => removeSession({ ...selected, revision })
@@ -537,6 +581,37 @@ export default function VideoInterviews() {
         )}
       </ModalPresence>
     </div>
+  );
+}
+
+function SessionStatus({ item, ru }: { item: Session; ru: boolean }) {
+  const events = sessionSteps(item, ru);
+  const last = events.at(-1);
+  const summary = (
+    <>
+      <span className="iv-session-state" data-ready={!!item.completed_at}>
+        {state(item, ru)}
+      </span>
+      <time dateTime={last?.[0]}>
+        {state(item, ru) !== last?.[1] && last?.[1] && last[1] + " · "}
+        {date(last?.[0] || item.invited_at, ru, true)}
+      </time>
+    </>
+  );
+  return events.length > 1 ? (
+    <details className="iv-events">
+      <summary>{summary}</summary>
+      <dl>
+        {events.map(([when, label]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{date(when!, ru, true)}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  ) : (
+    <div className="iv-events">{summary}</div>
   );
 }
 
@@ -563,7 +638,15 @@ function DeleteSession({
         invited_at: session.invited_at,
       });
       await erase(libraryPath + "/sessions/" + session.id + "?" + params);
-      notice(ru ? "Прохождение удалено" : "Submission deleted");
+      notice(
+        session.answered
+          ? ru
+            ? "Прохождение удалено"
+            : "Submission deleted"
+          : ru
+            ? "Приглашение удалено"
+            : "Invitation deleted",
+      );
       publishUpdate();
     } catch (e) {
       if (!(e instanceof ApiError && [404, 409].includes(e.status))) {
@@ -583,7 +666,15 @@ function DeleteSession({
   }
   return (
     <Confirm
-      title={ru ? "Удалить прохождение?" : "Delete submission?"}
+      title={
+        session.answered
+          ? ru
+            ? "Удалить прохождение?"
+            : "Delete submission?"
+          : ru
+            ? "Удалить приглашение?"
+            : "Delete invitation?"
+      }
       action={ru ? "Удалить для всех" : "Delete for everyone"}
       onConfirm={() => void confirm()}
       onClose={cancel}
@@ -597,9 +688,13 @@ function DeleteSession({
       {date(session.completed_at || session.invited_at, ru, true)}
       <br />
       <br />
-      {ru
-        ? "Видеоответы и расшифровки исчезнут у всей команды. Ссылки перестанут работать. Карточка кандидата и шаблон сохранятся."
-        : "Answers and transcripts will be deleted for everyone. Links will stop working. The candidate profile and template will remain."}
+      {!session.answered
+        ? ru
+          ? "Приглашение исчезнет из списка у всей команды. Карточка кандидата и шаблон сохранятся."
+          : "The invitation will be removed for everyone. The candidate and template will remain."
+        : ru
+          ? "Видеоответы и расшифровки исчезнут у всей команды. Ссылки перестанут работать. Карточка кандидата и шаблон сохранятся."
+          : "Answers and transcripts will be deleted for everyone. Links will stop working. The candidate profile and template will remain."}
     </Confirm>
   );
 }
@@ -895,7 +990,7 @@ function Editor({
 }: {
   value: InterviewTemplate;
   jobs: Job[];
-  invite: (template: InterviewTemplate)=>void;
+  invite: (template: InterviewTemplate) => void;
   latest?: InterviewTemplate[];
   focusClip?: string;
   close: () => void;
@@ -1017,7 +1112,7 @@ function Editor({
     mark(true);
     update((prev) => prev.map((p) => (p.key === key ? { ...p, ...patch } : p)));
   }
-  async function save(inviteAfter=false) {
+  async function save(inviteAfter = false) {
     if (busy || locked) return;
     if (!questionCount) {
       fail(
@@ -1046,7 +1141,7 @@ function Editor({
       await client.invalidateQueries({ queryKey: ["video-library"] });
       notice(ru ? "Интервью сохранено" : "Interview saved");
       close();
-      if(inviteAfter) invite(saved);
+      if (inviteAfter) invite(saved);
     } catch (e) {
       fail(errorMessage(e));
     } finally {
@@ -1109,33 +1204,7 @@ function Editor({
             </div>
           </div>
           <details className="iv-options">
-            <summary>
-              {ru ? "Описание и настройки" : "Description and settings"}
-            </summary>
-            <div className="iv-fields">
-              <label>
-                {ru ? "Описание" : "Description"}
-                <textarea
-                  rows={2}
-                  maxLength={1000}
-                  value={item.description}
-                  onChange={(e) =>
-                    set({ ...item, description: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                {ru ? "Инструкции кандидату" : "Instructions"}
-                <textarea
-                  rows={2}
-                  maxLength={1500}
-                  value={item.instructions}
-                  onChange={(e) =>
-                    set({ ...item, instructions: e.target.value })
-                  }
-                />
-              </label>
-            </div>
+            <summary>{ru ? "Настройки" : "Settings"}</summary>
             <div className="iv-actions">
               <label className="iv-consent">
                 <input
@@ -1520,16 +1589,22 @@ function Editor({
           {ru ? "Отмена" : "Cancel"}
         </Button>
         <Button
-          variant={item.active ? "secondary":"primary"}
+          variant={item.active ? "secondary" : "primary"}
           busy={busy}
           disabled={locked || stale}
           onClick={() => void save()}
         >
           {ru ? "Сохранить" : "Save"}
         </Button>
-        {item.active && <Button variant="primary" disabled={locked || stale || busy} onClick={()=>void save(true)}>
-          {ru ? "Сохранить и пригласить" : "Save and invite"}
-        </Button>}
+        {item.active && (
+          <Button
+            variant="primary"
+            disabled={locked || stale || busy}
+            onClick={() => void save(true)}
+          >
+            {ru ? "Сохранить и пригласить" : "Save and invite"}
+          </Button>
+        )}
       </footer>
     </Modal>
   );
@@ -1590,7 +1665,13 @@ function Invitation({
                 templateId={value.id}
                 onInvite={person.email ? send : undefined}
               />
-              {!person.email && <p>{ru ? "У кандидата нет email. Скопируйте ссылку или добавьте адрес в карточку." : "No email. Copy the link or add an address to the candidate profile."}</p>}
+              {!person.email && (
+                <p>
+                  {ru
+                    ? "У кандидата нет email. Скопируйте ссылку или добавьте адрес в карточку."
+                    : "No email. Copy the link or add an address to the candidate profile."}
+                </p>
+              )}
               <Button variant="ghost" onClick={() => choose(undefined)}>
                 <ArrowLeft size={15} />
                 {ru ? "Другой кандидат" : "Another candidate"}
@@ -1599,7 +1680,7 @@ function Invitation({
           )
         ) : (
           <div className="iv-choose">
-            <p>{[vacancy,value.title].filter(Boolean).join(" · ")}</p>
+            <p>{[vacancy, value.title].filter(Boolean).join(" · ")}</p>
             <input
               value={term}
               onChange={(e) => input(e.target.value)}

@@ -22,7 +22,7 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import PRACTICE_VACANCY, Candidate, Vacancy
-from app.models.interview import Interview, VideoClip, VideoTemplate
+from app.models.interview import Interview, InterviewReview, VideoClip, VideoTemplate
 from app.services import interview_library
 from app.services import interview_media as media
 from app.services.page_access import can_use_recruitment_pilot
@@ -118,9 +118,13 @@ def check_interview_access(row, user):
         require_interview_pilot(user)
 
 
-def summary(row: Interview | None):
+async def summary(row: Interview | None, db, user):
     if row is None:
         return {"questions": [], "answered": 0, "revision": 0}
+    read = row.reviewed_at
+    if not read and row.completed_at and row.invited_at:
+        receipt = await db.get(InterviewReview, (row.candidate_id, user.id))
+        read = receipt.reviewed_at if receipt else None
     return {
         "questions": row.questions,
         "answered": len(row.answers),
@@ -133,7 +137,7 @@ def summary(row: Interview | None):
         "opened_at": row.opened_at,
         "started_at": row.started_at,
         "completed_at": row.completed_at,
-        "reviewed_at": row.reviewed_at,
+        "reviewed_at": read,
         "invite": token(row, "invite"),
         "invite_until": row.invite_until,
         "viewer": token(row, "viewer"),
@@ -159,7 +163,7 @@ async def detail(
     await application(db, candidate_id)
     row = await db.get(Interview, candidate_id)
     check_interview_access(row, user)
-    return summary(row)
+    return await summary(row, db, user)
 
 
 @router.post(STAFF)
@@ -229,7 +233,7 @@ async def change(
         row.invite_nonce = row.invite_until = row.invite_fingerprint = None
     row.revision += 1
     await db.flush()
-    return summary(row)
+    return await summary(row, db, user)
 
 
 def answer_prompts(details):
@@ -259,8 +263,6 @@ async def public_status(db, row, role):
         result.update(
             blocks=[{"name": p.get("name", ""), "text": p["text"]} for p in prompts],
             title=row.invitation["title"],
-            description=row.invitation["description"],
-            instructions=row.invitation["instructions"],
             preview=row.invitation["preview"],
             videos=[bool(p.get("clip") or p.get("practice")) for p in prompts],
         )
@@ -335,7 +337,9 @@ async def reviewed(
     if not row:
         raise HTTPException(404, "Interview not found.")
     if row.completed_at and not row.reviewed_at:
-        row.reviewed_at = media.now()
+        await db.execute(insert(InterviewReview).values(
+            candidate_id=row.candidate_id, reviewer_id=user.id, reviewed_at=media.now(),
+        ).on_conflict_do_nothing())
     return Response(status_code=204, headers=PRIVATE)
 
 
@@ -546,13 +550,24 @@ async def practice(response: Response, db: AsyncSession = Depends(get_db),
     return {"invite": token(current, "invite"), "until": current.invite_until}
 
 
+def personal_review(user):
+    # Existing globally reviewed sessions remain read. New receipts belong to one reviewer.
+    return func.coalesce(
+        Interview.reviewed_at,
+        select(InterviewReview.reviewed_at).where(
+            InterviewReview.candidate_id == Interview.candidate_id,
+            InterviewReview.reviewer_id == user.id,
+        ).scalar_subquery(),
+    )
+
+
 @router.get(LIB + "/badge")
 async def badge(db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)):
     return {
         "pending": await db.scalar(
             select(func.count())
             .select_from(Interview)
-            .where(Interview.completed_at.is_not(None), Interview.reviewed_at.is_(None))
+            .where(Interview.completed_at.is_not(None), personal_review(user).is_(None))
         )
     }
 
@@ -586,6 +601,10 @@ def can_remove_session(vacancy_id, owner, user):
     return vacancy_id != PRACTICE_VACANCY or owner == str(user.id)
 
 
+def removable(answers, until):
+    return bool(answers) or not until or until <= media.now()
+
+
 @router.get(LIB + "/sessions")
 async def sessions(
     response: Response,
@@ -607,7 +626,7 @@ async def sessions(
             Interview.opened_at,
             Interview.started_at,
             Interview.completed_at,
-            Interview.reviewed_at,
+            personal_review(user),
             Interview.answers,
             Interview.questions,
             Interview.invite_until,
@@ -622,7 +641,7 @@ async def sessions(
     )
     if pending:
         query = query.where(
-            Interview.completed_at.is_not(None), Interview.reviewed_at.is_(None)
+            Interview.completed_at.is_not(None), personal_review(user).is_(None)
         )
     rows = (
         await db.execute(
@@ -654,7 +673,8 @@ async def sessions(
                 "total": len(questions),
                 "invite_until": until,
                 "revision": revision,
-                "can_delete": bool(answers) and can_remove_session(vacancy_id, owner, user),
+                "practice": vacancy_id == PRACTICE_VACANCY,
+                "can_delete": removable(answers, until) and can_remove_session(vacancy_id, owner, user),
             }
             for (
                 cid, name, vacancy, tid, title, invited, sent, opened, started,
@@ -679,7 +699,7 @@ async def delete_session(
     if not row or not row.invited_at:
         raise HTTPException(404, "Interview unavailable.")
     # A new invitation for this candidate can reuse the same revision.
-    if not row.answers or row.invited_at != invited_at or row.revision != revision:
+    if not removable(row.answers, row.invite_until) or row.invited_at != invited_at or row.revision != revision:
         raise HTTPException(409, CONFLICT)
     retired = []
     for answer in row.answers:

@@ -21,6 +21,7 @@ class Edit(BaseModel):
     folder: UUID | None = None
     job: UUID | None = None
     before: UUID | None = None
+    icon: Literal["folder", "briefcase", "building", "globe", "flag", "star", "layers", "pen", "users", "pin"] | None = None
     name: str = Field(default="", max_length=80)
 
 
@@ -54,6 +55,8 @@ def change(row, command, jobs):
             folders.append(dict(id=str(uuid4()), name=name, jobs=[str(command.job)] if command.job else []))
         else:
             dest["name"] = name
+        if command.icon is not None:
+            (dest if dest is not None else folders[-1])["icon"] = command.icon
     elif command.action == "remove":
         root.extend(dest["jobs"])
         folders.remove(dest)

@@ -1,3 +1,4 @@
+import { interviewLink } from "../lib/interviewLink";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, CirclePlay } from "lucide-react";
@@ -30,7 +31,7 @@ export default function PracticeInterview() {
           timeStyle: "short",
         }),
       );
-      setLink(window.location.origin + "/i#" + data.invite);
+      setLink(interviewLink(data.invite));
       void client.invalidateQueries({ queryKey: ["video-sessions"] });
     } catch (e) {
       fail(errorMessage(e));
@@ -59,20 +60,15 @@ export default function PracticeInterview() {
             onClose={() => show(false)}
           >
             <div className="modal-body iv-practice">
-              <p>
-                {ru
-                  ? "Один видеовопрос о вашем проекте. До трёх минут на ответ."
-                  : "One video question about your project. Up to three minutes to answer."}
-              </p>
-              <p>
-                {ru
-                  ? "Запись увидят сотрудники с доступом к видеоинтервью на вкладке «Приглашения и ответы». Проба не входит в отчёты о найме."
-                  : "Your recording will appear in Invites and answers for teammates with interview access. It won’t affect hiring reports."}
-              </p>
-              {link && (
-                <label>
-                  {ru ? "Личная ссылка для ответа" : "Your private response link"}
+              {link ? (
+                <div className="practice-pass">
+                  <label htmlFor="practice-address">
+                    {ru
+                      ? "Личная ссылка для ответа"
+                      : "Your private response link"}
+                  </label>
                   <input
+                    id="practice-address"
                     readOnly
                     value={link}
                     onFocus={(e) => e.target.select()}
@@ -81,8 +77,19 @@ export default function PracticeInterview() {
                     {ru ? "Действует до " : "Expires "}
                     {expires}
                   </small>
-                </label>
+                </div>
+              ) : (
+                <p>
+                  {ru
+                    ? "Один вопрос о вашем проекте. На ответ — до трёх минут."
+                    : "One question about your project. Up to three minutes to answer."}
+                </p>
               )}
+              <p>
+                {ru
+                  ? "Ответ увидит команда подбора в разделе «Приглашения и ответы». В отчёты пробная запись не попадёт."
+                  : "The recruiting team can see your response in Invites and answers. Practice is excluded from reports."}
+              </p>
               {error && <ErrorNotice>{error}</ErrorNotice>}
             </div>
             <footer className="modal-footer">

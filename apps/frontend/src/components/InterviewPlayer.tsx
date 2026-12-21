@@ -88,8 +88,7 @@ export function Recording({
   const cache = useQueryClient();
   const marked = useRef(false);
   async function markReviewed() {
-    if (!clip || link || !path.startsWith("/hr/candidates/") || marked.current)
-      return;
+    if (link || !path.startsWith("/hr/candidates/") || marked.current) return;
     marked.current = true;
     try {
       await post(path.slice(0, path.lastIndexOf("/")) + "/reviewed", {});
@@ -253,9 +252,11 @@ export function duration(value: number) {
 }
 export function LibraryPreview({
   value,
+  hideTitle = false,
   autoOpen = false,
 }: {
   value: InterviewTemplate;
+  hideTitle?: boolean;
   autoOpen?: boolean;
 }) {
   const ru = useI18n().language === "ru";
@@ -264,11 +265,7 @@ export function LibraryPreview({
   );
   return (
     <div className="iv-preview">
-      {!autoOpen && <h3>{value.title}</h3>}
-      {value.description && <p>{value.description}</p>}
-      {value.instructions && (
-        <p className="iv-instructions">{value.instructions}</p>
-      )}
+      {!autoOpen && !hideTitle && <h3>{value.title}</h3>}
       {value.prompts.map(({ text, clip, seconds, kind, name, practice }, i) => (
         <div key={i} className="iv-prompt">
           <div className="iv-line">

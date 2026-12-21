@@ -188,10 +188,6 @@ function SessionPage({ token }: { token: string }) {
                 </h1>
                 {data.welcome?.name && <h2>{data.welcome.name}</h2>}
                 {data.welcome?.text && <p>{data.welcome.text}</p>}
-                {data.description && <p>{data.description}</p>}
-                {data.instructions && (
-                  <p className="iv-instructions">{data.instructions}</p>
-                )}
                 <p>
                   {ru ? "Вопросов осталось" : "Questions left"}{" "}
                   {data.questions.length - i} / {data.questions.length}.{" "}

@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.0.1/unused")
 os.environ.setdefault("SECRET_KEY", "local-test")
 
+from pydantic import ValidationError
 from fastapi import HTTPException, Response
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -42,6 +43,18 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(self.row.folders, [dict(id=b, name="PM", jobs=self.jobs[:1])])
         self.assertEqual(self.row.root, [self.jobs[i] for i in (2, 3, 1)])
         self.assertEqual(self.row.revision, 8)
+
+    def test_folder_icon_survives_rename_and_move(self):
+        self.change("create", name="USA", icon="flag")
+        folder = self.row.folders[0]["id"]
+        self.change("rename", folder=folder, name="USA Team")
+        self.change("move", job=self.jobs[1], folder=folder)
+        self.assertEqual(self.row.folders[0]["icon"], "flag")
+        self.change("rename", folder=folder, name="USA Team", icon="globe")
+        self.assertEqual(self.row.folders[0]["icon"], "globe")
+        with self.assertRaises(ValidationError):
+            self.change("rename", folder=folder, name="USA Team", icon="unknown")
+        self.assertEqual(self.row.revision, 4)
 
     def test_invalid_and_stale_commands_are_not_applied(self):
         self.change("create", name="США   Майами")
