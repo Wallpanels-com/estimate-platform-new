@@ -9,7 +9,9 @@ COPY apps/backend/app/data/category_icons.json apps/backend/app/data/category_ic
 RUN npm run build
 
 FROM python:3.12-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-liberation fonts-dejavu-core curl ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+        libreoffice-writer-nogui libseccomp2 fonts-crosextra-carlito fonts-crosextra-caladea \
+        fonts-liberation fonts-dejavu-core curl ca-certificates \
     && install -d /usr/share/postgresql-common/pgdg \
     && curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
     && . /etc/os-release \
@@ -19,6 +21,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-li
 WORKDIR /app
 COPY apps/backend/requirements.txt apps/backend/constraints-local.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -c constraints-local.txt
+# Exercise the isolated Writer process on Linux before releasing the image.
+COPY apps/backend/app/services/corporate_word.py /app/apps/backend/app/services/corporate_word.py
+RUN mkdir -p /tmp/check-word && echo 'Employee: ____________' > /tmp/check-word/sample.txt \
+    && soffice -env:UserInstallation=file:///tmp/check-word/profile --headless --convert-to docx --outdir /tmp/check-word /tmp/check-word/sample.txt \
+    && PYTHONPATH=/app/apps/backend python -B -c "from app.services.corporate_word import convert; convert(open('/tmp/check-word/sample.docx','rb').read(),'sample.docx')" \
+    && rm -rf /tmp/check-word
 COPY apps/backend /app/apps/backend
 COPY scripts/hr_preview_sync.py /app/scripts/hr_preview_sync.py
 COPY --from=frontend /build/apps/frontend/dist /app/apps/frontend/dist

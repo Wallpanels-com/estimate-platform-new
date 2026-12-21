@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -32,6 +33,7 @@ import Select from "./Select";
 import "./corporate.css";
 
 type Box = {
+  checkbox?: boolean;
   maxWidth?: number;
   literal?: string;
   key: string;
@@ -60,6 +62,9 @@ type Item = Row & {
   sizes: [number, number][];
   sha?: string;
   signedSha?: string;
+  signedPages?: number;
+  taxForm?: boolean;
+  sourceExt?: "pdf" | "doc" | "docx";
   history: { at: string; actor: string; action: string; reason?: string }[];
 };
 type Person = {
@@ -172,7 +177,54 @@ function useWords() {
         email: "Sent to mailbox",
         ack: "Acknowledged",
       };
-  return { word, label: (s: string) => words[s] || s };
+  const taxFields: Record<string, string> = {
+    citizenship: word("2. Гражданство", "2. Country of citizenship"),
+    residence: word("3. Адрес проживания", "3. Permanent address"),
+    residenceCity: word(
+      "3. Город, регион, индекс",
+      "3. City, state, postal code",
+    ),
+    residenceCountry: word("3. Страна проживания", "3. Country"),
+    mailing: word("4. Почтовый адрес", "4. Mailing address"),
+    mailingCity: word(
+      "4. Город, регион, индекс",
+      "4. City, state, postal code",
+    ),
+    mailingCountry: word("4. Страна", "4. Country"),
+    usTin: word("5. Налоговый номер США", "5. US tax ID"),
+    foreignTin: word("6a. Иностранный налоговый номер", "6a. Foreign tax ID"),
+    noFTIN: word(
+      "6b. FTIN не требуется по закону",
+      "6b. FTIN not legally required",
+    ),
+    references: word("7. Номера для справок", "7. Reference numbers"),
+    birthDate: word(
+      "8. Дата рождения (ММ-ДД-ГГГГ)",
+      "8. Date of birth (MM-DD-YYYY)",
+    ),
+    treatyCountry: word(
+      "9. Страна налогового резидентства",
+      "9. Country of tax residence",
+    ),
+    treatyArticle: word("10. Статья и пункт", "10. Article and paragraph"),
+    treatyRate: word("10. Ставка, %", "10. Rate, %"),
+    incomeType: word("10. Вид дохода", "10. Type of income"),
+    conditions: word("10. Условия", "10. Conditions"),
+    conditionsContinued: word(
+      "10. Продолжение условий",
+      "10. Additional conditions",
+    ),
+    signerName: word("Имя и фамилия подписанта", "Print name of signer"),
+  };
+  return {
+    word,
+    label: (s: string) =>
+      Object.hasOwn(words, s)
+        ? words[s]
+        : Object.hasOwn(taxFields, s)
+          ? taxFields[s]
+          : s,
+  };
 }
 function jumpTo(key: string) {
   const input = document.getElementById("co-" + key);
@@ -232,6 +284,7 @@ export default function CorporateDocuments({
     retry: false,
   });
   const data = q.data || { items: [], people: [] };
+  const newCount = mine ? 0 : data.items.filter((r) => r.unseen).length;
   const pendingCount = data.items.filter((r) =>
     tasks.includes(r.status),
   ).length;
@@ -269,6 +322,8 @@ export default function CorporateDocuments({
             .toLowerCase()
             .includes(search.trim().toLowerCase())),
   );
+  if (!mine && !library)
+    rows.sort((a, b) => Number(!!b.unseen) - Number(!!a.unseen));
   const pending = tasks.includes(current?.status || "");
   const sourceEmail = location.state?.email?.trim().toLowerCase();
   const match =
@@ -466,7 +521,18 @@ export default function CorporateDocuments({
         {selected.map((k) => (
           <div className="co-value" data-field={k} key={k}>
             <label htmlFor={"co-" + k}>{label(k)}</label>
-            {["start", "date"].includes(k) ? (
+            {templates.some((t) =>
+              t.fields.some((f) => f.key === k && f.checkbox),
+            ) ? (
+              <input
+                type="checkbox"
+                id={"co-" + k}
+                checked={values[k] === "X"}
+                onChange={(e) =>
+                  fill({ ...values, [k]: e.target.checked ? "X" : "" })
+                }
+              />
+            ) : ["start", "date"].includes(k) ? (
               <StudioDate
                 id={"co-" + k}
                 aria-label={label(k)}
@@ -611,13 +677,14 @@ export default function CorporateDocuments({
                 </button>
                 <button aria-pressed={!library} onClick={() => change(false)}>
                   {word("Документы сотрудников", "Employee documents")}
+                  {newCount > 0 && <b className="studio-count">{newCount}</b>}
                 </button>
               </div>
               <input
                 hidden
                 ref={upload}
                 type="file"
-                accept="application/pdf"
+                accept=".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = "";
@@ -630,6 +697,8 @@ export default function CorporateDocuments({
                         body: form,
                       });
                       change(true);
+                      choose([]);
+                      recipient();
                       begin(item);
                       refresh();
                     });
@@ -641,7 +710,9 @@ export default function CorporateDocuments({
                 disabled={busy}
               >
                 <Upload />
-                {word("Загрузить PDF", "Upload PDF")}
+                {busy && !current
+                  ? word("Обработка…", "Processing…")
+                  : word("Загрузить PDF или Word", "Upload PDF or Word")}
               </button>
             </div>
           )}
@@ -729,7 +800,7 @@ export default function CorporateDocuments({
                 )}
                 {rows.map((r) => (
                   <div key={r.id} className="co-row">
-                    {library && r.family !== "W-8BEN" && (
+                    {library && (
                       <input
                         disabled={busy}
                         aria-label={word("В комплект ", "Include ") + r.title}
@@ -751,24 +822,22 @@ export default function CorporateDocuments({
                       <FileText />
                       <span>
                         <strong>{r.title}</strong>
+                        {!mine && r.unseen && (
+                          <em className="co-unseen">{word("Новое", "New")}</em>
+                        )}
                         {r.reminder && (
                           <small>
                             <Bell /> {word("Напоминание от HR", "HR reminder")}
                           </small>
                         )}
                         <small>
-                          {r.name || r.category}　v{r.revision}
-                          {r.updated
-                            ? "　" + new Date(r.updated).toLocaleDateString()
-                            : ""}
+                          {r.name || r.category} · {word("Версия", "Version")}{" "}
+                          {r.revision}
+                          {r.updated &&
+                            " · " + new Date(r.updated).toLocaleDateString()}
                         </small>
                       </span>
-                      {!library && (
-                        <b data-state={r.status}>
-                          {r.unseen && !mine ? "● " : ""}
-                          {label(r.status)}
-                        </b>
-                      )}
+                      {!library && <DocumentState row={r} />}
                       <ChevronRight />
                     </button>
                   </div>
@@ -851,6 +920,7 @@ export default function CorporateDocuments({
                 className="co-modal"
                 onClose={() => {
                   if (!busy) {
+                    if (!pack.length) recipient();
                     open(undefined);
                     fail("");
                     setBatch([]);
@@ -867,8 +937,7 @@ export default function CorporateDocuments({
                       values={values}
                       purpose={purpose}
                       form={
-                        current.status === "template" &&
-                        current.family !== "W-8BEN"
+                        current.status === "template"
                           ? prepareForm([current])
                           : null
                       }
@@ -906,31 +975,7 @@ export default function CorporateDocuments({
                           ))}
                         </div>
                       )}
-                      <div className="co-line">
-                        <b data-state={current.status}>
-                          {label(current.status)}
-                        </b>
-                        {current.status !== "template" &&
-                          (current.purpose === "read"
-                            ? word("К прочтению", "To read")
-                            : word("На подпись", "To sign"))}{" "}
-                        v{current.revision}
-                      </div>
-                      {current.name && (
-                        <p>
-                          {current.name}
-                          <br />
-                          {current.email}
-                        </p>
-                      )}
-                      {current.family === "W-8BEN" && (
-                        <p>
-                          {word(
-                            "Скачайте оригинал IRS и оформите по инструкции к форме. Графическая подпись отключена.",
-                            "Download and complete the original IRS form per its instructions. Drawn signing is disabled.",
-                          )}
-                        </p>
-                      )}
+                      <DocumentHeader item={current} />
                       {!mine &&
                         current.status === "draft" &&
                         batch.length > 0 && (
@@ -964,28 +1009,23 @@ export default function CorporateDocuments({
                             : word(
                                 "Назначить на подпись",
                                 "Assign for signature",
-                              )}{" "}
-                          ({batch.length || 1})
+                              )}
+                          {batch.length > 1 && " (" + batch.length + ")"}
                         </button>
                       )}
-                      {!mine &&
-                        current.status === "template" &&
-                        current.family !== "W-8BEN" && (
-                          <button
-                            className="co-primary"
-                            onClick={() => {
-                              add(current);
-                              open(undefined);
-                            }}
-                          >
-                            {pack.some((p) => p.id === current.id)
-                              ? word(
-                                  "Убрать из комплекта",
-                                  "Remove from packet",
-                                )
-                              : word("В комплект", "Include in packet")}
-                          </button>
-                        )}
+                      {!mine && current.status === "template" && (
+                        <button
+                          className="co-primary"
+                          onClick={() => {
+                            add(current);
+                            open(undefined);
+                          }}
+                        >
+                          {pack.some((p) => p.id === current.id)
+                            ? word("Убрать из комплекта", "Remove from packet")
+                            : word("В комплект", "Include in packet")}
+                        </button>
+                      )}
                       {mine &&
                         current.purpose === "read" &&
                         current.status === "viewed" && (
@@ -1004,6 +1044,9 @@ export default function CorporateDocuments({
                           <Signing
                             disabled={busy}
                             perform={action}
+                            taxForm={
+                              !!current.taxForm || current.family === "W-8BEN"
+                            }
                             sha={current.sha!}
                           />
                         )}
@@ -1016,39 +1059,28 @@ export default function CorporateDocuments({
                           {word("Напомнить в кабинете", "Remind in workspace")}
                         </button>
                       )}
-                      {!mine &&
-                        current.email &&
-                        current.status !== "draft" &&
-                        current.status !== "declined" && (
-                          <ConfirmEmail
-                            email={current.email}
-                            disabled={busy}
-                            send={() => action("email")}
-                          />
-                        )}
-                      {!mine && current.unseen && (
-                        <button disabled={busy} onClick={() => action("ack")}>
-                          <Check />
-                          {word("Отметить прочитанным", "Mark as read")}
-                        </button>
-                      )}
-                      <div className="co-line">
+                      <div className="co-downloads">
                         {[
-                          "original",
                           ...(current.signedSha ? ["signed"] : []),
+                          "original",
                           ...(current.status === "template" &&
                           current.family !== "W-8BEN"
                             ? ["source"]
                             : []),
                         ].map((mode) => {
                           const ext =
-                            mode === "source" &&
-                            standard.includes(current.family)
-                              ? "docx"
+                            mode === "source"
+                              ? current.sourceExt ||
+                                (standard.includes(current.family)
+                                  ? "docx"
+                                  : "pdf")
                               : "pdf";
                           return (
                             <button
                               key={mode}
+                              className={
+                                mode === "signed" ? "co-primary" : undefined
+                              }
                               disabled={busy}
                               onClick={() =>
                                 run(async () => {
@@ -1068,31 +1100,39 @@ export default function CorporateDocuments({
                             >
                               <Download />
                               {mode === "source"
-                                ? ext === "docx"
-                                  ? "DOCX"
+                                ? ext !== "pdf"
+                                  ? ext.toUpperCase()
                                   : word("Исходник", "Source")
                                 : mode === "signed"
-                                  ? word("Подписанный PDF", "Signed PDF")
-                                  : "PDF"}
+                                  ? word(
+                                      "Скачать подписанный PDF",
+                                      "Download signed PDF",
+                                    )
+                                  : current.signedSha
+                                    ? word("PDF без подписи", "Unsigned PDF")
+                                    : word("Скачать PDF", "Download PDF")}
                             </button>
                           );
                         })}
                       </div>
-                      {!!current.history.length && (
-                        <details open>
-                          <summary>{word("История", "History")}</summary>
-                          {[...current.history].reverse().map((e, i) => (
-                            <p key={i}>
-                              <strong>{label(e.action)}</strong>　{e.actor}
-                              <br />
-                              {new Date(e.at).toLocaleString()} {e.reason}
-                            </p>
-                          ))}
-                        </details>
+                      {!mine &&
+                        current.email &&
+                        /^[\w.+-]+@[\w.-]+\.[a-zA-Z]+$/.test(current.email) &&
+                        current.status !== "draft" &&
+                        current.status !== "declined" && (
+                          <ConfirmEmail
+                            email={current.email}
+                            disabled={busy}
+                            send={() => action("email")}
+                          />
+                        )}
+                      {!mine && current.unseen && (
+                        <button disabled={busy} onClick={() => action("ack")}>
+                          <Check />
+                          {word("Отметить прочитанным", "Mark as read")}
+                        </button>
                       )}
-                      {current.signedSha && (
-                        <small>SHA-256　{current.signedSha}</small>
-                      )}
+                      <DocumentHistory item={current} />
                     </Viewer>
                   </div>
                 </div>
@@ -1104,6 +1144,82 @@ export default function CorporateDocuments({
     </>
   );
 }
+function DocumentState({ row }: { row: Row }) {
+  const { word, label } = useWords();
+  return (
+    <b data-state={row.status}>
+      {row.status === "pending" && row.purpose === "read"
+        ? word("К прочтению", "To read")
+        : label(row.status)}
+    </b>
+  );
+}
+
+function DocumentHeader({ item }: { item: Item }) {
+  const { word } = useWords();
+  const contact =
+    item.email && item.email.toLowerCase() !== item.name?.toLowerCase();
+  return (
+    <div className="co-summary">
+      {item.name && (
+        <div className="co-person">
+          <span aria-hidden="true">{previewInitials(item.name)}</span>
+          <div>
+            <strong>{item.name}</strong>
+            {contact && <small>{item.email}</small>}
+          </div>
+        </div>
+      )}
+      <div className="co-state">
+        <DocumentState row={item} />
+        {item.status === "viewed" && (
+          <span>
+            {item.purpose === "read"
+              ? word("Ждём подтверждения", "Awaiting confirmation")
+              : word("Ждём подписи", "Awaiting signature")}
+          </span>
+        )}
+        <span>
+          {word("Версия", "Version")} {item.revision}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function DocumentHistory({ item }: { item: Item }) {
+  const { word, label } = useWords();
+  if (!item.history.length) return null;
+  const format = new Intl.DateTimeFormat(word("ru-RU", "en-GB"), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return (
+    <details
+      className="co-history"
+      open={["signed", "read", "declined"].includes(item.status)}
+    >
+      <summary>
+        {word("История", "History")}
+        <ChevronDown aria-hidden="true" />
+      </summary>
+      <ol>
+        {[...item.history].reverse().map((entry, index) => (
+          <li key={entry.at + index}>
+            <strong>{label(entry.action)}</strong>
+            <time dateTime={entry.at}>{format.format(new Date(entry.at))}</time>
+            <span>{entry.actor}</span>
+            {entry.reason && <p>{entry.reason}</p>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function ConfirmEmail({
   email,
   send,
@@ -1255,7 +1371,9 @@ function Viewer({
     pages.current?.scrollTo(0, 0);
   }, [page]);
   const signed = item.status === "signed",
-    total = item.sizes.length + Number(signed);
+    total = signed
+      ? (item.signedPages ?? item.sizes.length)
+      : item.sizes.length;
   const [w, h] = item.sizes[sourcePage - 1] || [595, 842];
   const [proof, setProof] = useState(false);
   const filling = !!form && !proof && !editing;
@@ -1390,12 +1508,14 @@ function Viewer({
               return;
             const r = e.currentTarget.getBoundingClientRect(),
               width =
-                key === "signature"
-                  ? 125
-                  : type === "text"
-                    ? Math.min(220, w)
-                    : 110,
-              height = key === "signature" ? 36 : 11;
+                type === "check"
+                  ? 10
+                  : key === "signature"
+                    ? 125
+                    : type === "text"
+                      ? Math.min(220, w)
+                      : 110,
+              height = type === "check" ? 10 : key === "signature" ? 36 : 11;
             const x = Math.min(
               w - width,
               Math.max(0, ((e.clientX - r.left) * w) / r.width),
@@ -1408,12 +1528,17 @@ function Viewer({
             changeFields([
               ...fields,
               {
-                ...(type === "text"
+                ...(type === "check"
                   ? {
-                      key: "text-" + crypto.randomUUID(),
-                      literal: literal.trim(),
+                      key: word("Флажок ", "Check ") + (fields.length + 1),
+                      checkbox: true,
                     }
-                  : { key }),
+                  : type === "text"
+                    ? {
+                        key: "text-" + crypto.randomUUID(),
+                        literal: literal.trim(),
+                      }
+                    : { key }),
                 page,
                 x,
                 y,
@@ -1571,7 +1696,12 @@ function Viewer({
                     <EntryText
                       box={f}
                       text={
-                        values[f.key] || paperLabel(f.key, label(f.key), word)
+                        values[f.key] ||
+                        (f.checkbox
+                          ? ""
+                          : f.width < 35
+                            ? "…"
+                            : paperLabel(f.key, label(f.key), word))
                       }
                     />
                   ) : (
@@ -1607,7 +1737,7 @@ function Viewer({
           </div>
         )}
         {!editing && !form && children}
-        {item.status === "template" && item.family !== "W-8BEN" && (
+        {item.status === "template" && (
           <>
             <button
               onClick={() => {
@@ -1628,6 +1758,19 @@ function Viewer({
                 ? word("Отменить правки", "Cancel edits")
                 : word("Редактировать шаблон", "Edit template")}
             </button>
+            {filling && item.sourceExt && item.revision === 1 && (
+              <small className="co-optional" aria-live="polite">
+                {fields.length
+                  ? word(
+                      `Найдено полей — ${fields.length}. Проверьте их на странице. В редакторе можно переместить или удалить лишние.`,
+                      `${fields.length} fields found. Review the page and adjust fields in the editor.`,
+                    )
+                  : word(
+                      "Не нашли полей. Через «Редактировать шаблон» можно добавить текст и подпись в любом месте страницы.",
+                      "No fields found. Use Edit template to place text and signatures.",
+                    )}
+              </small>
+            )}
             {filling && form}
             {proof && !editing && children}
             {editing && (
@@ -1658,6 +1801,7 @@ function Viewer({
                       {label(k)}
                     </option>
                   ))}
+                  <option value="check">{word("Флажок", "Checkbox")}</option>
                   <option value="text">
                     {word("Текст на странице", "Page text")}
                   </option>
@@ -1690,6 +1834,14 @@ function Viewer({
                     "Click to place a field. Drag or use the arrow keys to move it.",
                   )}
                 </p>
+                {fields.length >= 60 && (
+                  <small role="alert">
+                    {word(
+                      "В шаблоне 60 полей. Удалите лишние, чтобы добавить новые.",
+                      "This template has 60 fields. Remove an unused field before adding another.",
+                    )}
+                  </small>
+                )}
                 <div className="co-placement co-columns">
                   <span>№</span>
                   <span>{word("Поле", "Field")}</span>
@@ -1733,6 +1885,24 @@ function Viewer({
                               )
                             }
                           />
+                        ) : !standard.includes(item.family) &&
+                          item.family !== "W-8BEN" &&
+                          !item.taxForm &&
+                          !["signature", "signedDate"].includes(f.key) ? (
+                          <input
+                            aria-label={
+                              word("Название поля ", "Field label ") + (i + 1)
+                            }
+                            value={f.key}
+                            maxLength={45}
+                            onChange={(e) =>
+                              changeFields(
+                                fields.map((b, j) =>
+                                  i === j ? { ...b, key: e.target.value } : b,
+                                ),
+                              )
+                            }
+                          />
                         ) : (
                           <span>{label(f.key)}</span>
                         )}
@@ -1746,7 +1916,7 @@ function Viewer({
                             (i + 1)
                           }
                           max={Math.floor(w - f.x)}
-                          min={30}
+                          min={f.checkbox ? 7 : 18}
                           value={f.width}
                           onChange={(e) =>
                             changeFields(
@@ -1778,13 +1948,16 @@ function Viewer({
                     ) ||
                     fields.some(
                       (f) =>
-                        !/^[-a-zA-Z0-9а-яА-ЯёЁіІїЇєЄґҐ_ ]{1,45}$/u.test(f.key),
+                        !/^[-\p{L}\p{N}_ ]{1,45}$/u.test(f.key) ||
+                        !f.key.trim() ||
+                        f.key in Object.prototype ||
+                        f.key === "signerCapacity",
                     ) ||
                     !title.trim() ||
                     !category.trim() ||
                     fields.some(
                       (f) =>
-                        f.width < 30 ||
+                        f.width < (f.checkbox ? 7 : 18) ||
                         f.x + f.width > item.sizes[order[f.page - 1] - 1][0],
                     )
                   }
@@ -1801,10 +1974,12 @@ function Viewer({
   );
 }
 function Signing({
+  taxForm,
   sha,
   disabled,
   perform,
 }: {
+  taxForm: boolean;
   sha: string;
   disabled: boolean;
   perform: (action: string, extra: object) => void;
@@ -1812,6 +1987,7 @@ function Signing({
   const { word } = useWords();
   const ref = useRef<HTMLCanvasElement>(null),
     pad = useRef<SignaturePad>();
+  const [capacity, certify] = useState(false);
   const [agreed, agree] = useState(false),
     [ink, draw] = useState(false),
     [reason, why] = useState("");
@@ -1866,6 +2042,19 @@ function Signing({
       >
         {word("Очистить", "Clear")}
       </button>
+      {taxForm && (
+        <label>
+          <input
+            type="checkbox"
+            checked={capacity}
+            onChange={(e) => certify(e.target.checked)}
+          />
+          {word(
+            "Подтверждаю, что могу подписать W-8BEN за указанное в форме лицо.",
+            "I certify that I have the capacity to sign for the person identified on this form.",
+          )}
+        </label>
+      )}
       <label>
         <input
           type="checkbox"
@@ -1879,11 +2068,12 @@ function Signing({
       </label>
       <button
         className="co-primary"
-        disabled={disabled || !agreed || !ink}
+        disabled={disabled || !agreed || !ink || (taxForm && !capacity)}
         onClick={() =>
           perform("sign", {
             sha,
             consent: agreed,
+            capacity,
             png: pad.current?.toDataURL(),
           })
         }

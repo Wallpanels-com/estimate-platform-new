@@ -169,7 +169,7 @@ class CorporateTests(ReleaseCase):
         ):
             await self.doc(path, account=self.other, code=403)
         await self.doc("hr/prepare", self.batch(["NDA"], self.other), 403)
-        await self.doc("hr/prepare", self.batch(["W-8BEN"]), 422)
+        await self.doc("hr/prepare", self.batch(["W-8BEN"]))
         await self.doc("hr/prepare", self.batch(["Offer"]) | {"values": {"monthlyUSD":"2x"}}, 422)
         rows = await self.doc("hr/prepare", self.batch(["NDA", "Offer", "Non-solicitation", "NDA"]))
         self.assertEqual(len(rows), 3)
@@ -371,11 +371,10 @@ class CorporateTests(ReleaseCase):
         self.assertEqual(hashlib.sha256(original).hexdigest(), row["sha"])
         self.assertEqual(hashlib.sha256(raw).hexdigest(), signed["signedSha"])
         pages = PdfReader(io.BytesIO(raw)).pages
-        self.assertEqual(len(pages), len(PdfReader(io.BytesIO(original)).pages) + 1)
-        self.assertTrue(pages[-2].images)
-        evidence = pages[-1].extract_text()
-        for text in (str(self.owner), uid, row["sha"], signed["signedAt"], corporate.CONSENT):
-            self.assertIn(text, evidence)
+        self.assertEqual(len(pages), len(PdfReader(io.BytesIO(original)).pages))
+        self.assertEqual(len(pages), signed["signedPages"])
+        self.assertTrue(pages[-1].images)
+        self.assertNotIn("Electronic acceptance", pages[-1].extract_text())
         await self.doc(hr + "/action", {"action": "email"})
         await self.doc(hr + "/action", {"action": "email"}, 429)
         self.smtp.assert_called_once()

@@ -263,21 +263,21 @@ body dialog.modal.vf-dialog .modal-body {
 .vf-dialog .vf-list .vf-job > button:last-child span {
   display: none;
 }
-.vf-dialog .vf-list .vf-lane .vf-heading[data-drop="true"],
+.vf-dialog .vf-list .vf-lane :is(.vf-heading, .vf-job)[data-drop="true"],
 .vf-dialog .vf-lane[data-over="true"] {
-  background: #e6edec;
-  box-shadow: inset 0 0 0 1.5px #5d7573;
+  background: #e8e8e8;
+  box-shadow: none;
 }
+/* The edge indicates where the dragged row will land when reordering. */
 .vf-dialog .vf-list .vf-lane .vf-job[data-drop="true"],
 .vf-dialog .vf-list[data-drag="folder"] .vf-lane .vf-heading[data-drop="true"] {
-  background: #e6edec;
-  box-shadow: inset 0 2px #4a6361;
+  box-shadow: inset 0 2px #999;
 }
 .vf-dialog
   .vf-list[data-drag]
   .vf-lane
   :is(.vf-heading, .vf-job)[data-after="true"] {
-  box-shadow: inset 0 -2px #4a6361;
+  box-shadow: inset 0 -2px #999;
 }
 .vf-confirm,
 .vf-move {

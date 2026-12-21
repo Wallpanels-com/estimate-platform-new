@@ -110,6 +110,18 @@ class FolderAccess(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(HTTPException):
                     await api.edit(api.Edit(action="move", job=job, revision=1), db, "B")
                 self.assertEqual((await api.layout(Response(), db, "B"))["folders"][0]["jobs"], [str(job)])
+                second = uuid4()
+                db.add(Vacancy(id=second, name="Other"))
+                folder = data["folders"][0]["id"]
+                await api.edit(api.Edit(action="move", job=second, folder=folder, revision=1), db, "B")
+            async with sessions.begin() as db:
+                await api.edit(api.Edit(action="remove", folder=folder, revision=2), db, "A")
+            async with sessions.begin() as db:
+                restored = await api.layout(Response(), db, "B")
+                self.assertEqual(restored["folders"], [])
+                self.assertEqual(restored["root"], [str(job), str(second)])
+                self.assertTrue((await db.get(Vacancy, job)).archived)
+                self.assertFalse((await db.get(Vacancy, second)).archived)
         finally:
             async with engine.begin() as conn:
                 await conn.execute(text("drop schema if exists " + schema + " cascade"))

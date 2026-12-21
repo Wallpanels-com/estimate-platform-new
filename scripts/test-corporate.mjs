@@ -39,6 +39,32 @@ const doc = {
     page: key === "signature" ? 2 : 1,
   })),
 };
+const tax = {
+  ...doc,
+  family: "W-8BEN",
+  id: "W-8BEN",
+  title: "W-8BEN",
+  sizes: [[612, 792]],
+  fields: [
+    { key: "name", page: 1, x: 38, y: 542, width: 333, height: 10 },
+    { key: "citizenship", page: 1, x: 379, y: 542, width: 194, height: 10 },
+    {
+      key: "noFTIN",
+      page: 1,
+      x: 563.6,
+      y: 410,
+      width: 8,
+      height: 8,
+      checkbox: true,
+    },
+    { key: "signature", page: 1, x: 110, y: 73, width: 311, height: 21 },
+  ],
+};
+if (process.env.QA_TAX_FIELDS) {
+  tax.fields = JSON.parse(
+    (await import("node:fs")).readFileSync(process.env.QA_TAX_FIELDS, "utf8"),
+  );
+}
 const pageErrors = [];
 try {
   for (const width of [1336, 650, 390]) {
@@ -54,6 +80,27 @@ try {
       });
     };
     let input, plan;
+    const signed = {
+      ...doc,
+      id: "signed",
+      name: "QA Person",
+      email: "qa person",
+      status: "signed",
+      purpose: "sign",
+      signedSha: "deadbeef",
+      sizes: [
+        [595, 842],
+        [595, 842],
+        [595, 842],
+      ],
+      signedPages: 3,
+      unseen: true,
+      history: ["prepare", "assign", "view", "sign"].map((action, i) => ({
+        actor: i < 2 ? "HR Demo" : "QA Person",
+        at: "2026-12-21T15:0" + i + ":00Z",
+        action,
+      })),
+    };
     page.setDefaultTimeout(5000);
     page.on("pageerror", (e) => {
       pageErrors.push(e.message);
@@ -86,6 +133,11 @@ try {
         if (path === "/employee-pilot/onboarding") {
           plan = r.request().postDataJSON();
           return reply({ count: plan.steps.length });
+        }
+        if (path === "/corporate/hr/item/signed/action") {
+          assert.equal(r.request().postDataJSON().action, "ack");
+          signed.unseen = false;
+          return reply(signed);
         }
         if (path === "/corporate/hr/prepare") {
           input = r.request().postDataJSON();
@@ -148,7 +200,12 @@ try {
         });
       if (path === "/corporate/hr/list")
         return reply({
-          items: [doc],
+          items: [
+            doc,
+            tax,
+            { ...signed, id: "old", unseen: false, title: "Previous" },
+            signed,
+          ],
           people: [
             {
               id: "u",
@@ -167,7 +224,17 @@ try {
           ],
         });
       if (path === "/corporate/mine/list")
-        return reply({ items: [], people: [] });
+        return reply({ items: [signed], people: [] });
+      if (path === "/corporate/hr/badge")
+        return reply({ count: signed.unseen ? 1 : 0 });
+      if (/^\/corporate\/(hr|mine)\/item\/signed$/.test(path))
+        return reply(signed);
+      if (path === "/corporate/hr/item/W-8BEN") return reply(tax);
+      if (path.includes("/W-8BEN/page/") && process.env.QA_TAX_IMAGE)
+        return r.fulfill({
+          contentType: "image/png",
+          path: process.env.QA_TAX_IMAGE,
+        });
       if (path === "/corporate/hr/item/Offer") return reply(doc);
       if (path.includes("/page/"))
         return r.fulfill({
@@ -194,10 +261,84 @@ try {
     const button = (name) => page.getByRole("button", { name, exact: true });
     try {
       await page.goto(origin + "/hr-preview/documents");
-      await button("Корпоративные документы").click();
+      const corporateTab = page.getByRole("button", {
+        name: /^Корпоративные документы/,
+      });
+      const staffTab = page.getByRole("button", {
+        name: /^Документы сотрудников/,
+      });
+      await corporateTab.locator(".studio-count").waitFor();
+      assert.equal(
+        await corporateTab.locator(".studio-count").innerText(),
+        "1",
+      );
+      await corporateTab.click();
+      await staffTab.locator(".studio-count").waitFor();
+      assert.equal(await staffTab.locator(".studio-count").innerText(), "1");
+      await staffTab.click();
+      const first = page.locator(".co-row .co-open").first();
+      await first.locator(".co-unseen").waitFor();
+      await first.click();
+      const modal = page.locator("dialog[open]");
+      await button("Скачать подписанный PDF").waitFor();
+      await button("PDF без подписи").waitFor();
+      assert.equal(await modal.locator(".co-history li").count(), 4);
+      assert.equal(
+        await modal.locator(".co-history li strong").first().innerText(),
+        "Подписан",
+      );
+      assert.equal(
+        await modal.getByText(/SHA-256|deadbeef|На подпись/).count(),
+        0,
+      );
+      assert.equal(await button("Отправить PDF").count(), 0);
+      await modal
+        .locator(".co-pages .choice-trigger")
+        .getByText("1 / 3", { exact: true })
+        .waitFor();
+      await shot("signed");
+      await modal.locator(".co-history summary").click();
+      assert(await modal.locator(".co-history ol").isHidden());
+      await button("Отметить прочитанным").click();
+      await staffTab.locator(".studio-count").waitFor({ state: "detached" });
+      await corporateTab
+        .locator(".studio-count")
+        .waitFor({ state: "detached" });
+      assert(
+        await modal.evaluate((el) =>
+          [el, ...el.querySelectorAll(".co-fields,.co-history")].every(
+            (x) => x.scrollWidth <= x.clientWidth,
+          ),
+        ),
+      );
+      await page.keyboard.press("Escape");
+      await modal.waitFor({ state: "detached" });
+      await button("Шаблоны").click();
       await page.getByText("Подготовить комплект").waitFor();
       await shot("templates");
-      await page.locator(".co-row .co-open").click();
+      await page.locator(".co-open").filter({ hasText: "W-8BEN" }).click();
+      await modal.locator(".co-paper img").waitFor();
+      await modal.locator("#co-citizenship").fill("Example");
+      await modal.locator("#co-noFTIN").check();
+      await modal
+        .locator(".co-fields")
+        .first()
+        .evaluate((el) => (el.scrollTop = 0));
+      await shot("w8");
+      await button("Редактировать шаблон").click();
+      await modal.locator(".co-save").waitFor();
+      assert(await modal.locator(".co-save").isEnabled());
+      assert.equal(
+        await modal.locator(".co-placement:not(.co-columns)").count(),
+        tax.fields.length,
+      );
+      await page.keyboard.press("Escape");
+      await modal.waitFor({ state: "detached" });
+      await page
+        .locator(".co-row .co-open")
+        .filter({ hasText: "Offer" })
+        .first()
+        .click();
       const trigger = page.locator("dialog .co-recipients .choice-trigger");
       await trigger.press("Enter");
       await page
@@ -249,6 +390,7 @@ try {
       await shot("fill");
       await button("Подготовить и проверить").click();
       await button("Изменить данные").waitFor();
+      await shot("draft");
       assert.deepEqual(input.values, {});
       await button("Изменить данные").click();
       await trigger.click();
@@ -271,7 +413,11 @@ try {
       await page.locator("#co-trialUSD").fill("1000,50");
       await page.locator("#co-monthlyUSD").fill("1200");
       await shot("packet");
-      await page.locator(".co-row .co-open").click();
+      await page
+        .locator(".co-row .co-open")
+        .filter({ hasText: "Offer" })
+        .first()
+        .click();
       await page.locator("dialog .co-paper img").waitFor();
       assert.equal(
         await page.locator("dialog #co-trialUSD").inputValue(),
@@ -394,6 +540,10 @@ try {
       assert.equal(await page.locator(".corp input[type=search]").count(), 0);
       await page.getByText("Мои документы", { exact: false }).first().click();
       await page.getByText("Памятка из архива").waitFor();
+      await first.click();
+      await button("Скачать подписанный PDF").waitFor();
+      assert.equal(await button("Отметить прочитанным").count(), 0);
+      await shot("mine");
       console.log("Document UI OK", width);
     } catch (e) {
       console.error(

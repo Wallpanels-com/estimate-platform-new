@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -86,7 +87,31 @@ DEFAULTS = {
             field("signedDate", 2, 101, 118, 165),
         ],
     ),
-    "W-8BEN": ("W-8BEN (IRS, 10/2021)", "Tax", []),
+    # W-8BEN, October 2021. Locations correspond to the bundled form's widgets.
+    "W-8BEN": ("W-8BEN (IRS, 10/2021)", "Tax", [
+        field("name", 1, 38, 542, 333),
+        field("citizenship", 1, 379, 542, 194),
+        field("residence", 1, 38, 518, 534),
+        field("residenceCity", 1, 38, 494, 398),
+        field("residenceCountry", 1, 444, 494, 130),
+        field("mailing", 1, 38, 470, 534),
+        field("mailingCity", 1, 38, 446, 398),
+        field("mailingCountry", 1, 444, 446, 130),
+        field("usTin", 1, 66, 421, 507),
+        field("foreignTin", 1, 38, 397, 248),
+        {**field("noFTIN", 1, 563.6, 410, 8, 8), "checkbox": True},
+        field("references", 1, 38, 373, 248),
+        field("birthDate", 1, 291, 373, 283),
+        field("treatyCountry", 1, 239, 349, 198),
+        field("treatyArticle", 1, 66, 313, 109),
+        field("treatyRate", 1, 353, 313, 20),
+        field("incomeType", 1, 66, 301, 501),
+        field("conditions", 1, 526, 289, 49),
+        field("conditionsContinued", 1, 66, 277, 509),
+        field("signature", 1, 110, 73, 311, 21),
+        field("signedDate", 1, 434, 73, 140),
+        field("signerName", 1, 110, 49, 311),
+    ]),
 }
 
 
@@ -131,7 +156,7 @@ def sanitize(raw):
     if not raw.startswith(b"%PDF-") or len(raw) > 10 * 1024**2:
         raise HTTPException(422, "PDF, max 10 MB")
     try:
-        return subprocess.run(
+        result = subprocess.run(
             [
                 sys.executable,
                 "-I",
@@ -144,8 +169,38 @@ def sanitize(raw):
             timeout=25,
             env={"LANG": "C.UTF-8", "PATH": os.defpath},
         ).stdout
-    except subprocess.SubprocessError:
-        raise HTTPException(422, "Use a flat, unsigned PDF, up to 25 standard pages")
+        header, flat = result.split(b"\n", 1)
+        return flat, json.loads(header)
+    except (ValueError, subprocess.SubprocessError):
+        raise HTTPException(422, "Проверьте файл. Нужен PDF без защиты и цифровой подписи, до 25 страниц и 10 МБ.")
+
+
+def import_document(raw, filename):
+    if len(raw) > 10 * 1024**2:
+        raise HTTPException(422, "Размер файла не должен превышать 10 МБ")
+    ext = Path(filename).suffix.lower()
+    if ext in (".doc", ".docx"):
+        from app.services.corporate_word import convert
+        raw = convert(raw, filename)
+    flat, fields = sanitize(raw)
+    tax = bool(settings.CORPORATE_LIBRARY_KEY) and raw == library().get("W-8BEN.pdf")
+    if tax:
+        fields = DEFAULTS["W-8BEN"][2]
+    elif fields:
+        fields = uploaded_layout(flat, fields)
+    return flat, fields, ext[1:] if ext in (".doc", ".docx") else "pdf", tax
+
+
+@lru_cache(maxsize=1)
+def blank_tax_form():
+    # Preserve the printed artwork while removing editable PDF annotations
+    # that could cover the employee-specific text in external PDF viewers.
+    page = PdfReader(io.BytesIO(library()["W-8BEN.pdf"])).pages[0]
+    out = PdfWriter()
+    out.add_page(page, excluded_keys=["/Annots"])
+    buf = io.BytesIO()
+    out.write(buf)
+    return buf.getvalue()
 
 
 def sizes(raw):
@@ -220,7 +275,7 @@ def offer_layout(fields):
 def uploaded_layout(raw, fields):
     """Measure usable whitespace once at template save, including flattened scans."""
     result = [dict(f) for f in fields]
-    editable = [f for f in result if not f.get("literal") and f["key"] not in ("signature", "signedDate")]
+    editable = [f for f in result if not f.get("literal") and not f.get("checkbox") and f["key"] not in ("signature", "signedDate")]
     if not editable:
         return result
     with LOCK, pdfium.PdfDocument(raw) as doc:
@@ -272,17 +327,17 @@ def text_lines(text, field, width):
     return [text], size
 
 
-def render(raw, fields, values, proof=None):
+def render(raw, fields, values, signature_png=None):
     src = PdfReader(io.BytesIO(raw))
     out = PdfWriter()
-    ink = signature(proof["png"]) if proof else None
+    ink = signature(signature_png) if signature_png is not None else None
     for i, p in enumerate(src.pages, 1):
         buf = io.BytesIO()
         c = Canvas(buf, pagesize=(float(p.mediabox.width), float(p.mediabox.height)))
         c.setFillColorRGB(0.06, 0.12, 0.24)
         for f in fields:
             k = f["key"]
-            if f["page"] != i or (k in ("signature", "signedDate")) != bool(proof):
+            if f["page"] != i or (k in ("signature", "signedDate", "signerCapacity")) != (signature_png is not None):
                 continue
             x, y, w, h = (f[key] for key in ["x", "y", "width", "height"])
             if k == "signature":
@@ -290,6 +345,12 @@ def render(raw, fields, values, proof=None):
                 continue
             text = values.get(k, "").strip()
             if not text:
+                continue
+            if f.get("checkbox"):
+                if text == "X":
+                    c.setLineWidth(1)
+                    c.line(x+1, y+1, x+w-1, y+h-1)
+                    c.line(x+1, y+h-1, x+w-1, y+1)
                 continue
             if any(ord(ch) < 32 for ch in text):
                 raise HTTPException(422, "Missing field / Заполните поле " + k)
@@ -325,16 +386,6 @@ def render(raw, fields, values, proof=None):
         c.showPage()
         c.save()
         out.add_page(p).merge_page(PdfReader(io.BytesIO(buf.getvalue())).pages[0])
-    if proof:
-        buf = io.BytesIO()
-        c = Canvas(buf, pagesize=(595, 842))
-        c.setFont(FONT, 20)
-        c.drawString(52, 761, "Estimate Platform  /  Electronic acceptance")
-        c.setFont(FONT, 10)
-        for i, line in enumerate(proof["lines"]):
-            c.drawString(52, 710 - 22 * i, line)
-        c.save()
-        out.add_page(PdfReader(io.BytesIO(buf.getvalue())).pages[0])
     result = io.BytesIO()
     out.write(result)
     return result.getvalue()

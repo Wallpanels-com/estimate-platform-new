@@ -284,6 +284,14 @@ function PreviewWorkspace({
   const [params, setParams] = useSearchParams();
   const hasLibrary = section === "documents" && !!(user?.owner_preview || user?.hr_preview_pilot);
   const library = hasLibrary && params.get("view") === "corporate";
+  // In Studio, WorkspaceTabs owns the refresh timer for this same query.
+  const { data: documentBadge } = useQuery({
+    queryKey: ["corporate-badge", user?.id, true],
+    queryFn: () => request<{ count: number }>("/corporate/hr/badge"),
+    enabled: hasLibrary && !studio,
+    refetchInterval: 20000,
+    retry: false,
+  });
   const [editor, setEditor] = useState<PreviewRow | null>(null);
   const query = useQuery<HRPreviewData>({
     ...(miami && section === "employees"
@@ -666,7 +674,16 @@ function PreviewWorkspace({
                 <> Сотрудники Майами</>
               )}
             </button>
-            {hasLibrary && <button aria-pressed={library} onClick={() => setParams({view:"corporate"},{replace:true})}>{locale === "ru" ? "Корпоративные документы" : "Corporate documents"}</button>}
+            {hasLibrary && (
+              <button aria-pressed={library} onClick={() => setParams({ view: "corporate" }, { replace: true })}>
+                {locale === "ru" ? "Корпоративные документы" : "Corporate documents"}
+                {!!documentBadge?.count && (
+                  <b className="studio-count" style={{ marginInlineStart: 8, verticalAlign: "middle" }}>
+                    {documentBadge.count}
+                  </b>
+                )}
+              </button>
+            )}
           </div>
           {!library && miamiFiles && !!data?.unassigned?.length && (
             <div

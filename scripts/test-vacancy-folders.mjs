@@ -104,7 +104,23 @@ try {
     const menu = page.locator(".rc-vacancies .choice-menu:popover-open");
     const modal = page.locator(".vf-dialog[open]");
     const button = (name) => page.getByRole("button", { name, exact: true });
+    const checkFocus = async (input) => {
+      await input.focus();
+      await page.waitForFunction(
+        (e) => {
+          const style = getComputedStyle(e);
+          return (
+            document.activeElement === e &&
+            style.borderColor === "rgb(119, 113, 107)" &&
+            style.outlineStyle === "none" &&
+            style.boxShadow === "none"
+          );
+        },
+        await input.elementHandle(),
+      );
+    };
     const save = async (name) => {
+      await checkFocus(modal.locator(".vf-edit input"));
       await modal.locator(".vf-edit input").fill(name);
       await button("Сохранить").click();
       await modal.locator(".vf-edit").waitFor({ state: "hidden" });
@@ -137,6 +153,7 @@ try {
     await screenshot("icons");
     await save("Продажи США");
     assert.equal(layout.folders[0].icon, "flag");
+    await checkFocus(modal.locator(".vf-controls input"));
     await modal.locator(".vf-controls .button").click();
     await save("Проектный отдел");
     await check(modal);
@@ -157,13 +174,25 @@ try {
       if (hold) await hold();
       const b = await to.boundingBox();
       await page.mouse.move(b.x + 38, b.y + b.height / 2, { steps: 15 });
-      await page.waitForTimeout(120);
+      await page.waitForFunction(
+        (e) => {
+          if (e.dataset.drop !== "true") return false;
+          const style = getComputedStyle(e);
+          return (
+            style.backgroundColor === "rgb(232, 232, 232)" &&
+            (style.boxShadow === "none" ||
+              style.boxShadow.includes("rgb(153, 153, 153)"))
+          );
+        },
+        await to.elementHandle(),
+      );
       await screenshot("drag-" + (await from.getAttribute("class")));
       await page.mouse.up();
     };
     if (width > 600) {
       const lane = modal.locator(".vf-lane").first();
       const usa = modal.locator("#vf-f0 .vf-heading");
+      await drag(modal.locator("#vf-job-j0"), modal.locator("#vf-job-j2"));
       await drag(modal.locator("#vf-job-j51"), usa, async () => {
         const max = await lane.evaluate((el) => el.scrollTop);
         assert(max > 1600);
@@ -229,6 +258,9 @@ try {
     await button("Удалить папку · Проекты · Международное направление").click();
     await button("Удалить папку").click();
     await modal.locator(".vf-confirm").waitFor({ state: "hidden" });
+    await modal.locator(".vf-lane").first().locator("#vf-job-j1").waitFor();
+    assert.equal(await modal.locator("#vf-job-j1").count(), 1);
+    assert.equal(await modal.locator(".vf-job").count(), jobs.length);
     await page.keyboard.press("Escape");
     await pick.click();
     await menu

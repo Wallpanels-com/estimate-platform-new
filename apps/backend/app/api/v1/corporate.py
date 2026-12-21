@@ -146,6 +146,8 @@ async def lookup(db, user, scope, key, lock=False):
 
 def file(row, version="original"):
     if row.id is None and version == "original":
+        if row.family == "W-8BEN":
+            return pdf.blank_tax_form()
         return pdf.library()[row.family + ".pdf"]
     if version not in row.meta["files"]:
         raise HTTPException(404)
@@ -241,7 +243,8 @@ async def upload(
 ):
     raw = await document.read(10 * 1024**2 + 1)
     async with LIMIT:
-        flat = await run(pdf.sanitize, raw)
+        filename = document.filename or "Document.pdf"
+        flat, fields, source_ext, tax = await run(pdf.import_document, raw, filename)
         sizes = await run(pdf.sizes, flat)
         files = {
             "original": await run(pdf.store, flat),
@@ -253,10 +256,11 @@ async def upload(
         status="template",
         meta=dict(
             shared=True,
-            title=(document.filename or "Document").removesuffix(".pdf")[:100]
-            or "Document",
-            category="PDF",
-            fields=[],
+            title=filename.rsplit(".", 1)[0].strip()[:100] or "Document",
+            category="PDF" if source_ext == "pdf" else "Word",
+            sourceExt=source_ext,
+            taxForm=tax,
+            fields=fields,
             files=files,
             sizes=sizes,
             history=[event(user, "upload")],
@@ -273,8 +277,9 @@ class Placement(BaseModel):
     page: int = Field(ge=1, le=25)
     x: float = Field(ge=0, le=1500)
     y: float = Field(ge=0, le=1500)
-    width: float = Field(ge=30, le=1500)
-    height: float = Field(ge=8, le=100)
+    checkbox: bool | None = None
+    width: float = Field(ge=7, le=1500)
+    height: float = Field(ge=7, le=100)
 
 
 class Revision(BaseModel):
@@ -289,7 +294,7 @@ async def revision(
     key: str, data: Revision, db=Depends(get_db), user=Depends(get_current_user)
 ):
     base = await lookup(db, user, "hr", key, True)
-    if base.status != "template" or base.family == "W-8BEN":
+    if base.status != "template":
         raise HTTPException(409)
     sizes = base.meta["sizes"]
     normal = list(range(1, len(sizes) + 1))
@@ -302,6 +307,10 @@ async def revision(
             raise HTTPException(422, "Заполните текст на странице")
         if (
             not f.key.strip()
+            or f.key in ("signerCapacity", "__proto__", "constructor", "prototype", "toString", "valueOf",
+                          "toLocaleString", "isPrototypeOf", "propertyIsEnumerable", "hasOwnProperty")
+            or (f.checkbox and f.key in ("signature", "signedDate"))
+            or (not f.checkbox and f.width < 18)
             or f.page > len(sizes)
             or f.x + f.width > sizes[f.page - 1][0]
             or f.y + f.height > sizes[f.page - 1][1]
@@ -310,6 +319,7 @@ async def revision(
     if any(
         not any(f.key == orig["key"] for f in data.fields)
         for orig in pdf.DEFAULTS.get(base.family, (None, None, []))[2]
+        if base.family != "W-8BEN"
     ):
         raise HTTPException(422, "Укажите расположение обязательных полей")
     versions = select(func.max(Document.revision)).where(
@@ -332,7 +342,7 @@ async def revision(
                 raw = await run(pdf.render, background, literals, {f["key"]: f["literal"] for f in literals})
                 files["original"] = await run(pdf.store, raw)
     fields = [f.model_dump(exclude_none=True) for f in data.fields]
-    if base.family not in pdf.DEFAULTS:
+    if base.family not in pdf.DEFAULTS and not base.meta.get("taxForm"):
         async with LIMIT:
             fields = await run(pdf.uploaded_layout, await run(pdf.read, files["original"]), fields)
     row = Document(
@@ -343,6 +353,8 @@ async def revision(
             **data.model_dump(exclude={"order"}, exclude_none=True),
             "fields": fields,
             "shared": base.meta.get("shared", False),
+            "sourceExt": base.meta.get("sourceExt"),
+            "taxForm": base.meta.get("taxForm", False),
             "files": files,
             "sizes": sizes,
             "history": [*base.meta["history"], event(user, "revision", base=key)],
@@ -379,7 +391,6 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
             fields = [f for f in template_fields(tpl) if not f.get("literal")]
             if (
                 tpl.status != "template"
-                or tpl.family == "W-8BEN"
                 or (data.purpose == "sign" and not any(f["key"] == "signature" for f in fields))
             ):
                 raise HTTPException(422, "Сначала разместите подпись")
@@ -414,6 +425,7 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
                         k: tpl.meta[k] for k in ("fields", "title", "category", "sizes")
                     },
                     "base": identity(tpl),
+                    "taxForm": tpl.meta.get("taxForm", False),
                     "fields": fields,
                     "purpose": data.purpose,
                     "email": target.email,
@@ -432,7 +444,11 @@ async def prepare(data: Assignment, db=Depends(get_db), user=Depends(get_current
 async def item(
     scope: Scope, key: str, db=Depends(get_db), user=Depends(get_current_user)
 ):
-    return details(await lookup(db, user, scope, key))
+    row = await lookup(db, user, scope, key)
+    result = details(row)
+    if row.status == "signed" and not result.get("signedPages"):
+        result["signedPages"] = len(await run(pdf.sizes, await run(file, row, "signed")))
+    return result
 
 
 class PreviewValues(BaseModel):
@@ -449,7 +465,7 @@ async def preview(
 ):
     """Render entered values with the final PDF engine without storing a draft."""
     template = await lookup(db, user, "hr", key)
-    if template.status != "template" or template.family == "W-8BEN":
+    if template.status != "template":
         raise HTTPException(409)
     if not 1 <= page <= len(template.meta["sizes"]):
         raise HTTPException(404)
@@ -541,6 +557,7 @@ class Action(BaseModel):
     action: Literal["read", "view", "sign", "decline", "ack", "remind", "email"]
     reason: str = Field(default="", max_length=500)
     consent: bool = False
+    capacity: bool = False
     sha: str = ""
     png: str = Field(default="", max_length=500000)
 
@@ -638,38 +655,32 @@ async def action(
             )
         ):
             stamp = now()
-            proof = dict(
-                png=data.png,
-                lines=[
-                    str(row.id),
-                    str(user.id),
-                    user.email[:85],
-                    row.meta["name"][:70],
-                    stamp.isoformat(),
-                    "SHA-256",
-                    data.sha,
-                    CONSENT,
-                    "Drawn electronic signature. No qualified digital certificate.",
-                ],
-            )
+            signed_fields = row.meta["fields"]
+            values = {"signedDate": stamp.date().isoformat()}
+            if row.family == "W-8BEN" or row.meta.get("taxForm"):
+                if not data.capacity:
+                    raise HTTPException(422, "Подтвердите право подписать форму.")
+                signed_fields = [*signed_fields, {**pdf.field("signerCapacity", 1, 110, 98, 8, 8), "checkbox": True}]
+                values = {"signedDate": stamp.strftime("%m-%d-%Y"), "signerCapacity": "X"}
             async with LIMIT:
                 result = await run(
                     pdf.render,
                     await run(file, row),
-                    row.meta["fields"],
-                    {"signedDate": stamp.date().isoformat()},
-                    proof,
+                    signed_fields,
+                    values,
+                    data.png,
                 )
                 ref = await run(pdf.store, result)
             row.meta = {
                 **row.meta,
                 "files": {**row.meta["files"], "signed": ref},
                 "signedAt": stamp.isoformat(),
+                "signedPages": len(row.meta["sizes"]),
             }
             row.meta = {**row.meta, "seal": seal(row)}
             row.unseen = True
             row.status = "signed"
-            record(row, user, a, consent=CONSENT)
+            record(row, user, a, consent=CONSENT, capacity=data.capacity)
         else:
             raise HTTPException(422, "Подтвердите документ или укажите причину отказа")
     elif scope == "hr" and row.recipient:

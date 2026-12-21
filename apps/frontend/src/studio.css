@@ -5957,8 +5957,22 @@ body[data-portal-design="studio"] {
   }
 }
 
-/* One neutral focus cue on the search control, including popovers and dialogs. */
+/* One neutral border for text entry, including popovers and dialogs.
+   Composite controls draw it on the wrapper, not on the nested editor. */
 body[data-portal-design="studio"] {
+  :where(input:not([type]), input[type="text"], input[type="search"],
+    input[type="email"], input[type="password"], input[type="tel"],
+    input[type="url"], input[type="number"], input[type="date"], textarea):focus {
+    outline: none !important;
+    &:not([aria-invalid="true"]) {
+      border-color: #77716b !important;
+      box-shadow: none !important;
+    }
+  }
+  .manual-total-editor input:focus:not([aria-invalid="true"]) {
+    box-shadow: inset 0 -2px #77716b !important;
+  }
+  :is(.task-compose, .number-control):focus-within,
   :is(.search-field, .staff-search, .ep-search, .hrp-search, .hr-search,
     .sales-search, .hr3-search, .cr-search, .cr-find, .lp-search,
     .pilot-photo-search, .hs-tools label):focus-within {
@@ -5967,21 +5981,17 @@ body[data-portal-design="studio"] {
     box-shadow: none !important;
     color: var(--ink);
 
-    input:focus {
+    :where(input, textarea, [contenteditable="true"]):focus {
       border-color: transparent !important;
       outline: none !important;
       box-shadow: none !important;
     }
   }
 
-  :is(input[type="search"], input.studio-choice-search, .search-select input,
-    .photo-picker-search input, input.photo-picker-search):focus {
-    outline: none !important;
-    border-color: #77716b !important;
-    box-shadow: none !important;
-  }
   @media (forced-colors: active) {
-    input:focus-visible {outline: 2px solid Highlight !important;}
+    &:focus-within :is(input, textarea, [contenteditable="true"]):focus-visible {
+      outline: 2px solid Highlight !important;
+    }
   }
   .iv-practice .practice-pass {
     display: grid;
