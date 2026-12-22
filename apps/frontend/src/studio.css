@@ -3426,16 +3426,28 @@ body[data-portal-design="studio"] {
   .ep-workspace .ep-onboarding-step {
     border: none;
   }
-  .ep-workspace .ep-steps .ep-onboarding-step > div,
-  .ep-workspace .ep-steps .ep-task {
-    border-radius: 14px;
-    background: transparent;
-    transition: background-color 0.16s;
-  }
-  .ep-workspace .ep-steps .ep-onboarding-step > div:hover,
-  .ep-workspace .ep-steps .ep-onboarding-step .ep-task:hover,
+  .ep-workspace .ep-onboarding-step:hover,
   .ep-workspace .ep-task:hover {
     background: #f6f4f1;
+  }
+  /* Only the whole onboarding row owns the hover tint. */
+  .ep-workspace .ep-onboarding-step .ep-task {
+    background: transparent;
+  }
+  @media (max-width: 640px) {
+    .ep-workspace .ep-onboarding-step {
+      padding: 14px 12px;
+    }
+    .ep-workspace .ep-onboarding-step > div,
+    .ep-workspace .ep-onboarding-step .ep-task {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      min-width: 0;
+    }
+    .ep-workspace .ep-onboarding-step :is(time, .ep-step-done, .ep-inline-link, .ep-text-button) {
+      margin-inline-start: 29px;
+    }
   }
   .ep-workspace .ep-step-done {
     color: #625673;
