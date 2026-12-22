@@ -4,13 +4,22 @@ import Select from "./Select";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice } from "./ui";
 
-const limit = 180;
+// Match the interview endpoint's per-question upload ceilings.
+const uploadMiB: Record<number, number> = {
+  180: 32,
+  240: 48,
+  300: 64,
+  480: 96,
+};
 export type Devices = { videoinput?: string; audioinput?: string };
 
 export function VideoRecorder({
   save,
   prompt,
   onTest,
+  onSkip,
+  lastQuestion,
+  limit = 180,
   devices,
   canPreview = true,
   staff = false,
@@ -20,6 +29,9 @@ export function VideoRecorder({
   prompt?: React.ReactNode;
   devices?: Devices;
   onTest?: (devices: Devices) => void;
+  onSkip?: () => Promise<void>;
+  lastQuestion?: boolean;
+  limit?: number;
   save: (blob: Blob, seconds: number) => Promise<void>;
   canPreview?: boolean;
   staff?: boolean;
@@ -37,6 +49,8 @@ export function VideoRecorder({
     | "review"
     | "upload"
   >("idle");
+  const maxMiB = uploadMiB[limit] ?? 32;
+  const [skipping, setSkipping] = useState<"confirm" | "saving">();
   const [prep, setPrep] = useState<number | null>(null);
   useEffect(() => {
     if (!prep || phase !== "idle") return;
@@ -58,6 +72,7 @@ export function VideoRecorder({
   const [error, setError] = useState("");
   const video = useRef<HTMLVideoElement>(null);
   const controls = useRef<HTMLDivElement>(null);
+  const skipButton = useRef<HTMLButtonElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const mounted = useRef(false);
@@ -85,14 +100,14 @@ export function VideoRecorder({
     target.scrollIntoView({ behavior: "instant", block: "nearest" });
   }, [phase, url, error, staff]);
   useEffect(() => {
-    if (phase === "idle") return;
+    if (phase === "idle" && skipping !== "saving") return;
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
       e.returnValue = "";
     }
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [phase]);
+  }, [phase, skipping]);
   useEffect(() => {
     if (phase !== "preview" || !stream.current || !window.AudioContext) return;
     const ctx = new AudioContext();
@@ -136,14 +151,14 @@ export function VideoRecorder({
   }, [clip]);
   useEffect(() => {
     if (phase !== "recording") return;
-    const started = Date.now();
+    const started = start.current;
     const timer = setInterval(() => {
       const elapsed = Math.floor((Date.now() - started) / 1000);
       setTime(Math.min(elapsed, limit));
       if (elapsed >= limit) stop();
     }, 250);
     return () => clearInterval(timer);
-  }, [phase]);
+  }, [phase, limit]);
   async function preview(next: Devices = selected) {
     release();
     setError("");
@@ -243,12 +258,12 @@ export function VideoRecorder({
         recorder.current = null;
         release();
         const blob = new Blob(parts, { type: mimeType.split(";")[0] });
-        if (blob.size < 1024 || blob.size > 32 * 1024 * 1024) {
+        if (blob.size < 1024 || blob.size > maxMiB * 1024 * 1024) {
           setPhase("idle");
           setError(
             ru
-              ? "Перезапишите ответ. Допустимый размер от 1 КБ до 32 МБ."
-              : "Please record again. File size must be between 1 KB and 32 MB.",
+              ? `Запишите видео заново. Допустимый размер от 1 КБ до ${maxMiB} МБ.`
+              : `Please record again. File size must be between 1 KB and ${maxMiB} MB.`,
           );
           return;
         }
@@ -278,13 +293,41 @@ export function VideoRecorder({
       setError(
         staff && e instanceof Error
           ? e.message
-          : e === 415 || e === 422
+          : e === 413
             ? ru
-              ? "Не удалось прочитать видео. Запишите заново."
-              : "Could not read video. Record again."
-            : ru
-              ? "Ответ не отправлен. Проверьте соединение и повторите."
-              : "Upload failed. Check your connection and try again.",
+              ? "Видео слишком большое. Запишите более короткий ответ."
+              : "The video is too large. Please record a shorter answer."
+            : e === 415 || e === 422
+              ? ru
+                ? "Не удалось прочитать видео. Запишите заново."
+                : "Could not read video. Record again."
+              : ru
+                ? "Ответ не отправлен. Проверьте соединение и повторите."
+                : "Upload failed. Check your connection and try again.",
+      );
+    }
+  }
+  function cancelSkip() {
+    if (skipping !== "confirm") return;
+    setSkipping(undefined);
+    setError("");
+    requestAnimationFrame(() =>
+      skipButton.current?.focus({ preventScroll: true }),
+    );
+  }
+  async function skip() {
+    if (!onSkip || skipping !== "confirm") return;
+    setSkipping("saving");
+    setError("");
+    try {
+      await onSkip();
+    } catch {
+      if (!mounted.current) return;
+      setSkipping("confirm");
+      setError(
+        ru
+          ? "Не удалось пропустить вопрос. Проверьте соединение и повторите."
+          : "Could not skip this question. Check your connection and try again.",
       );
     }
   }
@@ -337,11 +380,11 @@ export function VideoRecorder({
             : "Recording ready to send."}
         </p>
       )}
-      {phase === "idle" && !staff && !onTest && (
+      {phase === "idle" && !staff && !onTest && !skipping && (
         <p className="iv-muted">
           {ru
-            ? "До 3 минут на ответ. Отправленные ответы сохраняются, черновик остаётся здесь до закрытия страницы."
-            : "Up to 3 minutes per answer. Submitted answers are saved. Closing this page discards unsent recordings."}
+            ? "До отправки ответ можно перезаписать. Если закрыть страницу, черновик не сохранится."
+            : "You can retake your answer before submitting. Closing this page discards unsent recordings."}
         </p>
       )}
       {phase === "preview" && (
@@ -394,9 +437,48 @@ export function VideoRecorder({
               : "Using the recording sends audio to Groq for transcription and analysis."}
         </p>
       )}
+      {skipping && (
+        <p id="iv-skip-notice" className="iv-muted" role="status">
+          {clip &&
+            (ru
+              ? "Черновик видео будет удалён. "
+              : "Your video draft will be discarded. ")}
+          {lastQuestion
+            ? ru
+              ? "Интервью завершится. Вернуться к вопросу будет нельзя."
+              : "This will finish your interview. You can’t return to this question."
+            : ru
+              ? "Вернуться к пропущенному вопросу будет нельзя."
+              : "You can’t return to a skipped question."}
+        </p>
+      )}
       {error && <ErrorNotice>{error}</ErrorNotice>}
-      <div className="iv-actions" ref={controls}>
-        {phase === "idle" || phase === "waiting" ? (
+      <div
+        className="iv-actions"
+        ref={controls}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") cancelSkip();
+        }}
+      >
+        {skipping ? (
+          <>
+            <Button
+              autoFocus
+              disabled={skipping === "saving"}
+              onClick={cancelSkip}
+            >
+              {ru ? "Отмена" : "Cancel"}
+            </Button>
+            <Button
+              variant="primary"
+              busy={skipping === "saving"}
+              aria-describedby="iv-skip-notice"
+              onClick={() => void skip()}
+            >
+              {ru ? "Пропустить вопрос" : "Skip question"}
+            </Button>
+          </>
+        ) : phase === "idle" || phase === "waiting" ? (
           <Button
             variant="primary"
             busy={phase === "waiting"}
@@ -487,6 +569,26 @@ export function VideoRecorder({
               {String(remaining % 60).padStart(2, "0")}
             </strong>
           </>
+        )}
+        {onTest && (phase === "idle" || phase === "waiting") && (
+          <Button onClick={() => onTest({})}>
+            {ru ? "К вопросам без проверки" : "Continue without testing"}
+          </Button>
+        )}
+        {onSkip && !skipping && (phase === "idle" || phase === "review") && (
+          <Button
+            ref={skipButton}
+            onClick={() => {
+              controls.current
+                ?.closest(".iv-recorder")
+                ?.querySelectorAll("video")
+                .forEach((el) => el.pause());
+              setError("");
+              setSkipping("confirm");
+            }}
+          >
+            {ru ? "Не знаю ответа" : "I don’t know the answer"}
+          </Button>
         )}
         {onClose &&
           phase !== "upload" &&

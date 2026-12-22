@@ -1,6 +1,9 @@
 """Interview integration test. Uses a private PostgreSQL schema and synthetic media only."""
 
 import json
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import threading
 import os
 import shutil
 import subprocess
@@ -327,6 +330,110 @@ class LibraryFlow(TestCase):
         self.assertEqual(client.delete(LIB + "/" + saved["id"] + "?revision=1").status_code, 204)
         self.assertEqual(client.get("/interviews/questions/-1", headers=headers).status_code, 404)
         self.assertEqual(client.get(self.staff).json()["answered"], 2)
+
+    def test_question_limits_skips_and_mixed_deletion(self):
+        client = self.api
+        template = dict(id=str(uuid4()), revision=0, vacancy_id=str(self.job), prompts=[
+            {"kind": "welcome", "text": "Intro"},
+            {"text": "First"},
+            {"text": "Second", "answer_seconds": 240},
+            {"text": "Third", "answer_seconds": 300},
+            {"text": "Fourth", "answer_seconds": 480},
+        ])
+
+        def save():
+            return client.post(LIB, files={"manifest": (None, json.dumps(template))})
+
+        self.assertEqual(save().status_code, 200)
+        invitation = client.post(self.staff, json=dict(action="invite", revision=0,
+            template_id=template["id"], template_revision=1)).json()
+        headers = {"X-Interview": invitation["invite"]}
+        template["revision"] = 1
+        template["prompts"][-1]["answer_seconds"] = 700
+        self.assertEqual(save().status_code, 422)
+        template["prompts"][-1]["answer_seconds"] = 180
+        self.assertEqual(save().status_code, 200)
+        status = client.get("/interviews", headers=headers).json()
+        limits = [180, 240, 300, 480]
+        self.assertEqual([b["answer_seconds"] for b in status["blocks"]], limits)
+        self.assertEqual(client.get(self.staff).json()["answer_seconds"], limits)
+
+        def skip(index):
+            return client.post(f"/interviews/{index}/skip", headers=headers)
+
+        self.assertEqual(skip(0).status_code, 403)
+        self.assertEqual(client.post("/interviews/consent", headers={
+            **headers, "X-Interview-Consent": "video-v1"}).status_code, 204)
+        clip = synthetic_clip()
+        for index, mb in enumerate((32, 48, 64, 96)):
+            oversized = client.post(f"/interviews/{index}", content=clip, headers={
+                **headers, "Content-Type": "video/webm", "Content-Length": str(mb * 1024**2 + 1)})
+            self.assertEqual(oversized.status_code, 413)
+            if index == 1:
+                self.assertEqual(client.post("/interviews/1", content=clip, headers={
+                    **headers, "Content-Type": "video/webm"}).status_code, 201)
+            else:
+                self.assertEqual(skip(index).status_code, 201)
+                self.assertEqual(skip(index).status_code, 409)
+        done = client.get(self.staff).json()
+        self.assertEqual(done["answered"], 4)
+        self.assertEqual(done["skipped"], [0, 2, 3])
+        self.assertEqual(done["clips"], [None, done["clips"][1], None, None])
+        self.assertTrue(done["clips"][1])
+        self.assertIsNotNone(done["completed_at"])
+        self.assertEqual(client.get(self.staff + "/1").content, clip)
+        self.assertEqual(client.get(self.staff + "/2").status_code, 404)
+        session, = client.get(LIB + "/sessions?pending=true").json()["items"]
+        self.assertEqual(session["skipped"], [0, 2, 3])
+        self.assertEqual(client.delete(LIB + "/sessions/" + session["id"], params={
+            key: session[key] for key in ("invited_at", "revision")}).status_code, 204)
+        self.assertEqual(client.get(LIB + "/clips/" + done["clips"][1]).status_code, 404)
+        self.assertEqual(client.get("/interviews", headers=headers).status_code, 404)
+        self.assertFalse(self.api.portal.call(media.process_one))
+
+    def test_skip_wins_over_inflight_upload(self):
+        client = self.api
+        invitation = client.post(self.staff, json=dict(action="invite", questions=["Example"],
+                                                       answer_seconds=[480], revision=0)).json()
+        headers = {"X-Interview": invitation["invite"]}
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        ready, finish = threading.Event(), threading.Event()
+
+        async def pause(*args):
+            ready.set()
+            self.assertTrue(await asyncio.to_thread(finish.wait, 5))
+
+        with patch.object(api, "check_duration", pause), ThreadPoolExecutor(max_workers=1) as pool:
+            uploading = pool.submit(client.post, "/interviews/0", content=synthetic_clip(),
+                                    headers={**headers, "Content-Type": "video/webm"})
+            try:
+                self.assertTrue(ready.wait(5))
+                self.assertEqual(client.post("/interviews/0/skip", headers=headers).status_code, 201)
+            finally:
+                finish.set()
+            self.assertEqual(uploading.result().status_code, 409)
+        self.assertFalse([item for item in Path(api.settings.STORAGE_PATH).rglob("*") if item.is_file()])
+        self.assertFalse(self.api.portal.call(media.process_one))
+        self.assertEqual(client.get(self.staff).json()["skipped"], [0])
+        self.assertEqual(client.get(LIB + "/badge").json()["pending"], 1)
+        self.assertEqual(client.post(self.staff + "/reviewed").status_code, 204)
+        self.assertEqual(client.get(LIB + "/badge").json()["pending"], 0)
+
+    def test_eight_minutes_packet_duration_checked_against_snapshot(self):
+        client = self.api
+        invitation = client.post(self.staff, json=dict(action="invite", questions=["Long", "Short"],
+                                                       answer_seconds=[480, 180], revision=0)).json()
+        headers = {"X-Interview": invitation["invite"], "Content-Type": "video/webm"}
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        clip = subprocess.run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=64x64:rate=1",
+            "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "480",
+            "-c:v", "libvpx", "-c:a", "libopus", "-f", "webm", "pipe:1",
+        ], capture_output=True, check=True).stdout
+        self.assertEqual(client.post("/interviews/0", headers=headers, content=clip).status_code, 201)
+        self.assertEqual(client.post("/interviews/1", headers=headers, content=clip).status_code, 422)
+        self.assertEqual(client.get(self.staff).json()["answered"], 1)
+        self.assertEqual(len([item for item in Path(api.settings.STORAGE_PATH).rglob("*") if item.is_file()]), 1)
 
     def test_three_minutes_reach_transcriber(self):
         job = SimpleNamespace(candidate_id=None, id=uuid4(), mime="video/webm")

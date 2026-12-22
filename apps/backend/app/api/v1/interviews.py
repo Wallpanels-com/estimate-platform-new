@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hmac
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -31,6 +32,8 @@ router = APIRouter(tags=["Video interviews"])
 STAFF = "/hr/candidates/{candidate_id}/interview"
 PUBLIC = "/interviews"
 MAX_BYTES = 32 * 1024 * 1024
+AnswerSeconds = Literal[180, 240, 300, 480]
+DEFAULT_SECONDS = 180
 PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 CONFLICT = "Interview changed. Refresh and try again."
 Question = Annotated[
@@ -42,6 +45,7 @@ class Change(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["invite", "share", "revoke_invite", "revoke_viewer"]
     questions: list[Question] | None = Field(default=None, min_length=1, max_length=8)
+    answer_seconds: list[AnswerSeconds] | None = Field(default=None, min_length=1, max_length=8)
     template_id: UUID | None = None
     template_revision: int | None = None
     revision: int = Field(ge=0)
@@ -118,20 +122,39 @@ def check_interview_access(row, user):
         require_interview_pilot(user)
 
 
+def progress(answers):
+    # One slot per question, including explicit skips. Positions are immutable.
+    return {
+        "answered": len(answers),
+        "skipped": [i for i, item in enumerate(answers) if item.get("skipped")],
+    }
+
+
+def answer_limits(row):
+    details = row.invitation or {}
+    if "answer_seconds" in details:
+        return details["answer_seconds"]  # questions authored directly on the candidate
+    prompts = answer_prompts(details)
+    if prompts:
+        return [p.get("answer_seconds", DEFAULT_SECONDS) for p in prompts]
+    return [DEFAULT_SECONDS] * len(row.questions)
+
+
 async def summary(row: Interview | None, db, user):
     if row is None:
-        return {"questions": [], "answered": 0, "revision": 0}
+        return {"questions": [], "answer_seconds": [], **progress([]), "revision": 0}
     read = row.reviewed_at
     if not read and row.completed_at and row.invited_at:
         receipt = await db.get(InterviewReview, (row.candidate_id, user.id))
         read = receipt.reviewed_at if receipt else None
     return {
         "questions": row.questions,
-        "answered": len(row.answers),
+        **progress(row.answers),
+        "answer_seconds": answer_limits(row),
         "revision": row.revision,
-        "invitation": row.invitation,
+        "invitation": row.invitation if answer_prompts(row.invitation) else None,
         "template_id": row.template_id,
-        "clips": [a["id"] if a.get("consent") else None for a in row.answers],
+        "clips": [a.get("id") if a.get("consent") else None for a in row.answers],
         "invited_at": row.invited_at,
         "sent_at": row.sent_at,
         "opened_at": row.opened_at,
@@ -176,6 +199,11 @@ async def change(
 ):
     response.headers.update(PRIVATE)
     candidate = await application(db, candidate_id, True)
+    if body.answer_seconds is not None and (
+        body.action != "invite" or body.template_id or not body.questions
+        or len(body.answer_seconds) != len(body.questions)
+    ):
+        raise HTTPException(422, "Provide one answer duration per custom question.")
     template = None
     if body.template_id:
         require_interview_pilot(user)
@@ -209,7 +237,10 @@ async def change(
     now = datetime.now(UTC)
     if body.action == "invite":
         if len(row.answers) == len(row.questions) or (
-            row.answers and (template or body.questions != row.questions)
+            row.answers and (
+                template or body.questions != row.questions
+                or (body.answer_seconds and body.answer_seconds != answer_limits(row))
+            )
         ):
             raise HTTPException(409, CONFLICT)
         if body.questions:
@@ -217,6 +248,8 @@ async def change(
         if not row.answers and (body.questions or template):
             row.template_id = template.id if template else None
             row.invitation = template.details if template else None
+            if body.answer_seconds:
+                row.invitation = {"answer_seconds": body.answer_seconds}
             row.invited_at = now if can_use_recruitment_pilot(user) else None
             row.opened_at = row.sent_at = row.started_at = None
         row.invite_nonce = uuid4()
@@ -250,18 +283,26 @@ async def public_status(db, row, role):
         "role": role,
         "vacancy": title,
         "questions": row.questions,
-        "answered": len(row.answers),
+        **progress(row.answers),
     }
     if row.invited_at:
         result["consent_required"] = True
+    prompts = answer_prompts(row.invitation)
     if row.invitation:
-        prompts = answer_prompts(row.invitation)
+        result["blocks"] = [
+            {
+                "name": prompts[i].get("name", "") if prompts else "",
+                "text": prompts[i]["text"] if prompts else row.questions[i],
+                "answer_seconds": seconds,
+            }
+            for i, seconds in enumerate(answer_limits(row))
+        ]
+    if prompts:
         welcome = next((p for p in row.invitation["prompts"] if p.get("kind") == "welcome"), None)
         if welcome and (welcome["text"] or welcome.get("clip")):
             result["welcome"] = {"name": welcome.get("name", ""), "text": welcome["text"],
                                  "video": bool(welcome.get("clip"))}
         result.update(
-            blocks=[{"name": p.get("name", ""), "text": p["text"]} for p in prompts],
             title=row.invitation["title"],
             preview=row.invitation["preview"],
             videos=[bool(p.get("clip") or p.get("practice")) for p in prompts],
@@ -309,6 +350,8 @@ def recording(row, index):
     if not row or not 0 <= index < len(row.answers):
         raise HTTPException(404, "Answer not found.")
     answer = row.answers[index]
+    if answer.get("skipped"):
+        raise HTTPException(404, "Question skipped.")
     path = media_path(row.candidate_id, answer["id"])
     if not path.is_file():
         raise HTTPException(503, "Recording unavailable.")
@@ -361,14 +404,18 @@ def validate_header(mime, head):
     raise HTTPException(415, "Record a WebM or MP4 video.")
 
 
-async def save_recording(request, path, mime):
+def check_size(size, max_bytes):
+    if size > max_bytes:
+        raise HTTPException(413, f"Maximum recording size is {max_bytes // 1024**2} MB.")
+
+
+async def save_recording(request, path, mime, max_bytes):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     size, head = 0, b""
     async with aiofiles.open(path, "xb") as stream:
         async for chunk in request.stream():
             size += len(chunk)
-            if size > MAX_BYTES:
-                raise HTTPException(413, "Maximum recording size is 32 MB.")
+            check_size(size, max_bytes)
             if len(head) < 128:
                 head += chunk[: 128 - len(head)]
                 if len(head) == 128:
@@ -384,24 +431,70 @@ async def save_recording(request, path, mime):
 _uploads = asyncio.Semaphore(8)
 
 
+def require_next(row, index):
+    if index != len(row.answers) or index >= len(row.questions):
+        raise HTTPException(409, CONFLICT)
+    if row.invited_at and not row.started_at:
+        raise HTTPException(403, "Confirm recording consent first.")
+
+
+def append_answer(row, answer, now):
+    row.answers = [*row.answers, {**answer, "at": now.isoformat()}]
+    if row.invited_at and len(row.answers) == len(row.questions):
+        row.completed_at = now
+    row.revision += 1
+
+
+@router.post(PUBLIC + "/{index}/skip", status_code=201)
+async def skip(index: int, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    response.headers.update(PRIVATE)
+    row, role = await authorized(db, request, required="invite", lock=True)
+    require_next(row, index)
+    append_answer(row, {"skipped": True}, media.now())
+    await db.flush()
+    return await public_status(db, row, role)
+
+
+async def check_duration(path, mime, seconds):
+    # MediaRecorder can omit duration metadata. Read packet timestamps without
+    # transcoding, before acquiring any database lock. Force local media only.
+    process = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-nostdin", "-v", "error", "-stats_period", "600", "-progress", "pipe:1",
+        "-max_alloc", "33554432", "-protocol_whitelist", "file,pipe", "-threads", "1",
+        "-f", "matroska" if mime == "video/webm" else "mov", "-i", str(path),
+        "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-f", "null", "-",
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        env={"PATH": os.environ["PATH"]},
+    )
+    try:
+        output, _ = await asyncio.wait_for(process.communicate(), timeout=15)
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    elapsed = max((int(v) for k, _, v in (line.partition(b"=") for line in output.splitlines())
+                   if k == b"out_time_us" and v.isdigit()), default=0)
+    if process.returncode or not elapsed:
+        raise HTTPException(422, "Record video with microphone audio.")
+    # Allow for the recorder stop event and the final encoded packet.
+    if elapsed > (seconds + 2) * 1_000_000:
+        raise HTTPException(422, "Answer exceeds the time limit.")
+
+
 @router.post(PUBLIC + "/{index}", status_code=201)
 async def submit(
     index: int, request: Request, response: Response, db: AsyncSession = Depends(get_db)
 ):
     response.headers.update(PRIVATE)
     row, _ = await authorized(db, request, required="invite")
-    if index != len(row.answers) or index >= len(row.questions):
-        raise HTTPException(409, CONFLICT)
-    if row.invited_at and not row.started_at:
-        raise HTTPException(403, "Confirm recording consent first.")
+    require_next(row, index)
+    seconds = answer_limits(row)[index]
+    max_bytes = {180: MAX_BYTES, 240: 48 * 1024**2, 300: 64 * 1024**2, 480: 96 * 1024**2}[seconds]
     mime = request.headers.get("content-type", "").partition(";")[0].lower()
     if mime not in {"video/webm", "video/mp4"}:
         raise HTTPException(415, "Record a WebM or MP4 video.")
-    if (
-        request.headers.get("content-length", "").isdigit()
-        and int(request.headers["content-length"]) > MAX_BYTES
-    ):
-        raise HTTPException(413, "Maximum recording size is 32 MB.")
+    if request.headers.get("content-length", "").isdigit():
+        check_size(int(request.headers["content-length"]), max_bytes)
     ident = uuid4()
     path = media_path(row.candidate_id, ident)
     await (
@@ -411,36 +504,18 @@ async def submit(
         raise HTTPException(429, "Retry the upload shortly.")
     async with _uploads:
         try:
-            async with asyncio.timeout(150):
-                size = await save_recording(request, path, mime)
+            async with asyncio.timeout(300):
+                size = await save_recording(request, path, mime, max_bytes)
+                await check_duration(path, mime, seconds)
             row, role = await authorized(db, request, required="invite", lock=True)
-            if index != len(row.answers) or index >= len(row.questions):
-                raise HTTPException(409, CONFLICT)
-            now = media.now()
-            row.answers = [
-                *row.answers,
-                {
-                    "id": str(ident),
-                    "mime": mime,
-                    "size": size,
-                    "at": now.isoformat(),
-                    **(
-                        {
-                            "consent": "video-v1",
-                            "consented_at": row.started_at.isoformat(),
-                        }
-                        if row.invited_at
-                        else {}
-                    ),
-                },
-            ]
+            require_next(row, index)
+            answer = {"id": str(ident), "mime": mime, "size": size}
             if row.invited_at:
+                answer.update(consent="video-v1", consented_at=row.started_at.isoformat())
                 media.queue(
                     db, ident, row.candidate_id, row.questions[index], size, mime
                 )
-                if len(row.answers) == len(row.questions):
-                    row.completed_at = now
-            row.revision += 1
+            append_answer(row, answer, media.now())
             result = await public_status(db, row, role)
             await db.flush()
         except FileExistsError:
@@ -466,6 +541,7 @@ class Prompt(BaseModel):
     text: str = Field(default="", max_length=5000)
     clip: UUID | None = None
     seconds: int = Field(ge=0, le=180, default=0)
+    answer_seconds: AnswerSeconds = DEFAULT_SECONDS
 
 
 class Template(BaseModel):
@@ -669,7 +745,7 @@ async def sessions(
                 "started_at": started,
                 "completed_at": done,
                 "reviewed_at": review,
-                "answered": len(answers),
+                **progress(answers),
                 "total": len(questions),
                 "invite_until": until,
                 "revision": revision,
@@ -703,6 +779,8 @@ async def delete_session(
         raise HTTPException(409, CONFLICT)
     retired = []
     for answer in row.answers:
+        if answer.get("skipped"):
+            continue
         ident = UUID(answer["id"])
         job = await db.get(VideoClip, ident, with_for_update=True)
         if job:

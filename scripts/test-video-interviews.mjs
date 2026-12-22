@@ -430,6 +430,7 @@ try {
       await btn("Создать интервью").click();
       assert.equal(transientFailures, 0);
       await btn("Приветствие").click();
+      assert.equal(await page.locator(".iv-answer-limit").count(), 0);
       await page.getByLabel("Название блока").fill("Приветствие команды");
       await btn("Добавить блок").click();
       await page.getByLabel("Название блока").fill("Задача");
@@ -441,6 +442,16 @@ try {
       await page
         .locator('[aria-label="Текст блока 1"]')
         .fill(session.questions[0]);
+      const menu = page.locator(".iv-answer-limit .choice-trigger");
+      await menu.click();
+      await page.getByRole("option", { name: "8 минут" }).waitFor();
+      await capture("menu");
+      await page.keyboard.press("Escape");
+      assert(await menu.evaluate((el) => document.activeElement === el));
+      await menu.press("Enter");
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      assert.equal((await menu.innerText()).trim(), "8 минут");
       await capture("editor");
       await verify();
       const control = page.locator(".iv-fields [role=combobox]").first();
@@ -462,6 +473,7 @@ try {
       await btn("Добавить блок").click();
       await exposed(page.locator('[aria-label="Текст блока 2"]'));
       await exposed(btn("Записать видео").last());
+      assert.equal((await menu.innerText()).trim(), "3 минуты");
       await btn("Удалить блок").last().click();
       await exposed(btn("Записать видео"));
       await btn("Записать видео").click();

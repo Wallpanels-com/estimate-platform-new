@@ -21,6 +21,9 @@ from app.services.hr_ai import BLOCK, redact
 _log = logging.getLogger(__name__)
 _signal = asyncio.Event()
 BASE = "https://api.groq.com/openai/v1"
+# Eight minutes + the last MediaRecorder chunk. 16 kHz mono PCM stays under 16 MB.
+MAX_AUDIO_SECONDS = 482
+SPEECH_MODEL = "whisper-large-v3"
 
 
 def now():
@@ -96,7 +99,11 @@ async def extract_audio(video, mime):
         "-map",
         "0:a:0",
         "-t",
-        "181",
+        str(MAX_AUDIO_SECONDS),
+        "-af",
+        # Reduce low rumble and level quiet microphone input without boosting
+        # pauses to full volume. No time stretching: captions follow the video.
+        "highpass=f=70,dynaudnorm=f=150:g=11:p=0.9:m=10:r=0.12:b=1",
         "-ac",
         "1",
         "-ar",
@@ -109,12 +116,12 @@ async def extract_audio(video, mime):
         env={"PATH": os.environ["PATH"]},
     )
     try:
-        raw, _ = await asyncio.wait_for(process.communicate(), 20)
+        raw, _ = await asyncio.wait_for(process.communicate(), 45)
     finally:
         if process.returncode is None:
             process.kill()
             await process.wait()
-    if process.returncode or not 8000 < len(raw) <= 181 * 32000:
+    if process.returncode or not 8000 < len(raw) <= MAX_AUDIO_SECONDS * 32000:
         raise SpeechError("no_audio")
     # A streamed WAV from FFmpeg has an open-ended length. Write the real
     # duration for decoders that seek by the declared number of frames.
@@ -129,9 +136,10 @@ async def transcribe(client, job):
     raw = await extract_audio(clip_path(job.candidate_id, job.id), job.mime)
     response = await client.post(
         BASE + "/audio/transcriptions",
+        timeout=httpx.Timeout(75, connect=6),
         files={"file": ("audio.wav", raw, "audio/wav")},
         data={
-            "model": "whisper-large-v3-turbo",
+            "model": SPEECH_MODEL,
             "response_format": "verbose_json",
             "timestamp_granularities[]": "segment",
             "temperature": "0",
@@ -141,21 +149,23 @@ async def transcribe(client, job):
     data = response.json()
     duration = (len(raw) - 44) / 32000
     segments = []
-    for segment in data["segments"][:300]:
-        start = float(segment["start"])
-        end = float(segment.get("end", duration))
-        text = segment["text"].strip()
-        if (
-            text
-            and math.isfinite(start)
-            and math.isfinite(end)
-            and 0 <= start < duration
-            and end >= start
-            and float(segment.get("no_speech_prob", 0)) < 0.75
-        ):
-            segments.append({
-                "start": round(start, 2), "end": round(min(duration, end), 2), "text": text[:1000]
-            })
+    for segment in data.get("segments") or []:
+        try:
+            start = float(segment["start"])
+            end = float(segment.get("end", duration))
+            text = segment["text"].strip()
+            silence = float(segment.get("no_speech_prob", 0))
+            confidence = float(segment.get("avg_logprob", -2))
+        except (ValueError, KeyError, AttributeError, TypeError):
+            continue
+        if not text or not (0 <= start < duration and start < end and math.isfinite(end)):
+            continue
+        # Whisper may flag a whole window as quiet even when the decoded
+        # words are reliable. Exclude only low-confidence silence.
+        if silence >= 0.75 and confidence < -1:
+            continue
+        end = min(duration, end)
+        segments.append({"start": round(start, 2), "end": round(end, 2), "text": text})
     if not segments:
         raise SpeechError("no_speech")
     segments.sort(key=lambda s: s["start"])
@@ -184,7 +194,7 @@ Return {"points":[]} if there is no substantive question or instruction."""
 async def summarize(client, job):
     segments = job.transcript["segments"]
     raw = " ".join(s["text"] for s in segments)
-    evidence = redact(raw)[:6000]
+    evidence = redact(raw)[:20000]
     if BLOCK.search(evidence) or len(evidence) < 10:
         return {"points": []}
     answer = job.candidate_id is not None

@@ -13,6 +13,7 @@ import { API_ORIGIN, TOKEN_KEY, request, post } from "../lib/api";
 import { tokenStorage } from "../lib/portal";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, Loading } from "./ui";
+import { AnswerDuration } from "./InterviewTime";
 import "./interview.css";
 
 type Playback = {
@@ -21,6 +22,8 @@ type Playback = {
   path: string;
   link?: string;
   clips?: (string | null)[];
+  skipped?: number[];
+  answerSeconds?: number[];
 };
 
 export function InterviewPlayer({
@@ -29,6 +32,8 @@ export function InterviewPlayer({
   path,
   link,
   clips,
+  skipped = [],
+  answerSeconds,
 }: Playback) {
   const { language } = useI18n();
   const ru = language === "ru";
@@ -39,8 +44,13 @@ export function InterviewPlayer({
         <div className="iv-answer" key={i}>
           <div className="iv-line">
             <span className="iv-number">{i + 1}</span>
-            <strong>{question}</strong>
-            {i < answered ? (
+            <strong>
+              {question}
+              {answerSeconds && <AnswerDuration seconds={answerSeconds[i]} />}
+            </strong>
+            {skipped.includes(i) ? (
+              <span className="iv-skipped">{ru ? "Пропущено" : "Skipped"}</span>
+            ) : i < answered ? (
               <Button
                 aria-expanded={active === i}
                 onClick={() => setActive(active === i ? null : i)}
@@ -58,7 +68,7 @@ export function InterviewPlayer({
               <span className="iv-muted">{ru ? "Нет ответа" : "Pending"}</span>
             )}
           </div>
-          {active === i && (
+          {active === i && !skipped.includes(i) && i < answered && (
             <Recording
               key={path + i}
               path={path + "/" + i}
@@ -193,6 +203,7 @@ export function Recording({
 
 export const libraryPath = "/hr/video-interviews";
 export type VideoPrompt = {
+  answer_seconds?: number;
   practice?: boolean;
   kind?: "question" | "welcome";
   name?: string;
@@ -276,6 +287,9 @@ export function LibraryPreview({
               {name || kind === "welcome"
                 ? text && <small className="iv-script">{text}</small>
                 : text || (ru ? "Видеовопрос" : "Video question")}
+              {kind !== "welcome" && (
+                <AnswerDuration seconds={value.prompts[i].answer_seconds} />
+              )}
             </strong>
             {(clip || practice) && (
               <Button

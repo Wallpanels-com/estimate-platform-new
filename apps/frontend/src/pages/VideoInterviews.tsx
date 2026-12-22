@@ -1,3 +1,4 @@
+import { AnswerLimit, defaultAnswerSeconds } from "../components/InterviewTime";
 import PracticeInterview from "../components/PracticeInterview";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -65,6 +66,7 @@ type Session = {
   completed_at?: string;
   reviewed_at?: string;
   answered: number;
+  skipped?: number[];
   total: number;
   invite_until?: string;
 };
@@ -411,9 +413,15 @@ export default function VideoInterviews() {
                   </span>
                   <span>
                     {s.title || (ru ? "Свои вопросы" : "Custom questions")}
+                    {!!s.skipped?.length && (
+                      <small>
+                        {ru ? "Пропущено · " : "Skipped · "}
+                        {s.skipped.length}
+                      </small>
+                    )}
                   </span>
                   <span>
-                    {s.answered} / {s.total}
+                    {s.answered - (s.skipped?.length || 0)} / {s.total}
                   </span>
                   <span className="iv-label">{state(s, ru)}</span>
                   <ArrowRight size={16} />
@@ -715,13 +723,19 @@ async function storeTemplate(
       remove_clips,
       transcribe: prompts.some((p) => "file" in p && !!p.file),
       active: draft ? false : item.active,
-      prompts: prompts.map(({ text, clip, seconds, kind, name }) => ({
-        kind,
-        name,
-        text,
-        clip,
-        seconds,
-      })),
+      prompts: prompts.map(
+        ({ text, clip, seconds, kind, name, answer_seconds }) => ({
+          answer_seconds:
+            kind === "welcome"
+              ? undefined
+              : (answer_seconds ?? defaultAnswerSeconds),
+          kind,
+          name,
+          text,
+          clip,
+          seconds,
+        }),
+      ),
     }),
   );
   prompts.forEach((p, i) => {
@@ -1066,16 +1080,16 @@ function Editor({
     go(to);
     mark(true);
   }
-  const addingBlock = useRef(false);
+  const revealBlockActions = useRef(false);
   function add() {
-    addingBlock.current = true;
+    revealBlockActions.current = true;
     update([...prompts, { text: "", seconds: 0, key: crypto.randomUUID() }]);
     go(prompts.length);
     mark(true);
   }
   useLayoutEffect(() => {
-    if (addingBlock.current) {
-      addingBlock.current = false;
+    if (revealBlockActions.current) {
+      revealBlockActions.current = false;
       formRef.current
         ?.querySelector<HTMLElement>(".iv-prompt > .iv-actions")
         ?.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -1084,7 +1098,7 @@ function Editor({
     formRef.current
       ?.querySelector<HTMLElement>(".iv-outline [aria-current]")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [step]);
+  }, [step, prompts.length]);
   useLayoutEffect(() => {
     if (error)
       formRef.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
@@ -1353,6 +1367,7 @@ function Editor({
                             setRemoved([...removed, clip]);
                           }
                           mark(true);
+                          revealBlockActions.current = true;
                           go(Math.max(0, i - 1));
                           update(prompts.filter((p) => p.key !== key));
                         }}
@@ -1471,11 +1486,6 @@ function Editor({
                             ? "Записать видео"
                             : "Record video"}
                       </Button>
-                      {!(file || clip) && (
-                        <span className="iv-muted">
-                          {ru ? "До 3 минут" : "Up to 3 minutes"}
-                        </span>
-                      )}
                       {(file || clip) && (
                         <>
                           <Button
@@ -1529,6 +1539,15 @@ function Editor({
                             <Trash2 size={16} />
                           </Button>
                         </>
+                      )}
+                      {kind !== "welcome" && (
+                        <AnswerLimit
+                          seconds={prompts[i].answer_seconds}
+                          disabled={locked || busy}
+                          onChange={(seconds) =>
+                            change(key, { answer_seconds: seconds })
+                          }
+                        />
                       )}
                     </div>
                   )}

@@ -6,7 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://unused:unused@127.0.0.1:55432/unused")
@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from app.api.v1 import interviews as api
+from app.services import backups
 
 
 class Session:
@@ -62,6 +63,9 @@ class InterviewFlow(TestCase):
         self.link = "/api/v1/interviews"
         self.client = self.enterContext(TestClient(self.app))
         self.clip = b"\x1a\x45\xdf\xa3webm" + b"x"*2048
+        # These isolated tests use a synthetic header. Real packet limits
+        # are exercised with FFmpeg and PostgreSQL in test_video_library.
+        self.check_duration = self.enterContext(patch.object(api, "check_duration"))
 
     def update(self, action, revision, **body):
         return self.client.post(self.staff, json={"action": action, "revision": revision, **body})
@@ -121,6 +125,49 @@ class InterviewFlow(TestCase):
         self.assertEqual(self.db.row.answers, [])
         self.assertEqual([p for p in Path(self.storage).rglob("*") if p.is_file()], [])
 
+    def test_custom_limits_and_legacy_links(self):
+        questions = ["Question one", "Question two"]
+        for invalid in ([300], [181, 180], [300, 600], [180, "480"]):
+            self.assertEqual(self.update("invite", 0, questions=questions, answer_seconds=invalid).status_code, 422)
+        self.assertEqual(self.update("invite", 0, answer_seconds=[180]).status_code, 422)
+        response = self.update("invite", 0, questions=questions, answer_seconds=[480, 240]).json()
+        self.assertEqual(response["answer_seconds"], [480, 240])
+        self.assertIsNone(response["invitation"])
+        headers = {"X-Interview": response["invite"], "Content-Type": "video/webm"}
+        status = self.client.get(self.link, headers=headers).json()
+        self.assertEqual([b["answer_seconds"] for b in status["blocks"]], [480, 240])
+        self.assertEqual(self.submit(headers).status_code, 201)
+        self.assertEqual(self.check_duration.await_args.args[-1], 480)
+        self.assertEqual(self.update("invite", 2, questions=questions, answer_seconds=[180, 180]).status_code, 409)
+        self.assertEqual(self.update("invite", 2, questions=questions).json()["answer_seconds"], [480, 240])
+        self.assertEqual(self.client.post(self.link + "/1/skip", headers=headers).status_code, 404)
+
+    def test_legacy_skip_and_viewer(self):
+        headers = self.invite()
+        self.assertEqual(self.client.get(self.staff).json()["answer_seconds"], [180, 180])
+        self.assertEqual(self.client.post(self.link + "/1/skip", headers=headers).status_code, 409)
+        result = self.client.post(self.link + "/0/skip", headers=headers)
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.json()["skipped"], [0])
+        self.assertEqual(result.json()["answered"], 1)
+        self.assertEqual(self.client.post(self.link + "/0/skip", headers=headers).status_code, 409)
+        self.assertEqual(self.submit(headers, 0).status_code, 409)
+        self.assertEqual(self.submit(headers, 1).status_code, 201)
+        shared = self.update("share", 3).json()
+        self.assertEqual(shared["skipped"], [0])
+        viewer = {"X-Interview": shared["viewer"]}
+        self.assertEqual(self.client.get(self.link, headers=viewer).json()["skipped"], [0])
+        self.assertEqual(self.client.post(self.link + "/0/skip", headers=viewer).status_code, 404)
+        self.assertEqual(self.client.get(self.link + "/0", headers=viewer).status_code, 404)
+        self.assertEqual(self.client.get(self.staff + "/0").status_code, 404)
+        self.assertEqual(self.client.get(self.link + "/1", headers=viewer).content, self.clip)
+        cursor = MagicMock()
+        cursor.__iter__.side_effect = [iter([]), iter([]), iter([(self.db.candidate.id, self.db.row.answers)]),
+                                       iter([]), iter([])]
+        files = dict(backups.related_files(cursor, Path(self.storage)))
+        recorded = api.media_path(self.db.candidate.id, self.db.row.answers[1]["id"])
+        self.assertEqual(files, {recorded: len(self.clip)})
+
     def test_record_resume_review_share_and_revoke(self):
         headers = self.invite()
         self.assertEqual(self.submit(headers, 1).status_code, 409)
@@ -130,7 +177,8 @@ class InterviewFlow(TestCase):
         self.assertEqual(self.update("invite", 2, questions=["Q"]).status_code, 409)
         session = self.client.get(self.link, headers=headers).json()
         self.assertEqual(session["answered"], 1)
-        self.assertEqual(set(session), {"questions", "vacancy", "answered", "role"})
+        self.assertEqual(set(session), {"questions", "vacancy", "answered", "role", "skipped"})
+        self.assertEqual(session["skipped"], [])
         self.assertEqual(self.client.get(self.link+"/0", headers=headers).status_code, 404)
         self.assertEqual(self.client.get(self.staff+"/0").content, self.clip)
         self.assertEqual(self.submit(headers, 1).status_code, 201)

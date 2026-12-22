@@ -1,3 +1,8 @@
+import {
+  AnswerDuration,
+  AnswerLimit,
+  defaultAnswerSeconds,
+} from "./InterviewTime";
 import { interviewLink } from "../lib/interviewLink";
 import { useAuth } from "../lib/auth";
 import { useEffect, useState } from "react";
@@ -34,6 +39,9 @@ type Interview = {
   revision: number;
   questions: string[];
   answered: number;
+  answer_seconds?: number[];
+  skipped?: number[];
+  reviewed_at?: string;
   invite?: string;
   invite_until?: string;
   viewer?: string;
@@ -76,6 +84,27 @@ function InterviewEditor({
   useEffect(() => {
     if (stale) session?.onStale();
   }, [stale, session]);
+  const [limits, updateLimits] = useState<number[] | null>(null);
+  // There is no video to play in an entirely skipped session. Opening the
+  // result is the review action in that case, just as playback is otherwise.
+  const reviewSkipped = !!(
+    owner &&
+    !stale &&
+    data?.invited_at &&
+    !data.reviewed_at &&
+    data.answered > 0 &&
+    data.answered === data.questions.length &&
+    data.skipped?.length === data.answered
+  );
+  useEffect(() => {
+    if (!reviewSkipped) return;
+    void post(path + "/reviewed", {})
+      .then(() => {
+        for (const key of ["interview-badge", "video-sessions", "hr-interview"])
+          void client.invalidateQueries({ queryKey: [key] });
+      })
+      .catch(() => {});
+  }, [reviewSkipped, path, client]);
   const [draft, edit] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState("");
@@ -90,6 +119,10 @@ function InterviewEditor({
     );
   if (!data) return <Loading />;
   const questions = draft ?? (data.questions.length ? data.questions : [""]);
+  const seconds = questions.map(
+    (_, i) => limits?.[i] ?? data.answer_seconds?.[i] ?? defaultAnswerSeconds,
+  );
+  const skipped = data.skipped || [];
   const done = data.answered > 0 && data.answered === data.questions.length;
   const until = done ? data.viewer_until : data.invite_until;
   const key = done ? data.viewer : data.invite;
@@ -113,6 +146,10 @@ function InterviewEditor({
         template_id: action === "invite" && editable ? chosen?.id : undefined,
         template_revision:
           action === "invite" && editable ? chosen?.revision : undefined,
+        answer_seconds:
+          action === "invite" && editable && !chosen && !resume
+            ? seconds
+            : undefined,
         questions:
           action === "invite" && !(editable && (chosen || resume))
             ? editable
@@ -123,11 +160,13 @@ function InterviewEditor({
       client.setQueryData(queryKey, updated);
       void client.invalidateQueries({ queryKey: ["video-sessions"] });
       edit(null);
+      updateLimits(null);
       select("");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         await refetch();
         edit(null);
+        updateLimits(null);
         setError(
           ru
             ? "Интервью изменилось. Проверьте ответы."
@@ -194,7 +233,10 @@ function InterviewEditor({
           ) : (
             <ol>
               {data.questions.map((q, i) => (
-                <li key={i}>{q}</li>
+                <li key={i}>
+                  {q}
+                  <AnswerDuration seconds={seconds[i]} />
+                </li>
               ))}
             </ol>
           )}
@@ -221,22 +263,38 @@ function InterviewEditor({
           {questions.map((q, i) => (
             <div className="iv-line" key={i}>
               <span className="iv-number">{i + 1}</span>
-              <textarea
-                aria-label={(ru ? "Вопрос " : "Question ") + (i + 1)}
-                rows={2}
-                maxLength={5000}
-                placeholder={ru ? "Текст вопроса" : "Enter a question"}
-                value={q}
-                onChange={(e) =>
-                  edit(questions.map((v, j) => (i === j ? e.target.value : v)))
-                }
-                disabled={!!busy}
-              />
+              <div className="iv-custom-question">
+                <textarea
+                  aria-label={(ru ? "Вопрос " : "Question ") + (i + 1)}
+                  rows={2}
+                  maxLength={5000}
+                  placeholder={ru ? "Текст вопроса" : "Enter a question"}
+                  value={q}
+                  onChange={(e) =>
+                    edit(
+                      questions.map((v, j) => (i === j ? e.target.value : v)),
+                    )
+                  }
+                  disabled={!!busy}
+                />
+                <AnswerLimit
+                  question={i + 1}
+                  seconds={seconds[i]}
+                  disabled={!!busy}
+                  onChange={(value) => {
+                    edit(questions);
+                    updateLimits(seconds.map((s, j) => (i === j ? value : s)));
+                  }}
+                />
+              </div>
               <Button
                 variant="ghost"
                 aria-label={ru ? "Убрать вопрос" : "Remove question"}
                 disabled={!!busy || questions.length === 1}
-                onClick={() => edit(questions.filter((_, j) => i !== j))}
+                onClick={() => {
+                  edit(questions.filter((_, j) => i !== j));
+                  updateLimits(seconds.filter((_, j) => i !== j));
+                }}
               >
                 <X size={16} />
               </Button>
@@ -246,7 +304,10 @@ function InterviewEditor({
             <Button
               variant="ghost"
               disabled={!!busy}
-              onClick={() => edit([...questions, ""])}
+              onClick={() => {
+                edit([...questions, ""]);
+                updateLimits([...seconds, defaultAnswerSeconds]);
+              }}
             >
               <Plus size={16} />
               {ru ? "Добавить вопрос" : "Add question"}
@@ -264,14 +325,22 @@ function InterviewEditor({
             </details>
           )}
           <h3>
-            {ru ? "Видеоответы" : "Video answers"} · {data.answered} /{" "}
-            {data.questions.length}
+            {ru ? "Видеоответы" : "Video answers"} ·{" "}
+            {data.answered - skipped.length} / {data.questions.length}
+            {!!skipped.length && (
+              <small className="iv-answer-time">
+                {ru ? "Пропущено · " : "Skipped · "}
+                {skipped.length}
+              </small>
+            )}
           </h3>
           <InterviewPlayer
             questions={data.questions}
             answered={data.answered}
             path={path}
             clips={data.clips}
+            skipped={skipped}
+            answerSeconds={seconds}
           />
         </>
       )}
@@ -302,8 +371,8 @@ function InterviewEditor({
                   ? "Просмотр по ссылке без регистрации на 3 дня."
                   : "Anyone with this link can watch for 3 days."
                 : ru
-                  ? "Ссылка на 7 дней. До 3 минут на ответ."
-                  : "Link valid for 7 days. Up to 3 minutes per answer."}
+                  ? "Ссылка действует 7 дней."
+                  : "Link valid for 7 days."}
           </p>
         </div>
         <div className="iv-actions">

@@ -1505,3 +1505,65 @@ dialog.modal.iv-dialog.iv-session-detail {
     justify-self: stretch;
   }
 }
+
+.iv-answer-limit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 14px;
+  min-width: 0;
+}
+.iv-answer-limit > .choice {
+  width: 132px;
+  max-width: 100%;
+}
+.iv-answer-limit .choice .choice-trigger {
+  font-size: 14px;
+  font-weight: 530;
+  min-height: 40px;
+}
+.iv-workbench .iv-actions > .iv-answer-limit {
+  margin-inline-start: auto;
+}
+.iv-custom-question {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.iv-custom-question textarea {
+  width: 100%;
+  min-width: 0;
+}
+.iv-answer-time {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.4;
+}
+.iv-skipped {
+  border-radius: 10px;
+  background: #f3f1ed;
+  color: #615d56;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+@media (max-width: 740px) {
+  .iv-workbench .iv-prompt > .iv-actions:has(.iv-answer-limit) {
+    row-gap: 12px;
+  }
+  .iv-workbench .iv-actions > .iv-answer-limit {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .iv-answer .iv-line > strong {
+    flex-basis: calc(100% - 36px);
+  }
+  .iv-answer .iv-line > :last-child {
+    margin-inline-start: 36px;
+  }
+}

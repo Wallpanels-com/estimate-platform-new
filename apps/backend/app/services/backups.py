@@ -108,6 +108,8 @@ def related_files(cursor, storage):
     cursor.execute("SELECT candidate_id, answers FROM hr_interviews")
     for candidate, answers in cursor:
         for answer in answers or []:
+            if answer.get("skipped") and not answer.get("id"):
+                continue  # the skip is preserved in the database dump, with no media file
             yield storage / "hr-interviews" / str(candidate) / str(uuid.UUID(answer["id"])), answer.get("size")
     cursor.execute("SELECT id, size FROM hr_video_clips WHERE candidate_id IS NULL")
     for ident, size in cursor:

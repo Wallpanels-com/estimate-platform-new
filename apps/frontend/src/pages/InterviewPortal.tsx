@@ -5,6 +5,7 @@ import { API_ORIGIN } from "../lib/api";
 import { LanguageSwitch, useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, Loading } from "../components/ui";
 import { VideoRecorder, type Devices } from "../components/VideoRecorder";
+import { answerSeconds } from "../components/InterviewTime";
 import { InterviewPlayer, Recording } from "../components/InterviewPlayer";
 
 type Session = {
@@ -14,29 +15,34 @@ type Session = {
   vacancy: string;
   questions: string[];
   answered: number;
+  skipped?: number[];
   title?: string;
   description?: string;
   instructions?: string;
   videos?: boolean[];
   welcome?: { name: string; text: string; video: boolean };
-  blocks?: { name: string; text: string }[];
+  blocks?: { name: string; text: string; answer_seconds?: number }[];
   preview?: boolean;
 };
+
+type Submission = { index: number; clip: Blob } | { index: number; skip: true };
 
 async function query(
   token: string,
   signal: AbortSignal,
-  answer?: { index: number; clip: Blob },
+  answer?: Submission,
 ): Promise<Session> {
   const url =
-    API_ORIGIN + "/api/v1/interviews" + (answer ? "/" + answer.index : "");
+    API_ORIGIN +
+    "/api/v1/interviews" +
+    (answer ? "/" + answer.index + ("skip" in answer ? "/skip" : "") : "");
   const res = await fetch(url, {
     method: answer ? "POST" : "GET",
     headers: { "X-Interview": token },
     credentials: "omit",
     cache: "no-store",
     signal,
-    body: answer?.clip,
+    body: answer && "clip" in answer ? answer.clip : undefined,
   });
   if (!res.ok) throw res.status;
   return res.json();
@@ -91,6 +97,22 @@ function SessionPage({ token }: { token: string }) {
     refresh((v) => v + 1);
   };
   const i = data?.answered ?? 0;
+  const seconds = answerSeconds(data?.blocks?.[i]?.answer_seconds);
+  const skipped = data?.skipped?.length ?? 0;
+  async function submit(answer: Submission) {
+    try {
+      const timeout = "skip" in answer ? 20_000 : 310_000;
+      const next = await query(token, AbortSignal.timeout(timeout), answer);
+      setData(next);
+      window.scrollTo(0, 0);
+    } catch (e) {
+      if (e === 409 || e === 404) {
+        reload();
+        return;
+      }
+      throw e;
+    }
+  }
   const hasVideo = !!(
     data?.role === "invite" &&
     (accepted
@@ -159,6 +181,8 @@ function SessionPage({ token }: { token: string }) {
             <InterviewPlayer
               questions={data.questions}
               answered={data.answered}
+              skipped={data.skipped}
+              answerSeconds={data.blocks?.map(p => answerSeconds(p.answer_seconds))}
               path="/interviews"
               link={token}
             />
@@ -168,9 +192,13 @@ function SessionPage({ token }: { token: string }) {
             <CheckCircle size={36} />
             <h1>{ru ? "Спасибо за интервью!" : "Thank you!"}</h1>
             <p>
-              {ru
-                ? "Все ответы отправлены. Окно можно закрыть."
-                : "All answers submitted. You can close this window."}
+              {skipped
+                ? ru
+                  ? `Ответов — ${data.answered - skipped}. Пропущено — ${skipped}. Окно можно закрыть.`
+                  : `Answers submitted — ${data.answered - skipped}. Skipped — ${skipped}. You can close this window.`
+                : ru
+                  ? "Все ответы отправлены. Окно можно закрыть."
+                  : "All answers submitted. You can close this window."}
             </p>
           </div>
         ) : data.consent_required && !accepted ? (
@@ -192,8 +220,8 @@ function SessionPage({ token }: { token: string }) {
                   {ru ? "Вопросов осталось" : "Questions left"}{" "}
                   {data.questions.length - i} / {data.questions.length}.{" "}
                   {ru
-                    ? "На каждый ответ до трёх минут. Можно переснять до отправки."
-                    : "Take up to three minutes per answer. You can retake before submitting."}
+                    ? "Лимит времени указан у каждого вопроса. Можно переснять ответ до отправки или пропустить вопрос."
+                    : "Each question shows its time limit. You can retake your answer before submitting or skip a question."}
                 </p>
               </div>
             </div>
@@ -252,8 +280,8 @@ function SessionPage({ token }: { token: string }) {
               </h1>
               <p>
                 {ru
-                  ? "Убедитесь, что видите себя и шкала микрофона двигается, когда вы говорите. Запись ещё не идёт."
-                  : "Check that you can see yourself and the microphone meter moves when you speak. Nothing is being recorded."}
+                  ? "Проверьте изображение и звук или сразу откройте вопросы. Запись начнётся только после нажатия «Начать запись»."
+                  : "Check your video and audio or go straight to the questions. Recording only begins after you select Start recording."}
               </p>
             </div>
             <VideoRecorder key="check" onTest={ready} save={async () => {}} />
@@ -265,13 +293,16 @@ function SessionPage({ token }: { token: string }) {
                 <strong>
                   {ru ? "Вопрос" : "Question"} {i + 1} / {data.questions.length}
                 </strong>
-                <span>03:00</span>
+                <span>
+                  {ru ? "Лимит" : "Limit"} ·{" "}
+                  {String(seconds / 60).padStart(2, "0")}:00
+                </span>
               </div>
               <progress max={data.questions.length} value={i + 1} />
               <div className="iv-question-copy">
                 <h1>
                   {data.blocks?.[i]?.name ||
-                    (data.blocks && !data.blocks[i].text
+                    (data.blocks?.[i] && !data.blocks[i].text
                       ? (ru ? "Вопрос " : "Question ") + (i + 1)
                       : data.questions[i])}
                 </h1>
@@ -289,22 +320,10 @@ function SessionPage({ token }: { token: string }) {
                 )
               }
               canPreview={data.preview}
-              save={async (clip) => {
-                try {
-                  const next = await query(token, AbortSignal.timeout(160000), {
-                    index: i,
-                    clip,
-                  });
-                  setData(next);
-                  window.scrollTo(0, 0);
-                } catch (e) {
-                  if (e === 409 || e === 404) {
-                    reload();
-                    return;
-                  }
-                  throw e;
-                }
-              }}
+              limit={seconds}
+              lastQuestion={i + 1 === data.questions.length}
+              onSkip={() => submit({ index: i, skip: true })}
+              save={(clip) => submit({ index: i, clip })}
             />
           </div>
         )}
