@@ -208,6 +208,36 @@ class LibraryFlow(TestCase):
         self.assertEqual(client.delete(inactive, params=params).status_code, 204)
         self.assertEqual(client.get(LIB + "/sessions").json()["items"], [])
 
+    def test_owner_practice_preview_never_issues_or_exposes_another_link(self):
+        client = self.api
+        practice = LIB + "/practice"
+        preview = practice + "/preview"
+        self.assertEqual(client.get(preview).status_code, 404)
+        self.assertEqual(client.get(LIB + "/sessions").json()["items"], [])
+        owner_key = client.post(practice).json()["invite"]
+        headers = {"X-Interview": owner_key}
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        self.assertEqual(client.post("/interviews/0", headers={
+            **headers, "Content-Type": "video/webm"}, content=synthetic_clip()).status_code, 201)
+        with patch.object(self.profile, "id", uuid4()):
+            self.profile.page_access = ["hr_workspace", "hr_preview_recruitment"]
+            other_key = client.post(practice).json()["invite"]
+            self.assertNotEqual(owner_key, other_key)
+            self.assertEqual(client.get(preview).status_code, 403)
+        result = client.get(preview)
+        self.assertEqual(result.json(), {"invite": owner_key})
+        self.assertIn("no-store", result.headers["cache-control"])
+        latest = client.post(practice).json()["invite"]
+        self.assertNotEqual(latest, owner_key)
+        self.assertEqual(client.get(preview).json(), {"invite": latest})
+        row = next(s for s in client.get(LIB + "/sessions").json()["items"]
+                   if not s["completed_at"] and not s["can_delete"]
+                   and client.get("/hr/candidates/" + s["id"] + "/interview").json()["invite"] == latest)
+        revoked = client.post("/hr/candidates/" + row["id"] + "/interview",
+                              json={"action": "revoke_invite", "revision": row["revision"]})
+        self.assertEqual(revoked.status_code, 200)
+        self.assertEqual(client.get(preview).status_code, 404)
+
     def test_legacy_invite_stays_public_without_analysis(self):
         self.profile.is_active = False
         info = self.api.post(

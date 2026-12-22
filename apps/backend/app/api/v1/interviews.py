@@ -26,7 +26,7 @@ from app.models.hr import PRACTICE_VACANCY, Candidate, Vacancy
 from app.models.interview import Interview, InterviewReview, VideoClip, VideoTemplate
 from app.services import interview_library
 from app.services import interview_media as media
-from app.services.page_access import can_use_recruitment_pilot
+from app.services.page_access import can_use_owner_preview, can_use_recruitment_pilot
 
 router = APIRouter(tags=["Video interviews"])
 STAFF = "/hr/candidates/{candidate_id}/interview"
@@ -584,6 +584,31 @@ PRACTICE_VIDEO = Path(__file__).resolve().parents[2] / "data" / "Interview.mp4"
 @router.get(LIB + "/practice/question")
 async def practice_preview(user=Depends(require_interview_pilot)):
     return FileResponse(PRACTICE_VIDEO, media_type="video/mp4", headers=PRIVATE)
+
+
+@router.get(LIB + "/practice/preview")
+async def owner_practice_link(
+    response: Response, db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot)
+):
+    """Resume the owner's last issued test. Never issue or renew an invitation here."""
+    if not can_use_owner_preview(user):
+        raise HTTPException(403, "Owner preview only.", headers=PRIVATE)
+    response.headers.update(PRIVATE)
+    row = await db.scalar(
+        select(Interview).join(Candidate, Candidate.id == Interview.candidate_id)
+        .where(
+            Candidate.vacancy_id == PRACTICE_VACANCY,
+            Candidate.source == "interview-practice",
+            Candidate.updated_by == str(user.id),
+            Interview.invited_at.is_not(None),
+        )
+        .order_by(Interview.invited_at.desc(), Interview.candidate_id)
+        .limit(1)
+    )
+    invite = token(row, "invite") if row else None
+    if not invite:
+        raise HTTPException(404, "Practice invitation unavailable.", headers=PRIVATE)
+    return {"invite": invite}
 
 
 @router.post(LIB + "/practice")

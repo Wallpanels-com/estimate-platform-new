@@ -1,4 +1,5 @@
-import { interviewLink } from "../lib/interviewLink";
+import { useAuth } from "../lib/auth";
+import { interviewLink, practicePreviewLink } from "../lib/interviewLink";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, CirclePlay } from "lucide-react";
@@ -9,6 +10,7 @@ import { libraryPath } from "./InterviewPlayer";
 
 export default function PracticeInterview() {
   const ru = useI18n().language === "ru";
+  const preview = useAuth().user?.owner_preview;
   const client = useQueryClient();
   const [open, show] = useState(false);
   const [link, setLink] = useState("");
@@ -31,7 +33,7 @@ export default function PracticeInterview() {
           timeStyle: "short",
         }),
       );
-      setLink(interviewLink(data.invite));
+      setLink(preview ? practicePreviewLink() : interviewLink(data.invite));
       void client.invalidateQueries({ queryKey: ["video-sessions"] });
     } catch (e) {
       fail(errorMessage(e));
@@ -63,9 +65,13 @@ export default function PracticeInterview() {
               {link ? (
                 <div className="practice-pass">
                   <label htmlFor="practice-address">
-                    {ru
-                      ? "Личная ссылка для ответа"
-                      : "Your private response link"}
+                    {preview
+                      ? ru
+                        ? "Ваш предпросмотр"
+                        : "Your preview"
+                      : ru
+                        ? "Личная ссылка для ответа"
+                        : "Your private response link"}
                   </label>
                   <input
                     id="practice-address"
@@ -74,6 +80,10 @@ export default function PracticeInterview() {
                     onFocus={(e) => e.target.select()}
                   />
                   <small>
+                    {preview &&
+                      (ru
+                        ? "Откройте в браузере, где вы вошли в Estimate. "
+                        : "Open in the browser where you’re signed in to Estimate. ")}
                     {ru ? "Действует до " : "Expires "}
                     {expires}
                   </small>

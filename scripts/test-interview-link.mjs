@@ -6,7 +6,7 @@ const bundle = await build({
   format: "esm",
   write: false,
 });
-const { interviewLink } = await import(
+const { interviewLink, practicePreviewLink } = await import(
   "data:text/javascript;base64," +
     Buffer.from(bundle.outputFiles[0].contents).toString("base64")
 );
@@ -18,6 +18,8 @@ assert.equal(
   interviewLink(fragment, "http://localhost:5173"),
   "http://localhost:5173/i#" + fragment,
 );
+const demo = practicePreviewLink(origin);
+assert.equal(demo, "https://wpvi.up.railway.app/#demo");
 assert(short.length < origin.length + fragment.length);
 if (process.env.QA_REDIRECT === "1") {
   const { chromium } = await import(
@@ -38,6 +40,10 @@ if (process.env.QA_REDIRECT === "1") {
     assert.equal(page.url(), origin + "/i#" + fragment);
     assert(requests.every((url) => !url.includes(fragment)));
     assert.equal(res.request().redirectedFrom().url(), short.split("#")[0]);
+    const destination = await page.goto(demo, { waitUntil: "commit" });
+    assert.equal(destination.status(), 200);
+    assert.equal(page.url(), origin + "/i#demo");
+    assert(requests.every((url) => !url.includes("#demo")));
     console.log("Short link and private browser fragment OK");
   } finally {
     await browser.close();

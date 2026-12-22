@@ -1,12 +1,18 @@
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { CheckCircle } from "lucide-react";
-import { API_ORIGIN } from "../lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "../lib/auth";
+import { API_ORIGIN, ApiError, request } from "../lib/api";
 import { LanguageSwitch, useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, Loading } from "../components/ui";
 import { VideoRecorder, type Devices } from "../components/VideoRecorder";
 import { answerSeconds } from "../components/InterviewTime";
-import { InterviewPlayer, Recording } from "../components/InterviewPlayer";
+import {
+  InterviewPlayer,
+  Recording,
+  libraryPath,
+} from "../components/InterviewPlayer";
 
 type Session = {
   consent_required?: boolean;
@@ -50,10 +56,72 @@ async function query(
 
 export default function InterviewPortal() {
   const { hash } = useLocation();
+  if (hash === "#demo") return <OwnerPracticePreview />;
   return <SessionPage key={hash} token={hash.slice(1)} />;
 }
 
-function SessionPage({ token }: { token: string }) {
+const PracticeWelcome = lazy(() => import("../components/PracticeWelcome"));
+
+function OwnerPracticePreview() {
+  const { user, loading } = useAuth();
+  const ru = useI18n().language === "ru";
+  const preview = useQuery({
+    queryKey: ["practice-preview", user?.id],
+    queryFn: ({ signal }) =>
+      request<{ invite: string }>(libraryPath + "/practice/preview", {
+        signal,
+        cache: "no-store",
+      }),
+    enabled: !!user?.owner_preview,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  if (loading || preview.isLoading) return <Loading />;
+  if (user?.owner_preview && preview.data)
+    return (
+      <SessionPage
+        key={preview.data.invite}
+        token={preview.data.invite}
+        previewDesign
+      />
+    );
+  return (
+    <main className="iv-portal iv-pilot">
+      <article>
+        {!user?.owner_preview ? (
+          <p>
+            {ru
+              ? "Откройте ссылку в браузере, где вы вошли в свой аккаунт Estimate."
+              : "Open this link in the browser where you’re signed in to your Estimate account."}
+          </p>
+        ) : preview.error instanceof ApiError &&
+          preview.error.status === 404 ? (
+          <a href="/hr-preview/video-interviews">
+            {ru
+              ? "Получите новую ссылку в разделе «Пробное интервью»"
+              : "Get a new link under Practice interview"}
+          </a>
+        ) : (
+          <ErrorNotice retry={() => void preview.refetch()}>
+            {ru
+              ? "Не удалось открыть пробное интервью."
+              : "Could not open the practice interview."}
+          </ErrorNotice>
+        )}
+      </article>
+    </main>
+  );
+}
+
+function SessionPage({
+  token,
+  previewDesign,
+}: {
+  token: string;
+  previewDesign?: boolean;
+}) {
   const { language } = useI18n();
   const ru = language === "ru";
   const [data, setData] = useState<Session>();
@@ -151,12 +219,38 @@ function SessionPage({ token }: { token: string }) {
       document.removeEventListener("visibilitychange", refreshVideo);
     };
   }, [i, token, hasVideo]);
-  return (
+  if (
+    previewDesign &&
+    data?.role === "invite" &&
+    data.consent_required &&
+    !accepted &&
+    i < data.questions.length
+  )
+    return (
+      <PracticeWelcome
+        minutes={seconds / 60}
+        onContinue={consent}
+        busy={submitting}
+        error={error}
+      >
+        <RecordingPolicy ru={ru} />
+      </PracticeWelcome>
+    );
+
+  const content = (
     <main
       className={data?.consent_required ? "iv-portal iv-pilot" : "iv-portal"}
     >
       <header>
-        <strong>WALLPANELS.COM</strong>
+        {previewDesign ? (
+          <img
+            width="148"
+            src="/brand/wallpanels-verona-transparent.png"
+            alt="WallPanels.com by Verona Home"
+          />
+        ) : (
+          <strong>WALLPANELS.COM</strong>
+        )}
         <LanguageSwitch />
       </header>
       <article>
@@ -182,7 +276,9 @@ function SessionPage({ token }: { token: string }) {
               questions={data.questions}
               answered={data.answered}
               skipped={data.skipped}
-              answerSeconds={data.blocks?.map(p => answerSeconds(p.answer_seconds))}
+              answerSeconds={data.blocks?.map((p) =>
+                answerSeconds(p.answer_seconds),
+              )}
               path="/interviews"
               link={token}
             />
@@ -229,16 +325,7 @@ function SessionPage({ token }: { token: string }) {
               <h2>
                 {ru ? "Как используются записи" : "How recordings are used"}
               </h2>
-              <p>
-                {ru
-                  ? "WallPanels хранит видео в закрытом хранилище для подбора персонала. Ответы доступны команде подбора и тем, кому она выдаст временную ссылку. Аудио и текст могут обрабатываться сервисом Groq для расшифровки и краткого разбора. Решение принимает человек."
-                  : "WallPanels stores videos privately for recruitment. The hiring team and anyone they give a temporary viewing link to can watch your answers. Groq may process audio and text for transcription and summaries. Hiring decisions are made by people."}
-              </p>
-              <p>
-                {ru
-                  ? "Чтобы отказаться, запросить удаление или другой формат, ответьте на письмо рекрутера. Не передавайте персональную ссылку."
-                  : "To decline, request deletion or ask for another format, reply to your recruiter. Keep your personal link private."}
-              </p>
+              <RecordingPolicy ru={ru} />
             </div>
             <label className="iv-consent">
               <input
@@ -329,5 +416,27 @@ function SessionPage({ token }: { token: string }) {
         )}
       </article>
     </main>
+  );
+  return previewDesign && data ? (
+    <div className="practice-stage">{content}</div>
+  ) : (
+    content
+  );
+}
+
+function RecordingPolicy({ ru }: { ru: boolean }) {
+  return (
+    <>
+      <p>
+        {ru
+          ? "WallPanels хранит видео в закрытом хранилище для подбора персонала. Ответы доступны команде подбора и тем, кому она выдаст временную ссылку. Аудио и текст могут обрабатываться сервисом Groq для расшифровки и краткого разбора. Решение принимает человек."
+          : "WallPanels stores videos privately for recruitment. The hiring team and anyone they give a temporary viewing link to can watch your answers. Groq may process audio and text for transcription and summaries. Hiring decisions are made by people."}
+      </p>
+      <p>
+        {ru
+          ? "Чтобы отказаться, запросить удаление или другой формат, ответьте на письмо рекрутера. Не передавайте персональную ссылку."
+          : "To decline, request deletion or ask for another format, reply to your recruiter. Keep your personal link private."}
+      </p>
+    </>
   );
 }

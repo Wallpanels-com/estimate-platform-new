@@ -617,7 +617,7 @@ try {
       await openPractice.waitFor();
       assert.equal(
         await openPractice.getAttribute("href"),
-        origin.origin + "/i#synthetic",
+        origin.origin + (width === 1320 ? "/i#demo" : "/i#synthetic"),
       );
       await exposed(openPractice);
       if (width <= 390) {

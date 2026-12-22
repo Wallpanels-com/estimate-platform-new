@@ -1,0 +1,263 @@
+.practice-welcome,
+.practice-stage {
+  min-height: 100vh;
+  min-height: 100svh;
+  background:
+    radial-gradient(ellipse at 78% 30%, #ffddc4, transparent 50%),
+    radial-gradient(ellipse at 72% 94%, #e7c6c1, transparent 44%), #fbf8f4;
+  color: #241e1b;
+  font-family: "Onest Variable", system-ui, sans-serif;
+}
+.practice-welcome {
+  --pad: clamp(32px, 7vw, 160px);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: clamp(24px, 4.4vh, 58px) var(--pad);
+}
+.practice-art {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0 0 0 42%;
+  overflow: clip;
+  mask-image: linear-gradient(90deg, transparent, #000 19%);
+}
+.practice-art svg {
+  position: absolute;
+  width: 108%;
+  height: 108%;
+  inset: -4%;
+  animation: practice-breathe 16s ease-in-out infinite alternate;
+}
+.practice-art:after {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  background:
+    radial-gradient(
+      ellipse 36% 18% at 55% 48%,
+      #fff3dbb0,
+      #ffd8b667 50%,
+      transparent
+    ),
+    radial-gradient(ellipse at 51% 78%, #b49adb85, transparent 31%);
+  mix-blend-mode: screen;
+  animation: practice-light 10s ease-in-out infinite alternate;
+}
+@keyframes practice-breathe {
+  from {
+    transform: translate(-1.5%, 2%);
+  }
+  to {
+    transform: translate(1.5%, -2%);
+  }
+}
+@keyframes practice-light {
+  from {
+    transform: translate(-12%, 20%) rotate(-24deg);
+  }
+  to {
+    transform: translate(9%, -20%) rotate(-42deg);
+  }
+}
+.practice-welcome header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.practice-welcome header img {
+  width: clamp(148px, 13vw, 212px);
+  height: auto;
+}
+.practice-welcome .language-switch {
+  background: #fffaf5ed;
+}
+.practice-welcome section {
+  width: min(50vw, 740px);
+  align-self: center;
+  padding: clamp(40px, 7vh, 112px) 0;
+}
+.practice-welcome h1 {
+  font:
+    570 clamp(46px, 5.8vw, 94px)/1.02 "Manrope Variable",
+    "Onest Variable",
+    sans-serif;
+  margin: 0 0 0.42em;
+  letter-spacing: -0.056em;
+  color: inherit;
+}
+.practice-facts,
+.practice-facts span,
+.practice-welcome summary {
+  display: flex;
+  align-items: center;
+}
+.practice-facts {
+  gap: 18px;
+  font-size: 15px;
+  font-weight: 550;
+}
+.practice-facts span {
+  gap: 8px;
+}
+.practice-facts span + span {
+  border-left: 1px solid #cbbeb4;
+  padding-left: 18px;
+}
+.practice-welcome .practice-copy {
+  margin: 24px 0 30px;
+  max-width: 26em;
+  font-size: clamp(17px, 1.27vw, 21px);
+  line-height: 1.54;
+  color: #594f49;
+  letter-spacing: -0.012em;
+}
+.practice-welcome details,
+.practice-welcome label {
+  max-width: min(440px, 100%);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.practice-welcome summary {
+  gap: 6px;
+  width: fit-content;
+  min-height: 36px;
+  cursor: pointer;
+  font-weight: 550;
+  list-style: none;
+}
+.practice-welcome summary::-webkit-details-marker {
+  display: none;
+}
+.practice-welcome details[open] svg {
+  transform: rotate(180deg);
+}
+.practice-welcome details p {
+  margin: 6px 0 12px;
+  color: #584f47;
+  line-height: 1.48;
+  font-size: 14px;
+}
+.practice-welcome label {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin: 10px 0 26px;
+  cursor: pointer;
+  font-weight: 400;
+  color: #4b423d;
+}
+.practice-welcome input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  margin: 1px 0;
+  accent-color: #29231f;
+  cursor: pointer;
+}
+.practice-welcome button.button.primary {
+  background: #251f1c;
+  border: 0;
+  border-radius: 100px;
+  min-height: 54px;
+  min-width: 220px;
+  font-size: 16px;
+  font-weight: 500;
+  display: inline-flex;
+  gap: 24px;
+  justify-content: space-between;
+  padding: 0 25px;
+  color: white;
+}
+.practice-welcome button.button.primary:disabled {
+  opacity: 1;
+  background: #645d58;
+  cursor: not-allowed;
+}
+.practice-welcome button.button.primary:enabled:hover {
+  background: #423630;
+}
+.practice-welcome :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+.practice-welcome button.button.primary:focus-visible {
+  outline-color: #251f1c;
+}
+.practice-stage .iv-portal.iv-pilot {
+  background: transparent;
+}
+@media (max-height: 720px) and (min-width: 761px) {
+  .practice-welcome {
+    padding-block: 20px;
+  }
+  .practice-welcome section {
+    padding: 22px 0;
+  }
+  .practice-welcome h1 {
+    font-size: clamp(42px, 8.7vh, 5.6vw);
+  }
+  .practice-welcome .practice-copy {
+    margin: 16px 0;
+  }
+  .practice-welcome label {
+    margin: 6px 0 17px;
+  }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  .practice-art {
+    left: 48%;
+  }
+}
+@media (max-width: 760px) {
+  .practice-welcome {
+    --pad: clamp(20px, 6.6vw, 48px);
+    background: linear-gradient(#ffe2ce, #fbf8f4 40%);
+    padding-block: 22px 30px;
+  }
+  .practice-art {
+    inset: 0 0 auto;
+    height: clamp(180px, 34svh, 370px);
+    mask-image: linear-gradient(#000 0%, #000 48%, transparent 98%);
+  }
+  .practice-art svg {
+    width: 125%;
+    height: 165%;
+    inset: -25% -12% auto auto;
+  }
+  .practice-welcome section {
+    width: 100%;
+    min-width: 0;
+    align-self: start;
+    padding: clamp(98px, 18svh, 210px) 0 0;
+  }
+  .practice-welcome h1 {
+    font-size: min(11.3vw, 66px);
+    margin-bottom: 24px;
+  }
+  .practice-welcome .practice-copy {
+    margin: 20px 0;
+  }
+  .practice-welcome button.button.primary {
+    width: 100%;
+    min-width: 0;
+  }
+  .practice-welcome details,
+  .practice-welcome label,
+  .practice-facts {
+    font-size: 14px;
+  }
+  .practice-welcome label {
+    margin: 8px 0 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .practice-art svg,
+  .practice-art:after {
+    animation: none;
+  }
+}
