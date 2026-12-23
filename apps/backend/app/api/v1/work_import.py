@@ -5,7 +5,10 @@ from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
 from zipfile import BadZipFile, ZipFile, ZIP_STORED
+from contextlib import suppress
+import errno
 import re
+import shutil
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -27,6 +30,7 @@ from app.services.recruitment import notify_after_commit
 
 router = APIRouter()
 LIMIT = 40 * 1024**2
+NO_SPACE = "В хранилище Estimate недостаточно места для резюме. Импорт отменён. Обратитесь к администратору."
 NUMBER = r"^[1-9][0-9]{0,19}$"
 
 
@@ -171,7 +175,14 @@ async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
         raise HTTPException(409, "Данные изменились. Повторите проверку пакета.")
     if not any(s == "new" for _, _, s in items):
         return result
+    # Exclude previously imported files. A concurrent upload can still fill the
+    # volume after this check, so handle write failures inside the transaction.
+    required = sum(len(files[r.sha256]) for r, _, status in items if status == "new")
+    storage = Path(settings.STORAGE_PATH)
+    if await run_in_threadpool(lambda: shutil.disk_usage(storage).free) < required:
+        raise HTTPException(507, NO_SPACE)
     paths = []
+    created_dirs = []
     actor = user.name or user.email
     try:
         job.work_job_id = batch.job
@@ -188,8 +199,9 @@ async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
             data = files[row.sha256]
             f = CandidateAttachment(id=uuid4(), candidate_id=c.id, name=row.file, size=len(data),
                                     resume=True, created_by=actor)
-            path = Path(settings.STORAGE_PATH) / "hr-files" / str(c.id) / str(f.id)
-            path.parent.mkdir(parents=True, exist_ok=True)
+            path = storage / "hr-files" / str(c.id) / str(f.id)
+            path.parent.mkdir(parents=True, exist_ok=False)
+            created_dirs.append(path.parent)
             with path.open("xb") as out:
                 paths.append(path)
                 out.write(data)
@@ -210,9 +222,16 @@ async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
         await db.flush()
         notify_after_commit(db)
     except BaseException as exc:
-        for path in paths:
-            path.unlink(missing_ok=True)
-        await db.rollback()
+        try:
+            for path in paths:
+                path.unlink(missing_ok=True)
+            for folder in created_dirs:
+                with suppress(OSError):
+                    folder.rmdir()
+        finally:
+            await db.rollback()
+        if isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT):
+            raise HTTPException(507, NO_SPACE) from None
         if isinstance(exc, AIUnavailable):
             raise HTTPException(422, f"{row.file} — {exc.message}") from None
         raise

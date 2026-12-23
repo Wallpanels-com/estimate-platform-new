@@ -323,8 +323,61 @@ def log_backup_health(previous):
                row.get("missing_attachments"), row.get("restore_tested"), bool(previous.get("last_error")))
 
 
+def check_files(storage, references, images, resumes):
+    """Read-only audit. Return aggregate counts, never file names or applicant data."""
+    from PIL import Image
+    valid = set()
+    for path, size in references.items():
+        try:
+            if not path.is_relative_to(storage) or path.resolve() != path or not path.is_file():
+                continue
+            if size is not None and path.stat().st_size != size:
+                continue
+            with path.open("rb") as stream:
+                if path in images:
+                    with Image.open(stream) as photo:
+                        photo.verify()
+                elif not stream.read(1):
+                    continue
+            valid.add(path)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            continue
+    return dict(files=len(references), invalid=len(references) - len(valid),
+                photos=len(images), invalid_photos=len(images - valid),
+                work_candidates=len(resumes), with_resume=sum(bool(paths & valid) for paths in resumes.values()))
+
+
+def audit_storage():
+    from contextlib import closing
+    storage = Path(settings.STORAGE_PATH).resolve()
+    with closing(psycopg2.connect(**connection_options(), connect_timeout=10)) as conn, conn.cursor() as cursor:
+        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        refs = dict(related_files(cursor, storage))
+        cursor.execute("SELECT file_path FROM estimate_images WHERE file_path IS NOT NULL")
+        images = {storage / path for path, in cursor}
+        refs.update(dict.fromkeys(images))
+        cursor.execute("SELECT file_path FROM voice_files UNION "
+                       "SELECT file_path FROM document_versions WHERE kind <> 'pdf'")
+        refs.update({storage / path: None for path, in cursor if path})
+        cursor.execute("SELECT c.id, a.id FROM hr_candidates c LEFT JOIN hr_candidate_attachments a "
+                       "ON a.candidate_id = c.id AND a.resume WHERE c.channel = 'work'")
+        resumes = {}
+        for candidate, attachment in cursor:
+            paths = resumes.setdefault(candidate, set())
+            if attachment:
+                paths.add(storage / "hr-files" / str(candidate) / str(attachment))
+    counts = check_files(storage, refs, images, resumes)
+    alert = counts["invalid"] or counts["work_candidates"] != counts["with_resume"]
+    logging.getLogger("uvicorn.error").log(logging.WARNING if alert else logging.INFO,
+        "File audit %s", " ".join(f"{k}={v}" for k, v in counts.items()))
+
+
 async def daily_backups():
     await asyncio.sleep(10)
+    try:
+        await asyncio.to_thread(audit_storage)
+    except Exception as error:
+        log.warning("File audit unavailable (%s)", type(error).__name__)
     while True:
         try:
             previous = status()

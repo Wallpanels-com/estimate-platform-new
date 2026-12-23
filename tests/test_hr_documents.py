@@ -59,3 +59,28 @@ class HRDocuments(IsolatedAsyncioTestCase):
         self.assertEqual(book.active['D2'].value,'Новый')
         self.assertEqual(book.active['A2'].data_type,'s')
         self.assertEqual(book['Анкеты']['D2'].data_type,'s')
+
+    def test_xlsx_handles_pdf_noncharacters_on_both_sheets(self):
+        original = "Київ\ufffeSMM\uffff\x01\nRésumé\t📎\ud800"
+        expected = "Київ SMM  \nRésumé\t📎 "
+        item = SimpleNamespace(name='=1+1', created_at=datetime.now(timezone.utc), priority=False,
+            status='new', answers={'Исходная анкета':original}, email='', phone='+123',
+            telegram_username='', location='', notes=original, source='')
+        book = load_workbook(BytesIO(candidate_workbook('SMM', [item], {})))
+        self.assertEqual(book['Кандидаты']['K2'].value, expected)
+        self.assertEqual(book['Анкеты']['D2'].value, expected)
+        self.assertEqual(book['Анкеты']['A2'].data_type, 's')
+        self.assertEqual(item.answers['Исходная анкета'], original)
+
+    def test_long_answers_and_notes_round_trip_without_truncation(self):
+        text = ('🔥' * 16000 + '=literal\nКиїв') * 4
+        item = SimpleNamespace(name='Кандидат', created_at=datetime.now(timezone.utc), priority=False,
+            status='new', answers={'Исходная анкета':text, 'Ответ':0}, email='', phone='+123',
+            telegram_username='', location='', notes=text, source='')
+        book = load_workbook(BytesIO(candidate_workbook('SMM', [item], {})))
+        self.assertEqual(book['Кандидаты'].max_row, 2)
+        self.assertEqual(book['Анкеты']['D3'].value, '0')
+        for ref in ('Кандидаты!K2', 'Анкеты!D2'):
+            parts = [row[3] for row in book['Длинные тексты'].iter_rows(min_row=2) if row[1].value == ref]
+            self.assertTrue(all(c.data_type == 's' for c in parts))
+            self.assertEqual(''.join(c.value for c in parts), text)

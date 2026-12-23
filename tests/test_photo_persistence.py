@@ -44,3 +44,35 @@ class PhotoPersistence(IsolatedAsyncioTestCase):
                     self.assertEqual(record.original_name, 'image.png')
                     self.assertEqual(Path(record.file_path).read_bytes(), content)
                     self.assertEqual(reopened.get(Estimate, eid).updated_by_name, 'Employee')
+
+    def test_concurrent_identical_uploads_keep_one_immutable_original(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from app.services.estimate_photos import store_photo
+        from app.services.estimate_branches import image_copy
+        with tempfile.TemporaryDirectory() as directory, patch.object(settings, 'STORAGE_PATH', directory):
+            data = b'original' * 1024
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                paths = list(pool.map(lambda _: store_photo(data, '.png'), range(18)))
+            self.assertEqual(len(set(paths)), 1)
+            other = image_copy(paths[0], uuid.uuid4(), uuid.uuid4())
+            self.assertEqual(len([p for p in Path(directory).rglob('*') if p.is_file()]), 1)
+            different = store_photo(b'replaced' * 1024, '.png')
+            self.assertNotEqual(other, different)
+            self.assertEqual(Path(other).read_bytes(), data)
+            self.assertEqual(Path(paths[0]).read_bytes(), data)
+            self.assertFalse(list(Path(directory).rglob('*.part')))
+
+    def test_legacy_matches_require_equal_bytes_and_preserve_history(self):
+        from app.services.estimate_photos import store_photo
+        with tempfile.TemporaryDirectory() as directory, patch.object(settings, 'STORAGE_PATH', directory):
+            original = Path(directory).resolve()/'images'/'estimate'/'zone'/'slot1_original.jpg'
+            original.parent.mkdir(parents=True)
+            original.write_bytes(b'original')
+            self.assertEqual(Path(store_photo(b'original', '.jpg')), original)
+            changed = Path(store_photo(b'different', '.jpg'))
+            self.assertEqual(original.read_bytes(), b'original')
+            self.assertNotEqual(changed, original)
+            changed.write_bytes(b'corrupt')
+            with self.assertRaises(OSError):
+                store_photo(b'different', '.jpg')
+            self.assertEqual(changed.read_bytes(), b'corrupt')

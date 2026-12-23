@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-import uuid, os, aiofiles
+import uuid
 import asyncio
 import io
 import httpx
@@ -16,6 +16,7 @@ from app.schemas.estimate import ImageOut
 from app.api.deps import get_current_user
 from app.api.v1.estimates import load_estimate, touch
 from app.core.estimate_routes import EstimateRoute
+from app.services.estimate_photos import store_photo
 
 router = APIRouter(prefix="/estimates/{estimate_id}/zones/{zone_id}", tags=["files"], route_class=EstimateRoute)
 
@@ -146,8 +147,6 @@ async def upload_image(
         # Retain previous bytes for history and backup recovery.
         await db.delete(img)
 
-    storage_dir = os.path.join(settings.STORAGE_PATH, "images", str(estimate_id), str(zone_id))
-    os.makedirs(storage_dir, exist_ok=True)
     ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[file.content_type]
     from io import BytesIO
     from PIL import Image, UnidentifiedImageError
@@ -158,11 +157,7 @@ async def upload_image(
             checked.verify()
     except (UnidentifiedImageError, OSError, ValueError):
         raise HTTPException(400, "The uploaded image is damaged or invalid.")
-    filename = f"slot{slot}_{uuid.uuid4()}{ext}"
-    file_path = os.path.join(storage_dir, filename)
-    async with aiofiles.open(file_path, "wb") as f:
-        await f.write(content)
-
+    file_path = await asyncio.to_thread(store_photo, content, ext)
     img = EstimateImage(estimate_id=estimate_id, zone_id=zone_id, slot=slot, file_path=file_path, original_name=file.filename)
     db.add(img)
     await db.flush()

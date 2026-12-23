@@ -12,6 +12,23 @@ from app.services import backups
 
 
 class BackupSafety(unittest.TestCase):
+    def test_storage_audit_counts_only_readable_photos_and_complete_resumes(self):
+        from tempfile import TemporaryDirectory
+        from PIL import Image
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            photo, broken, resume, short, missing = (root / str(i) for i in range(5))
+            Image.new("RGB", (3, 3)).save(photo, "PNG")
+            broken.write_bytes(b"bad photo")
+            resume.write_bytes(b"full")
+            short.write_bytes(b"x")
+            refs = {photo: None, broken: None, resume: 4, short: 4, missing: None}
+            result = backups.check_files(root, refs, {photo, broken},
+                                         {1: {resume}, 2: {short}, 3: set()})
+            self.assertEqual(result, dict(files=5, invalid=3, photos=2, invalid_photos=1,
+                                          work_candidates=3, with_resume=1))
+            self.assertEqual(short.read_bytes(), b"x")
+
     def test_health_log_distinguishes_archive_and_restore(self):
         row = dict(complete=True, download_verified=True, restore_tested=False,
                    missing_attachments=0, key="private-object")

@@ -2,13 +2,12 @@
 
 Stable entity mappings and explicit override/tombstone records preserve edits,
 including edits reverted to their old value. Synchronization is transactional
-and runs when Final is opened/exported. Files are copied so removal in either
-branch cannot invalidate the other. No pricing rules are introduced here.
+and runs when Final is opened/exported. Each branch owns its image records.
+Immutable photo bytes survive slot removal and replacement in either branch.
 """
 
 from copy import deepcopy
 from pathlib import Path
-import shutil
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -82,19 +81,15 @@ def state_empty():
 
 
 def image_copy(path, estimate_id, zone_id=None):
+    # Branches have distinct records. Only immutable storage may be shared.
     source = Path(path)
     if not source.is_file():
-        return path  # retain the missing reference; the renderer reports it
-    target = (
-        Path(settings.STORAGE_PATH)
-        / "images"
-        / str(estimate_id)
-        / str(zone_id or "inherited")
-        / f"{uuid.uuid4()}{source.suffix}"
-    )
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
-    return str(target)
+        return path  # Keep the historical reference for the renderer to report.
+    root = (Path(settings.STORAGE_PATH) / "images").resolve()
+    if source.resolve().is_relative_to(root) and not source.is_symlink():
+        return path
+    from app.services.estimate_photos import store_photo
+    return store_photo(source.read_bytes(), source.suffix.lower().replace(".jpeg", ".jpg"))
 
 
 async def loaded(db, id, lock=False):
@@ -342,7 +337,9 @@ async def synchronize(db, final):
                     ):
                         continue
                     if kind == "images" and field == "file_path":
-                        # Compare contents; independent copies have intentionally different paths.
+                        if val == target.file_path:
+                            continue
+                        # Older copies may have identical content at different paths.
                         import hashlib
 
                         a, b = Path(val), Path(target.file_path)

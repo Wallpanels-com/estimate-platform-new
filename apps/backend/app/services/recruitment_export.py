@@ -4,12 +4,16 @@ import re
 from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from app.services.hr_match import match_profile
 from app.services.hr_scoring import details, FIELDS, criterion
+
+
+# XML 1.0 Char excludes noncharacters emitted by some PDF text layers.
+# Keep tabs, line breaks, multilingual text and supplementary characters.
+_INVALID_XML = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
 
 
 def worksheet_url(value):
@@ -32,9 +36,31 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_f
         sheet.column_dimensions[get_column_letter(index)].width = width
 
     row_numbers = {}
+    long_text = None
 
     def write(target, values):
-        target.append([ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else v for v in values])
+        nonlocal long_text
+        # openpyxl silently truncates long strings. Keep the full value in
+        # numbered parts and leave one row per candidate on the main sheet.
+        cleaned = []
+        for column, value in enumerate(values, 1):
+            if isinstance(value, str):
+                value = _INVALID_XML.sub(' ', value)
+                if len(value.encode('utf-16-le')) > 32767 * 2:
+                    if long_text is None:
+                        long_text = book.create_sheet("Длинные тексты")
+                        long_text.freeze_panes = "D2"
+                        for letter, width in zip("ABCD", (36, 25, 15, 90)):
+                            long_text.column_dimensions[letter].width = width
+                        write(long_text, ["Кандидат", "Ячейка", "Часть", "Текст"])
+                    cell = f"{target.title}!{get_column_letter(column)}{row_numbers[target] + 1}"
+                    first = row_numbers[long_text] + 1
+                    # Even supplementary characters fit, without cutting surrogate pairs.
+                    for part, start in enumerate(range(0, len(value), 16000), 1):
+                        write(long_text, [values[0], cell, part, value[start:start+16000]])
+                    value = f'Полный текст на листе «Длинные тексты», строки {first}–{row_numbers[long_text]}'
+            cleaned.append(value)
+        target.append(cleaned)
         row_numbers[target] = row_numbers.get(target, 0) + 1
         for cell in target[row_numbers[target]]:
             if isinstance(cell.value, str):
@@ -76,7 +102,7 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_f
             *(breakdown.get(key,{}).get('points') for key in FIELDS),
         ])
         for question, value in (row.answers or {}).items():
-            if not value:
+            if value is None or value == "":
                 continue
             if answers is None:
                 answers = book.create_sheet('Анкеты')

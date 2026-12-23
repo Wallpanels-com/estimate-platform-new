@@ -1,6 +1,7 @@
 """Offline tests, no connection to Work.ua or production."""
 from hashlib import sha256
 from io import BytesIO
+import errno
 import importlib.util
 import json
 import os
@@ -156,5 +157,36 @@ class ImportFlow(unittest.IsolatedAsyncioTestCase):
         with patch.object(wi,"source",side_effect=wi.AIUnavailable("no text")):
             with self.assertRaises(HTTPException):
                 await self.send(data,preview["token"])
-        self.assertFalse(any(p.is_file() for p in Path(self.tmp.name).rglob("*")))
+        self.assertFalse(any((Path(self.tmp.name) / "hr-files").iterdir()))
+        await self.flow(data, 2)
+
+    async def test_insufficient_space_before_import(self):
+        data = package()
+        preview = await self.send(data)
+        with patch.object(wi.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+            with self.assertRaises(HTTPException) as error:
+                await self.send(data, preview["token"])
+        self.assertEqual(error.exception.status_code, 507)
+        self.assertFalse(any(Path(self.tmp.name).iterdir()))
+        await self.flow(data, 2)
+
+    async def test_space_runs_out_after_first_attachment(self):
+        data = package()
+        preview = await self.send(data)
+        original = Path.open
+        writes = 0
+
+        def limited_open(path, mode="r", *args, **kwargs):
+            nonlocal writes
+            if mode == "xb":
+                writes += 1
+                if writes == 2:
+                    raise OSError(errno.ENOSPC, "disk full")
+            return original(path, mode, *args, **kwargs)
+
+        with patch.object(Path, "open", limited_open):
+            with self.assertRaises(HTTPException) as error:
+                await self.send(data, preview["token"])
+        self.assertEqual(error.exception.status_code, 507)
+        self.assertFalse(any((Path(self.tmp.name) / "hr-files").iterdir()))
         await self.flow(data, 2)

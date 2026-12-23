@@ -2,7 +2,7 @@
 import html
 import json
 import re
-import shutil
+import asyncio
 import uuid
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.config import settings
+from app.services.estimate_photos import store_reference
 from app.models.sales import SalesEstimateDraft as Draft, SalesRecord, SalesSync
 from app.models.user import User
 from app.models.estimate import Estimate, EstimateZone, LineItem, EstimateImage
@@ -345,8 +346,7 @@ async def create_estimate(db,receipt,owner,rows,warnings):
             cached=next((i['photo_path'] for i in items if i.get('photo_id')==selected['id'] and i.get('photo_path')),None)
             source=Path(cached) if cached else ASSETS / (selected['id']+'.jpg')
             if source.is_file():
-                target=Path(settings.STORAGE_PATH)/'images'/str(estimate.id)/str(zone.id)/'reference.jpg'
-                target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
+                target = await asyncio.to_thread(store_reference, source)
                 db.add(EstimateImage(estimate_id=estimate.id,zone_id=zone.id,slot=1,file_path=str(target),original_name='Reference — '+selected['category']+'.jpg'))
                 attached.append({'zone':label,'photo_id':selected['id']})
             else:warnings.append(label+': reference image unavailable.')
