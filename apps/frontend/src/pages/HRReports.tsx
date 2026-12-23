@@ -446,8 +446,6 @@ export default function HRReports() {
         <ErrorNotice retry={() => void report.refetch()}>
           {errorMessage(report.error)}
         </ErrorNotice>
-      ) : !d ? (
-        <Loading layout="overview" />
       ) : (
         <>
           <div className="hrr-summary">
@@ -468,7 +466,7 @@ export default function HRReports() {
                         : undefined
                     }
                     className={removable ? "hrr-remove" : undefined}
-                    disabled={removable && save.isPending}
+                    disabled={!d || (removable && save.isPending)}
                     key={m}
                     style={{ borderColor: on ? color(m) : "transparent" }}
                     onClick={() =>
@@ -491,7 +489,7 @@ export default function HRReports() {
                       <CandidateStatusMark status={m.slice(7)} />
                     )}
                     <b>
-                      <CountUp value={d.totals[m] ?? 0} />
+                      {d ? <CountUp value={d.totals[m] ?? 0} /> : <i className="sk-mark sk-total" />}
                     </b>
                     <span>{label(m)}</span>
                   </button>
@@ -506,6 +504,7 @@ export default function HRReports() {
                   menuWidth={290}
                   sideAnchor=".hrr-card-tools"
                   disabled={
+                    !d ||
                     !cards.data ||
                     save.isPending ||
                     !remaining.length ||
@@ -528,7 +527,7 @@ export default function HRReports() {
               </div>
               <button
                 className="hrr-edit"
-                disabled={!saved.length || save.isPending}
+                disabled={!d || !saved.length || save.isPending}
                 aria-pressed={editing}
                 aria-label={s("Изменить карточки", "Edit cards")}
                 title={s("Изменить карточки", "Edit cards")}
@@ -547,6 +546,7 @@ export default function HRReports() {
               "New applications count on arrival. Statuses count on the day assigned in Kyiv. Processed means emailed or assigned a working status. Unprocessed counts new applications without either action by the end of the day or period. Each metric counts an application once per day and once per period, including hidden applications. Filters use the status at the time of each event. Metrics overlap. An applicant emailed and rejected counts only once as processed. Video interviews count on completion.",
             )}
           </details>
+          {!d ? <Loading layout="plot" /> : <>
           <section className="hrr-panel">
             <ChartCopy title={title} period={context}>
               <h2 data-copy-title="">{title}</h2>
@@ -724,6 +724,7 @@ export default function HRReports() {
               stageName,
             )}
           </div>
+          </>}
         </>
       )}
     </div>

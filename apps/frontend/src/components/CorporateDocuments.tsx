@@ -746,7 +746,7 @@ export default function CorporateDocuments({
             )}
           {!current && notices}
           {q.isLoading ? (
-            <Loading layout="list" />
+            <Loading layout={library ? "library" : "responses"} />
           ) : q.error ? (
             <ErrorNotice>{errorMessage(q.error)}</ErrorNotice>
           ) : archive && !!guides?.readCount && !available.length ? null : (
@@ -1560,7 +1560,7 @@ function Viewer({
           ) : url ? (
             <img key={url} alt={item.title} src={url} onLoad={onView} />
           ) : (
-            <Loading />
+            <Loading layout="paper" />
           )}
           {fields.map(
             (f, i) =>

@@ -1,3 +1,4 @@
+import { managersQuery, registerQuery } from "../lib/estimateQueries";
 import CountUp from "../components/CountUp";
 import { useStudio } from "../components/studioContext";
 import StableLabel from "../components/StableLabel";
@@ -43,7 +44,6 @@ import {
   Confirm,
   EmptyState,
   ErrorNotice,
-  Loading,
   PageHeader,
   useNotice,
 } from "../components/ui";
@@ -74,14 +74,8 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
   const viewer = user?.estimate_mode === "view";
   const showManagers = studio && !trash;
   const managers = useQuery({
-    queryKey: ["estimate-managers", user?.id],
-    queryFn: ({ signal }) =>
-      request<{ id: string; name: string }[]>("/estimates/managers", {
-        signal,
-      }),
+    ...managersQuery(user?.id),
     enabled: showManagers,
-    staleTime: 15000,
-    refetchInterval: 60000,
   });
   const photos = useQuery({
     queryKey: [
@@ -115,14 +109,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
   const searchTerm = useDeferredValue(search.trim().toLowerCase());
   const [create, setCreate] = useState<NewEstimateType | null>(null);
   const [deleting, setDeleting] = useState<EstimateSummary | null>(null);
-  const data = useQuery({
-    queryKey: ["estimates", trash],
-    refetchInterval: 8000,
-    queryFn: ({ signal }) =>
-      request<EstimateSummary[]>(trash ? "/estimates/trash" : "/estimates", {
-        signal,
-      }),
-  });
+  const data = useQuery(registerQuery(trash));
   const matches = useMemo(() => {
     const from = params.get("from") || "";
     const to = params.get("to") || "";
@@ -288,7 +275,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
       {studio ? (
         <>
           {" "}
-          {!trash && data.data && (
+          {!trash && (data.data || data.isLoading) && (
             <div className="estimate-pulse">
               {["all", "pre", "final"].map((v, i) => (
                 <button
@@ -306,7 +293,13 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                     {t(["All estimates", "Pre-estimate", "Final"][i])}
                   </span>
                   <strong>
-                    <CountUp value={scoped.filter((e) => !i || e.type === v).length} />
+                    {data.isLoading ? (
+                      <i className="sk-mark sk-counter" aria-hidden="true" />
+                    ) : (
+                      <CountUp
+                        value={scoped.filter((e) => !i || e.type === v).length}
+                      />
+                    )}
                   </strong>
                 </button>
               ))}
@@ -324,6 +317,29 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
           {studio ? (
             <>
               {" "}
+              {showManagers && managers.isLoading && (
+                <div className="register-people sk-people" aria-hidden="true">
+                  <button disabled className="people-reset" type="button">
+                    <UsersRound size={16} />
+                    <span>
+                      {language === "ru" ? "Все" : "All"}
+                      <span className="people-long">
+                        {language === "ru" ? " менеджеры" : " managers"}
+                      </span>
+                    </span>
+                  </button>
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      disabled
+                      className="person-filter"
+                    >
+                      <span className="sk-mark sk-avatar" />
+                    </button>
+                  ))}
+                </div>
+              )}
               {showManagers && !!managers.data?.length && (
                 <div
                   className={
@@ -375,7 +391,9 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                             .join("")}
                         </b>
                       )}
-                      <small>{authorCounts.get(author) ?? 0}</small>
+                      {!data.isLoading && (
+                        <small>{authorCounts.get(author) ?? 0}</small>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -513,7 +531,11 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               <div className="active-estimate-filters">
                 <span aria-live="polite">
                   {authorKey && <strong>{authorKey}</strong>}{" "}
-                  {n(rows.length, "estimates")}
+                  {data.isLoading ? (
+                    <i className="sk-mark sk-total" />
+                  ) : (
+                    n(rows.length, "estimates")
+                  )}
                 </span>
                 <button
                   type="button"
@@ -534,13 +556,11 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
             {t("Unable to refresh. Showing the last loaded version.")}
           </ErrorNotice>
         ) : null}
-        {data.isLoading ? (
-          <Loading layout="list" />
-        ) : data.error && !data.data ? (
+        {data.error && !data.data ? (
           <ErrorNotice retry={() => data.refetch()}>
             {errorMessage(data.error)}
           </ErrorNotice>
-        ) : !rows.length ? (
+        ) : !data.isLoading && !rows.length ? (
           <EmptyState
             title={
               filtered
@@ -593,6 +613,42 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
               </span>
               <span>{!viewer && t("Actions")}</span>
             </div>
+            {data.isLoading && (
+              <div
+                className="sk-estimates"
+                role="status"
+                aria-label={t("Loading…")}
+              >
+                {Array.from({ length: 7 }, (_, i) => (
+                  <div key={i} className="estimate-row" aria-hidden="true">
+                    <div className="estimate-name">
+                      <span className="sk-mark" />
+                      <span className="sk-mark" />
+                    </div>
+                    {studio && (
+                      <div className="studio-author">
+                        <span className="sk-mark" />
+                      </div>
+                    )}
+                    <span className="badge sk-mark sk-badge" />
+                    <div className="estimate-date">
+                      <span className="sk-mark" />
+                    </div>
+                    <strong className="numeric register-amount">
+                      <span className="sk-mark" />
+                    </strong>
+                    <div className="row-actions">
+                      {!viewer && (
+                        <>
+                          <span className="sk-mark" />
+                          <span className="sk-mark" />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             {pageRows.map((e) => (
               <article className="estimate-row" key={e.id}>
                 <div className="estimate-name">
@@ -750,7 +806,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
           </div>
         )}
         <footer className="register-footer">
-          <span>{n(rows.length, "estimates")}</span>
+          <span>{data.isLoading ? null : n(rows.length, "estimates")}</span>
           {pageCount > 1 ? (
             <nav
               className="register-pagination"

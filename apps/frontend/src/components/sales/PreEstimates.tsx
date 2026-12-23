@@ -397,7 +397,7 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
       )}
       {retry.error && <ErrorNotice>{errorMessage(retry.error)}</ErrorNotice>}
       {query.isLoading ? (
-        <Loading />
+        <Loading layout="items" />
       ) : query.error ? (
         <ErrorNotice>{errorMessage(query.error)}</ErrorNotice>
       ) : (

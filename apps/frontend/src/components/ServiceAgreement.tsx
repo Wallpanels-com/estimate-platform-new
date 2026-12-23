@@ -268,7 +268,7 @@ export default function ServiceAgreement({
     >
       {!doc || !data ? (
         <div className="modal-body">
-          {error ? <ErrorNotice>{t(error)}</ErrorNotice> : <Loading />}
+          {error ? <ErrorNotice>{t(error)}</ErrorNotice> : <Loading layout="agreement" />}
         </div>
       ) : (
         <>
@@ -773,7 +773,7 @@ export default function ServiceAgreement({
                     {t(preview.error)}
                   </ErrorNotice>
                 ) : (
-                  <Loading label={t("Preparing the agreement preview…")} />
+                  <Loading layout="paper" label={t("Preparing the agreement preview…")} />
                 ))}
               {preview.url && (
                 <iframe

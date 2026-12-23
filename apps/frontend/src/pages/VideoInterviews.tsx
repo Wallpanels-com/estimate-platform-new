@@ -273,7 +273,7 @@ export default function VideoInterviews() {
             {ru ? "Не удалось загрузить интервью" : "Could not open library"}
           </ErrorNotice>
         ) : !library.data || !jobs.data ? (
-          <Loading layout="list" />
+          <Loading layout="interviews" />
         ) : mode === "recordings" ? (
           <Recordings
             ask={ask}
@@ -391,7 +391,7 @@ export default function VideoInterviews() {
             {ru ? "Не удалось загрузить ответы" : "Could not load responses"}
           </ErrorNotice>
         ) : !sessions.data ? (
-          <Loading layout="list" />
+          <Loading layout="responses" />
         ) : (
           <>
             {!sessions.data.items.length && (
@@ -1713,7 +1713,7 @@ function Invitation({
                 {ru ? "Ошибка загрузки" : "Could not load candidates"}
               </ErrorNotice>
             ) : !candidates.data ? (
-              <Loading />
+              <Loading layout="responses" />
             ) : !candidates.data.items.length ? (
               <p>{ru ? "Никого не нашли" : "No matches"}</p>
             ) : (

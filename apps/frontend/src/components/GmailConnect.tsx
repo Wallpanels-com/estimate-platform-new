@@ -71,7 +71,7 @@ function Connect() {
         {errorMessage(status.error)}
       </ErrorNotice>
     ) : (
-      <Loading />
+      <Loading layout="account" />
     );
   if (!data.oauth_ready)
     return (

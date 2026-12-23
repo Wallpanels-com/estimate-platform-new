@@ -30,6 +30,11 @@ export function pageForPath(path: string, user: User) {
       : undefined;
   if (path === "/hr-preview" || path === "/hr-design")
     return canAccess(user, "hr_workspace") ? "HRPreview" : undefined;
+  if (canAccess(user, "hr_preview_recruitment")) {
+    if (path === "/hr-preview/reports") return "HRReports";
+    if (path === "/hr-preview/video-interviews") return "VideoInterviews";
+    if (path === "/hr-preview/recruitment") return "HR";
+  }
   const section = HR_PREVIEW_PAGES.find(
     (p) => p.path === path || path === "/hr-design/" + p.section,
   );

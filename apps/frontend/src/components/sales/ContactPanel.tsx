@@ -49,7 +49,7 @@ export default function ContactPanel({
     <Modal title={name} onClose={onClose} wide className="sales-contact-modal">
       <div className="modal-body">
         {data.isLoading ? (
-          <Loading />
+          <Loading layout="chat" />
         ) : data.error ? (
           <ErrorNotice>{errorMessage(data.error)}</ErrorNotice>
         ) : (

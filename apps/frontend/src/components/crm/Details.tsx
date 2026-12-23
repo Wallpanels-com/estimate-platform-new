@@ -553,7 +553,7 @@ export function Items({
             {s("Повторить загрузку", "Retry")}
           </button>
         ) : !data || term !== q ? (
-          <Loading label={s("Загружаем события…", "Loading events…")} layout="list" />
+          <Loading label={s("Загружаем события…", "Loading events…")} layout="dialogues" />
         ) : !data.total ? (
           <div className="cr-empty">
             {s("Нет подходящих записей", "No matching records")}

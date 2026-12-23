@@ -118,7 +118,7 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
   return (
     <div className="rc-events">
       {history.isPending ? (
-        <Loading />
+        <Loading layout="history" />
       ) : history.error ? (
         <ErrorNotice>{errorMessage(history.error)}</ErrorNotice>
       ) : (
@@ -461,7 +461,7 @@ export function MailTab({
         {errorMessage(inbox.error)}
       </ErrorNotice>
     ) : (
-      <Loading />
+      <Loading layout="editor" />
     );
   const letter = edit ? (template ?? saved) : (draft ?? base);
   const update = (changes: Partial<Letter>) => {
@@ -739,7 +739,7 @@ export function MailTab({
             />
           </Field>
         ) : (
-          <Suspense fallback={<Loading />}>
+          <Suspense fallback={<Loading layout="editor" />}>
             <RichTextEditor
               mail
               label={

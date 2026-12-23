@@ -91,7 +91,7 @@ export default function PresentationTaxForm({
               {t(error)}
             </ErrorNotice>
           ) : null}
-          {!snapshot && !error ? <Loading label={t("Loading…")} /> : null}
+          {!snapshot && !error ? <Loading layout="form" label={t("Loading…")} /> : null}
           {snapshot ? (
             <>
               <label className="tax-enabled">

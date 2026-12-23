@@ -110,7 +110,7 @@ export default function ResumeReviews({
               {errorMessage(log.error)}
             </ErrorNotice>
           ) : !log.data ? (
-            <Loading />
+            <Loading layout="history" />
           ) : !log.data.items.length ? (
             <p>
               {s("За этот период нет записей.", "No records for this period.")}

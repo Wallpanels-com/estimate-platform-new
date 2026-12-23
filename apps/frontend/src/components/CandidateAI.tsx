@@ -1,3 +1,4 @@
+import { Loading } from "./PulseLoading";
 import { useStudio } from "../components/studioContext";
 import { ChevronDown } from "./StudioIcons";
 import type { Candidate } from "../pages/HR";
@@ -190,9 +191,7 @@ export default function CandidateAI({
         </div>
       </header>
       {query.isPending ? (
-        <p role="status" className="hr-muted">
-          {t("Preparing review…")}
-        </p>
+        <Loading layout="excerpt" label={t("Preparing review…")} />
       ) : query.isError ? (
         <ErrorNotice retry={() => void query.refetch()}>
           {t(errorMessage(query.error))}

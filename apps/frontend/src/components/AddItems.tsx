@@ -322,7 +322,7 @@ export default function AddItems({
               onClose={onClose}
             />
           ) : schema.isLoading ? (
-            <Loading />
+            <Loading layout="items" />
           ) : !s ? (
             <div className="modal-body">
               <ErrorNotice retry={() => schema.refetch()}>

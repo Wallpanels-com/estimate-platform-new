@@ -11,7 +11,8 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { ApiError } from "./lib/api";
-import { Loading, ErrorNotice, NoticeProvider } from "./components/ui";
+import { RouteLoading } from "./components/PulseLoading";
+import { ErrorNotice, NoticeProvider } from "./components/ui";
 import PortalEmbed from "./components/PortalEmbed";
 import Shell from "./components/Shell";
 import ButtonHints from "./components/ButtonHints";
@@ -22,13 +23,15 @@ import {
   EmployeeLanding,
   EMPLOYEE_PAGES,
 } from "./components/EmployeeNavigation";
-import { HR_PREVIEW_PAGES } from "./lib/access";
+import { managersQuery, registerQuery } from "./lib/estimateQueries";
+import { paymentsQuery } from "./lib/paymentQuery";
+import { canAccess, HR_PREVIEW_PAGES } from "./lib/access";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Auth from "./pages/Auth";
 import StaffFeedback from "./components/StaffFeedback";
 import Estimates from "./pages/Estimates";
 import { defaultReport, reportScope } from "./components/crm/reportQuery";
-import { shareImport, watchPageIntent } from "./lib/pageIntent";
+import { pageForPath, shareImport, watchPageIntent } from "./lib/pageIntent";
 import "./styles.css";
 import "./workspace-preview.css";
 import { LanguageProvider, useI18n } from "./lib/i18n";
@@ -38,6 +41,8 @@ const code = {
   PriceBook: shareImport(() => import("./pages/PriceBook")),
   QuickEstimate: shareImport(() => import("./pages/QuickEstimate")),
   Staff: shareImport(() => import("./pages/Staff")),
+  HRReports: shareImport(() => import("./pages/HRReports")),
+  VideoInterviews: shareImport(() => import("./pages/VideoInterviews")),
   HR: shareImport(() => import("./pages/HR")),
   HRPreview: shareImport(() => import("./pages/HRPreview")),
   EmployeePilot: shareImport(() => import("./pages/EmployeePilot")),
@@ -58,8 +63,8 @@ const QuickEstimate = lazy(code.QuickEstimate);
 const Staff = lazy(code.Staff);
 const InterviewPortal = lazy(() => import("./pages/InterviewPortal"));
 const HR = lazy(code.HR);
-const HRReports = lazy(() => import("./pages/HRReports"));
-const VideoInterviews = lazy(() => import("./pages/VideoInterviews"));
+const HRReports = lazy(code.HRReports);
+const VideoInterviews = lazy(code.VideoInterviews);
 const HRPreview = lazy(code.HRPreview);
 const EmployeePilot = lazy(code.EmployeePilot);
 const Users = lazy(code.Users);
@@ -103,7 +108,7 @@ function Protected() {
   return !token ? (
     <Navigate to="/login" replace />
   ) : loading ? (
-    <Loading layout="overview" />
+    <RouteLoading full />
   ) : !user ? (
     <ErrorNotice retry={() => window.location.reload()}>
       {ru
@@ -118,8 +123,29 @@ function Protected() {
 }
 function App() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
+  // Start the requested workspace in parallel with the Studio shell. Only
+  // after authentication, with the same access gates and query keys as the page.
+  const page = user && pageForPath(pathname, user);
+  const register =
+    user && canAccess(user, pathname === "/trash" ? "trash" : "estimates");
+  const crmScope =
+    page === "CRMReports" && user ? reportScope(user) : undefined;
+  const account = user?.is_active && user.studio_enabled ? user.id : undefined;
+  useEffect(() => {
+    if (!account) return;
+    if (page && page !== "Builder") void code[page]().catch(() => {});
+    if (register && (pathname === "/" || pathname === "/trash")) {
+      void client.prefetchQuery(registerQuery(pathname === "/trash"));
+      if (pathname === "/") void client.prefetchQuery(managersQuery(account));
+    } else if (crmScope) {
+      void client.prefetchQuery(defaultReport(crmScope));
+    } else if (page === "Payments") {
+      void client.prefetchQuery(paymentsQuery(account));
+    }
+  }, [account, pathname, page, register, crmScope]);
   return (
-    <Suspense fallback={<Loading layout="overview" />}>
+    <Suspense fallback={<RouteLoading full />}>
       <Routes>
         <Route path="/i" element={<InterviewPortal />} />
         <Route path="/interview" element={<InterviewPortal />} />
@@ -236,7 +262,7 @@ function App() {
             <Route
               path="onboarding"
               element={
-                <Suspense fallback={<Loading layout="overview" />}>
+                <Suspense fallback={<RouteLoading />}>
                   <Onboarding />
                 </Suspense>
               }
@@ -252,7 +278,7 @@ function App() {
             <Route
               path="price-book"
               element={
-                <Suspense fallback={<Loading layout="overview" />}>
+                <Suspense fallback={<RouteLoading />}>
                   <PageGate page="price_book">
                     <PriceBook />
                   </PageGate>
@@ -262,7 +288,7 @@ function App() {
             <Route
               path="users"
               element={
-                <Suspense fallback={<Loading layout="overview" />}>
+                <Suspense fallback={<RouteLoading />}>
                   <PageGate page="users">
                     <Users />
                   </PageGate>
@@ -276,7 +302,7 @@ function App() {
             <Route
               path="quick-estimate"
               element={
-                <Suspense fallback={<Loading layout="overview" />}>
+                <Suspense fallback={<RouteLoading />}>
                   <PageGate page="quick_estimate">
                     <QuickEstimate />
                   </PageGate>

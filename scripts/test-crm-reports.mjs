@@ -1138,6 +1138,9 @@ async function run() {
   const bar = p.locator(".cr-bar:enabled").first();
   await bar.hover();
   await shot("hover");
+  // The screenshot resizes the viewport and scroll restoration can move the
+  // chart. Target the bar again before testing real mouse down/up states.
+  await bar.hover();
   const frame = async () =>
     assert.deepEqual(
       await bar.evaluate((el) => {

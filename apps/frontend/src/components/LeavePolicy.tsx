@@ -318,7 +318,7 @@ export function PersonalLeave() {
           Загрузить дни отпуска ещё раз
         </button>
       ) : !d ? (
-        <Loading />
+        <Loading layout="balances" />
       ) : !d.policy.published ? (
         <p>
           Дни на {year} год появятся после подтверждения HR. Подать заявку можно
@@ -404,7 +404,7 @@ export function TeamLeave() {
             Загрузить сотрудников ещё раз
           </button>
         ) : !d ? (
-          <Loading />
+          <Loading layout="employees" />
         ) : (
           <>
             {q.isError && (

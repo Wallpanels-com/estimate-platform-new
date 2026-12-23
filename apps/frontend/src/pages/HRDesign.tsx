@@ -454,7 +454,7 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
         </p>
       )}
       {query.isLoading ? (
-        <Loading layout="list" />
+        <Loading layout={section === "overview" ? "hrOverview" : view === "calendar" ? "calendar" : view === "board" ? "board" : "employees"} />
       ) : query.isError && !data ? (
         <div className="hr3-empty" role="alert">
           <p>Не удалось загрузить данные</p>

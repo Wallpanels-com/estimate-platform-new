@@ -1,4 +1,3 @@
-import { Loading } from "../components/PulseLoading";
 import { useStudio } from "../components/studioContext";
 import AmountInput from "../components/AmountInput";
 import { StudioInput } from "../components/StudioDate";
@@ -268,7 +267,12 @@ function PaymentsView({ userId }: { userId: string }) {
               )}
             </label>
           ))}
-          {multipleKeys.map((key) => (
+          {multipleKeys.map((key) => query.isPending ? (
+            <div className="payment-multi" key={key} aria-hidden="true">
+              <span className="payment-filter-label">{labels[key]}</span>
+              <span className="sk-mark sk-payment-choice" />
+            </div>
+          ) : (
             <MultiChoice
               key={key}
               label={labels[key]}
@@ -350,13 +354,13 @@ function PaymentsView({ userId }: { userId: string }) {
         </div>
       )}
       <div className="payments-result-bar" aria-live="polite">
-        <strong>
+        {query.isPending ? <span role="status" className="sk-mark" aria-label={s("Загрузка платежей", "Loading payments")} /> : <strong>
           {s(
             `Найдено ${filtered.length} из ${rows.length}`,
             `${filtered.length} of ${rows.length} payments`,
           )}{" "}
           · {money(total)}
-        </strong>
+        </strong>}
         <span>
           {missingAmounts > 0 &&
             s(
@@ -376,7 +380,7 @@ function PaymentsView({ userId }: { userId: string }) {
         tabIndex={0}
         aria-label={s("Таблица платежей", "Payments table")}
       >
-        <table className="payments-table">
+        <table className="payments-table" aria-busy={query.isPending}>
           <thead>
             <tr>
               {paymentColumns.map(([key, label]) => (
@@ -417,11 +421,13 @@ function PaymentsView({ userId }: { userId: string }) {
           </thead>
           <tbody>
             {query.isPending ? (
-              <tr>
-                <td colSpan={10}>
-                  <Loading layout="list" label={s("Загрузка Payments…", "Loading Payments…")} />
-                </td>
-              </tr>
+              Array.from({length: 8}, (_, i) => (
+                <tr key={i} aria-hidden="true">
+                  {paymentColumns.map(([key]) => (
+                    <td key={key}><span className="sk-mark sk-payment" /></td>
+                  ))}
+                </tr>
+              ))
             ) : !filtered.length ? (
               <tr>
                 <td colSpan={10}>

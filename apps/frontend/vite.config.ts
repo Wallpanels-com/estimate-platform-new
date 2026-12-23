@@ -1,7 +1,36 @@
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "inline-page-skeleton",
+      async transformIndexHtml(html) {
+        // No extra round trip or React dependency on the first paint.
+        const result = await build({
+          entryPoints: [
+            fileURLToPath(new URL("./src/boot.ts", import.meta.url)),
+          ],
+          bundle: true,
+          format: "iife",
+          minify: true,
+          write: false,
+        });
+        return {
+          html,
+          tags: [
+            {
+              tag: "script",
+              children: result.outputFiles[0].text,
+              injectTo: "body",
+            },
+          ],
+        };
+      },
+    },
+  ],
   optimizeDeps: { exclude: ["@huggingface/transformers", "onnxruntime-web"] },
   envDir: "../..",
   server: {

@@ -137,7 +137,7 @@ function Inbox({
               open={open}
             />
           ) : query.isLoading ? (
-            <Loading />
+            <Loading layout="history" />
           ) : (
             <p>
               {query.isError

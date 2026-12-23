@@ -9,7 +9,8 @@ import {
   notifyPortal,
   portalOrigin,
 } from "../lib/portal";
-import { Loading, ErrorNotice } from "./ui";
+import { RouteLoading } from "./PulseLoading";
+import { ErrorNotice } from "./ui";
 
 export default function PortalEmbed({ children }: { children: ReactNode }) {
   const { token, signIn, loading, user } = useAuth();
@@ -58,7 +59,7 @@ export default function PortalEmbed({ children }: { children: ReactNode }) {
         {t("Could not open the workspace. Please try again.")}
       </ErrorNotice>
     ) : (
-      <Loading />
+      <RouteLoading full />
     );
   return children;
 }

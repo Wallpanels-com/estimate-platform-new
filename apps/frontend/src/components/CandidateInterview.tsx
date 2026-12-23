@@ -117,7 +117,7 @@ function InterviewEditor({
         {ru ? "Не удалось открыть интервью" : "Could not open interview"}
       </ErrorNotice>
     );
-  if (!data) return <Loading />;
+  if (!data) return <Loading layout="questions" />;
   const questions = draft ?? (data.questions.length ? data.questions : [""]);
   const seconds = questions.map(
     (_, i) => limits?.[i] ?? data.answer_seconds?.[i] ?? defaultAnswerSeconds,

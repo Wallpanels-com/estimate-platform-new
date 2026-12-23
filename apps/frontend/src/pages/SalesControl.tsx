@@ -674,7 +674,7 @@ function SalesWorkspace() {
       ) : tab === "preestimates" ? (
         <PreEstimates />
       ) : activeQuery.isLoading ? (
-        <Loading />
+        <Loading layout={tab === "activity" ? "activity" : tab === "crmreports" ? "summary" : "list"} />
       ) : activeQuery.error ? (
         <ErrorNotice>{errorMessage(activeQuery.error)}</ErrorNotice>
       ) : (

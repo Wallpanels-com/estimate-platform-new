@@ -309,7 +309,7 @@ function PreviewWorkspace({
     enabled: !library && !!user?.hr_preview_sections?.includes(section),
   });
   const sync = useHRSync("hr-preview", section, library ? undefined : query.data);
-  const { state: pilot } = useHRTeam(section === "onboarding");
+  const { state: pilot, query: teamQuery } = useHRTeam(section === "onboarding");
   const [selection, setSelection] = useState<{ id: string } | null>(null);
   const data = useMemo(
     () => projectPilot(query.data, pilot, user),
@@ -518,7 +518,9 @@ function PreviewWorkspace({
     !stages.some((stage) => /^(created|complete)$/i.test(stage));
   const hasCalendar =
     section === "leave" && rows.some((row) => previewDay(row.start_date));
-  const activeView = view === "calendar" && !hasCalendar ? "table" : view;
+  // Preserve the chosen calendar while the date rows are still on the way.
+  const showCalendar = hasCalendar || (section === "leave" && query.isLoading);
+  const activeView = view === "calendar" && !showCalendar ? "table" : view;
   const clear = () => {
     setSearch("");
     setFilters({});
@@ -741,7 +743,7 @@ function PreviewWorkspace({
         </div>
       )}
       {library ? (
-        <Suspense fallback={<Loading layout="list" />}>
+        <Suspense fallback={<Loading layout="library" />}>
           <CorporateDocuments />
         </Suspense>
       ) : (<>
@@ -769,7 +771,7 @@ function PreviewWorkspace({
             aria-label="Представление"
           >
             {(["calendar", "table", "history"] as const).map((option) =>
-              option === "calendar" && !hasCalendar ? null : (
+              option === "calendar" && !showCalendar ? null : (
                 <button
                   key={option}
                   type="button"
@@ -807,8 +809,13 @@ function PreviewWorkspace({
           {exportError}
         </p>
       )}
-      {activeView === "history" ? null : query.isLoading ? (
-        <Loading layout="list" />
+      {activeView === "history" ? null : query.isLoading || (section === "onboarding" && teamQuery.isLoading) ? (
+        <Loading layout={
+          section === "overview" ? "hrOverview" :
+          section === "onboarding" ? "progress" :
+          section === "leave" && activeView === "calendar" ? "calendar" :
+          isMap ? "map" : section === "documents" ? "files" : "employees"
+        } />
       ) : query.isError && !data ? (
         <div className="hrp-empty" role="alert">
           <p>Не удалось загрузить данные</p>
@@ -1088,7 +1095,7 @@ function PreviewWorkspace({
                       clear={hasFilters ? clear : undefined}
                     />
                   ) : isMap ? (
-                    <Suspense fallback={<Loading layout="list" />}>
+                    <Suspense fallback={<Loading layout="map" />}>
                       <DepartmentMap
                         key={JSON.stringify([
                           search,

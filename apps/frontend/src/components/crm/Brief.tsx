@@ -405,7 +405,7 @@ export default function Brief({
         </p>
       )}
       {history.isLoading && (
-        <Loading label={s("Загружаем переписку…", "Loading conversation…")} layout="list" />
+        <Loading label={s("Загружаем переписку…", "Loading conversation…")} layout="chat" />
       )}
       {history.data && (
         <>

@@ -38,7 +38,7 @@ export default function UserAccess({
       }}
     >
       {query.isLoading ? (
-        <Loading />
+        <Loading layout="checklist" />
       ) : query.error ? (
         <div className="modal-body">
           <ErrorNotice retry={() => void query.refetch()}>

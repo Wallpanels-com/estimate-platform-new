@@ -50,9 +50,7 @@ export default function ProtectedImage({
     );
   if (!url)
     return (
-      <span className="photo-placeholder" role="status">
-        {t("Loading…")}
-      </span>
+      <span className="photo-placeholder sk-media" role="status" aria-label={t("Loading…")} />
     );
   return <img {...props} decoding="async" src={url} />;
 }

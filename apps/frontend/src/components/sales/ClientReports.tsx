@@ -76,7 +76,7 @@ export default function ClientReports() {
     {from>to && <ErrorNotice>{s('Начало периода должно быть раньше его окончания.','Start date must precede end date.')}</ErrorNotice>}
     {error && <ErrorNotice>{error}</ErrorNotice>}
     {data.error && <ErrorNotice>{s('Не удалось загрузить отчёт.','Could not load the report.')} <Button variant="secondary" onClick={()=>void data.refetch()} disabled={data.isFetching}>{s('Повторить','Retry')}</Button></ErrorNotice>}
-    {data.isLoading ? <Loading/> : d && <>
+    {data.isLoading ? <Loading layout="summary" /> : d && <>
       <div className="client-report-summary" aria-live="polite">
         <span>{s('Проектов','Projects')}: <strong>{d.totals.projects}</strong></span>
         <span>{s('Оплачено за дизайн','Design paid')}: <strong>${usd(d.totals.design)}</strong></span>

@@ -665,7 +665,7 @@ export function TaskForm({
       {task?.category !== "onboarding" && (
         <Suspense
           fallback={
-            <Loading />
+            <Loading layout="editor" />
           }
         >
           <TaskEditor

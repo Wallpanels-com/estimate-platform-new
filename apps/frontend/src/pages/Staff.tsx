@@ -102,7 +102,6 @@ function Directory() {
       : s === "paused"
         ? L("Paused", "На паузе")
         : L("Inactive", "Не работает");
-  if (query.isLoading) return <Loading layout="overview" />;
   return (
     <div className="staff-page">
       <header className="page-header">
@@ -167,7 +166,7 @@ function Directory() {
               {s ? statusName(s) : L("All employees", "Все сотрудники")}
             </span>
             <span className="staff-filter-count">
-              <CountUp value={all.filter((p) => !s || p.status === s).length} />
+              {query.isLoading ? <i className="sk-mark sk-total" /> : <CountUp value={all.filter((p) => !s || p.status === s).length} />}
             </span>
           </button>
         ))}
@@ -202,7 +201,7 @@ function Directory() {
           ))}
         </Select>
         <span className="staff-result-count" aria-live="polite">
-          {filtered.length} {L("people", "сотрудников")}
+          {query.isLoading ? <i className="sk-mark sk-label" /> : <>{filtered.length} {L("people", "сотрудников")}</>}
         </span>
       </div>
       {view === "chart" && (
@@ -223,7 +222,9 @@ function Directory() {
           </div>
         </>
       )}
-      {!query.error && !all.length ? (
+      {query.isLoading ? (
+        <Loading layout={view === "chart" ? "map" : "directory"} />
+      ) : !query.error && !all.length ? (
         <EmptyState
           title={L("No employees yet", "Сотрудники ещё не загружены")}
         >

@@ -254,7 +254,7 @@ export function HRSourcePanel({
       ) : data ? (
         <HRSourceCatalog data={data} variant={variant} readings={readings} />
       ) : loading ? (
-        <Loading />
+        <Loading layout="history" />
       ) : (
         <p role="status">Нет данных</p>
       )}

@@ -140,7 +140,7 @@ export default function Users() {
         ) : null}
       </header>
       {query.isLoading ? (
-        <Loading layout="list" />
+        <Loading layout="users" count={preview ? 3 : 5} />
       ) : query.error ? (
         <ErrorNotice>{errorMessage(query.error)}</ErrorNotice>
       ) : (

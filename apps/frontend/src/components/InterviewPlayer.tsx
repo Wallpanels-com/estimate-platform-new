@@ -197,7 +197,7 @@ export function Recording({
       )}
     </div>
   ) : (
-    <Loading />
+    <Loading layout="video" />
   );
 }
 
@@ -420,7 +420,7 @@ function Analysis({
         {bilingual("Не удалось получить разбор", "Could not load analysis")}
       </ErrorNotice>
     ) : (
-      <Loading />
+      <Loading layout="excerpt" />
     );
   const reasons: Record<string, string> = {
     no_audio: bilingual(

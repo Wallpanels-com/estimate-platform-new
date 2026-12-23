@@ -61,7 +61,7 @@ export default function EstimatePdfPreview({
         ) : url ? (
           <iframe src={`${url}#view=Fit`} title={t("{0} PDF", label)} />
         ) : (
-          <Loading label={t("Preparing {0}…", label)} />
+          <Loading layout="paper" label={t("Preparing {0}…", label)} />
         )}
       </div>
       <footer className="modal-footer proposal-preview-footer">

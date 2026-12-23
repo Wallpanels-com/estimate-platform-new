@@ -78,7 +78,7 @@ function OwnerPracticePreview() {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  if (loading || preview.isLoading) return <Loading />;
+  if (loading || preview.isLoading) return <Loading layout="interview" />;
   if (user?.owner_preview && preview.data)
     return (
       <SessionPage
@@ -267,7 +267,7 @@ function SessionPage({
               : "Could not open this interview."}
           </ErrorNotice>
         ) : !data ? (
-          <Loading />
+          <Loading layout="interview" />
         ) : data.role === "viewer" ? (
           <>
             <h1>{data.name}</h1>

@@ -881,7 +881,7 @@ function Board({
           >
             <div className="modal-body rc-sources">
               {sources.isLoading ? (
-                <Loading />
+                <Loading layout="history" />
               ) : sources.isError ? (
                 <ErrorNotice retry={() => void sources.refetch()}>
                   {errorMessage(sources.error)}
@@ -941,7 +941,7 @@ function Board({
         )}
       </ModalPresence>
       {vacancies.isPending ? (
-        <Loading layout="list" />
+        <Loading layout="recruitment" />
       ) : vacancies.isError ? (
         <ErrorNotice retry={() => void vacancies.refetch()}>
           {errorMessage(vacancies.error)}
@@ -1284,7 +1284,7 @@ function Board({
                 </div>
               )}
               {query.isPending ? (
-                <Loading layout="list" />
+                <Loading layout="candidates" />
               ) : query.isError ? (
                 <ErrorNotice retry={() => void query.refetch()}>
                   {errorMessage(query.error)}

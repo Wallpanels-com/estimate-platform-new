@@ -61,7 +61,7 @@ export default function EstimateViewer() {
         </span>
       </nav>
       {query.isLoading ? (
-        <Loading />
+        <Loading layout="viewer" />
       ) : query.error ? (
         <ErrorNotice retry={() => void query.refetch()}>
           {errorMessage(query.error)}

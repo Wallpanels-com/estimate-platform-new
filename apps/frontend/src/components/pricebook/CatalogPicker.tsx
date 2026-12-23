@@ -104,7 +104,7 @@ export default function CatalogPicker({
           </Select>
         </div>
         {query.isLoading ? (
-          <Loading />
+          <Loading layout="items" />
         ) : query.error ? (
           <ErrorNotice retry={() => query.refetch()}>
             {errorMessage(query.error)}

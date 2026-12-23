@@ -137,6 +137,8 @@ function Workspace({ section }: { section: EmployeeSection }) {
       </div>
     );
   const common = { act, busy };
+  const taskLayout = () =>
+    localStorage.getItem("estimate.board." + user.id) === "list" ? "taskList" : "tasks";
   const allTasks = [...(assignments?.tasks ?? []), ...(state?.tasks ?? [])];
   const has = (s: string) => employeeAllowed(user, s);
   const selectedRequest =
@@ -170,6 +172,12 @@ function Workspace({ section }: { section: EmployeeSection }) {
           </>
         )}
         <div className="ep-header-actions">
+          {query.isLoading && !state && has("leave") && (section === "overview" || section === "leave") && (
+            <div className="ep-shortcuts sk-shortcuts" aria-hidden="true">
+              <span className="sk-mark" />
+              {section === "overview" && <><span className="sk-mark" />{has("tasks") && <span className="sk-mark" />}</>}
+            </div>
+          )}
           {section === "overview" &&
             state &&
             (has("leave") || has("tasks")) && (
@@ -269,10 +277,13 @@ function Workspace({ section }: { section: EmployeeSection }) {
             edit={(task) => open({ kind: "task", task })}
           />
         ) : (
-          <Loading layout="list" />
+          <Loading layout={taskLayout()} />
         )
       ) : query.isLoading ? (
-        <Loading layout={section === "overview" ? "overview" : "list"} />
+        <Loading
+          layout={section === "tasks" ? taskLayout() : section === "onboarding" ? "checklist" : section}
+          count={section === "overview" ? ["leave", "tasks", "documents", "onboarding"].filter(has).length : undefined}
+        />
       ) : query.isError && !state ? (
         <div className="ep-empty" role="alert">
           <p>Не удалось загрузить кабинет</p>
@@ -900,7 +911,7 @@ function Documents({
     const unread = documents.filter(item => !item.acknowledged_at);
     const read = documents.filter(item => item.acknowledged_at);
     return (
-      <CorpLoad fallback={<Loading layout="list" />}>
+      <CorpLoad fallback={<Loading layout="documents" />}>
         <CorporateDocuments mine guides={{ unread: list(unread), read: list(read), unreadCount: unread.length, readCount: read.length }} />
       </CorpLoad>
     );

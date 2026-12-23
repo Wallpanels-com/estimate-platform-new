@@ -5658,6 +5658,11 @@ body[data-portal-design="studio"] {
 }
 
 /* Mount the content in place. The shell, tab controls and open dialogs stay put. */
+@keyframes studio-reveal {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
 @keyframes studio-arrive {
   from {
     opacity: 0.48;
@@ -5727,6 +5732,12 @@ body[data-portal-design="studio"] {
       &:nth-child(3) { animation-delay: calc(2 * var(--arrival-step)); }
       &:nth-child(4) { animation-delay: calc(3 * var(--arrival-step)); }
       &:nth-child(n + 5) { animation-delay: calc(4 * var(--arrival-step)); }
+    }
+
+    /* These blocks already occupied their final slots before Studio mounted. */
+    .main-page .estimate-register,
+    .main-page .estimate-pulse > button {
+      animation-name: studio-reveal;
     }
   }
 }

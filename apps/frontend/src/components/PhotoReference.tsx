@@ -16,7 +16,7 @@ export default function PhotoReference({
   onSelect: () => void;
 }) {
   const { t } = useI18n();
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState<string | null>();
   const query = useQuery({
     queryKey: ["reference-photo", path],
     staleTime: 300_000,
@@ -38,7 +38,10 @@ export default function PhotoReference({
     retry: false,
   });
   useEffect(() => {
-    if (!query.data) return;
+    if (!query.data) {
+      setUrl(undefined);
+      return;
+    }
     const blob = URL.createObjectURL(query.data);
     setUrl(blob);
     return () => URL.revokeObjectURL(blob);
@@ -58,12 +61,16 @@ export default function PhotoReference({
           width={480}
           height={360}
           loading="lazy"
-          onError={() => setUrl("")}
+          onError={() => setUrl(null)}
         />
+      ) : query.isError || url === null ? (
+        <span className="reference-placeholder">{t("Photo unavailable")}</span>
       ) : (
-        <span className="reference-placeholder">
-          {t(query.isError ? "Photo unavailable" : "Loading…")}
-        </span>
+        <span
+          className="reference-placeholder sk-media"
+          role="status"
+          aria-label={t("Loading…")}
+        />
       )}
       <span className="reference-caption" title={label}>
         {label}

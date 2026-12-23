@@ -24,7 +24,8 @@ import {
 import { useAuth } from "../lib/auth";
 import { embeddedModule, isEmbedded } from "../lib/portal";
 import { canAccess, firstPage } from "../lib/access";
-import { Button, Loading } from "./ui";
+import { RouteLoading } from "./PulseLoading";
+import { Button } from "./ui";
 import { warmSection } from "../lib/hrQuery";
 import { HR_PREVIEW_PAGES } from "../lib/access";
 import HRPreviewNavigation from "./HRPreviewNavigation";
@@ -148,7 +149,7 @@ export default function Shell() {
           </nav>
         )}
         <main id="main-content" className="embedded-content">
-          <Suspense fallback={<Loading layout="overview" />}>
+          <Suspense fallback={<RouteLoading />}>
             <Outlet />
           </Suspense>
         </main>
@@ -334,7 +335,7 @@ export default function Shell() {
       )}
       <main id="main-content" className="main-page">
         <HRCounts.Provider value={{ mail, leave: pendingCount }}>
-          <Suspense fallback={<Loading layout="overview" />}>
+          <Suspense fallback={<RouteLoading />}>
             <Outlet />
           </Suspense>
         </HRCounts.Provider>

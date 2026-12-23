@@ -92,7 +92,7 @@ export default function EstimateRecords({
               )}
             </p>
             {history.isLoading ? (
-              <Loading />
+              <Loading layout="history" />
             ) : history.error ? (
               <ErrorNotice>{errorMessage(history.error)}</ErrorNotice>
             ) : history.data?.length ? (
@@ -140,7 +140,7 @@ export default function EstimateRecords({
               </Button>
             </div>
             {documents.isLoading ? (
-              <Loading />
+              <Loading layout="history" />
             ) : documents.error ? (
               <ErrorNotice>{errorMessage(documents.error)}</ErrorNotice>
             ) : (

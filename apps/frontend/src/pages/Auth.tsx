@@ -74,7 +74,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
   }
   if (token) return <Navigate to="/" replace />;
   if (register && settings.isPending)
-    return <Loading />;
+    return <Loading layout="auth" />;
   if (register && !settings.data?.self_registration)
     return <Navigate to="/login" replace />;
   return (

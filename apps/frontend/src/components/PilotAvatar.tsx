@@ -172,7 +172,7 @@ export function PilotAvatarPicker({
               </label>
               <div className="pilot-photo-list" key={normalized}>
                 {query.isPending ? (
-                  <Loading />
+                  <Loading layout="responses" />
                 ) : query.isError ? (
                   <button
                     type="button"
