@@ -132,3 +132,11 @@ class VacancyLayout(Base):
     revision: Mapped[int]
     folders: Mapped[list[dict]] = mapped_column(JSON)
     root: Mapped[list[str]] = mapped_column(JSON)
+
+
+class CandidateLink(Base):
+    __tablename__ = "hr_candidate_links"
+    candidate_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hr_candidates.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[uuid.UUID] = mapped_column(unique=True, default=uuid.uuid4)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resume_id: Mapped[uuid.UUID | None]

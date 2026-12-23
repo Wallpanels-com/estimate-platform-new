@@ -6,7 +6,10 @@ const dictionary: Readonly<Record<string, string>> = russian;
 
 export function readLanguage(): Language {
   try {
-    return localStorage.getItem(LANGUAGE_KEY) === "ru" ? "ru" : "en";
+    const saved = localStorage.getItem(LANGUAGE_KEY);
+    if (!saved && /^\/candidate-view\/?$/.test(window.location.pathname))
+      return "ru";
+    return saved === "ru" ? "ru" : "en";
   } catch {
     return "en";
   }

@@ -62,6 +62,7 @@ function EstimateRoute() {
 const PriceBook = lazy(code.PriceBook);
 const QuickEstimate = lazy(code.QuickEstimate);
 const Staff = lazy(code.Staff);
+const CandidateView = lazy(() => import("./pages/CandidateView"));
 const InterviewPortal = lazy(() => import("./pages/InterviewPortal"));
 const HR = lazy(code.HR);
 const HRReports = lazy(code.HRReports);
@@ -325,16 +326,25 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <QueryClientProvider client={client}>
         <NoticeProvider>
           <BrowserRouter>
-            <AuthProvider>
-              <ScrollToTop />
-              <ButtonHints />
+            {window.location.pathname.replace(/\/$/, "") ===
+            "/candidate-view" ? (
               <ErrorBoundary>
-                <PortalEmbed>
-                  <App />
-                </PortalEmbed>
+                <Suspense fallback={<RouteLoading full />}>
+                  <CandidateView />
+                </Suspense>
               </ErrorBoundary>
-              <StaffFeedback />
-            </AuthProvider>
+            ) : (
+              <AuthProvider>
+                <ScrollToTop />
+                <ButtonHints />
+                <ErrorBoundary>
+                  <PortalEmbed>
+                    <App />
+                  </PortalEmbed>
+                </ErrorBoundary>
+                <StaffFeedback />
+              </AuthProvider>
+            )}
           </BrowserRouter>
         </NoticeProvider>
       </QueryClientProvider>

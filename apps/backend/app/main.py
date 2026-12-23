@@ -123,6 +123,9 @@ async def frame_policy(request: Request, call_next):
             response.headers['Cache-Control'] = 'public, max-age=86400'
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('Referrer-Policy', 'no-referrer')
+    if request.url.path.rstrip('/') == '/candidate-view':
+        response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+        response.headers['Cache-Control'] = 'private, no-store'
     if request.url.path.startswith('/api/'):
         response.headers.setdefault('Cache-Control', 'private, no-store')
     if request.url.path.startswith('/api/v1/sales'):
@@ -158,7 +161,8 @@ app.include_router(pricebook.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(governance.router, prefix="/api/v1")
 app.include_router(backups.router, prefix="/api/v1")
-from app.api.v1 import hr_reports, corporate
+from app.api.v1 import hr_reports, corporate, candidate_links
+app.include_router(candidate_links.router, prefix="/api/v1")
 app.include_router(hr_reports.router, prefix="/api/v1")
 app.include_router(corporate.router, prefix="/api/v1")
 app.include_router(hr.router, prefix="/api/v1")

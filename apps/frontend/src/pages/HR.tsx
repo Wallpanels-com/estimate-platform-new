@@ -96,6 +96,7 @@ import VacancyList, {
 } from "../components/VacancyList";
 import HRStatusManager from "../components/HRStatusManager";
 import ManualCandidate from "../components/ManualCandidate";
+import CandidateLink from "../components/CandidateLink";
 import CandidateFiles from "../components/CandidateFiles";
 import { defaultStatuses, statusLabel, useHRStatuses } from "../lib/hrStatuses";
 import {
@@ -2110,6 +2111,7 @@ function CandidateCard({
                 {language === "ru" ? "Написать письмо" : "Write email"}
               </Button>
             )}
+            <CandidateLink key={c.id} id={c.id} />
             <HireCandidate candidate={c} vacancy={vacancy} />
           </div>
           {!workspace && flags}
