@@ -27,7 +27,7 @@ Object.defineProperty(globalThis, "navigator", {
 });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // Workflow assertions use reduced motion; enter/exit timing has its own regression test.
-window.matchMedia = () => ({ matches: true });
+window.matchMedia = query => ({ matches: query.includes("reduced-motion: reduce") });
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
 };
@@ -144,6 +144,7 @@ try {
           result={...body,key:'custom',version:1,count:0};statuses.push(result);
         } else result=statuses;
       }
+      else if (url.pathname.endsWith("/intake-fields")) result = JSON.parse(options.body).fields;
       else if (url.pathname.endsWith("/files")) result = [];
       else if (url.pathname.endsWith('/candidates') && options.method === 'POST') {
         const body=JSON.parse(options.body); row={...row,...body,id:'synthetic',version:1}; result=row;
@@ -366,6 +367,21 @@ try {
     assert.equal(row.priority, false);
     await click(language==='ru'?'Добавить кандидата':'Add candidate');
     assert.ok(document.querySelector('.hr-create-candidate'));
+    await click(language==='ru'?'Импорт Work.ua':'Import Work.ua');
+    assert.ok(document.querySelector('input[accept=".zip"]'));
+    await click(language==='ru'?'Назад':'Back');
+    await click(language==='ru'?'Настроить поля':'Edit fields');
+    await click(language==='ru'?'Скрыть Чертежи':'Hide Technical drawings');
+    await click(language==='ru'?'Добавить поле':'Add field');
+    const fieldInput=document.querySelector(".wp-field-row input");
+    await act(async()=>{
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(fieldInput,'Portfolio');
+      fieldInput.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await click(language==='ru'?'Сохранить поля':'Save fields');
+    assert.ok(!document.querySelector('input[name=drawings]'));
+    assert.ok(document.querySelector('input[name^="field_"]'));
+    assert.ok(document.querySelector('textarea[name=experience]'));
     await act(async()=>{for(const [name,value] of [['name','Manual UI person'],['email','manual@example.com']]){const input=document.querySelector('.hr-create-candidate [name="'+name+'"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}});
     await act(async()=>document.querySelector('.hr-create-candidate form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     await settle();

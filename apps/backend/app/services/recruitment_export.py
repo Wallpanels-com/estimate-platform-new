@@ -18,7 +18,8 @@ def worksheet_url(value):
     return match[1] if match else None
 
 
-def candidate_workbook(vacancy_name, candidates, statuses, rubric=None):
+def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_fields=None):
+    field_labels = {f["key"]: f["label"] for f in intake_fields or []}
     book = Workbook()
     sheet = book.active
     sheet.title = 'Кандидаты'
@@ -60,6 +61,7 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None):
         for label, answer in (row.answers or {}).items():
             if (answer and not criterion(label) and label != 'Исходная анкета'
                     and not re.search(r'^(id|created_time|lead_status|platform|is_organic|priority)$|^(ad|adset|campaign|form)_',label,re.I)):
+                label = field_labels.get(label, label)
                 notes.append(f"{label.replace('_',' ')} — {answer}")
         write(sheet, [
             row.name, vacancy_name, row.created_at.astimezone(kyiv).replace(tzinfo=None),
@@ -81,7 +83,7 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None):
                 for col, width in zip('ABCD', [30, 32, 55, 72]):
                     answers.column_dimensions[col].width = width
                 write(answers, ['Кандидат', 'Контакт', 'Вопрос', 'Ответ'])
-            write(answers, [row.name, row.email or row.phone or row.telegram_username, question, str(value)])
+            write(answers, [row.name, row.email or row.phone or row.telegram_username, field_labels.get(question, question), str(value)])
     for tab in book:
         tab.auto_filter.ref = tab.dimensions
         tab.row_dimensions[1].height = 26

@@ -1,0 +1,121 @@
+"""Offline tests, no connection to Work.ua or production."""
+from hashlib import sha256
+from io import BytesIO
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps/backend"))
+os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://localhost/unused")
+os.environ.setdefault("SECRET_KEY", "local-test")
+
+from fastapi import HTTPException, UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+from app.core.database import Base
+from app.api.v1 import hr, work_import as wi
+from app.services.hr_intake import fields_for, IntakeUpdate, update_custom
+from app.models.hr import Vacancy, Candidate, CandidateAttachment, ImportBatch
+
+
+def package(bad=False):
+    rows = []
+    out = BytesIO()
+    with ZipFile(out, "w") as z:
+        for i in (1, 2):
+            body = ("SMM content creator with experience in strategy, analytics and video editing " + str(i)).encode()
+            name = f"Test {i}.txt"
+            z.writestr(name, body)
+            rows.append(dict(file=name, sha256="0"*64 if i==2 and bad else sha256(body).hexdigest(),
+                             response=str(i), applicant=str(i*10), applied="2026-12-23", name=f"Example {i}",
+                             email=f"test{i}@example.org", telegram_username=f"@example{i}",
+                             original=body.decode(), custom={"field_format":"Remote"}))
+        z.writestr("manifest.json", json.dumps(dict(vacancy="SMM", job="123", rows=rows)))
+    return out.getvalue()
+
+
+class WorkData(unittest.TestCase):
+    def test_checksum_contacts(self):
+        with self.assertRaises(ValueError):
+            wi.unpack(package(True))
+        m, _ = wi.unpack(package())
+        self.assertEqual(m.rows[0].telegram_username, "example1")
+        self.assertTrue(wi.contact_keys({"phone":"050 123 45 67"}) & wi.contact_keys({"phone":"+380501234567"}))
+
+    def test_config(self):
+        job = Vacancy(name="SMM")
+        original = fields_for(job)
+        self.assertNotIn("drawings", [f["key"] for f in original])
+        self.assertIn("drawings", [f["key"] for f in fields_for(Vacancy(name="CAD"))])
+        fields = [dict(f, hidden=True) if f["key"]=="field_pay" else f for f in original]
+        config = IntakeUpdate(expected=original, fields=fields)
+        job.intake_fields = config.stored(config.fields)
+        before = {"field_pay":"old"}
+        update_custom(job,before,{"field_format":"remote"})
+        self.assertEqual(before["field_pay"],"old")
+        with self.assertRaises(HTTPException):
+            update_custom(job,before,{"field_pay":"new"})
+        with self.assertRaises(ValueError):
+            IntakeUpdate(expected=original, fields=original+[original[0]])
+
+
+@unittest.skipUnless(importlib.util.find_spec("aiosqlite"), "optional isolated SQLite test driver")
+class ImportFlow(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = create_async_engine("sqlite+aiosqlite://")
+        async with self.engine.begin() as c:
+            await c.run_sync(lambda conn: Base.metadata.create_all(conn, tables=[
+                m.__table__ for m in [Vacancy, Candidate, ImportBatch, CandidateAttachment]]))
+        self.session = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.patch = patch.object(wi.settings, "STORAGE_PATH", self.tmp.name)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        async with self.session.begin() as db:
+            job = Vacancy(name="SMM")
+            db.add(job)
+        self.job = job.id
+
+    async def asyncTearDown(self):
+        await self.engine.dispose()
+
+    async def send(self, data, confirm=""):
+        async with self.session() as db:
+            return await wi.work_import(self.job, UploadFile(BytesIO(data)), confirm, db, SimpleNamespace(name="Recruiter"))
+
+    async def flow(self, data, n):
+        preview = await self.send(data)
+        self.assertEqual([e["status"] for e in preview["items"]], ["new"]*n)
+        with self.assertRaises(HTTPException):
+            await self.send(data, "stale")
+        result = await self.send(data, preview["token"])
+        self.assertEqual([e["status"] for e in result["items"]], ["added"]*n)
+        again = await self.send(data)
+        self.assertEqual([e["status"] for e in again["items"]], ["imported"]*n)
+        async with self.session() as db:
+            for model in (Candidate, CandidateAttachment):
+                self.assertEqual(len(list(await db.scalars(select(model)))), n)
+            for c in await db.scalars(select(Candidate)):
+                self.assertTrue(c.cv_facts and c.answers.get("Исходная анкета"))
+                self.assertEqual((c.status,c.channel), ("new","work"))
+                self.assertTrue(hr.candidate_out(c, await db.get(Vacancy, self.job))["source"].startswith("https://www.work.ua/"))
+
+    async def test_import(self):
+        await self.flow(package(), 2)
+
+    async def test_rollback(self):
+        data = package()
+        preview = await self.send(data)
+        with patch.object(wi,"source",side_effect=wi.AIUnavailable("no text")):
+            with self.assertRaises(HTTPException):
+                await self.send(data,preview["token"])
+        self.assertFalse(any(p.is_file() for p in Path(self.tmp.name).rglob("*")))
+        await self.flow(data, 2)

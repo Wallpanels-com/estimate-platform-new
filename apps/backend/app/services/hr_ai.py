@@ -43,6 +43,7 @@ SENSITIVE = re.compile(
     r'інвалід|здоровь|політич|\bвійн|військов|^\s*(?:ім.?я|имя|фіо|фио|name|location|пол|стать|'
     r'прожива|країна|страна|age|email|e-mail|telegram|phone|місто|город)\b',re.I)
 SIGNAL = re.compile(
+    r'\bsmm\b|контент|стратегія|meta ads|tiktok|відеомонтаж|соцмереж|canva|'
     r'арх[иі]тект|architect|координ|дизайн|design|інженер|engineer|комунікац|переклад|'
     r'coordina|managed|led\b|delivered|oversaw|budget|client|клієнт|клиент|запуст|створ|розроб|підгот|'
     r'використов|підряд|впровад|постач|догов|збільш|зменш|кошторис|смет|estimate|scheduling|'
@@ -112,7 +113,8 @@ def source_data(candidate, vacancy):
     answers = {}
     remaining = 9000
     name = getattr(candidate,'name','')
-    for question, answer in candidate.answers.items():
+    from app.services.hr_intake import labeled_answers
+    for question, answer in labeled_answers(vacancy, candidate.answers).items():
         q = str(question).replace('_',' ')
         if q=='Исходная анкета' or PRIVATE.search(q) or not PROFESSIONAL.search(q):
             continue

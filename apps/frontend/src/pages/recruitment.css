@@ -1168,3 +1168,28 @@ dialog.modal.rc-profile:is([open], [data-closing]) {
     padding-inline: 8px;
   }
 }
+
+.wp-intake-tools, .wp-import-row, .wp-field-row {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;overflow-wrap:anywhere;
+}
+.wp-intake-tools strong, .wp-import-row>div, .wp-field-row>span,.wp-field-row>input {
+  min-width:0;flex:1 1 140px;
+}
+.wp-field-row,.wp-import-row {
+  border-bottom:1px solid #dbe3df;padding:9px 0;
+}
+.wp-field-row:last-of-type {margin-bottom:14px}
+.wp-intake details {margin-top:16px}
+.wp-intake summary{cursor:pointer;padding-bottom:10px}
+.wp-intake h3{margin:0 0 12px}
+.wp-intake p,.wp-import-row small {display:block;color:#465e55;line-height:1.5;overflow-wrap:anywhere}
+.wp-intake input[type=file] {max-width:100%}
+.wp-intake .hr-form-fieldset {display:block}
+.wp-import-row>span{font-size:13px;font-weight:600;color:#255444}
+.wp-intake .modal-body {min-width:0}
+.hr-answers dd {white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:560px){
+  .wp-intake-tools strong {flex-basis:100%}
+  .wp-intake-tools .button{flex:1 1 auto}
+  .wp-import-row>div{flex-basis:100%}
+}

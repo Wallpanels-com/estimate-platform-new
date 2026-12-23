@@ -1,4 +1,4 @@
-import {DocumentLink} from "../components/DocumentLink";
+import { DocumentLink } from "../components/DocumentLink";
 import { StudioInput } from "../components/StudioDate";
 import { useStudio } from "../components/studioContext";
 import StableLabel, { Pair } from "../components/StableLabel";
@@ -19,8 +19,10 @@ import {
   SourceButtons,
   StatusPicker,
   ExperienceFields,
+  splitDetails,
+  type IntakeField,
 } from "../components/IntakeControls";
-import { detailsFrom } from "../lib/candidateIntake";
+import { detailsFrom, detailFields } from "../lib/candidateIntake";
 import PMRefresh from "../components/PMRefresh";
 import ReplyNotice, { useReplyCounts } from "../components/ReplyNotice";
 import VacancySource, {
@@ -88,7 +90,10 @@ import CopyContact from "../components/CopyContact";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { Filter } from "../components/crm/Filter";
-import VacancyList, { VacancyPicker, useVacancyLayout } from "../components/VacancyList";
+import VacancyList, {
+  VacancyPicker,
+  useVacancyLayout,
+} from "../components/VacancyList";
 import HRStatusManager from "../components/HRStatusManager";
 import ManualCandidate from "../components/ManualCandidate";
 import CandidateFiles from "../components/CandidateFiles";
@@ -117,6 +122,7 @@ function retryRead(attempt: number, error: Error) {
 }
 
 type Vacancy = {
+  intake_fields?: IntakeField[];
   rubric?: Rubric;
   template?: { body: string; subject: string; revision: number } | null;
   sheet?: SheetConfig | null;
@@ -129,6 +135,7 @@ type Vacancy = {
   count: number;
 };
 export type Candidate = {
+  intake_fields?: IntakeField[];
   id: string;
   name: string;
   email: string;
@@ -888,7 +895,9 @@ function Board({
                 </ErrorNotice>
               ) : !sources.data?.length ? (
                 <p>
-                  {ru ? "Нет ссылок на Google Sheets" : "No Google Sheets links"}
+                  {ru
+                    ? "Нет ссылок на Google Sheets"
+                    : "No Google Sheets links"}
                 </p>
               ) : (
                 sources.data.map((item) => {
@@ -1292,7 +1301,9 @@ function Board({
               ) : query.data?.items.length ? (
                 <>
                   <div
-                    key={studio ? String(query.data.items[0].hidden) : undefined}
+                    key={
+                      studio ? String(query.data.items[0].hidden) : undefined
+                    }
                     className="hr-table-wrap"
                     aria-busy={query.isPlaceholderData}
                     ref={(node) => {
@@ -1783,6 +1794,10 @@ function Board({
       <ModalPresence>
         {addingCandidate && ident && (
           <ManualCandidate
+            key={ident}
+            initialFields={current?.intake_fields}
+            vacancyName={current?.name || ""}
+            refresh={() => void refresh()}
             vacancyId={ident}
             close={() => setAddingCandidate(false)}
             onManage={() => setManageStatuses(true)}
@@ -1865,14 +1880,19 @@ function CandidateCard({
     if (focusNotes) notesInput.current?.focus();
   }, [focusNotes]);
   const { language } = useI18n();
+  const work =
+    /^https:\/\/www\.work\.ua\/employer\/my\/applicants\/\d+\/\?jobId=\d+$/.test(
+      c.source,
+    );
+  const items = professional(c.answers).filter(
+    ([k]) =>
+      !workspace ||
+      !work ||
+      (!Object.values(detailFields).includes(k) && !k.startsWith("field_")),
+  );
   const answersText = useHRLocalization(
     { scope: "candidate", candidate_id: c.id },
-    [
-      ...professional(c.answers).flatMap(([question, answer]) => [
-        question,
-        answer,
-      ]),
-    ],
+    [...items.flatMap(([question, answer]) => [question, answer])],
     cardTab === "application",
   );
   const [draft, setDraft] = useState({
@@ -1886,6 +1906,7 @@ function CandidateCard({
   const [details, setDetails] = useState(() => detailsFrom(c.answers));
   const experience = (
     <ExperienceFields
+      fields={c.intake_fields}
       values={details}
       edit={(key, v) => setDetails((old) => ({ ...old, [key]: v }))}
     />
@@ -1961,7 +1982,9 @@ function CandidateCard({
           version: c.version,
           name: draft.name,
           channel: origin,
-          ...(modified ? { details } : {}),
+          ...(modified
+            ? { details: splitDetails(details, c.intake_fields) }
+            : {}),
           email: draft.email,
           phone: draft.phone,
           status: c.status,
@@ -2272,7 +2295,9 @@ function CandidateCard({
               </div>
             )}
             <div hidden={cardTab !== "application" && cardTab !== "ai"}>
-              {cardTab==="application" && workspace && <DocumentLink email={c.email}/>}
+              {cardTab === "application" && workspace && (
+                <DocumentLink email={c.email} />
+              )}
               <CandidateFiles
                 reviewMode={cardTab === "ai"}
                 active={cardTab === "ai" || cardTab === "application"}
@@ -2364,7 +2389,7 @@ function CandidateCard({
                   />
                 </Field>
                 {workspace &&
-                  c.source === "Manual" &&
+                  (c.source === "Manual" || work) &&
                   (studio ? (
                     <section className="studio-experience-fields span-all">
                       <h3 className="span-all">
@@ -2394,6 +2419,13 @@ function CandidateCard({
                 className={studio ? "studio-application-info" : undefined}
                 style={studio ? undefined : { display: "contents" }}
               >
+                {work && (
+                  <a href={c.source} target="_blank" rel="noopener noreferrer">
+                    {language === "ru"
+                      ? "Открыть отклик на Work.ua"
+                      : "View application on Work.ua"}
+                  </a>
+                )}
                 {c.answers["Исходная анкета"] && (
                   <details className="rc-original">
                     <summary>
@@ -2415,15 +2447,32 @@ function CandidateCard({
                     <>
                       <ScoreDetail candidate={c} />
                       {(!workspace ||
-                        (c.source !== "Manual" &&
-                          professional(c.answers).length > 0)) && (
+                        (c.source !== "Manual" && items.length > 0)) && (
                         <section className="hr-answers">
                           <h3>{t("Application answers")}</h3>
                           <dl>
-                            {professional(c.answers).map(([k, v]) => (
+                            {items.map(([k, v]) => (
                               <div key={k}>
                                 <dt>{answersText.display(k)}</dt>
-                                <dd>{answersText.display(v) || "—"}</dd>
+                                <dd>
+                                  {work && k === "Ссылки"
+                                    ? v.split("\n").map((url, i) => (
+                                        <div key={i}>
+                                          {/^https:\/\/[^\s]+$/.test(url) ? (
+                                            <a
+                                              href={url}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                            >
+                                              {url}
+                                            </a>
+                                          ) : (
+                                            url
+                                          )}
+                                        </div>
+                                      ))
+                                    : answersText.display(v) || "—"}
+                                </dd>
                               </div>
                             ))}
                           </dl>

@@ -2,6 +2,7 @@
 from pathlib import Path
 from app.services.hr_statuses import validate_extra
 from app.api.v1.hr import Channel
+from app.services.hr_intake import CustomAnswers, update_custom
 from app.services.recruitment import notify_after_commit
 import re
 import uuid
@@ -78,6 +79,7 @@ async def delete_status(key:str,body:DeleteStatus,db:AsyncSession=Depends(get_db
     return {'moved':len(people)}
 
 class ManualCandidate(BaseModel):
+    custom: CustomAnswers = Field(default_factory=dict,max_length=30)
     channel: Channel = 'manual'
     extra_statuses: list[str] = Field(default_factory=list, max_length=24)
     original: str = Field(default='',max_length=30000)
@@ -119,6 +121,7 @@ async def add_candidate(ident:uuid.UUID,body:ManualCandidate,db:AsyncSession=Dep
     # applicant's original e-mail forever after HR corrects a typo.
     fingerprint = uuid.uuid4().hex
     answers={k:v.strip() for k,v in [('Years of experience',body.experience),('English level',body.english),('US market',body.us_market),('Technical drawings',body.drawings),('Skills',body.skills),('Исходная анкета',body.original)] if v.strip()}
+    update_custom(v,answers,body.custom)
     c=Candidate(vacancy_id=ident,name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=match_profile(answers,v.rubric)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
     db.add(c);await db.flush();await db.refresh(c)
     notify_after_commit(db)

@@ -17,6 +17,7 @@ from app.services.recruitment import notify_after_commit
 from app.services.hr_messages import save_shared, vacancy_letter
 from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows, contact_flags, suggested_questions, technical_column, row_keys, MAX_BYTES
 
+from app.services.hr_intake import CustomAnswers, fields_for, update_custom, IntakeUpdate
 from app.services.hr_match import Rubric, DEFAULT, match_profile, match_candidate
 from app.services.hr_statuses import validate_status, validate_extra
 
@@ -43,6 +44,7 @@ Channel = Literal['manual','target','work','djinni','other','telegram']
 
 
 class Details(BaseModel):
+    custom: CustomAnswers = Field(default_factory=dict,max_length=30)
     model_config = ConfigDict(extra='forbid')
     experience: str = Field(max_length=10000)
     english: str = Field(max_length=2000)
@@ -104,7 +106,7 @@ async def vacancy(db, ident, lock=False):
 
 def vacancy_out(v, count=0, template=None):
     sheet = {'url':v.sheet_url,'mapping':v.sheet_mapping or {}} if getattr(v,'sheet_url',None) else None
-    return {k:getattr(v,k) for k in ('id','name','description','archived','created_at','updated_at')} | {'rubric':v.rubric or DEFAULT,'count':count,'sheet':sheet,'template':vacancy_letter(v.id,template)}
+    return {k:getattr(v,k) for k in ('id','name','description','archived','created_at','updated_at')} | {'intake_fields':fields_for(v),'work_job_id':getattr(v,'work_job_id',None),'rubric':v.rubric or DEFAULT,'count':count,'sheet':sheet,'template':vacancy_letter(v.id,template)}
 
 
 async def check_sheet(sheet, validate=False):
@@ -140,7 +142,18 @@ async def attach_sheet(db,v,body):
 
 
 def candidate_out(c,job):
-    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job,include_columns=True)}
+    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'intake_fields':fields_for(job),'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job,include_columns=True)}
+
+@router.patch('/vacancies/{ident}/intake-fields')
+async def change_intake(ident:uuid.UUID, body:IntakeUpdate, db=Depends(get_db), user=Depends(get_current_user)):
+    v = await vacancy(db, ident, True)
+    if v.archived or fields_for(v) != body.stored(body.expected):
+        raise HTTPException(409, "Вакансия изменилась. Откройте форму заново.")
+    v.intake_fields = body.stored(body.fields)
+    await db.flush()
+    notify_after_commit(db)
+    return v.intake_fields
+
 
 @router.get('/vacancies')
 async def vacancies(db:AsyncSession=Depends(get_db), user=Depends(get_current_user)):
@@ -300,7 +313,7 @@ async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_l
         if not matches or (export=='selected' and len(matches)!=len(set(ids))):
             raise HTTPException(409,'Список изменился. Проверьте выбор.')
         labels={s.key:s.name_ru for s in await status_rows(db)}
-        content=await run_in_threadpool(candidate_workbook,job.name,matches,labels,job.rubric)
+        content=await run_in_threadpool(candidate_workbook,job.name,matches,labels,job.rubric,fields_for(job))
         return Response(content, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         headers={'Content-Disposition':'attachment; filename="Candidates.xlsx"','Cache-Control':'private, no-store'})
     total=(await db.execute(select(func.count()).select_from(Candidate).where(*where))).scalar_one()
@@ -372,7 +385,7 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
     if body.channel:
         c.channel = body.channel
     if body.details:
-        if c.source != 'Manual':
+        if c.source != 'Manual' and not c.source.startswith('https://www.work.ua/employer/my/applicants/'):
             raise HTTPException(422, 'Поля анкеты доступны для ручного ввода.')
         answers = dict(c.answers)
         original = dict(answers)
@@ -381,6 +394,7 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
                                  body.details.drawings,body.details.skills)):
             if value.strip() or label in answers:
                 answers[label] = value.strip()
+        update_custom(await db.get(Vacancy,c.vacancy_id), answers, body.details.custom)
         if answers != original:
             answers.setdefault('Исходная анкета', '\n'.join(f'{k}: {v}' for k,v in original.items()))
             c.answers = answers
@@ -525,3 +539,6 @@ router.include_router(tools_router)
 
 from app.api.v1.hr_localization import router as localization_router
 router.include_router(localization_router)
+
+from app.api.v1.work_import import router as work_router
+router.include_router(work_router)

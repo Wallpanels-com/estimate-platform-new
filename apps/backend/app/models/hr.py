@@ -15,6 +15,8 @@ class Vacancy(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(160))
     description: Mapped[str] = mapped_column(String, default='')
+    intake_fields: Mapped[list | None] = mapped_column(JSON)
+    work_job_id: Mapped[str | None] = mapped_column(String(20), unique=True)
     sheet_url: Mapped[str | None] = mapped_column(String(240), unique=True)
     rubric: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     sheet_mapping: Mapped[dict | None] = mapped_column(JSON, nullable=True)

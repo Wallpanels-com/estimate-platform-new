@@ -5,10 +5,16 @@ export const detailFields = {
   drawings: "Technical drawings",
   skills: "Skills",
 };
-export function detailsFrom(answers: Record<string, string>) {
-  return Object.fromEntries(
-    Object.entries(detailFields).map(([k, label]) => [k, answers[label] || ""]),
-  );
+export function detailsFrom(
+  answers: Record<string, string>,
+): Record<string, string> {
+  return Object.fromEntries([
+    ...Object.entries(detailFields).map(([k, label]) => [
+      k,
+      answers[label] || "",
+    ]),
+    ...Object.entries(answers).filter(([k]) => k.startsWith("field_")),
+  ]);
 }
 export function parseIntake(text: string) {
   const lines = text
