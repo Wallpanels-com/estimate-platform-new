@@ -15,7 +15,7 @@ const fields = [
   { key: "field_format", label: "Формат работы" },
 ];
 const experience =
-  "Графічний дизайнер\nз 09.2025 по 11.2026 (1 рік 3 місяці)\nСтудія, Київ\nВізуальна концепція, робота з фотографами, дизайн публікацій.\nДизайнер\nз 03.2024 по 08.2025 (1 рік 6 місяців)\nАгенція, Харків\nСтворення ілюстрацій для соціальних мереж.";
+  "Графічний дизайнер\nз 09.2025 по 11.2026 (1 рік 3 місяці)\nСтудія, Київ\nВізуальна концепція, робота з фотографами, дизайн публікацій.\nМонтаж відео.\nДизайнер\nз 03.2024 по 08.2025 (1 рік 6 місяців)\nАгенція, Харків\nСтворення ілюстрацій для соціальних мереж.\nІлюстратор\nз 05.2023 по 06.2024 (1 рік 2 місяці)\nЖурнал, Львів";
 const text =
   "Досвід роботи\n" +
   experience +
@@ -32,6 +32,9 @@ const person = {
   answers: {
     "Years of experience": experience,
     Skills: "Figma, Illustrator, Photoshop",
+    "English level": "B2",
+    "Образование и курсы":
+      "Університет\nДизайн\nВища, з 2018 по 2022 (4 роки)\nMotion Design\n2023",
     "Исходная анкета": text,
     "О себе":
       "Створюю графіку для соціальних мереж.\nПрацюю з українськими командами.",
@@ -50,7 +53,7 @@ const person = {
 const review = {
   summary:
     "Ведёт проекты для социальных сетей от работы с фотографами до оформления публикаций. Работала в студии и агентстве.",
-  experience: "Два места работы с марта 2024 года.",
+  experience: "3 г. 7 мес. · Графічний дизайнер · Дизайнер · Ілюстратор",
   strengths: [
     {
       text: "Готовит визуальные материалы для социальных сетей.",
@@ -227,9 +230,18 @@ try {
       await captures("preview");
       await page.keyboard.press("Escape");
       await page.locator("dialog.cv-reader").waitFor({ state: "detached" });
-      await page.locator('[aria-controls="hr-application-panel"]').click();
-      await page.locator(".cv-library-bar").first().waitFor();
-      await captures("application");
+      const timeline = page.locator("#hr-ai-panel .cv-timeline");
+      await timeline.waitFor();
+      assert.equal(await page.locator(".cv-tenure").innerText(), "3 г. 7 мес.");
+      assert.equal(await timeline.locator(".cv-position").count(), 2);
+      assert.match(await timeline.innerText(), /09.2025 — 11.2026/);
+      await timeline.locator(".cv-duties summary").press("Enter");
+      assert.match(await timeline.innerText(), /Монтаж відео/);
+      await timeline.locator(".cv-more").click();
+      assert.equal(await timeline.locator(".cv-position").count(), 3);
+      await timeline.scrollIntoViewIfNeeded();
+      await captures("timeline");
+      await timeline.locator(".cv-more").click();
       const eye = page
         .locator(".cv-actions button[aria-label^=Просмотреть]")
         .first();
@@ -248,11 +260,30 @@ try {
         await page.locator("#hr-application-panel .co-entry").count(),
         0,
       );
-      await page
-        .locator(".cv-info .cv-period")
-        .first()
-        .scrollIntoViewIfNeeded();
+      await page.locator('[aria-controls="hr-application-panel"]').click();
+      await captures("application");
+      assert.equal(await page.locator(".cv-library:visible").count(), 0);
+      assert.equal(
+        await page.locator(".cv-info :is(button,input,textarea)").count(),
+        0,
+      );
+      assert.ok(
+        await page.locator("#hr-card-edit textarea[name=notes]").isEditable(),
+      );
+      const jobs = page.locator(".cv-job");
+      assert.equal(await jobs.count(), 3);
+      assert.equal(
+        await jobs.locator("summary strong").first().innerText(),
+        "Студія",
+      );
+      await jobs.first().locator("summary").press("Enter");
+      assert.match(await jobs.first().innerText(), /Монтаж відео/);
+      await page.locator(".cv-info").first().scrollIntoViewIfNeeded();
       await captures("experience");
+      await page.locator(".cv-long summary").first().click();
+      await page.locator(".cv-study").scrollIntoViewIfNeeded();
+      assert.equal(await page.locator(".cv-study > div").count(), 2);
+      await captures("answers");
       await page.locator(".cv-original > summary").click();
       await page
         .locator(".cv-original .cv-sheet")

@@ -1,5 +1,7 @@
-import { ApplicationDetails } from "../components/ApplicationDetails";
-import { ProfileText } from "../components/ProfileText";
+import {
+  ApplicationAnswer,
+  ApplicationDetails,
+} from "../components/ApplicationDetails";
 import "./candidateCard.css";
 import { StudioInput } from "../components/StudioDate";
 import { useStudio } from "../components/studioContext";
@@ -20,7 +22,6 @@ import {
   Source,
   SourceButtons,
   StatusPicker,
-  splitDetails,
   type IntakeField,
 } from "../components/IntakeControls";
 import { detailsFrom, detailFields } from "../lib/candidateIntake";
@@ -1907,30 +1908,11 @@ function CandidateCard({
     telegram_username: c.telegram_username || "",
   });
   const [origin, setOrigin] = useState(c.channel);
-  const [details, setDetails] = useState(() => detailsFrom(c.answers));
-  const experience = (
-    <ApplicationDetails
-      fields={c.intake_fields}
-      values={details}
-      edit={(key, v) => setDetails((old) => ({ ...old, [key]: v }))}
-    />
-  );
+  const details = detailsFrom(c.answers);
   function syncProfile(person: Candidate) {
-    if (person.id !== c.id || person.version <= c.version) return;
-    setDetails((old) =>
-      Object.fromEntries(
-        Object.entries(detailsFrom(person.answers)).map(([key, v]) => [
-          key,
-          old[key] === detailsFrom(c.answers)[key] ? v : old[key],
-        ]),
-      ),
-    );
-    onSaved(person);
+    if (person.id === c.id && person.version > c.version) onSaved(person);
   }
-  const modified =
-    JSON.stringify(details) !== JSON.stringify(detailsFrom(c.answers));
   const dirty =
-    modified ||
     origin !== c.channel ||
     draft.name !== c.name ||
     draft.phone !== c.phone ||
@@ -1986,9 +1968,6 @@ function CandidateCard({
           version: c.version,
           name: draft.name,
           channel: origin,
-          ...(modified
-            ? { details: splitDetails(details, c.intake_fields) }
-            : {}),
           email: draft.email,
           phone: draft.phone,
           status: c.status,
@@ -2299,18 +2278,16 @@ function CandidateCard({
                 <HistoryTab candidate={c} />
               </div>
             )}
-            <div hidden={cardTab !== "application" && cardTab !== "ai"}>
+            <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
               <CandidateFiles
-                reviewMode={cardTab === "ai"}
-                active={cardTab === "ai" || cardTab === "application"}
+                active={cardTab === "ai"}
                 id={c.id}
                 indexed={onSaved}
                 reviewed={() => setCardTab("ai")}
               />
-            </div>
-            <div id="hr-ai-panel" role="tabpanel" hidden={cardTab !== "ai"}>
               {studio && workspace && <ProfileFacts candidate={c} />}
               <CandidateAI
+                experience={details.experience}
                 onProfile={syncProfile}
                 name={c.name}
                 vacancy={vacancy}
@@ -2403,7 +2380,9 @@ function CandidateCard({
                   />
                 </Field>
               </form>
-              {workspace && (c.source === "Manual" || work) && experience}
+              {workspace && (c.source === "Manual" || work) && (
+                <ApplicationDetails fields={c.intake_fields} values={details} />
+              )}
               <div className="cv-additional">
                 {answersText.translating && (
                   <p role="status">{t("Translating HR content…")}</p>
@@ -2420,16 +2399,16 @@ function CandidateCard({
                         <section className="cv-info">
                           <h3>{t("Application answers")}</h3>
                           {items.map(([k, v]) => (
-                            <div className="cv-answer" key={k}>
-                              <h4>{answersText.display(k)}</h4>
-                              <ProfileText
-                                value={
-                                  k === "Ссылки"
-                                    ? v
-                                    : answersText.display(v) || "—"
-                                }
-                              />
-                            </div>
+                            <ApplicationAnswer
+                              question={k}
+                              key={k}
+                              label={answersText.display(k)}
+                              value={
+                                k === "Ссылки"
+                                  ? v
+                                  : answersText.display(v) || "—"
+                              }
+                            />
                           ))}
                         </section>
                       )}

@@ -1,3 +1,4 @@
+import { WorkHistory } from "./WorkHistory";
 import { Loading } from "./PulseLoading";
 import { useStudio } from "../components/studioContext";
 import { ChevronDown } from "./StudioIcons";
@@ -60,6 +61,7 @@ function SourceExcerpt({ point }: { point: Evidence }) {
 }
 
 export default function CandidateAI({
+  experience = "",
   onProfile,
   name,
   vacancy,
@@ -69,6 +71,7 @@ export default function CandidateAI({
   legacyMessage = true,
   onCompose,
 }: {
+  experience?: string;
   onProfile?: (person: Candidate) => void;
   name: string;
   vacancy: string;
@@ -225,10 +228,14 @@ export default function CandidateAI({
               {legacyMessage ? (
                 <>
                   <p>{tr(review.content.summary)}</p>
-                  {review.content.experience && (
+                  {(experience || review.content.experience) && (
                     <>
                       <h4>{t("Work experience")}</h4>
-                      <p>{tr(review.content.experience)}</p>
+                      <WorkHistory
+                        timeline
+                        value={experience}
+                        summary={tr(review.content.experience)}
+                      />
                     </>
                   )}
                 </>
@@ -262,13 +269,17 @@ export default function CandidateAI({
                       </details>
                     )}
                   </section>
-                  {review.content.experience && (
+                  {(experience || review.content.experience) && (
                     <section className="rc-experience">
                       <h4>
                         <BriefcaseBusiness size={17} />
                         {t("Work experience")}
                       </h4>
-                      <p>{tr(review.content.experience)}</p>
+                      <WorkHistory
+                        timeline
+                        value={experience}
+                        summary={tr(review.content.experience)}
+                      />
                     </section>
                   )}
                 </>

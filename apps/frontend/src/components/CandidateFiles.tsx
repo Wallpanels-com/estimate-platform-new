@@ -19,12 +19,10 @@ import { Button, ErrorNotice, useNotice, Modal } from "./ui";
 type Attachment = { id: string; name: string; size: number; resume?: boolean };
 export default function CandidateFiles({
   id,
-  reviewMode = false,
   active = true,
   reviewed,
   indexed,
 }: {
-  reviewMode?: boolean;
   active?: boolean;
   id: string;
   indexed: (candidate: Candidate) => void;
@@ -157,7 +155,7 @@ export default function CandidateFiles({
   return (
     <section className="cv-library" aria-busy={!!reviewing || busy}>
       <div className="cv-library-bar">
-        <h3>{reviewMode ? (ru ? "Резюме" : "CV") : t("Files")}</h3>
+        <h3>{ru ? "Резюме" : "CV"}</h3>
         <input
           hidden
           type="file"
@@ -175,38 +173,35 @@ export default function CandidateFiles({
             if (file) void review(file);
           }}
         />
-        {!reviewMode ? (
+
+        <Button
+          disabled={disabled}
+          busy={busy}
+          title={ru ? "Добавить файл" : "Add file"}
+          aria-label={ru ? "Добавить файл" : "Add file"}
+          onClick={() => input.current?.click()}
+        >
+          <Paperclip size={16} />
+        </Button>
+        {client.getQueryData<ReviewResult>(aiKey)?.review && (
           <Button
             disabled={disabled}
-            busy={busy}
-            onClick={() => input.current?.click()}
+            busy={reviewing === "refresh"}
+            onClick={() => void review()}
           >
-            <Paperclip size={16} />
-            {ru ? "Добавить файл" : "Add file"}
+            <RefreshCw size={16} />
+            {ru ? "Обновить разбор" : "Refresh review"}
           </Button>
-        ) : (
-          <>
-            {client.getQueryData<ReviewResult>(aiKey)?.review && (
-              <Button
-                disabled={disabled}
-                busy={reviewing === "refresh"}
-                onClick={() => void review()}
-              >
-                <RefreshCw size={16} />
-                {ru ? "Обновить разбор" : "Refresh review"}
-              </Button>
-            )}
-            <Button
-              variant="primary"
-              disabled={disabled}
-              busy={reviewing === "upload"}
-              onClick={() => cvInput.current?.click()}
-            >
-              <FileUp size={16} />
-              {ru ? "Загрузить и разобрать" : "Upload and review"}
-            </Button>
-          </>
         )}
+        <Button
+          variant="primary"
+          disabled={disabled}
+          busy={reviewing === "upload"}
+          onClick={() => cvInput.current?.click()}
+        >
+          <FileUp size={16} />
+          {ru ? "Загрузить и разобрать" : "Upload and review"}
+        </Button>
       </div>
       {error && <ErrorNotice>{t(error)}</ErrorNotice>}
       {files.isError && (
@@ -214,55 +209,52 @@ export default function CandidateFiles({
           {t(errorMessage(files.error))}
         </ErrorNotice>
       )}
-      {files.data
-        ?.filter((f) => !reviewMode || /\.(pdf|docx|txt)$/i.test(f.name))
-        .map((f) => (
-          <div className="cv-file" key={f.id}>
-            <div className="cv-file-info">
-              <FileText size={20} />
-              <div>
-                <strong>{f.name}</strong>
-                <small>
-                  {f.resume ? (ru ? "Резюме · " : "CV · ") : ""}
-                  {Math.ceil(f.size / 1024)} {ru ? "КБ" : "KB"}
-                </small>
-              </div>
-            </div>
-            <div className="cv-actions">
-              {(!reviewMode || !f.resume) &&
-                /\.(pdf|docx|txt)$/i.test(f.name) && (
-                  <Button
-                    disabled={disabled}
-                    busy={reviewing === f.id}
-                    onClick={() => void review(f)}
-                  >
-                    <ScanText size={16} />
-                    {ru ? "Разобрать с ИИ" : "Review with AI"}
-                  </Button>
-                )}
-              {/\.(pdf|docx?|txt)$/i.test(f.name) && (
-                <Button
-                  title={ru ? "Просмотреть" : "Preview"}
-                  aria-label={(ru ? "Просмотреть " : "Preview ") + f.name}
-                  onClick={() => setPreview(f)}
-                >
-                  <Eye size={18} />
-                </Button>
-              )}
-              <Button
-                title={ru ? "Скачать" : "Download"}
-                aria-label={t("Download {0}", f.name)}
-                onClick={() =>
-                  void download("/hr/candidate-files/" + f.id, f.name).catch(
-                    (e) => setError(errorMessage(e)),
-                  )
-                }
-              >
-                <Download size={17} />
-              </Button>
+      {files.data?.map((f) => (
+        <div className="cv-file" key={f.id}>
+          <div className="cv-file-info">
+            <FileText size={20} />
+            <div>
+              <strong>{f.name}</strong>
+              <small>
+                {f.resume ? (ru ? "Резюме · " : "CV · ") : ""}
+                {Math.ceil(f.size / 1024)} {ru ? "КБ" : "KB"}
+              </small>
             </div>
           </div>
-        ))}
+          <div className="cv-actions">
+            {!f.resume && /\.(pdf|docx|txt)$/i.test(f.name) && (
+              <Button
+                disabled={disabled}
+                busy={reviewing === f.id}
+                onClick={() => void review(f)}
+              >
+                <ScanText size={16} />
+                {ru ? "Разобрать с ИИ" : "Review with AI"}
+              </Button>
+            )}
+            {/\.(pdf|docx?|txt)$/i.test(f.name) && (
+              <Button
+                title={ru ? "Просмотреть" : "Preview"}
+                aria-label={(ru ? "Просмотреть " : "Preview ") + f.name}
+                onClick={() => setPreview(f)}
+              >
+                <Eye size={18} />
+              </Button>
+            )}
+            <Button
+              title={ru ? "Скачать" : "Download"}
+              aria-label={t("Download {0}", f.name)}
+              onClick={() =>
+                void download("/hr/candidate-files/" + f.id, f.name).catch(
+                  (e) => setError(errorMessage(e)),
+                )
+              }
+            >
+              <Download size={17} />
+            </Button>
+          </div>
+        </div>
+      ))}
       {preview && (
         <Modal
           title={preview.name}
@@ -293,7 +285,8 @@ export function OriginalApplication({
   // Work.ua imports attach the original CV before any recruiter uploads.
   const { data } = useQuery<Attachment[]>({
     queryKey: ["hr-files", id],
-    enabled: false,
+    enabled: open && work,
+    queryFn: () => request<Attachment[]>(`/hr/candidates/${id}/files`),
   });
   const first = work ? data?.[0] : undefined;
   const pdf = first && /\.pdf$/i.test(first.name) ? first : undefined;

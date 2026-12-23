@@ -745,20 +745,17 @@ try {
         ),
       );
       await capture("cv");
+      assert.equal(
+        await page.locator("#hr-ai-panel .cv-file:visible").count(),
+        3,
+      );
       await page.getByRole("tab", { name: /Анкета/ }).click();
       await el(".hr-contact-flags").waitFor();
-      assert.equal(await page.locator(".cv-library .cv-file").count(), 3);
+      assert.equal(await page.locator(".cv-library:visible").count(), 0);
       assert(
-        await el(".rc-profile-scroll").evaluate((panel) => {
-          const files = panel.querySelector(".cv-library");
-          const alert = panel.querySelector(".hr-contact-flags");
-          return (
-            panel.scrollWidth <= panel.clientWidth &&
-            alert.getBoundingClientRect().top -
-              files.getBoundingClientRect().bottom >=
-              12
-          );
-        }),
+        await el(".rc-profile-scroll").evaluate(
+          (panel) => panel.scrollWidth <= panel.clientWidth,
+        ),
       );
       await capture("application");
       await page.getByRole("tab", { name: /Почта/ }).click();

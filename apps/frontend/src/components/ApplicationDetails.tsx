@@ -1,116 +1,89 @@
-import { useState } from "react";
-import { Check, Pencil } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { ProfileText } from "./ProfileText";
+import { WorkHistory } from "./WorkHistory";
 import { fieldName, standardFields, type IntakeField } from "./IntakeControls";
 import { useI18n } from "../lib/i18n";
-import { Button } from "./ui";
 
-function Detail({
-  label,
-  value,
-  onChange,
-  name,
-  hidden,
-  ru,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  name: string;
-  hidden?: boolean;
-  ru: boolean;
-}) {
-  const [editing, show] = useState(false);
-  const action = editing
-    ? ru
-      ? "Готово"
-      : "Done"
-    : (ru ? "Изменить " : "Edit ") + label;
-  return (
-    <div className="cv-answer">
-      <div className="cv-detail-bar">
-        <h4>{label}</h4>
-        {!hidden && (
-          <Button
-            variant="ghost"
-            aria-label={action}
-            title={action}
-            onClick={() => show(!editing)}
-          >
-            {editing ? <Check size={17} /> : <Pencil size={15} />}
-          </Button>
-        )}
-      </div>
-      {editing ? (
-        <textarea
-          autoFocus
-          aria-label={label}
-          name={name}
-          value={value}
-          rows={Math.min(18, Math.max(3, value.split("\n").length + 1))}
-          maxLength={name === "experience" ? 10000 : 2000}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      ) : value ? (
-        <ProfileText value={value} />
-      ) : (
-        <button type="button" className="cv-fill" onClick={() => show(true)}>
-          {ru ? "Заполнить" : "Add details"}
-        </button>
-      )}
-    </div>
-  );
-}
 export function ApplicationDetails({
   values,
   fields = standardFields,
-  edit,
 }: {
   values: Record<string, string>;
   fields?: IntakeField[];
-  edit: (k: string, v: string) => void;
 }) {
   const ru = useI18n().language === "ru";
-  const [populated] = useState(
-    () => new Set(Object.keys(values).filter((k) => values[k])),
-  );
-  const entries: IntakeField[] = [
-    { key: "experience", label: ru ? "Опыт работы" : "Experience" },
-    ...fields,
-  ];
+  const entries = fields.filter((f) => !f.hidden && values[f.key]?.trim());
+  if (!values.experience?.trim() && !entries.length) return null;
   return (
     <section className="cv-info">
       <h3>{ru ? "Опыт и навыки" : "Experience and skills"}</h3>
-      {entries
-        .filter((f) => !f.hidden && populated.has(f.key))
-        .map((f) => (
-          <Detail
-            key={f.key}
-            name={f.key}
-            label={fieldName(f, ru)}
-            ru={ru}
-            hidden={f.hidden}
-            value={values[f.key] || ""}
-            onChange={(v) => edit(f.key, v)}
-          />
-        ))}
-      {entries.some((f) => !f.hidden && !populated.has(f.key)) && (
-        <details className="cv-unfilled">
-          <summary>{ru ? "Незаполненные поля" : "Empty fields"}</summary>
-          {entries
-            .filter((f) => !f.hidden && !populated.has(f.key))
-            .map((f) => (
-              <Detail
-                key={f.key}
-                name={f.key}
-                label={fieldName(f, ru)}
-                ru={ru}
-                value={values[f.key] || ""}
-                onChange={(v) => edit(f.key, v)}
-              />
-            ))}
-        </details>
-      )}
+      {values.experience?.trim() && <WorkHistory value={values.experience} />}
+      {entries.map((f) => (
+        <div key={f.key} className="cv-answer">
+          <h4>{fieldName(f, ru)}</h4>
+          <ProfileText value={values[f.key]} />
+        </div>
+      ))}
     </section>
+  );
+}
+
+function Education({ lines }: { lines: string[] }) {
+  const groups = [];
+  for (let i = 0; i < lines.length;) {
+    const university = /(?:з|с|from) \d{4} (?:по|до|to) /i.test(
+      lines[i + 2] || "",
+    );
+    const course =
+      /^(?:\d{4}(?:\D|$)|\d+(?:[.,]\d+)?\s*(?:місяц|месяц|month))/i.test(
+        lines[i + 1] || "",
+      );
+    const count = university ? 3 : course ? 2 : 1;
+    const end = i + count;
+    groups.push(
+      <div key={i}>
+        <ProfileText
+          value={lines.slice(i, count === 1 ? end : end - 1).join("\n")}
+        />
+        {count > 1 && <span>{lines[end - 1]}</span>}
+      </div>,
+    );
+    i = end;
+  }
+  return <div className="cv-study">{groups}</div>;
+}
+
+export function ApplicationAnswer({
+  question,
+  label,
+  value,
+}: {
+  question: string;
+  label: string;
+  value: string;
+}) {
+  const lines = value.split(/\r?\n/).filter((s) => s.trim());
+  const content =
+    question === "Образование и курсы" && lines.length > 1 ? (
+      <Education lines={lines} />
+    ) : (
+      <ProfileText value={value} />
+    );
+  if (value.length > 320 || lines.length > 4) {
+    return (
+      <details className="cv-answer cv-long">
+        <summary>
+          <span>{label}</span>
+          <ChevronDown size={17} />
+        </summary>
+        {content}
+      </details>
+    );
+  }
+  return (
+    <div className="cv-answer">
+      <h4>{label}</h4>
+      {content}
+    </div>
   );
 }

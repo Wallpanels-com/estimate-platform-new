@@ -51,7 +51,6 @@ dialog.hr-review-modal .cv-library {
 .cv-file-info,
 .cv-actions,
 .cv-picker,
-.cv-detail-bar,
 .cv-config-label,
 .cv-config-actions,
 .cv-config-more {
@@ -69,7 +68,6 @@ dialog.hr-review-modal .cv-library {
 .cv-library-bar > h3,
 .cv-file-info,
 .cv-picker span,
-.cv-detail-bar > h4,
 .cv-config-label > label,
 .cv-config-label > input {
   flex: 1 1 auto;
@@ -119,7 +117,7 @@ dialog.hr-review-modal .cv-library-bar .button {
   gap: 8px;
 }
 dialog.hr-review-modal .cv-actions button[aria-label],
-dialog.hr-review-modal .cv-detail-bar .button,
+dialog.hr-review-modal .cv-library-bar button[aria-label],
 dialog.hr-create-candidate .cv-config-actions .button {
   padding: 8px;
   min-width: 40px;
@@ -136,12 +134,13 @@ dialog.hr-create-candidate .cv-config-actions .button {
 .cv-answer {
   margin-top: 20px;
 }
-.cv-answer + .cv-answer {
+.cv-answer + .cv-answer,
+.cv-history + .cv-answer {
   padding-block-start: 16px;
   border-block-start: 1px solid var(--border, #e5e3e2);
 }
 .cv-answer > h4,
-.cv-detail-bar > h4 {
+.cv-long > summary {
   font-weight: 550;
   font-size: 15px;
   line-height: 1.45;
@@ -155,16 +154,6 @@ dialog.hr-create-candidate .cv-config-actions .button {
 .cv-original[open] > .cv-prose {
   margin-block-start: 20px;
 }
-.cv-answer textarea {
-  width: 100%;
-  resize: vertical;
-  line-height: 1.55;
-  font: inherit;
-  field-sizing: content;
-  min-height: 112px;
-  max-height: 55dvh;
-}
-.cv-fill,
 .cv-source,
 .cv-unfilled summary,
 .cv-config-more summary {
@@ -173,11 +162,6 @@ dialog.hr-create-candidate .cv-config-actions .button {
   cursor: pointer;
   color: var(--bronze-dark, #8c461e);
   text-underline-offset: 3px;
-}
-.cv-fill {
-  background: none;
-  border: 0;
-  padding: 4px 0;
 }
 .cv-unfilled {
   margin-top: 16px;
@@ -338,4 +322,213 @@ dialog.hr-review-modal .cv-prose h4 {
   dialog.hr-create-candidate .cv-config-label {
     gap: 0;
   }
+}
+
+.cv-history,
+.cv-timeline,
+.cv-position,
+.cv-heading,
+.cv-job,
+.cv-dates {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cv-history {
+  margin-top: 12px;
+}
+.cv-job + .cv-job {
+  border-top: 1px solid var(--border, #e5e3e2);
+}
+.cv-job > summary,
+.cv-heading,
+.cv-long > summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.cv-job > summary,
+.cv-long > summary,
+dialog.hr-review-modal .hr-ai .cv-duties > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.cv-job > summary {
+  padding: 14px 0;
+}
+.cv-job > summary strong,
+.cv-heading strong,
+.cv-job-body strong {
+  font-weight: 570;
+}
+.cv-job > summary strong,
+.cv-long > summary span {
+  flex: 1;
+  min-width: 0;
+}
+.cv-job > summary svg,
+.cv-long > summary svg,
+.cv-duties summary svg,
+.cv-more svg {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+.cv-job[open] > summary svg,
+.cv-long[open] > summary svg,
+.cv-duties[open] > summary svg,
+.cv-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.cv-job > summary::-webkit-details-marker,
+.cv-long > summary::-webkit-details-marker,
+.cv-duties > summary::-webkit-details-marker {
+  display: none;
+}
+.cv-job > summary:hover,
+.cv-long > summary:hover,
+.cv-job[open] > summary {
+  color: var(--bronze-dark, #8c461e);
+}
+.cv-job-body {
+  padding: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.cv-job-body > .cv-prose,
+.cv-long[open] > .cv-prose {
+  margin-top: 10px;
+}
+.cv-dates,
+.cv-company,
+.cv-tenure,
+.cv-study span {
+  color: var(--muted, #6b6662);
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.cv-dates {
+  font-size: 13px;
+  flex: none;
+}
+.cv-tenure {
+  margin-bottom: 4px;
+}
+.cv-company {
+  margin-top: 3px;
+}
+.cv-timeline {
+  margin-top: 4px;
+  padding-left: 22px;
+}
+.cv-position {
+  position: relative;
+}
+.cv-position:not(:last-child) {
+  padding-bottom: 18px;
+}
+.cv-position:before {
+  position: absolute;
+  content: "";
+  left: -18px;
+  top: 9px;
+  bottom: -9px;
+  width: 1px;
+  background: var(--border, #e5e3e2);
+}
+.cv-position:last-child:before {
+  bottom: 4px;
+}
+.cv-position:after {
+  position: absolute;
+  content: "";
+  left: -21px;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #bfbab5;
+  box-shadow: 0 0 0 3px white;
+}
+.cv-position:first-child:after {
+  background: var(--bronze, #9f5127);
+}
+.cv-position .cv-prose {
+  margin-top: 4px;
+  font-size: 14px;
+}
+dialog.hr-review-modal .hr-ai .cv-timeline .cv-duties {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 5px 0 0;
+}
+dialog.hr-review-modal .hr-ai .cv-duties > summary,
+.cv-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  color: var(--bronze-dark, #8c461e);
+  font: 500 14px/1.5 var(--font-ui);
+  border: none;
+  padding: 2px 0;
+  background: none;
+  cursor: pointer;
+}
+.cv-study {
+  margin-top: 12px;
+}
+.cv-study > div + div {
+  margin-top: 16px;
+}
+.cv-study .cv-prose > p {
+  margin: 0;
+}
+.cv-study .cv-prose > p:first-child:not(:only-child) {
+  font-weight: 550;
+}
+.cv-study span {
+  display: block;
+  margin-top: 3px;
+}
+@media (max-width: 560px) {
+  .cv-heading {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .cv-job > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 8px;
+  }
+  .cv-job > summary svg {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .cv-dates {
+    grid-column: 1;
+  }
+}
+
+.cv-job > summary:focus-visible,
+.cv-long > summary:focus-visible,
+.cv-duties > summary:focus-visible,
+.cv-more:focus-visible {
+  outline: 2px solid var(--bronze-dark, #8c461e);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.cv-job-body .cv-company,
+.cv-job-body .cv-period {
+  display: inline;
+}
+.cv-job-body strong {
+  display: block;
+}
+.cv-job-body .cv-period:before {
+  content: " · ";
 }
