@@ -7,6 +7,7 @@ export type Card = {
   y: number;
   collapsed: boolean;
   status?: string;
+  icon?: string;
 };
 export type Link = {
   id: string;
@@ -46,12 +47,12 @@ export const defaults = (t: T): Category[] => [
 ];
 export const paper = [
   "#282724",
-  "#fbe7d5",
-  "#dfedfc",
-  "#ddf1e5",
-  "#eee5f7",
-  "#faf0ce",
-  "#fbe1e2",
+  "#ffdbb9",
+  "#d1e5ff",
+  "#c3f0db",
+  "#e7daff",
+  "#ffebad",
+  "#ffd3d9",
 ];
 export const ink = [
   "#fff",
@@ -67,12 +68,12 @@ export type T = (ru: string, en: string) => string;
 export const uid = () => crypto.randomUUID();
 export const colors = [
   "#282724",
-  "#ce6836",
-  "#547ba7",
-  "#57836f",
-  "#9370a4",
+  "#d86a2e",
+  "#477fd1",
+  "#269868",
+  "#9366bf",
   "#c18b28",
-  "#be5364",
+  "#db5263",
 ];
 export const W = 254,
   H = 158;

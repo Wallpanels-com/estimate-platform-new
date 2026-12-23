@@ -27,12 +27,14 @@ import {
   ChevronsLeftRight,
   ChevronsRightLeft,
 } from "lucide-react";
+import { cardIcon } from "./CardIcons";
 import { paper, ink, colors, type Card, type Link, type T } from "./graph";
 
 export type Topic = Node<
   {
     category?: string;
     comments: number;
+    discussing: boolean;
     card: Card;
     count: number;
     match: boolean;
@@ -45,7 +47,7 @@ export const Commands = createContext<{
   t: T;
   add: (id: string) => void;
   edit: (id: string) => void;
-  comments: (id: string) => void;
+  comments: (id: string, anchor: HTMLButtonElement) => void;
   fold: (id: string) => void;
   remove: (id: string) => void;
   connect: (id: string) => void;
@@ -61,7 +63,7 @@ export function Tool({
 }: {
   label: string;
   children: ReactNode;
-  click: () => void;
+  click: (anchor: HTMLButtonElement) => void;
   disabled?: boolean;
   active?: boolean;
   cls?: string;
@@ -73,7 +75,7 @@ export function Tool({
       disabled={disabled}
       aria-label={label}
       title={label}
-      onClick={click}
+      onClick={(e) => click(e.currentTarget)}
     >
       {children}
     </button>
@@ -85,6 +87,7 @@ export const TopicNode = memo(function TopicNode({
   id,
 }: NodeProps<Topic>) {
   const { card: c, count, match, faded } = data;
+  const Icon = cardIcon(c);
   const { t, fold, comments } = useContext(Commands);
   return (
     <div
@@ -99,7 +102,7 @@ export const TopicNode = memo(function TopicNode({
         {
           "--branch": colors[c.color],
           "--tone": ink[c.color],
-          background: paper[c.color],
+          "--paper": paper[c.color],
         } as CSSProperties
       }
     >
@@ -112,26 +115,38 @@ export const TopicNode = memo(function TopicNode({
           aria-label={t("Перетащите для связи", "Drag to connect")}
         />
       ))}
+      <button
+        type="button"
+        className={
+          "mb-count nodrag nopan" + (data.comments ? "" : " mb-count-empty")
+        }
+        aria-expanded={data.discussing}
+        aria-haspopup="dialog"
+        aria-label={
+          t("Комментарии", "Comments") + " · " + (data.comments || c.title)
+        }
+        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          comments(id, e.currentTarget);
+        }}
+      >
+        <MessageCircle size={16} />
+        {data.comments > 0 && (data.comments > 99 ? "99+" : data.comments)}
+      </button>
       <div className="mb-copy">
-        {(data.category || data.comments > 0) && (
-          <div className="mb-tagline">
-            <span>{data.category}</span>
-            {!!data.comments && (
-              <button
-                type="button"
-                className="mb-count nodrag"
-                aria-label={
-                  t("Комментарии", "Comments") + " · " + data.comments
-                }
-                onClick={(e) => {
-                  e.stopPropagation();
-                  comments(id);
-                }}
-              >
-                <MessageCircle size={14} />
-                {data.comments}
-              </button>
+        {(data.category || Icon) && (
+          <div
+            className={"mb-tagline" + (data.category ? "" : " mb-icon-only")}
+          >
+            {Icon && (
+              <Icon
+                size={data.category ? 16 : 24}
+                strokeWidth={2}
+                aria-hidden
+              />
             )}
+            {data.category && <span>{data.category}</span>}
           </div>
         )}
         <strong>{c.title}</strong>
@@ -182,7 +197,10 @@ export function SelectedTools({
       >
         <Link2 />
       </Tool>
-      <Tool label={t("Комментарии", "Comments")} click={() => comments(c.id)}>
+      <Tool
+        label={t("Комментарии", "Comments")}
+        click={(anchor) => comments(c.id, anchor)}
+      >
         <MessageCircle />
       </Tool>
       {!!count && (

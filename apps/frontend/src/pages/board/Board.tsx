@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from "react";
+import { AnimatePresence } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ReactFlow,
@@ -68,7 +69,8 @@ import {
   type Wire,
 } from "./Parts";
 import { endpoint, useBoard } from "./useBoard";
-import { Categories, Members, Comments } from "./Panels";
+import { Comments } from "./Comments";
+import { Categories, Members } from "./Panels";
 import { Editor, type Edit } from "./Editor";
 import "@xyflow/react/dist/style.css";
 import "../employee-pilot.css";
@@ -163,7 +165,11 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
   const meta = board.info[active];
   const categories = m.statuses ?? defaults(t);
   const [panel, open] = useState<"categories" | "members" | null>(null);
-  const [thread, discuss] = useState("");
+  const [thread, discuss] = useState<{
+    id: string;
+    anchor: HTMLButtonElement;
+  } | null>(null);
+  const drafts = useRef(new Map<string, string>());
   const canvas = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null);
   const flow = useReactFlow<Topic, Wire>();
@@ -180,6 +186,15 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
   board.paused.current =
     !!edit || panel === "categories" || Object.keys(drag).length > 0;
   const hidden = useMemo(() => hiddenCards(m), [m]);
+  useEffect(() => {
+    if (
+      thread &&
+      (hidden.has(thread.id) ||
+        !m.cards.some((c) => c.id === thread.id) ||
+        !thread.anchor.isConnected)
+    )
+      discuss(null);
+  }, [m, thread, hidden, selected]);
   const groups = useMemo(() => children(m), [m]);
   const visible = m.cards.filter((c) => !hidden.has(c.id));
   const styled = (c: (typeof visible)[number]) => ({
@@ -206,6 +221,7 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
     ariaLabel: c.title,
     data: {
       card: drawn[i],
+      discussing: thread?.id === c.id,
       comments: meta?.counts[c.id] ?? 0,
       category: categories.find((s) => s.id === c.status)?.name,
       count: groups.get(c.id)?.length || 0,
@@ -250,7 +266,7 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
   useEffect(() => {
     reset();
     open(null);
-    discuss("");
+    discuss(null);
     setEdit(null);
     fit(false);
   }, [active]);
@@ -518,13 +534,17 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
     fold,
     remove,
     connect: linkFrom,
-    comments: (id: string) => {
+    comments: (id: string, anchor: HTMLButtonElement) => {
+      if (thread?.anchor === anchor) {
+        discuss(null);
+        return;
+      }
       if (status !== "saved") {
         say(t("Дождитесь сохранения карты", "Wait for the map to save"));
         return;
       }
       void board.ensure();
-      discuss(id);
+      discuss({ id, anchor });
     },
     edit: (id: string) => setEdit({ kind: "card", card: byId.get(id)! }),
     editEdge: (id: string) =>
@@ -989,7 +1009,10 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
               >
                 <Plus />
               </Tool>
-              <Tool label={t("Показать всю карту", "Fit view")} click={fit}>
+              <Tool
+                label={t("Показать всю карту", "Fit view")}
+                click={() => fit()}
+              >
                 <span className="mb-fit">
                   <Scan />
                   <Circle fill="currentColor" />
@@ -1016,16 +1039,21 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
         {panel === "members" && meta?.owner && (
           <Members m={m} t={t} refresh={board.sync} close={() => open(null)} />
         )}
-        {thread && meta && m.cards.some((c) => c.id === thread) && (
-          <Comments
-            m={m}
-            t={t}
-            card={thread}
-            count={meta.counts[thread] ?? 0}
-            refresh={board.sync}
-            close={() => discuss("")}
-          />
-        )}
+        <AnimatePresence>
+          {thread && meta && byId.has(thread.id) && (
+            <Comments
+              key={active + "/" + thread.id}
+              mapId={active}
+              t={t}
+              anchor={thread.anchor}
+              card={byId.get(thread.id)!}
+              count={meta.counts[thread.id] ?? 0}
+              drafts={drafts.current}
+              refresh={board.sync}
+              close={() => discuss(null)}
+            />
+          )}
+        </AnimatePresence>
         {edit && (
           <Editor
             t={t}

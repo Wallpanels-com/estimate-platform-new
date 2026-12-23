@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Trash2 } from "lucide-react";
 import Select from "../../components/Select";
+import { CardIcons, cardIcon } from "./CardIcons";
 import { Palette } from "./Panels";
 import {
   paper,
@@ -41,6 +42,7 @@ export function Editor({
     return () => el.close();
   }, []);
   const card = draft.kind === "card" ? draft.card : null;
+  const Icon = card && cardIcon(card);
   const edge = draft.kind === "edge" ? draft.edge : null;
   const help = draft.kind === "help",
     deleting = draft.kind === "delete";
@@ -202,6 +204,13 @@ export function Editor({
                     ))}
                   </Select>
                 </div>
+                <CardIcons
+                  card={draft.card}
+                  t={t}
+                  choose={(icon) =>
+                    set({ ...draft, card: { ...draft.card, icon } })
+                  }
+                />
                 {draft.card.status ? (
                   <div
                     className="mb-preview"
@@ -218,6 +227,7 @@ export function Editor({
                         ],
                     }}
                   >
+                    {Icon && <Icon size={18} />}
                     {draft.card.title || t("Новая карточка", "New card")}
                   </div>
                 ) : (

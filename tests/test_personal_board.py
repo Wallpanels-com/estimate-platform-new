@@ -119,6 +119,21 @@ class PersonalBoardTests(TestCase):
         self.assertIn("no-store", result.headers["cache-control"])
         self.assertEqual(result.json()["maps"][0]["title"], "Обновлено")
 
+    def test_optional_card_icon(self):
+        data = workspace()
+        cards = data["content"]["cards"]
+        cards[0]["icon"] = "rocket"
+        self.assertEqual(self.client.put(route + "/maps", json=data).status_code, 200)
+        saved = self.client.get(route).json()["maps"][0]["cards"]
+        self.assertEqual(saved[0]["icon"], "rocket")
+        self.assertNotIn("icon", saved[1])
+        data["revision"] = 1
+        cards[0]["icon"] = "<svg>"
+        self.assertEqual(self.client.put(route + "/maps", json=data).status_code, 422)
+        del cards[0]["icon"]
+        self.assertEqual(self.client.put(route + "/maps", json=data).status_code, 200)
+        self.assertNotIn("icon", self.client.get(route).json()["maps"][0]["cards"][0])
+
     def test_structure(self):
         for edge in [dict(target="z"),dict(source="b"),dict(target="a", source="b",id="e2")]:
             data = workspace()

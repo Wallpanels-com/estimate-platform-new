@@ -5,11 +5,10 @@ import {
   X,
   Plus,
   Check,
-  Send,
   UserPlus,
   UserMinus,
 } from "lucide-react";
-import { request, post } from "../../lib/api";
+import { request } from "../../lib/api";
 import { endpoint } from "./useBoard";
 import { type Category, type T, type MindMap, uid, paper, ink } from "./graph";
 import { Tool } from "./Parts";
@@ -348,111 +347,6 @@ export function Members({
           </div>
         ))}
       </div>
-    </Panel>
-  );
-}
-
-type Entry = { id: string; created: string; author: string; body: string };
-export function Comments({
-  m,
-  t,
-  close,
-  card,
-  refresh,
-  count,
-}: Props & { card: string; refresh: () => void; count: number }) {
-  const [items, set] = useState<Entry[]>([]),
-    [message, write] = useState(""),
-    [error, warn] = useState(false),
-    [busy, wait] = useState(false),
-    [ready, loaded] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  const url = endpoint + "/maps/" + m.id + "/comments/" + card;
-  useEffect(() => {
-    let live = true;
-    request<Entry[]>(url)
-      .then((data) => {
-        if (live) {
-          set(data);
-          loaded(true);
-        }
-      })
-      .catch(() => {
-        if (live) warn(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [url, count]);
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [items.length]);
-  async function send() {
-    if (!message.trim() || busy) return;
-    wait(true);
-    warn(false);
-    try {
-      await post(url, { body: message.trim() });
-      write("");
-      refresh();
-      set(await request<Entry[]>(url));
-    } catch {
-      warn(true);
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <Panel title={t("Комментарии", "Comments")} t={t} close={close}>
-      <strong>{m.cards.find((c) => c.id === card)?.title}</strong>
-      <div className="mb-list" ref={list}>
-        {ready && !items.length && (
-          <p>{t("Здесь пока нет комментариев.", "No comments yet.")}</p>
-        )}
-        {items.map((row) => (
-          <article key={row.id}>
-            <div className="mb-line">
-              <b>{row.author}</b>
-              <time dateTime={row.created}>
-                {new Date(row.created).toLocaleString(t("ru", "en"), {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </time>
-            </div>
-            <p>{row.body}</p>
-          </article>
-        ))}
-      </div>
-      {error && (
-        <p role="alert">
-          {t("Не удалось обновить обсуждение", "Could not update conversation")}
-        </p>
-      )}
-      <textarea
-        placeholder={t("Ваш комментарий", "Your comment")}
-        rows={3}
-        maxLength={3000}
-        value={message}
-        disabled={busy}
-        onChange={(e) => write(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
-        }}
-      />
-      <footer>
-        <button
-          className="mb-primary"
-          disabled={busy || !message.trim()}
-          onClick={send}
-        >
-          <Send size={16} />
-          {t("Отправить", "Send")}
-        </button>
-      </footer>
     </Panel>
   );
 }

@@ -36,6 +36,7 @@ class Card(Strict):
     color: int = Field(ge=0, le=6)
     collapsed: bool = False
     status: Key | None = None
+    icon: Key | None = None
 
 
 class Status(Strict):

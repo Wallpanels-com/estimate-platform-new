@@ -24,7 +24,9 @@ export async function renderImage(canvas: HTMLDivElement, cards: Card[]) {
       transform: "translate(" + -left + "px, " + -top + "px)",
       transformOrigin: "top left",
     },
-    filter: (el) => !el.classList?.contains("react-flow__handle"),
+    filter: (el) =>
+      !el.classList?.contains("react-flow__handle") &&
+      !el.classList?.contains("mb-count-empty"),
   });
   if (!blob) throw new Error("Export failed");
   return blob;

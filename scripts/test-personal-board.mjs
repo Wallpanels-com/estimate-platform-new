@@ -25,6 +25,7 @@ const user = {
   owner_preview: true,
   page_access: ["estimates"],
 };
+const threads = new Map();
 let stored = { stamp: "0", maps: [], info: {} },
   calls = 0,
   offline = false;
@@ -51,6 +52,23 @@ async function open(owner = true) {
     }
     if (url.startsWith(path + "/maps")) {
       if (offline) return r.fulfill({ status: 503, json: {} });
+      if (url.includes("/comments/")) {
+        const [map, , card] = url.split("/").slice(-3);
+        const rows = threads.get(url) ?? [];
+        if (r.request().method() === "POST") {
+          rows.push({
+            id: String(rows.length),
+            author: "QA",
+            body: r.request().postDataJSON().body,
+            created: new Date().toISOString(),
+          });
+          threads.set(url, rows);
+          stored.info[map].counts[card] = rows.length;
+          stored.stamp = String(Number(stored.stamp) + 1);
+          return r.fulfill({ status: 204 });
+        }
+        return r.fulfill({ json: rows });
+      }
       if (r.request().method() === "DELETE") {
         const id = url.split("/").at(-1);
         stored.maps = stored.maps.filter((m) => m.id !== id);
@@ -75,25 +93,28 @@ async function open(owner = true) {
       return r.fulfill({ json: { revision: revision + 1 } });
     }
     await r.fulfill({
-      json: url.endsWith("reply-counts")
-        ? []
-        : url === "/auth/me"
-          ? {
-              ...user,
-              owner_preview: owner,
-              employee_sections: owner
-                ? [...user.employee_sections, "board"]
-                : user.employee_sections,
-            }
-          : {
-              tasks: [],
-              people: [],
-              requests: [],
-              items: [],
-              counts: {},
-              documents: [],
-              profile: { name: "QA" },
-            },
+      json:
+        url.endsWith("reply-counts") ||
+        url === "/estimates/managers" ||
+        url === "/estimates"
+          ? []
+          : url === "/auth/me"
+            ? {
+                ...user,
+                owner_preview: owner,
+                employee_sections: owner
+                  ? [...user.employee_sections, "board"]
+                  : user.employee_sections,
+              }
+            : {
+                tasks: [],
+                people: [],
+                requests: [],
+                items: [],
+                counts: {},
+                documents: [],
+                profile: { name: "QA" },
+              },
     });
   });
   await p.goto(origin + path);
@@ -205,6 +226,7 @@ try {
   await dialog.getByRole("combobox").click();
   await p.getByRole("option", { name: "Решение", exact: true }).click();
   await save("Проверка сброса");
+  await p.locator(".react-flow__edge").first().waitFor({ state: "attached" });
   assert.equal(await p.locator(".react-flow__edge").count(), 1);
   assert.equal(
     await node("Проверка сброса").locator(".mb-tagline").innerText(),
@@ -213,6 +235,7 @@ try {
   await btn("Отменить").click();
   await node("Моя схема").click();
   await p.keyboard.press("Tab");
+  await btn("Запуск", dialog).click();
   await save("Первый шаг");
   await btn("Показать всю карту").click();
   const before = await node("Первый шаг").boundingBox();
@@ -235,7 +258,36 @@ try {
   await p.getByRole("option", { name: "Моя схема" }).click();
   await node("Первый шаг").waitFor();
   assert.ok(stored.maps[1].cards[1].y < 0);
-  console.log("keyboard, drag and reload OK");
+  const step = node("Первый шаг");
+  await step.locator(".lucide-rocket").waitFor();
+  const bubble = step.locator(".mb-count");
+  const thread = p.locator(".mb-thread:popover-open");
+  await step.hover();
+  await bubble.click();
+  await thread.waitFor();
+  assert.equal(await dialog.count(), 0);
+  await thread.locator("textarea").fill("На проверку");
+  await btn("Закрыть", thread).click();
+  await thread.waitFor({ state: "hidden" });
+  assert.equal(
+    await bubble.evaluate((el) => document.activeElement === el),
+    true,
+  );
+  await bubble.click();
+  assert.equal(await thread.locator("textarea").inputValue(), "На проверку");
+  await btn("Отправить", thread).click();
+  await thread.getByText("На проверку", { exact: true }).waitFor();
+  await bubble.getByText("1").waitFor();
+  await p.keyboard.press("Escape");
+  await thread.waitFor({ state: "hidden" });
+  await step.click();
+  await btn("Комментарии").click();
+  await thread.getByText("На проверку", { exact: true }).waitFor();
+  await p.mouse.click(4, 4);
+  await thread.waitFor({ state: "hidden" });
+  console.log(
+    "keyboard, drag, icon persistence, popover, draft, post and reload OK",
+  );
   await btn("На весь экран").click();
   await p.locator(".mb-full").waitFor();
   assert.ok((await p.locator(".mb-full").boundingBox()).height >= 899);
