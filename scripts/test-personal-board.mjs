@@ -25,7 +25,7 @@ const user = {
   owner_preview: true,
   page_access: ["estimates"],
 };
-let stored = { revision: 0, maps: [] },
+let stored = { stamp: "0", maps: [], info: {} },
   calls = 0,
   offline = false;
 const errors = [];
@@ -45,22 +45,46 @@ async function open(owner = true) {
     const url = new URL(r.request().url()).pathname.slice(7);
     if (url === path) {
       calls++;
-      if (r.request().method() === "PUT") {
-        const next = r.request().postDataJSON();
-        if (offline) return r.fulfill({ status: 503, json: {} });
-        if (next.revision !== stored.revision)
-          return r.fulfill({ status: 409, json: {} });
-        stored = next;
-        stored.revision++;
-        return r.fulfill({ json: { revision: stored.revision } });
-      }
+      if (new URL(r.request().url()).searchParams.get("since") === stored.stamp)
+        return r.fulfill({ json: { stamp: stored.stamp } });
       return r.fulfill({ json: stored });
+    }
+    if (url.startsWith(path + "/maps")) {
+      if (offline) return r.fulfill({ status: 503, json: {} });
+      if (r.request().method() === "DELETE") {
+        const id = url.split("/").at(-1);
+        stored.maps = stored.maps.filter((m) => m.id !== id);
+        delete stored.info[id];
+        stored.stamp = String(Number(stored.stamp) + 1);
+        return r.fulfill({ status: 204 });
+      }
+      const { content, revision } = r.request().postDataJSON();
+      if ((stored.info[content.id]?.revision ?? 0) !== revision)
+        return r.fulfill({ status: 409, json: {} });
+      stored.info[content.id] = {
+        revision: revision + 1,
+        owner: true,
+        counts: {},
+        members: 0,
+        activity: 0,
+      };
+      const idx = stored.maps.findIndex((m) => m.id === content.id);
+      if (idx === -1) stored.maps.push(content);
+      else stored.maps[idx] = content;
+      stored.stamp = String(Number(stored.stamp) + 1);
+      return r.fulfill({ json: { revision: revision + 1 } });
     }
     await r.fulfill({
       json: url.endsWith("reply-counts")
         ? []
         : url === "/auth/me"
-          ? { ...user, owner_preview: owner }
+          ? {
+              ...user,
+              owner_preview: owner,
+              employee_sections: owner
+                ? [...user.employee_sections, "board"]
+                : user.employee_sections,
+            }
           : {
               tasks: [],
               people: [],
@@ -77,7 +101,7 @@ async function open(owner = true) {
 }
 try {
   const restricted = await open(false);
-  await restricted.waitForURL("**/employee-pilot/overview");
+  await restricted.waitForURL(origin + "/");
   assert.equal(await restricted.locator('a[href="' + path + '"]').count(), 0);
   assert.equal(calls, 0);
   await restricted.close();
@@ -121,7 +145,19 @@ try {
     steps: 15,
   });
   await p.mouse.up();
-  await dialog.waitFor();
+  await p.waitForFunction(
+    () => document.querySelectorAll(".react-flow__edge").length === 12,
+  );
+  assert.equal(await dialog.count(), 0);
+  async function editLatest() {
+    const path = p
+      .locator(".react-flow__edge")
+      .last()
+      .locator("path.react-flow__edge-interaction");
+    await path.dispatchEvent("click");
+    await dialog.waitFor();
+  }
+  await editLatest();
   await btn("Ветка", dialog).click();
   await btn("Сохранить", dialog).click();
   await dialog.getByRole("alert").waitFor();
@@ -144,6 +180,7 @@ try {
   await node("Черновик").click();
   await btn("Добавить зависимость").click();
   await node("Палитра").click();
+  await editLatest();
   await save("Согласовать");
   await p.locator(".mb-edge-label").filter({ hasText: "Согласовать" }).click();
   await btn("Удалить связь").click();
@@ -155,6 +192,25 @@ try {
   console.log("links, branch, fold and history OK");
   await btn("Новая карта").click();
   await save("Моя схема");
+  await node("Моя схема").click();
+  const anchor = await node("Моя схема")
+    .locator(".react-flow__handle-right")
+    .boundingBox();
+  const ax = anchor.x + anchor.width / 2,
+    ay = anchor.y + anchor.height / 2;
+  await p.mouse.move(ax, ay);
+  await p.mouse.down();
+  await p.mouse.move(ax + 230, ay - 10, { steps: 30 });
+  await p.mouse.up();
+  await dialog.getByRole("combobox").click();
+  await p.getByRole("option", { name: "Решение", exact: true }).click();
+  await save("Проверка сброса");
+  assert.equal(await p.locator(".react-flow__edge").count(), 1);
+  assert.equal(
+    await node("Проверка сброса").locator(".mb-tagline").innerText(),
+    "Решение",
+  );
+  await btn("Отменить").click();
   await node("Моя схема").click();
   await p.keyboard.press("Tab");
   await save("Первый шаг");
@@ -203,7 +259,18 @@ try {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-    await btn("Карточка").click();
+    assert.equal(await btn("Карточка").count(), 0);
+    await node("Моя схема").dblclick();
+    const status = dialog.getByRole("combobox");
+    await status.click();
+    const menu = await p.locator("dialog .choice-menu").boundingBox();
+    assert.ok(menu.x >= 0 && menu.x + menu.width <= width);
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(
+      () => document.activeElement?.getAttribute("role") === "combobox",
+    );
+
     const box = await dialog.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= width && box.height <= 850);
     await p.keyboard.press("Escape");
@@ -211,6 +278,9 @@ try {
   console.log("fullscreen, find and breakpoints OK");
   await p.setViewportSize({ width: 1280, height: 850 });
   const second = await open();
+  await second.locator(".mb-maps [role=combobox]").click();
+  await second.getByRole("option", { name: "Моя схема" }).click();
+  await btn("Переименовать карту", second).click();
   await second.locator(".mb-board").waitFor();
   offline = true;
   await btn("Переименовать карту").click();
@@ -219,12 +289,11 @@ try {
   offline = false;
   await p.locator(".mb-alert button").click();
   await p.locator(".mb-status").filter({ hasText: "Сохранено" }).waitFor();
-  await btn("Переименовать карту", second).click();
   await second.locator("dialog input").fill("Конфликт");
   await btn("Сохранить", second).click();
   await second
     .locator(".mb-alert")
-    .filter({ hasText: "другой вкладке" })
+    .filter({ hasText: "часть карты" })
     .waitFor();
   assert.equal(stored.maps[1].title, "Личный проект");
   await btn("Удалить карту").click();

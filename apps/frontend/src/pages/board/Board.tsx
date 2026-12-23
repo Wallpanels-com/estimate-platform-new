@@ -17,6 +17,10 @@ import {
   Maximize,
   Minimize,
   Scan,
+  Circle,
+  Tags,
+  UserPlus,
+  Copy,
   Network,
   Search,
   Check,
@@ -37,6 +41,8 @@ import { useI18n } from "../../lib/i18n";
 import { useAuth } from "../../lib/auth";
 import {
   arrange,
+  unfold,
+  defaults,
   blank,
   canConnect,
   card,
@@ -62,12 +68,17 @@ import {
   type Wire,
 } from "./Parts";
 import { endpoint, useBoard } from "./useBoard";
+import { Categories, Members, Comments } from "./Panels";
 import { Editor, type Edit } from "./Editor";
 import "@xyflow/react/dist/style.css";
 import "../employee-pilot.css";
 import "./board.css";
 
-const fitOptions = { padding: 0.14, maxZoom: 1.16, minZoom: 0.16 };
+const fitOptions = {
+  padding: { top: "26px", bottom: "92px", x: "36px" } as const,
+  maxZoom: 1.16,
+  minZoom: 0.16,
+};
 const duration = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220;
 function download(maps: MindMap[]) {
@@ -104,7 +115,9 @@ export default function Board() {
     gcTime: 0,
     staleTime: 0,
     retry: false,
-    enabled: !!user?.owner_preview,
+    enabled: !!user?.employee_sections?.includes("board"),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const [example] = useState(() => sample(t));
   return (
@@ -117,9 +130,9 @@ export default function Board() {
         <ReactFlowProvider>
           <WorkspaceView
             initial={
-              query.data.revision
+              query.data.maps.length
                 ? query.data
-                : { revision: 0, maps: [example] }
+                : { ...query.data, maps: [example] }
             }
             t={t}
           />
@@ -139,7 +152,7 @@ export default function Board() {
 }
 function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
   const { user } = useAuth();
-  const board = useBoard(initial, "wp.map." + user!.id);
+  const board = useBoard(initial, "wp.map." + user!.id, t);
   const {
     current: { active, maps },
     change,
@@ -147,6 +160,10 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
     status,
   } = board;
   const m = maps.find((v) => v.id === active)!;
+  const meta = board.info[active];
+  const categories = m.statuses ?? defaults(t);
+  const [panel, open] = useState<"categories" | "members" | null>(null);
+  const [thread, discuss] = useState("");
   const canvas = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null);
   const flow = useReactFlow<Topic, Wire>();
@@ -160,19 +177,26 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
   const [drag, move] = useState<Record<string, XYPosition>>({});
   const [finding, find] = useState(false);
   const [exporting, setExporting] = useState(false);
+  board.paused.current =
+    !!edit || panel === "categories" || Object.keys(drag).length > 0;
   const hidden = useMemo(() => hiddenCards(m), [m]);
   const groups = useMemo(() => children(m), [m]);
   const visible = m.cards.filter((c) => !hidden.has(c.id));
+  const styled = (c: (typeof visible)[number]) => ({
+    ...c,
+    color: categories.find((s) => s.id === c.status)?.color ?? c.color,
+  });
   const byId = new Map(visible.map((c) => [c.id, { ...c, ...drag[c.id] }]));
+  const drawn = visible.map(styled);
   const selectedCard = byId.get(selected);
-  const matches = visible.filter(
+  const matches = m.cards.filter(
     (c) =>
       query.trim() &&
       (c.title + " " + c.note)
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  const nodes: Topic[] = visible.map((c) => ({
+  const nodes: Topic[] = visible.map((c, i) => ({
     id: c.id,
     type: "topic",
     width: W,
@@ -181,7 +205,9 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
     selected: c.id === selected,
     ariaLabel: c.title,
     data: {
-      card: c,
+      card: drawn[i],
+      comments: meta?.counts[c.id] ?? 0,
+      category: categories.find((s) => s.id === c.status)?.name,
       count: groups.get(c.id)?.length || 0,
       match: matches.includes(c),
       faded: !!query.trim() && !matches.includes(c),
@@ -189,7 +215,7 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
   }));
   const edges = m.links.flatMap((e) =>
     byId.has(e.source) && byId.has(e.target)
-      ? [wire(e, byId.get(e.source)!, byId.get(e.target)!)]
+      ? [wire(e, byId.get(e.source)!, styled(byId.get(e.target)!))]
       : [],
   );
   function fit(overview = true) {
@@ -223,6 +249,9 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
   }
   useEffect(() => {
     reset();
+    open(null);
+    discuss("");
+    setEdit(null);
     fit(false);
   }, [active]);
   useEffect(() => {
@@ -265,7 +294,13 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
     fit(false);
   }
   function commit(next: MindMap) {
-    change(maps.map((v) => (v.id === active ? next : v)));
+    change(
+      maps.map((v) =>
+        v.id === active
+          ? { ...next, statuses: next.statuses ?? categories }
+          : v,
+      ),
+    );
   }
   function focus(id: string) {
     const c = byId.get(id);
@@ -281,6 +316,10 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
       say(t("На карте уже 500 карточек", "500 cards reached"));
       return;
     }
+    if (parent && m.links.length >= 1500) {
+      say(t("На карте уже 1500 связей", "1500 connections reached"));
+      return;
+    }
     const p = parent ? byId.get(parent) : undefined;
     const rect = canvas.current!.getBoundingClientRect();
     const pos =
@@ -294,10 +333,18 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
         "",
     );
     const dir = p && ancestor && p.x < ancestor.x ? -1 : 1;
+    const skip = p?.collapsed
+      ? hiddenCards({
+          ...m,
+          cards: m.cards.map((c) =>
+            c.id === p.id ? { ...c, collapsed: false } : c,
+          ),
+        })
+      : hidden;
     const { x, y } = unoccupied(
-      m,
-      p ? p.x + dir * 284 : pos.x - W / 2,
-      p ? p.y : pos.y - H / 2,
+      { ...m, cards: m.cards.filter((c) => !skip.has(c.id)) },
+      p && !at ? p.x + dir * 344 : pos.x - W / 2,
+      p && !at ? p.y : pos.y - H / 2,
     );
     setEdit({
       kind: "card",
@@ -319,12 +366,40 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
     linkFrom("");
   }
   function fold(id: string) {
-    commit({
-      ...m,
-      cards: m.cards.map((c) =>
-        c.id === id ? { ...c, collapsed: !c.collapsed } : c,
-      ),
-    });
+    const next = unfold(m, id);
+    commit(next);
+    if (byId.get(id)?.collapsed) {
+      const kids = new Set([id, ...(groups.get(id) ?? [])]);
+      // Include the preceding decision in the view on wide screens.
+      if (canvas.current!.clientWidth >= 1024) {
+        let current = id;
+        for (let i = 0; i < 3; i++) {
+          const parent = next.links.find(
+            (e) => e.kind === "branch" && e.target === current,
+          )?.source;
+          if (!parent) break;
+          kids.add(parent);
+          current = parent;
+        }
+      }
+      const branch = next.cards.filter((c) => kids.has(c.id));
+      const xs = branch.map((c) => c.x),
+        ys = branch.map((c) => c.y);
+      const rect = canvas.current!.getBoundingClientRect();
+      const zoom = Math.max(
+        0.52,
+        Math.min(
+          1,
+          (rect.width - 60) / (Math.max(...xs) - Math.min(...xs) + W),
+          (rect.height - 126) / (Math.max(...ys) - Math.min(...ys) + H),
+        ),
+      );
+      void flow.setCenter(
+        (Math.min(...xs) + Math.max(...xs) + W) / 2,
+        (Math.min(...ys) + Math.max(...ys) + H) / 2 + 30,
+        { zoom, duration: duration() },
+      );
+    }
   }
   function connect(source: string, target: string) {
     linkFrom("");
@@ -332,11 +407,24 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
       say(t("Выберите другую карточку", "Choose a different card"));
       return;
     }
-    setEdit({
-      kind: "edge",
-      fresh: true,
-      edge: { id: uid(), source, target, kind: "dependency", label: "" },
+    if (m.links.length >= 1500) {
+      say(t("На карте уже 1500 связей", "1500 connections reached"));
+      return;
+    }
+    commit({
+      ...m,
+      links: [
+        ...m.links,
+        { id: uid(), source, target, kind: "dependency", label: "" },
+      ],
     });
+    pick("");
+    say(
+      t(
+        "Зависимость добавлена. Нажмите на линию для подписи.",
+        "Dependency added. Click the line to label it.",
+      ),
+    );
   }
   function save(d: Edit) {
     const title = (s: string) => s.trim();
@@ -430,18 +518,87 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
     fold,
     remove,
     connect: linkFrom,
+    comments: (id: string) => {
+      if (status !== "saved") {
+        say(t("Дождитесь сохранения карты", "Wait for the map to save"));
+        return;
+      }
+      void board.ensure();
+      discuss(id);
+    },
     edit: (id: string) => setEdit({ kind: "card", card: byId.get(id)! }),
     editEdge: (id: string) =>
       setEdit({ kind: "edge", edge: m.links.find((l) => l.id === id)! }),
   };
   function nextMatch() {
-    if (matches.length)
-      focus(
-        matches[
-          (matches.findIndex((x) => x.id === selected) + 1) % matches.length
-        ].id,
+    if (!matches.length) return;
+    const target =
+      matches[
+        (matches.findIndex((x) => x.id === selected) + 1) % matches.length
+      ];
+    if (!hidden.has(target.id)) {
+      focus(target.id);
+      return;
+    }
+    let next = m;
+    const path: string[] = [];
+    let parent = target.id;
+    while (true) {
+      const edge = m.links.find(
+        (e) => e.kind === "branch" && e.target === parent,
       );
+      if (!edge) break;
+      parent = edge.source;
+      path.unshift(parent);
+    }
+    for (const id of path)
+      if (next.cards.find((c) => c.id === id)?.collapsed)
+        next = unfold(next, id);
+    commit(next);
+    const card = next.cards.find((c) => c.id === target.id)!;
+    pick(card.id);
+    void flow.setCenter(card.x + W / 2, card.y + H / 2, {
+      zoom: 1,
+      duration: duration(),
+    });
   }
+  async function picture(copy: boolean) {
+    setExporting(true);
+    pick("");
+    search("");
+    try {
+      const render = async () => {
+        await new Promise(requestAnimationFrame);
+        const { renderImage } = await import("./exportImage");
+        return renderImage(canvas.current!, visible);
+      };
+      if (copy) {
+        if (!navigator.clipboard?.write || !window.ClipboardItem) throw Error();
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": render() }),
+        ]);
+        say(t("Карта скопирована в PNG", "Map copied as PNG"));
+      } else {
+        const blob = await render();
+        (await import("./exportImage")).exportImage(blob, m.title);
+      }
+    } catch {
+      say(
+        copy
+          ? t(
+              "Копирование недоступно. Скачайте PNG.",
+              "Copy unavailable. Download PNG instead.",
+            )
+          : t("Не удалось создать PNG", "Could not export image"),
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
+  if (board.denied)
+    return (
+      <p role="alert">{t("Доступ к доске закрыт", "Board access revoked")}</p>
+    );
   const saved = status === "saved",
     busy = status === "saving";
   const statusText = saved
@@ -452,8 +609,8 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
       ? t("Сохраняю…", "Saving…")
       : status === "conflict"
         ? t(
-            "В другой вкладке есть изменения. Скачайте копию перед обновлением.",
-            "Newer version in another tab. Download a copy before reloading.",
+            "Эту же часть карты уже изменили. Скачайте свою копию и обновите страницу.",
+            "Conflicting edit. Download your copy before reloading.",
           )
         : status === "invalid"
           ? t(
@@ -467,7 +624,7 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
         className={"mb-board" + (full ? " mb-full" : "")}
         ref={root}
         onKeyDown={(e) => {
-          if (edit) return;
+          if (edit || panel || thread) return;
           if (e.key === "Escape") {
             if (finding || selected || connecting) reset();
             else if (full) fullscreen();
@@ -524,6 +681,9 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
               {maps.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.title}
+                  {board.info[v.id]?.owner === false
+                    ? " · " + board.info[v.id].name
+                    : ""}
                 </option>
               ))}
             </Select>
@@ -535,16 +695,27 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
             </Tool>
             <Tool
               label={t("Новая карта", "New map")}
-              disabled={maps.length >= 40}
+              disabled={
+                maps.filter((v) => board.info[v.id]?.owner !== false).length >=
+                40
+              }
               click={() => setEdit({ kind: "new", title: "" })}
             >
               <FilePlus2 />
             </Tool>
+            {meta?.owner !== false && (
+              <Tool
+                label={t("Удалить карту", "Delete map")}
+                click={() => setEdit({ kind: "delete", title: m.title })}
+              >
+                <Trash2 />
+              </Tool>
+            )}
             <Tool
-              label={t("Удалить карту", "Delete map")}
-              click={() => setEdit({ kind: "delete", title: m.title })}
+              label={t("Статусы карты", "Map statuses")}
+              click={() => open("categories")}
             >
-              <Trash2 />
+              <Tags />
             </Tool>
           </div>
           <div className="mb-actions">
@@ -553,6 +724,19 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
                 {saved && !board.example && <Check size={15} />}
                 {statusText}
               </span>
+            )}
+            {meta?.owner !== false && (
+              <Tool
+                label={t("Поделиться картой", "Share map")}
+                disabled={!saved}
+                click={() => {
+                  void board.ensure();
+                  open("members");
+                }}
+              >
+                <UserPlus />
+                {!!meta?.members && <sup>{meta.members}</sup>}
+              </Tool>
             )}
             <Tool
               label={t("Найти карточку", "Find card")}
@@ -565,22 +749,16 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
               <Search />
             </Tool>
             <Tool
+              label={t("Скопировать карту как PNG", "Copy map as PNG")}
+              disabled={!visible.length || exporting}
+              click={() => picture(true)}
+            >
+              <Copy />
+            </Tool>
+            <Tool
               label={t("Сохранить карту как PNG", "Export map as PNG")}
               disabled={!visible.length || exporting}
-              click={async () => {
-                setExporting(true);
-                pick("");
-                search("");
-                await new Promise(requestAnimationFrame);
-                try {
-                  const { exportImage } = await import("./exportImage");
-                  await exportImage(canvas.current!, visible, m.title);
-                } catch {
-                  say(t("Не удалось создать PNG", "Could not export image"));
-                } finally {
-                  setExporting(false);
-                }
-              }}
+              click={() => picture(false)}
             >
               <Download />
             </Tool>
@@ -594,10 +772,6 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
             >
               {full ? <Minimize /> : <Maximize />}
             </Tool>
-            <button className="mb-primary" onClick={() => add()}>
-              <Plus size={18} />
-              {t("Карточка", "Card")}
-            </button>
           </div>
         </div>
         {!saved && !busy && (
@@ -641,6 +815,37 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
             maxZoom={2.8}
             connectionMode={ConnectionMode.Loose}
             onConnect={(c) => connect(c.source, c.target)}
+            connectOnClick={false}
+            connectionDragThreshold={6}
+            onConnectEnd={(event, state) => {
+              if (
+                state.isValid ||
+                !state.fromNode ||
+                event.type === "touchcancel"
+              )
+                return;
+              const point =
+                "changedTouches" in event ? event.changedTouches[0] : event;
+              if (!point) return;
+              const x = point.clientX,
+                y = point.clientY;
+              const el = document.elementFromPoint(x, y);
+              if (!el || !canvas.current?.contains(el)) return;
+              const target = el
+                .closest(".react-flow__node")
+                ?.getAttribute("data-id");
+              if (target) {
+                if (target !== state.fromNode.id)
+                  connect(state.fromNode.id, target);
+                return;
+              }
+              if (
+                el.closest(".react-flow__pane") &&
+                !el.closest(".react-flow__edge,.mb-tools,button")
+              ) {
+                add(state.fromNode.id, flow.screenToFlowPosition({ x, y }));
+              }
+            }}
             onNodeClick={(_, n) => {
               canvas.current?.focus({ preventScroll: true });
               if (connecting) connect(connecting, n.id);
@@ -769,14 +974,7 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
                 card={selectedCard}
                 count={groups.get(selected)?.length || 0}
               />
-            ) : (
-              <div className="mb-hint">
-                {t(
-                  "Двойной клик — создать или изменить карточку",
-                  "Double-click to create or edit a card",
-                )}
-              </div>
-            )}
+            ) : null}
             <div className="mb-tools">
               <Tool
                 label={t("Уменьшить", "Zoom out")}
@@ -792,7 +990,10 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
                 <Plus />
               </Tool>
               <Tool label={t("Показать всю карту", "Fit view")} click={fit}>
-                <Scan />
+                <span className="mb-fit">
+                  <Scan />
+                  <Circle fill="currentColor" />
+                </span>
               </Tool>
               <Tool
                 label={t("Управление доской", "Board controls")}
@@ -803,9 +1004,32 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
             </div>
           </div>
         </div>
+        {panel === "categories" && (
+          <Categories
+            m={m}
+            items={categories}
+            commit={commit}
+            t={t}
+            close={() => open(null)}
+          />
+        )}
+        {panel === "members" && meta?.owner && (
+          <Members m={m} t={t} refresh={board.sync} close={() => open(null)} />
+        )}
+        {thread && meta && m.cards.some((c) => c.id === thread) && (
+          <Comments
+            m={m}
+            t={t}
+            card={thread}
+            count={meta.counts[thread] ?? 0}
+            refresh={board.sync}
+            close={() => discuss("")}
+          />
+        )}
         {edit && (
           <Editor
             t={t}
+            categories={categories}
             edit={edit}
             save={save}
             remove={remove}

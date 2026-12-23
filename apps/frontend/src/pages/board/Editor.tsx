@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, X, Trash2 } from "lucide-react";
-import { colors, type T, type Card, type Link } from "./graph";
+import { X, Trash2 } from "lucide-react";
+import Select from "../../components/Select";
+import { Palette } from "./Panels";
+import {
+  paper,
+  ink,
+  type Category,
+  type T,
+  type Card,
+  type Link,
+} from "./graph";
 import { Tool } from "./Parts";
 
 export type Edit =
@@ -9,12 +18,14 @@ export type Edit =
   | { kind: "new" | "rename" | "delete" | "help"; title: string };
 export function Editor({
   edit,
+  categories,
   t,
   cancel,
   save,
   remove,
 }: {
   edit: Edit;
+  categories: Category[];
   t: T;
   cancel: () => void;
   save: (result: Edit) => void;
@@ -52,15 +63,6 @@ export function Editor({
               ? t("Новая карточка", "New card")
               : t("Карточка", "Card")
             : t("Связь", "Connection");
-  const names = [
-    t("Графит", "Graphite"),
-    t("Терракота", "Terracotta"),
-    t("Синий", "Blue"),
-    t("Шалфей", "Sage"),
-    t("Сиреневый", "Lilac"),
-    t("Охра", "Ochre"),
-    t("Розовый", "Rose"),
-  ];
   function update(v: string) {
     if (draft.kind === "card")
       set({ ...draft, card: { ...draft.card, title: v } });
@@ -117,8 +119,8 @@ export function Editor({
             ))}
             <p>
               {t(
-                "Дважды нажмите на поле, чтобы создать карточку, или на карточку, чтобы её изменить. Потяните за точку на краю карточки, чтобы провести связь. Нажмите на линию, чтобы изменить её тип или подпись.",
-                "Double-click the canvas to add a card or a card to edit it. Drag from a dot on a card to connect it. Click a line to change its style or label.",
+                "Дважды нажмите на поле, чтобы создать карточку, или на карточку, чтобы её изменить. Потяните точку на пустое место, чтобы добавить ветку. Перетащите на другую карточку, чтобы создать зависимость. Нажмите на линию, чтобы изменить её тип или подпись.",
+                "Double-click the canvas to add a card or a card to edit it. Drag a dot to empty space to create a branch, or onto another card to create a dependency. Click a line to change its style or label.",
               )}
             </p>
           </div>
@@ -165,22 +167,68 @@ export function Editor({
                     }
                   />
                 </label>
-                <div className="mb-palette">
-                  {colors.map((color, i) => (
-                    <button
-                      key={color}
-                      type="button"
-                      aria-pressed={i === draft.card.color}
-                      aria-label={names[i]}
-                      style={{ background: color }}
-                      onClick={() =>
-                        set({ ...draft, card: { ...draft.card, color: i } })
-                      }
-                    >
-                      {i === draft.card.color && <Check size={16} />}
-                    </button>
-                  ))}
+                <div className="mb-field">
+                  {t("Статус", "Status")}
+                  <Select
+                    aria-label={t("Статус", "Status")}
+                    value={draft.card.status ?? ""}
+                    onChange={(e) =>
+                      set({
+                        ...draft,
+                        card: {
+                          ...draft.card,
+                          status: e.target.value || undefined,
+                        },
+                      })
+                    }
+                    renderIcon={(id) => {
+                      const cat = categories.find((s) => s.id === id);
+                      return cat ? (
+                        <i
+                          className="mb-swatch"
+                          style={{
+                            background: paper[cat.color],
+                            borderColor: ink[cat.color],
+                          }}
+                        />
+                      ) : null;
+                    }}
+                  >
+                    <option value="">{t("Без статуса", "No status")}</option>
+                    {categories.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
+                {draft.card.status ? (
+                  <div
+                    className="mb-preview"
+                    style={{
+                      background:
+                        paper[
+                          categories.find((s) => s.id === draft.card.status)
+                            ?.color ?? 2
+                        ],
+                      color:
+                        ink[
+                          categories.find((s) => s.id === draft.card.status)
+                            ?.color ?? 2
+                        ],
+                    }}
+                  >
+                    {draft.card.title || t("Новая карточка", "New card")}
+                  </div>
+                ) : (
+                  <Palette
+                    t={t}
+                    color={draft.card.color}
+                    choose={(color) =>
+                      set({ ...draft, card: { ...draft.card, color } })
+                    }
+                  />
+                )}
               </>
             )}
             {draft.kind === "edge" && (

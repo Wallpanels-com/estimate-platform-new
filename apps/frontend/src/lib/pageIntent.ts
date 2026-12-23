@@ -25,7 +25,7 @@ export function pageForPath(path: string, user: User) {
   if (/^\/estimates\/[^/]+$/.test(path))
     return canAccess(user, "estimates") ? "Builder" : undefined;
   if (path === "/employee-pilot/board")
-    return user.owner_preview ? "PersonalBoard" : undefined;
+    return employeeAllowed(user, "board") ? "PersonalBoard" : undefined;
   if (path === "/employee-pilot" || path.startsWith("/employee-pilot/"))
     return employeeAllowed(user, path.split("/")[2])
       ? "EmployeePilot"

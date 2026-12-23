@@ -79,12 +79,12 @@ PageKey = Literal["estimates", "quick_estimate", "price_book", "users", "trash",
                   "hr_preview_leave", "hr_preview_documents", "hr_preview_onboarding",
                   "hr_preview_compensation", "hr_preview_analytics", "hr_preview_settings",
                   "employee_pilot", "employee_pilot_overview", "employee_pilot_leave", "employee_pilot_tasks",
-                  "employee_pilot_documents", "employee_pilot_onboarding", "employee_pilot_profile"]
+                  "employee_pilot_documents", "employee_pilot_onboarding", "employee_pilot_profile", "employee_pilot_board"]
 
 
 class UserCreate(PasswordInput):
     estimate_mode: Literal["create", "view"] | None = None
-    page_access: list[PageKey] = Field(default_factory=list, max_length=25)
+    page_access: list[PageKey] = Field(default_factory=list, max_length=26)
 
     @field_validator("page_access")
     @classmethod
@@ -119,7 +119,7 @@ class ProfileUpdate(BaseModel):
 
 class UserAccessUpdate(BaseModel):
     estimate_mode: Literal["create", "view"] | None = None
-    pages: list[PageKey] = Field(max_length=25)
+    pages: list[PageKey] = Field(max_length=26)
     expected_updated_at: datetime
 
     @field_validator('pages')

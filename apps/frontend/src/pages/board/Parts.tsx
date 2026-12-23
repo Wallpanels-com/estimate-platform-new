@@ -19,7 +19,7 @@ import {
 } from "@xyflow/react";
 import {
   ChevronRight,
-  Layers3,
+  MessageCircle,
   Pencil,
   Plus,
   Link2,
@@ -27,10 +27,17 @@ import {
   ChevronsLeftRight,
   ChevronsRightLeft,
 } from "lucide-react";
-import { colors, type Card, type Link, type T } from "./graph";
+import { paper, ink, colors, type Card, type Link, type T } from "./graph";
 
 export type Topic = Node<
-  { card: Card; count: number; match: boolean; faded: boolean },
+  {
+    category?: string;
+    comments: number;
+    card: Card;
+    count: number;
+    match: boolean;
+    faded: boolean;
+  },
   "topic"
 >;
 export type Wire = Edge<{ link: Link; color: string }, "wire">;
@@ -38,6 +45,7 @@ export const Commands = createContext<{
   t: T;
   add: (id: string) => void;
   edit: (id: string) => void;
+  comments: (id: string) => void;
   fold: (id: string) => void;
   remove: (id: string) => void;
   connect: (id: string) => void;
@@ -77,7 +85,7 @@ export const TopicNode = memo(function TopicNode({
   id,
 }: NodeProps<Topic>) {
   const { card: c, count, match, faded } = data;
-  const { t, fold } = useContext(Commands);
+  const { t, fold, comments } = useContext(Commands);
   return (
     <div
       className={
@@ -87,7 +95,13 @@ export const TopicNode = memo(function TopicNode({
         (faded ? " faded" : "") +
         (match ? " found" : "")
       }
-      style={{ "--branch": colors[c.color] } as CSSProperties}
+      style={
+        {
+          "--branch": colors[c.color],
+          "--tone": ink[c.color],
+          background: paper[c.color],
+        } as CSSProperties
+      }
     >
       {Object.values(Position).map((pos) => (
         <Handle
@@ -98,14 +112,32 @@ export const TopicNode = memo(function TopicNode({
           aria-label={t("Перетащите для связи", "Drag to connect")}
         />
       ))}
-      {c.color === 0 ? (
-        <Layers3 className="mb-root-icon" size={24} />
-      ) : (
-        <span className="mb-dot" />
-      )}
       <div className="mb-copy">
+        {(data.category || data.comments > 0) && (
+          <div className="mb-tagline">
+            <span>{data.category}</span>
+            {!!data.comments && (
+              <button
+                type="button"
+                className="mb-count nodrag"
+                aria-label={
+                  t("Комментарии", "Comments") + " · " + data.comments
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  comments(id);
+                }}
+              >
+                <MessageCircle size={14} />
+                {data.comments}
+              </button>
+            )}
+          </div>
+        )}
         <strong>{c.title}</strong>
-        {c.note && <span>{c.note}</span>}
+        {c.note && (
+          <span className="mb-note">{c.note.replace(/\s+/g, " ")}</span>
+        )}
       </div>
       {!!count && c.collapsed && (
         <button
@@ -131,7 +163,8 @@ export function SelectedTools({
   card: Card;
   count: number;
 }) {
-  const { t, add, fold, edit, connect, remove } = useContext(Commands);
+  const { t, add, fold, edit, connect, comments, remove } =
+    useContext(Commands);
   return (
     <div className="mb-tools mb-context">
       <Tool label={t("Добавить ветку", "Add branch")} click={() => add(c.id)}>
@@ -148,6 +181,9 @@ export function SelectedTools({
         click={() => connect(c.id)}
       >
         <Link2 />
+      </Tool>
+      <Tool label={t("Комментарии", "Comments")} click={() => comments(c.id)}>
+        <MessageCircle />
       </Tool>
       {!!count && (
         <Tool
@@ -235,7 +271,7 @@ export const edgeTypes = { wire: WireEdge };
 export function wire(e: Link, a: Card, b: Card): Wire {
   const dx = b.x - a.x,
     dy = b.y - a.y,
-    h = Math.abs(dx) > Math.abs(dy) * 0.85;
+    h = Math.abs(dx) > 270 || Math.abs(dx) > Math.abs(dy) * 0.85;
   const color = e.kind === "dependency" ? "#78746f" : colors[b.color];
   return {
     ...e,

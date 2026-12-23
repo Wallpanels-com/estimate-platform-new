@@ -49,6 +49,7 @@ export const EMPLOYEE_PAGES = [
   { section: "documents", ru: "Документы", label: "Documents" },
   { section: "onboarding", ru: "Адаптация", label: "Onboarding" },
   { section: "profile", ru: "Мой профиль", label: "My profile" },
+  { section: "board", ru: "Доска", label: "Board" },
 ] as const;
 export const EMPLOYEE_GRANTS = EMPLOYEE_PAGES.map((page) => ({
   ...page,

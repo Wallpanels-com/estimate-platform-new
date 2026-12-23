@@ -1,0 +1,1460 @@
+{
+  "id": "crm-plan-daria-2026",
+  "title": "Задачи Даши по CRM",
+  "statuses": [
+    {
+      "id": "task",
+      "name": "Задача",
+      "color": 6
+    },
+    {
+      "id": "risk",
+      "name": "Барьер",
+      "color": 1
+    },
+    {
+      "id": "solve",
+      "name": "Решение",
+      "color": 3
+    },
+    {
+      "id": "action",
+      "name": "Действие",
+      "color": 2
+    },
+    {
+      "id": "tell",
+      "name": "Уведомить",
+      "color": 4
+    },
+    {
+      "id": "test",
+      "name": "Проверка",
+      "color": 5
+    }
+  ],
+  "cards": [
+    {
+      "id": "start",
+      "title": "Задачи Даши по CRM",
+      "x": 0,
+      "y": 0,
+      "note": "13 задач в пяти направлениях. Начать с Lead Source. Звонки можно разбирать параллельно.",
+      "color": 0,
+      "collapsed": false
+    },
+    {
+      "id": "phase0",
+      "title": "1. Сверить Lead Source",
+      "x": 344,
+      "y": -92,
+      "note": "Проверить одну и ту же сделку в GHL и Estimate Platform. Исправить чтение поля в отчёте и заполнение у новых заявок.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "task10",
+      "title": "Источник в отчёте",
+      "x": 688,
+      "y": -196,
+      "note": "Почему в отчёте почти везде Unknown source?",
+      "color": 6,
+      "collapsed": false,
+      "status": "task"
+    },
+    {
+      "id": "risk10",
+      "title": "Что мешает",
+      "x": 1376,
+      "y": -490.0,
+      "note": "Unknown source может означать пустое поле или ошибку чтения данных.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve10",
+      "title": "Сверить по ID сделки",
+      "x": 1032,
+      "y": -196,
+      "note": "Сначала сверить одну и ту же сделку в двух системах. Даша видит Unknown source. Возможны две причины — отчёт читает другое поле или Lead Source пуст в самой CRM.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action10",
+      "title": "Что сделать",
+      "x": 1376,
+      "y": -294.0,
+      "note": "1. Если в GHL есть значение, в Estimate Platform → Отчёты CRM проверить загрузку пользовательских полей сделки. Найти Lead Source по идентификатору поля Opportunity и использовать его в отчёте, фильтрах и группировке.\n\n2. Если поле пустое, показать «Не указан» и включить карточку в Card Checks. Исправлять источник в CRM по пунктам 1 и 2. Не угадывать его по UTM или Source контакта.\n\n3. После исправления обновить данные отчёта за прошлые периоды и сверить несколько карточек из обеих воронок.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell10",
+      "title": "Разработчик отчётов",
+      "x": 1376,
+      "y": -98.0,
+      "note": "Запросить у Даши примеры Unknown source. Сопоставить по ID, затем показать ей исправленные строки в обеих воронках.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test10",
+      "title": "Как проверить",
+      "x": 1376,
+      "y": 98.0,
+      "note": "Заполненные Quiz и Brochure отображаются под своими названиями. «Не указан» остаётся только у сделок без Lead Source.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "task1",
+      "title": "Источник заявки",
+      "x": 688,
+      "y": 0,
+      "note": "Lead Source заполняется сам?",
+      "color": 6,
+      "collapsed": false,
+      "status": "task"
+    },
+    {
+      "id": "risk1",
+      "title": "Что мешает",
+      "x": 1376,
+      "y": -294.0,
+      "note": "Для Instagram поле иногда пустует. Наличие UTM не гарантирует заполненный Lead Source.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve1",
+      "title": "Заполнить пустой Lead Source",
+      "x": 1032,
+      "y": 0,
+      "note": "Частично. В проверенных заявках Quiz и Brochure источник был. В сделке из Instagram он отсутствовал. Даже при заполненных UTM поле Initial Source иногда оставалось пустым.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action1",
+      "title": "Что сделать",
+      "x": 1376,
+      "y": -98.0,
+      "note": "1. В GoHighLevel открыть Settings → Custom Fields → Opportunity → Lead Source. Добавить Instagram Direct, звонок, рекомендацию, повторного клиента и партнёра.\n\n2. В Automation → Workflows проверить формы сайта, рекламу, New Insta chat assignment и Missed Call. Заполнять Lead Source только при пустом поле.\n\n3. В Marketing проверить передачу UTM Source, Medium, Campaign и Content из рекламы. Initial Source сверить отдельно в карточке сделки.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell1",
+      "title": "Администратор GHL и маркетолог",
+      "x": 1376,
+      "y": 98.0,
+      "note": "Согласовать источники с маркетингом. Показать менеджерам, как проверить источник из Instagram и как записать звонок.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test1",
+      "title": "Как проверить",
+      "x": 1376,
+      "y": 294.0,
+      "note": "У заявки из рекламного квиза в CRM и в отчёте стоит Quiz. Метки объявления видны в Marketing. У обычного звонка UTM могут быть пустыми.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "task2",
+      "title": "Ручная сделка",
+      "x": 688,
+      "y": 196,
+      "note": "Что заполняет менеджер сам?",
+      "color": 6,
+      "collapsed": false,
+      "status": "task"
+    },
+    {
+      "id": "risk2",
+      "title": "Что мешает",
+      "x": 1376,
+      "y": -98.0,
+      "note": "Внешняя заявка может прийти без владельца или без источника.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve2",
+      "title": "Два обязательных поля",
+      "x": 1032,
+      "y": 196,
+      "note": "Два поля — Lead Source и Owner. Если система уже определила источник, менеджеру достаточно проверить его и указать ответственного.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action2",
+      "title": "Что сделать",
+      "x": 1376,
+      "y": 98.0,
+      "note": "1. Администратор в Settings → Objects → Opportunities открывает настройку формы Add Opportunity. Вывести Lead Source и Owner на форму и сделать их обязательными при ручном создании.\n\n2. Менеджер в Opportunities → Add opportunity выбирает реальный источник. Рекомендацию, партнёра и повторное обращение уточняет у клиента.\n\n3. Если источник неизвестен, сначала уточнить его. Для записей, пришедших извне без источника или владельца, поставить задачу на проверку.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell2",
+      "title": "Руководитель продаж",
+      "x": 1376,
+      "y": 294.0,
+      "note": "Разослать менеджерам короткий пример ручной сделки. Если источник неясен, сначала уточнить его у клиента.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test2",
+      "title": "Как проверить",
+      "x": 1376,
+      "y": 490.0,
+      "note": "У ручной сделки сразу видно, откуда пришёл клиент и кто отвечает за следующий шаг.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "phase1",
+      "title": "2. Поля сделки",
+      "x": 344,
+      "y": 115,
+      "note": "Сохранить старые значения и проверить зависимости. Собрать квалификацию, уточнить бюджет и сделать причину потери обязательной.",
+      "color": 2,
+      "collapsed": true,
+      "status": "action"
+    },
+    {
+      "id": "task3",
+      "title": "Квалификация",
+      "x": 688,
+      "y": 91.0,
+      "note": "Когда переводить в QUALIFIED LEAD?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk3",
+      "title": "Что мешает",
+      "x": 1376,
+      "y": -203.0,
+      "note": "Два поля о принятии решения содержат разные варианты ответов.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve3",
+      "title": "Единая квалификация",
+      "x": 1032,
+      "y": 91.0,
+      "note": "Когда менеджер выяснил задачу клиента и подтвердил, что проект подходит. Этап меняют в день события. Это правило Даши действует для всей воронки.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action3",
+      "title": "Что сделать",
+      "x": 1376,
+      "y": -7.0,
+      "note": "1. В карточке сделки собрать в одной группе адрес или ZIP, тип проекта, работы и зоны, пожелания, срок завершения, оба поля бюджета, район и того, кто принимает решение.\n\n2. В Custom Fields → Opportunity объединить ответы из And you are making the decision и Decision Maker. Сохранить различия между самостоятельным решением, совместным, решением за клиента и согласованием. Затем скрыть дубль.\n\n3. В Conditional rules требовать данные при переходе на QUALIFIED LEAD. Если проект точно не подходит, выбрать Lost, указать причину и перевести в CLOSED LOST.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell3",
+      "title": "Руководитель продаж",
+      "x": 1376,
+      "y": 189.0,
+      "note": "Показать команде одну заполненную квалификацию и один отказ. Напомнить про смену этапа в день события.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test3",
+      "title": "Как проверить",
+      "x": 1376,
+      "y": 385.0,
+      "note": "Менеджеру достаточно одной группы полей. У квалифицированной сделки понятны задача, сроки, бюджет и участники решения.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "task4",
+      "title": "Бюджет клиента",
+      "x": 688,
+      "y": 287.0,
+      "note": "Зачем нужны два поля бюджета?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk4",
+      "title": "Что мешает",
+      "x": 1376,
+      "y": -7.0,
+      "note": "Старую категорию $100k+ без точной суммы нельзя разделить достоверно.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve4",
+      "title": "Сумма и диапазон",
+      "x": 1032,
+      "y": 287.0,
+      "note": "Budget range хранит сумму со слов клиента. Budget показывает диапазон после квалификации, чтобы маркетинг мог сравнить аудиторию разных кампаний.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action4",
+      "title": "Что сделать",
+      "x": 1376,
+      "y": 189.0,
+      "note": "1. В QUALIFICATION вводить названную сумму цифрами. Сейчас Budget range текстовый. Для расчётов подготовить числовое поле и перенести однозначные значения. Если суммы нет, не придумывать её.\n\n2. В Settings → Custom Fields → Opportunity → Budget сохранить $50–100k. По уточнению Даши делим именно $100k+ на $100–200k и $200k+. Ровно $200 000 относится ко второй группе.\n\n3. После разговора выбрать диапазон из списка. При известной точной сумме это можно автоматизировать. Старые записи $100k+ без суммы оставить отдельной исторической группой.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell4",
+      "title": "Маркетолог и менеджеры",
+      "x": 1376,
+      "y": 385.0,
+      "note": "Показать на примерах разницу между суммой клиента и диапазоном. Отдельно разобрать границу $200 000.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test4",
+      "title": "Как проверить",
+      "x": 1376,
+      "y": 581.0,
+      "note": "При $75 000 сохраняется группа $50–100k, при $150 000 выбирается $100–200k, а при $200 000 — $200k+.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "task8",
+      "title": "Причины отказа",
+      "x": 688,
+      "y": 483.0,
+      "note": "Как оставить один обязательный Lost reason?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk8",
+      "title": "Что мешает",
+      "x": 1376,
+      "y": 189.0,
+      "note": "Условие показа поля само по себе не требует заполнения.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve8",
+      "title": "Один список Lost reason",
+      "x": 1032,
+      "y": 483.0,
+      "note": "В GHL уже есть правило, которое показывает Lost reason при статусе Lost. Нужно отдельно потребовать заполнение и убрать путаницу между двумя списками.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action8",
+      "title": "Что сделать",
+      "x": 1376,
+      "y": 385.0,
+      "note": "1. В Settings → Custom Fields → Opportunity → Conditional rules добавить обязательность Lost reason при Status = Lost. Для автоматизаций и импорта предусмотреть отдельную проверку пропусков.\n\n2. В стандартном списке разделить бюджет, условия оплаты, регион и невозможность встречи. Объединить дубли «перестал отвечать». Сохранить отдельно «не удалось связаться».\n\n3. По истории сделок выяснить смысл TEST — No decision. Для реального отказа использовать No decision, тесты учитывать отдельно. Перенести однозначные причины из CLOSED LOST REASON, проверить спорные вручную и только потом скрыть второе поле.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell8",
+      "title": "Администратор GHL",
+      "x": 1376,
+      "y": 581.0,
+      "note": "Согласовать с Дашей значение TEST — No decision. Объяснить сотрудникам разницу между потерей связи и отсутствием ответа с самого начала.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test8",
+      "title": "Как проверить",
+      "x": 1376,
+      "y": 777.0,
+      "note": "Вручную нельзя сохранить статус Lost без причины. В отчёт попадают и старые сделки Lost, оставшиеся на других этапах.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "phase2",
+      "title": "3. Встречи и продажи",
+      "x": -344,
+      "y": -196,
+      "note": "Проверить путь от записи в календаре до депозита. Этапы менять в день события. Автоматические изменения проверять отдельно.",
+      "color": 2,
+      "collapsed": true,
+      "status": "action"
+    },
+    {
+      "id": "task5",
+      "title": "Встреча и её статус",
+      "x": -688,
+      "y": -392.0,
+      "note": "Где назначить встречу и отметить итог?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk5",
+      "title": "Что мешает",
+      "x": -1376,
+      "y": -686.0,
+      "note": "Повторная запись вместо переноса завысит число встреч.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve5",
+      "title": "Обновлять одну встречу",
+      "x": -1032,
+      "y": -392.0,
+      "note": "В карточке сделки через Book or update appointment. Так в отчёте можно отдельно посчитать, сколько встреч назначили и сколько состоялось.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action5",
+      "title": "Что сделать",
+      "x": -1376,
+      "y": -490.0,
+      "note": "1. Менеджер открывает Book or update appointment → New appointment. Выбирает календарь продажи дизайна, дату и время. В тот же день переводит сделку в DESIGN SELLING APPT.\n\n2. После встречи в Calendars → Appointment List отметить Showed, Cancelled или No Show. При переносе поменять дату и время существующей записи, чтобы встреча не учитывалась дважды.\n\n3. Администратору можно добавить напоминание о результате. При автоматическом переводе этапа учитывать календарь и привязанную сделку, чтобы не смешивать встречи по дизайну и проекту.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell5",
+      "title": "Администратор календаря",
+      "x": -1376,
+      "y": -294.0,
+      "note": "Дать менеджерам инструкцию по переносу и фиксации результата встречи. Проверить, какой календарь относится к дизайну.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test5",
+      "title": "Как проверить",
+      "x": -1376,
+      "y": -98.0,
+      "note": "После переноса в отчёте одна назначенная встреча. После Showed она также входит в число состоявшихся.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "task6",
+      "title": "Продажа дизайна",
+      "x": -688,
+      "y": -196.0,
+      "note": "Что записывать по итогам продажи дизайна?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk6",
+      "title": "Что мешает",
+      "x": -1376,
+      "y": -490.0,
+      "note": "Текущий этап проекта может скрыть уже проданный дизайн.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve6",
+      "title": "Дата и сумма дизайна",
+      "x": -1032,
+      "y": -196.0,
+      "note": "Продали — фиксируем сумму и дату. Если клиент отказался, отдельно записываем причину. Так Даша увидит результат дизайна, даже когда сделка уже перешла к проекту.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action6",
+      "title": "Что сделать",
+      "x": -1376,
+      "y": -294.0,
+      "note": "1. В Custom Fields → Opportunity создать дату продажи дизайна и список причин отказа. Денежное поле Design Budget уже есть.\n\n2. В Conditional rules для DESIGN SOLD требовать сумму и дату. Можно подставлять дату первого перехода, если продажа произошла в тот же день. Не менять дату при повторном входе.\n\n3. Если дизайн не продан, указать причину — дорого, другие делают бесплатно, думает, ушёл к конкуренту или пропал. Если клиент думает, договориться о следующем контакте без окончательного Lost.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell6",
+      "title": "Руководитель продаж",
+      "x": -1376,
+      "y": -98.0,
+      "note": "Уточнить список причин с Дашей. Попросить менеджеров фиксировать дату и сумму, для «думает» назначать следующий контакт.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test6",
+      "title": "Как проверить",
+      "x": -1376,
+      "y": 98.0,
+      "note": "У проданного дизайна есть сумма и дата. При переходе на PROJECT SOLD продажа дизайна остаётся в отчёте.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "task7",
+      "title": "Проект и депозит",
+      "x": -688,
+      "y": 0.0,
+      "note": "Как учесть проект и депозит без двойного счёта?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk7",
+      "title": "Что мешает",
+      "x": -1376,
+      "y": -294.0,
+      "note": "Сценарий PROJECT SOLD пока пишет в старое поле Project Sold.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve7",
+      "title": "Разделить договор и оплату",
+      "x": -1032,
+      "y": 0.0,
+      "note": "Project Total Amount — полная сумма договора. Депозит показываем отдельно как полученную часть этой суммы.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action7",
+      "title": "Что сделать",
+      "x": -1376,
+      "y": -98.0,
+      "note": "1. В карточке → Stage - Project Sold указать Project Total Amount и в день продажи перевести в PROJECT SOLD. Если проект проигран, выбрать CLOSED LOST, статус Lost и причину.\n\n2. При поступлении денег перейти в DEPOSIT RECEIVED, заполнить Deposit Amount и Date of the Deposit. В Conditional rules требовать эти поля на соответствующих этапах.\n\n3. Перед скрытием Design Sold и Project Sold проверить отчёты и Automation → Workflows. Действующий PROJECT SOLD пишет текст в Project Sold. Сначала перенести зависимости, затем скрыть только ненужные поля.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell7",
+      "title": "Администратор GHL и продажи",
+      "x": -1376,
+      "y": 98.0,
+      "note": "Перед скрытием старых полей проверить сценарии. Напомнить, что сумму депозита не прибавляют к сумме проекта.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test7",
+      "title": "Как проверить",
+      "x": -1376,
+      "y": 294.0,
+      "note": "После депозита в отчёте остаётся полная сумма договора. Депозит учитывается отдельно, у него есть дата.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "phase3",
+      "title": "4. Отчёт по рекламе",
+      "x": -344,
+      "y": 0,
+      "note": "Проверить, что источники, суммы и встречи совпадают с карточками. Пропуски вывести в Card Checks.",
+      "color": 2,
+      "collapsed": true,
+      "status": "action"
+    },
+    {
+      "id": "task11",
+      "title": "Фильтры и воронки",
+      "x": -688,
+      "y": -196.0,
+      "note": "Какие сделки Даша хочет видеть при открытии?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk11",
+      "title": "Что мешает",
+      "x": -1376,
+      "y": -490.0,
+      "note": "B2B и Investors искажают начальную выборку по нужной аудитории.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve11",
+      "title": "Две воронки по умолчанию",
+      "x": -1032,
+      "y": -196.0,
+      "note": "По умолчанию — PIPELINE и Cheap Leads. B2B и Investors исключить из начальной выборки. Так Даша сможет оценивать рекламу для нужной аудитории.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action11",
+      "title": "Что сделать",
+      "x": -1376,
+      "y": -294.0,
+      "note": "1. В Estimate Platform → Отчёты CRM выбрать по умолчанию две нужные воронки. Остальные сохранить в доступных фильтрах.\n\n2. В панель фильтров добавить UTM Source, UTM Campaign и UTM Content. Применять выбранные значения совместно ко всем таблицам и показателям.\n\n3. При сбросе возвращать две исходные воронки. Сохранить возможность увидеть заявки без меток. UTM Medium Даша просила собирать в CRM, отдельный фильтр по нему не запрашивала.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell11",
+      "title": "Маркетолог и разработчик",
+      "x": -1376,
+      "y": -98.0,
+      "note": "Показать Даше, как выбрать конкретное объявление, вернуть две воронки и проверить заявки без меток.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test11",
+      "title": "Как проверить",
+      "x": -1376,
+      "y": 98.0,
+      "note": "Выбор UTM Content оставляет результаты конкретного объявления. После сброса снова видны только две основные воронки.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "task12",
+      "title": "Сводка по рекламе",
+      "x": -688,
+      "y": 0.0,
+      "note": "Какая реклама доводит клиента до продажи?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk12",
+      "title": "Что мешает",
+      "x": -1376,
+      "y": -294.0,
+      "note": "Текущий этап сделки не отражает всю историю встреч и продаж.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve12",
+      "title": "Путь от заявки до продажи",
+      "x": -1032,
+      "y": 0.0,
+      "note": "Одна строка на источник и кампанию. Для каждой строки показать путь от заявки до продаж и отдельные суммы за дизайн и проект.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action12",
+      "title": "Что сделать",
+      "x": -1376,
+      "y": -98.0,
+      "note": "1. В Отчёты CRM добавить таблицу с группировкой по Lead Source и UTM Campaign. Колонки — сделки, квалифицированные, встречи назначены и состоялись, дизайны и их сумма, проекты и их сумма.\n\n2. Для подсчёта использовать историю этапов и статусы встреч. Одну сделку учитывать один раз на каждом достигнутом этапе. Суммы брать из Design Budget и Project Total Amount. Пробелы в истории отмечать явно.\n\n3. Под таблицей показать две разбивки — количество сделок по Budget и число потерь по Lost reason. Оба блока должны учитывать те же фильтры.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell12",
+      "title": "Аналитик и маркетолог",
+      "x": -1376,
+      "y": 98.0,
+      "note": "Согласовать с Дашей трактовку конверсий и сумм. Отдельно обозначать периоды с неполной историей.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test12",
+      "title": "Как проверить",
+      "x": -1376,
+      "y": 294.0,
+      "note": "После продажи проекта в строке кампании по-прежнему видны его квалификация, встреча и проданный дизайн. Перенос не удваивает число встреч.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "task13",
+      "title": "Проверка карточек",
+      "x": -688,
+      "y": 196.0,
+      "note": "Что ещё проверять в Card Checks?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk13",
+      "title": "Что мешает",
+      "x": -1376,
+      "y": -98.0,
+      "note": "Новый лид ещё не обязан иметь сумму проданного проекта.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve13",
+      "title": "Четыре проверки по этапам",
+      "x": -1032,
+      "y": 196.0,
+      "note": "К существующим проверкам добавить четыре поля. Показывать менеджеру, какая сделка требует внимания и что именно в ней пропущено.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action13",
+      "title": "Что сделать",
+      "x": -1376,
+      "y": 98.0,
+      "note": "1. В Estimate Platform → Отчёты CRM → Card Checks проверять Lead Source у всех сделок, Budget — у прошедших квалификацию.\n\n2. Для продаж искать пустой Design Budget у проданных дизайнов и Project Total Amount у проданных проектов. Проверять достигнутые этапы и после перехода дальше.\n\n3. В списке ошибок показать сделку, владельца, пропущенное поле и ссылку на карточку. После заполнения в GHL и обновления отчёта предупреждение должно исчезнуть.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell13",
+      "title": "Руководитель продаж",
+      "x": -1376,
+      "y": 294.0,
+      "note": "Показать менеджерам переход из ошибки к сделке. Исправляет владелец сделки, после обновления проверяет повторно.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test13",
+      "title": "Как проверить",
+      "x": -1376,
+      "y": 490.0,
+      "note": "Новый лид без продажи не получает ошибку по сумме проекта. Проданный проект без суммы появляется в списке даже после депозита.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    },
+    {
+      "id": "phase4",
+      "title": "5. Анализ звонков",
+      "x": -344,
+      "y": 196,
+      "note": "Эту задачу можно вести параллельно. Начать с проверки доступа к записям и точности расшифровок.",
+      "color": 2,
+      "collapsed": true,
+      "status": "action"
+    },
+    {
+      "id": "task9",
+      "title": "Анализ звонков",
+      "x": -688,
+      "y": 196.0,
+      "note": "Как собрать вопросы и сомнения клиентов?",
+      "color": 6,
+      "collapsed": true,
+      "status": "task"
+    },
+    {
+      "id": "risk9",
+      "title": "Что мешает",
+      "x": -1376,
+      "y": -98.0,
+      "note": "У части звонков нет записи. Предположение о сомнении нельзя выдавать за слова клиента.",
+      "color": 1,
+      "collapsed": false,
+      "status": "risk"
+    },
+    {
+      "id": "solve9",
+      "title": "Одна строка на звонок",
+      "x": -1032,
+      "y": 196.0,
+      "note": "Даша хочет отдельный документ по всем записям разговоров. Предлагаю таблицу в Estimate Platform с одной строкой на звонок. Точное место она оставила на выбор.",
+      "color": 3,
+      "collapsed": true,
+      "status": "solve"
+    },
+    {
+      "id": "action9",
+      "title": "Что сделать",
+      "x": -1376,
+      "y": 98.0,
+      "note": "1. В GoHighLevel проверить доступ к записям и расшифровкам. Взять дату, участника со стороны продаж и идентификатор звонка. Звонки без записи отметить отдельно.\n\n2. При обработке выделять из слов клиента вопросы, возражения и сомнения в три отдельные колонки. Возможные сомнения помечать как предположение. Если данных нет, оставлять поле пустым.\n\n3. В итоговой таблице обработать доступную историю и добавлять новые звонки без дублей. Ограничить доступ к разговорам и сверить первые результаты с записями.",
+      "color": 2,
+      "collapsed": false,
+      "status": "action"
+    },
+    {
+      "id": "tell9",
+      "title": "Аналитик и руководитель продаж",
+      "x": -1376,
+      "y": 294.0,
+      "note": "Согласовать с Дашей место таблицы и круг читателей. Сверить выборку с аудио до обработки всей истории.",
+      "color": 4,
+      "collapsed": false,
+      "status": "tell"
+    },
+    {
+      "id": "test9",
+      "title": "Как проверить",
+      "x": -1376,
+      "y": 490.0,
+      "note": "Один звонок даёт одну строку с датой, менеджером и тремя колонками. Вопросы менеджера не попадают в вопросы клиента.",
+      "color": 5,
+      "collapsed": false,
+      "status": "test"
+    }
+  ],
+  "links": [
+    {
+      "id": "to-phase0",
+      "source": "start",
+      "target": "phase0",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task10",
+      "source": "phase0",
+      "target": "task10",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk10",
+      "source": "solve10",
+      "target": "risk10",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve10",
+      "source": "task10",
+      "target": "solve10",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action10",
+      "source": "solve10",
+      "target": "action10",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell10",
+      "source": "solve10",
+      "target": "tell10",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test10",
+      "source": "solve10",
+      "target": "test10",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task1",
+      "source": "phase0",
+      "target": "task1",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk1",
+      "source": "solve1",
+      "target": "risk1",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve1",
+      "source": "task1",
+      "target": "solve1",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action1",
+      "source": "solve1",
+      "target": "action1",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell1",
+      "source": "solve1",
+      "target": "tell1",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test1",
+      "source": "solve1",
+      "target": "test1",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task2",
+      "source": "phase0",
+      "target": "task2",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk2",
+      "source": "solve2",
+      "target": "risk2",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve2",
+      "source": "task2",
+      "target": "solve2",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action2",
+      "source": "solve2",
+      "target": "action2",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell2",
+      "source": "solve2",
+      "target": "tell2",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test2",
+      "source": "solve2",
+      "target": "test2",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-phase1",
+      "source": "start",
+      "target": "phase1",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task3",
+      "source": "phase1",
+      "target": "task3",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk3",
+      "source": "solve3",
+      "target": "risk3",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve3",
+      "source": "task3",
+      "target": "solve3",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action3",
+      "source": "solve3",
+      "target": "action3",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell3",
+      "source": "solve3",
+      "target": "tell3",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test3",
+      "source": "solve3",
+      "target": "test3",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task4",
+      "source": "phase1",
+      "target": "task4",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk4",
+      "source": "solve4",
+      "target": "risk4",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve4",
+      "source": "task4",
+      "target": "solve4",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action4",
+      "source": "solve4",
+      "target": "action4",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell4",
+      "source": "solve4",
+      "target": "tell4",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test4",
+      "source": "solve4",
+      "target": "test4",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task8",
+      "source": "phase1",
+      "target": "task8",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk8",
+      "source": "solve8",
+      "target": "risk8",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve8",
+      "source": "task8",
+      "target": "solve8",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action8",
+      "source": "solve8",
+      "target": "action8",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell8",
+      "source": "solve8",
+      "target": "tell8",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test8",
+      "source": "solve8",
+      "target": "test8",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-phase2",
+      "source": "start",
+      "target": "phase2",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task5",
+      "source": "phase2",
+      "target": "task5",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk5",
+      "source": "solve5",
+      "target": "risk5",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve5",
+      "source": "task5",
+      "target": "solve5",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action5",
+      "source": "solve5",
+      "target": "action5",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell5",
+      "source": "solve5",
+      "target": "tell5",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test5",
+      "source": "solve5",
+      "target": "test5",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task6",
+      "source": "phase2",
+      "target": "task6",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk6",
+      "source": "solve6",
+      "target": "risk6",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve6",
+      "source": "task6",
+      "target": "solve6",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action6",
+      "source": "solve6",
+      "target": "action6",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell6",
+      "source": "solve6",
+      "target": "tell6",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test6",
+      "source": "solve6",
+      "target": "test6",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task7",
+      "source": "phase2",
+      "target": "task7",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk7",
+      "source": "solve7",
+      "target": "risk7",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve7",
+      "source": "task7",
+      "target": "solve7",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action7",
+      "source": "solve7",
+      "target": "action7",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell7",
+      "source": "solve7",
+      "target": "tell7",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test7",
+      "source": "solve7",
+      "target": "test7",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-phase3",
+      "source": "start",
+      "target": "phase3",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task11",
+      "source": "phase3",
+      "target": "task11",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk11",
+      "source": "solve11",
+      "target": "risk11",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve11",
+      "source": "task11",
+      "target": "solve11",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action11",
+      "source": "solve11",
+      "target": "action11",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell11",
+      "source": "solve11",
+      "target": "tell11",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test11",
+      "source": "solve11",
+      "target": "test11",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task12",
+      "source": "phase3",
+      "target": "task12",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk12",
+      "source": "solve12",
+      "target": "risk12",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve12",
+      "source": "task12",
+      "target": "solve12",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action12",
+      "source": "solve12",
+      "target": "action12",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell12",
+      "source": "solve12",
+      "target": "tell12",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test12",
+      "source": "solve12",
+      "target": "test12",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task13",
+      "source": "phase3",
+      "target": "task13",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk13",
+      "source": "solve13",
+      "target": "risk13",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve13",
+      "source": "task13",
+      "target": "solve13",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action13",
+      "source": "solve13",
+      "target": "action13",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell13",
+      "source": "solve13",
+      "target": "tell13",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test13",
+      "source": "solve13",
+      "target": "test13",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-phase4",
+      "source": "start",
+      "target": "phase4",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-task9",
+      "source": "phase4",
+      "target": "task9",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-risk9",
+      "source": "solve9",
+      "target": "risk9",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-solve9",
+      "source": "task9",
+      "target": "solve9",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-action9",
+      "source": "solve9",
+      "target": "action9",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-tell9",
+      "source": "solve9",
+      "target": "tell9",
+      "kind": "branch",
+      "label": ""
+    },
+    {
+      "id": "to-test9",
+      "source": "solve9",
+      "target": "test9",
+      "kind": "branch",
+      "label": ""
+    }
+  ]
+}

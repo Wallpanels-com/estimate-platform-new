@@ -10,7 +10,7 @@ LEGACY_PAGES = ('estimates', 'quick_estimate', 'price_book', 'users', 'trash')
 HR_PREVIEW_SECTIONS = ('overview', 'recruitment', 'employees', 'leave', 'documents',
                        'onboarding',)
 HR_PREVIEW_PAGES = ('hr_workspace', *(f'hr_preview_{section}' for section in HR_PREVIEW_SECTIONS))
-EMPLOYEE_SECTIONS = ('overview', 'leave', 'tasks', 'documents', 'onboarding', 'profile')
+EMPLOYEE_SECTIONS = ('overview', 'leave', 'tasks', 'documents', 'onboarding', 'profile', 'board')
 EMPLOYEE_PAGES = ('employee_pilot', *(f'employee_pilot_{s}' for s in EMPLOYEE_SECTIONS))
 PAGES = (*LEGACY_PAGES, 'hr', 'sales_control', 'crm_reports', 'payments', *HR_PREVIEW_PAGES, *EMPLOYEE_PAGES)
 
@@ -236,11 +236,9 @@ async def authorize_request(user, db, request):
         if path.startswith('/corporate/hr/') and can_view_hr_preview(user, 'documents'):
             return
         raise HTTPException(403, 'Нет доступа к документам.')
-    if path == '/employee-pilot/board':
-        if not can_use_owner_preview(user) or getattr(user, 'deleted_at', None):
-            raise HTTPException(403, 'Personal workspace only.')
-        if method not in ('GET', 'PUT'):
-            raise HTTPException(405, 'Method not allowed.')
+    if path == '/employee-pilot/board' or path.startswith('/employee-pilot/board/'):
+        if 'board' not in employee_sections(user):
+            raise HTTPException(403, 'Board access required.')
         return
     if path == '/employee-pilot' or path.startswith('/employee-pilot/'):
         if path in ('/employee-pilot/leave-policy', '/employee-pilot/leave-policy/team'):

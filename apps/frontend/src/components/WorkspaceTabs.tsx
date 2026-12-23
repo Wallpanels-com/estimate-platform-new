@@ -106,6 +106,7 @@ function ActiveTabs() {
                 p.section !== "video" &&
                 p.section !== "reports" &&
                 p.section !== "profile" &&
+                p.section !== "board" &&
                 p.section !== "tasks"
               )
                 warmSection(client, user, p.section);
@@ -116,6 +117,7 @@ function ActiveTabs() {
                 p.section !== "video" &&
                 p.section !== "reports" &&
                 p.section !== "profile" &&
+                p.section !== "board" &&
                 p.section !== "tasks"
               )
                 warmSection(client, user, p.section);
@@ -142,12 +144,6 @@ function ActiveTabs() {
                 pathname === p.path + "/library")) && <TabLine />}
           </NavLink>
         ))}
-      {!hr && user?.owner_preview && (
-        <NavLink to="/employee-pilot/board">
-          <span data-en="Board" data-ru="Доска">{ru ? "Доска" : "Board"}</span>
-          {pathname === "/employee-pilot/board" && <TabLine />}
-        </NavLink>
-      )}
     </nav>
   );
 }

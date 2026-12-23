@@ -224,16 +224,13 @@ function App() {
             ))}
             <Route path="hr-design/*" element={<HRPreviewLanding />} />
             <Route path="employee-pilot" element={<EmployeeLanding />} />
-            <Route path="employee-pilot/board" element={
-              user?.owner_preview ? <PersonalBoard key={user.id} /> : <EmployeeLanding />
-            } />
             {EMPLOYEE_PAGES.map((page) => (
               <Route
                 key={`employee-pilot-${page.section}`}
                 path={`/employee-pilot/${page.section}`}
                 element={
                   <EmployeeGate section={page.section}>
-                    <EmployeePilot section={page.section} />
+                    {page.section === "board" ? <PersonalBoard key={user?.id} /> : <EmployeePilot section={page.section} />}
                   </EmployeeGate>
                 }
               />
