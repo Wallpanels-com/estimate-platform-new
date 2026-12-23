@@ -318,7 +318,9 @@ export function PersonalLeave() {
           Загрузить дни отпуска ещё раз
         </button>
       ) : !d ? (
-        <Loading layout="balances" />
+        <p role="status" aria-label="Загрузка баланса">
+          <span className="sk-mark lp-pending" />
+        </p>
       ) : !d.policy.published ? (
         <p>
           Дни на {year} год появятся после подтверждения HR. Подать заявку можно

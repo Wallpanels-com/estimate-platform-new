@@ -1,4 +1,4 @@
-import { Loading } from "../components/PulseLoading";
+import MetricIcon from "../components/MetricIcon";
 import { ReportChart, timeline, type Series } from "../components/crm/Charts";
 import { Pair } from "../components/StableLabel";
 import Select from "../components/Select";
@@ -30,6 +30,7 @@ import {
   duration,
   elapsed,
   label,
+  labels,
   num,
   pct,
   personName,
@@ -48,6 +49,46 @@ export default function CRMReports() {
     <Workspace key={reportScope(user)} userId={reportScope(user)} />
   ) : (
     <Navigate to="/" replace />
+  );
+}
+const overviewMetrics = ["leads", "calls", "reached", "qualified", "booked", "messages"];
+const reportMetrics = [
+  overviewMetrics,
+  overviewMetrics,
+  ["leads", "qualified", "design", "project", "lost"],
+  ["cards", "checked", "missing", "skipped", "issues"],
+  ["dialogs", "messages", "incoming", "waiting", "callback"],
+];
+
+function ReportLoading({ tab, s }: { tab: number; s: Parameters<typeof labels>[0] }) {
+  const text = labels(s);
+  return (
+    <div className="pulse-loading sk-root cr-loading" role="status" aria-label={s("Загрузка отчёта", "Loading report")} data-layout="chart">
+      <div className="cr-strip" aria-hidden="true">
+        {reportMetrics[tab].map(key => (
+          <button type="button" key={key} disabled className="pulse-ghost pulse-metric">
+            <MetricIcon metric={key} />
+            <span>{text[key]}</span>
+            <strong><i className="sk-mark sk-total" /></strong>
+          </button>
+        ))}
+      </div>
+      {tab === 0 ? (
+        <div className="cr-pair">
+          <div className="pulse-ghost pulse-bars" />
+          <div className="pulse-ghost pulse-ring" />
+        </div>
+      ) : tab === 2 ? (
+        <div className="cr-pair">
+          <div className="pulse-ghost" />
+          <div className="pulse-ghost" />
+        </div>
+      ) : tab === 3 ? (
+        <div className="cr-checks"><div className="pulse-ghost" /></div>
+      ) : (
+        <div className={tab === 4 ? "pulse-ghost sk-replies" : "pulse-ghost"} />
+      )}
+    </div>
   );
 }
 function Workspace({ userId }: { userId: string }) {
@@ -380,12 +421,7 @@ function Workspace({ userId }: { userId: string }) {
           </button>
         </div>
       ) : !r || !props ? (
-        <Loading
-          label={s("Загрузка отчёта", "Loading report")}
-          layout="chart"
-          plot={tab === 0}
-          count={tab < 2 ? 6 : 5}
-        />
+        <ReportLoading tab={tab} s={s} />
       ) : (
         <>
           {res.isError && (
@@ -398,17 +434,7 @@ function Workspace({ userId }: { userId: string }) {
           )}
           {(tab === 0 || tab === 1) && (
             <>
-              <Strip
-                {...props}
-                keys={[
-                  "leads",
-                  "calls",
-                  "reached",
-                  "qualified",
-                  "booked",
-                  "messages",
-                ]}
-              />
+              <Strip {...props} keys={reportMetrics[0]} />
               {tab === 0 && (
                 <div className="cr-pair">
                   <Activity
@@ -443,10 +469,7 @@ function Workspace({ userId }: { userId: string }) {
           {tab === 2 && <Pipeline {...props} />}
           {tab === 3 && (
             <>
-              <Strip
-                {...props}
-                keys={["cards", "checked", "missing", "skipped", "issues"]}
-              />
+              <Strip {...props} keys={reportMetrics[3]} />
               <div className="cr-checks">
                 <Bars
                   {...props}
@@ -493,16 +516,7 @@ function Workspace({ userId }: { userId: string }) {
           )}
           {tab === 4 && (
             <>
-              <Strip
-                {...props}
-                keys={[
-                  "dialogs",
-                  "messages",
-                  "incoming",
-                  "waiting",
-                  "callback",
-                ]}
-              />
+              <Strip {...props} keys={reportMetrics[4]} />
               <Communications {...props} />
               <Alerts {...props} />
             </>
@@ -615,10 +629,7 @@ function Pipeline(p: PanelProps & {series: Series}) {
   const { r, s } = p;
   return (
     <>
-      <Strip
-        {...p}
-        keys={["leads", "qualified", "design", "project", "lost"]}
-      />
+      <Strip {...p} keys={reportMetrics[2]} />
       <div className="cr-pair">
         <Bars
           {...p}

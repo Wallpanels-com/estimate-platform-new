@@ -125,7 +125,7 @@ try {
     for (let i = 0; i < 80 && !pending.length; i++) await p.waitForTimeout(25);
     assert.ok(pending.length);
     pending.splice(0).forEach((done) => done());
-    await strip.locator("button").first().waitFor();
+    await strip.locator("button:enabled").first().waitFor();
   };
   await p.goto(origin + "/crm-reports");
   await p.locator(".cr-page .pulse-metric").first().waitFor();

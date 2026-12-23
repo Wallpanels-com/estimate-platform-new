@@ -809,7 +809,9 @@ function PreviewWorkspace({
           {exportError}
         </p>
       )}
-      {activeView === "history" ? null : query.isLoading || (section === "onboarding" && teamQuery.isLoading) ? (
+      {activeView === "history" ? null : studio && section === "overview" && query.isLoading ? (
+        <Overview allowed={user?.hr_preview_sections || []} open={openRow} />
+      ) : query.isLoading || (section === "onboarding" && teamQuery.isLoading) ? (
         <Loading layout={
           section === "overview" ? "hrOverview" :
           section === "onboarding" ? "progress" :
@@ -1343,15 +1345,15 @@ function Overview({
   open,
 }: {
   open: (row: PreviewRow) => void;
-  data: HRPreviewData;
+  data?: HRPreviewData;
   allowed: readonly string[];
 }) {
   const studio = useStudio();
   const ru = useLocale().language === "ru";
-  const departments = data.rows.filter((row) => row.kind === "department");
+  const departments = (data?.rows ?? []).filter((row) => row.kind === "department");
   const today = employeeToday();
   const absences = allowed.includes("leave")
-    ? data.rows.filter((row) => {
+    ? (data?.rows ?? []).filter((row) => {
         const first = previewDay(row.start_date);
         const last = previewDay(row.end_date);
         return (
@@ -1363,10 +1365,12 @@ function Overview({
         );
       })
     : [];
-  const metrics = data.metrics.filter((m) =>
-    ["Активные сотрудники", "На паузе"].includes(m.label),
-  );
-  if (departments.length)
+  const employeeLabels = ["Активные сотрудники", "На паузе"];
+  const pendingTeam = !data && allowed.includes("employees");
+  const metrics = data
+    ? data.metrics.filter((m) => employeeLabels.includes(m.label))
+    : pendingTeam ? employeeLabels.map(label => ({ label, value: 0 })) : [];
+  if (departments.length || pendingTeam)
     metrics.push({
       label: "Отделов в команде",
       value: departments.length,
@@ -1433,7 +1437,7 @@ function Overview({
                 return (
                   <Link key={metric.label} to={"/hr-preview/" + to}>
                     <Icon size={34} weight="duotone" aria-hidden />
-                    <strong><CountUp value={metric.value} /></strong>
+                    <strong>{data ? <CountUp value={metric.value} /> : <i className="sk-mark sk-total" />}</strong>
                     <span>
                       {ru
                         ? metric.label
@@ -1469,7 +1473,7 @@ function Overview({
           </>
         ))}
       <div className="hrp-overview-grid">
-        {departments.length > 0 && (
+        {(pendingTeam || departments.length > 0) && (
           <section className="hrp-departments">
             <header>
               {studio ? (
@@ -1504,7 +1508,11 @@ function Overview({
                 </>
               )}
             </header>
-            {studio ? (
+            {!data ? (
+              <div className="studio-plot">
+                <Loading layout="plot" />
+              </div>
+            ) : studio ? (
               <>
                 {" "}
                 <div className="studio-plot">
@@ -1624,7 +1632,7 @@ function Overview({
             ) : (
               <></>
             )}
-            {!absences.length && (
+            {!data ? <Loading layout="history" count={1} /> : !absences.length && (
               <p className="hrp-no-upcoming">
                 {["error", "unavailable"].includes(data.state)
                   ? "Данные недоступны"
@@ -1675,7 +1683,7 @@ function Overview({
           </section>
         )}
       </div>
-      {!departments.length &&
+      {data && !departments.length &&
         !absences.length &&
         !allowed.includes("leave") && (
           <p className="hrp-empty">Данные обзора не подключены</p>

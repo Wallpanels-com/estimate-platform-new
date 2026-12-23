@@ -34,12 +34,10 @@ export function Loading({
   label = "Loading…",
   layout = "compact",
   count,
-  plot = true,
 }: {
   label?: string;
-  layout?: Layout | "chart";
+  layout?: Layout;
   count?: number;
-  plot?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -49,25 +47,7 @@ export function Loading({
       role="status"
       aria-label={t(label)}
     >
-      {layout === "chart" ? (
-        <>
-          <div className="cr-strip" aria-hidden="true">
-            {Array.from({ length: count ?? 4 }, (_, i) => (
-              <div className="pulse-ghost pulse-metric" key={i} />
-            ))}
-          </div>
-          {plot ? (
-            <div className="cr-pair" aria-hidden="true">
-              <div className="pulse-ghost pulse-bars" />
-              <div className="pulse-ghost pulse-ring" />
-            </div>
-          ) : (
-            render(layoutShape("list"))
-          )}
-        </>
-      ) : (
-        render(layoutShape(layout, count))
-      )}
+      {render(layoutShape(layout, count))}
     </div>
   );
 }

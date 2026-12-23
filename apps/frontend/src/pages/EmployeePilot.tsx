@@ -172,19 +172,14 @@ function Workspace({ section }: { section: EmployeeSection }) {
           </>
         )}
         <div className="ep-header-actions">
-          {query.isLoading && !state && has("leave") && (section === "overview" || section === "leave") && (
-            <div className="ep-shortcuts sk-shortcuts" aria-hidden="true">
-              <span className="sk-mark" />
-              {section === "overview" && <><span className="sk-mark" />{has("tasks") && <span className="sk-mark" />}</>}
-            </div>
-          )}
           {section === "overview" &&
-            state &&
+            (state || query.isLoading) &&
             (has("leave") || has("tasks")) && (
               <div className="ep-shortcuts">
                 {has("leave") && (
                   <>
                     <button
+                      disabled={!state}
                       onClick={() => open({ kind: "request", type: "annual" })}
                     >
                       <CalendarDays size={17} />
@@ -198,6 +193,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
                       )}
                     </button>
                     <button
+                      disabled={!state}
                       onClick={() => open({ kind: "request", type: "sick" })}
                     >
                       <Plus size={17} />
@@ -216,7 +212,7 @@ function Workspace({ section }: { section: EmployeeSection }) {
                   </>
                 )}{" "}
                 {has("tasks") && (
-                  <button onClick={() => open({ kind: "task" })}>
+                  <button disabled={!state} onClick={() => open({ kind: "task" })}>
                     <List size={17} />
                     {studio ? (
                       <>
@@ -230,8 +226,9 @@ function Workspace({ section }: { section: EmployeeSection }) {
                 )}
               </div>
             )}
-          {section === "leave" && state && (
+          {section === "leave" && (state || query.isLoading) && (
             <button
+              disabled={!state}
               className="ep-button ep-button--primary"
               onClick={() => open({ kind: "request", type: "annual" })}
             >
@@ -279,10 +276,13 @@ function Workspace({ section }: { section: EmployeeSection }) {
         ) : (
           <Loading layout={taskLayout()} />
         )
+      ) : query.isLoading && section === "overview" ? (
+        <Overview {...common} open={open} />
+      ) : query.isLoading && section === "leave" ? (
+        <Leave open={open} />
       ) : query.isLoading ? (
         <Loading
           layout={section === "tasks" ? taskLayout() : section === "onboarding" ? "checklist" : section}
-          count={section === "overview" ? ["leave", "tasks", "documents", "onboarding"].filter(has).length : undefined}
         />
       ) : query.isError && !state ? (
         <div className="ep-empty" role="alert">
@@ -433,7 +433,7 @@ function Metric({
   section,
 }: {
   label: string;
-  value: number | string;
+  value: number | string | undefined;
   section?: EmployeeSection;
 }) {
   const studio = useStudio();
@@ -466,7 +466,7 @@ function Metric({
         <></>
       )}
       <strong>
-        <CountUp value={value} format={formatMetric} />
+        {value === undefined ? <i className="sk-mark sk-total" /> : <CountUp value={value} format={formatMetric} />}
       </strong>
       <span>{label}</span>
     </>
@@ -485,7 +485,7 @@ function Overview({
   act,
   busy,
 }: {
-  state: EmployeeState;
+  state?: EmployeeState;
   open: (value: ModalState) => void;
   act: Act;
   busy: boolean;
@@ -494,11 +494,11 @@ function Overview({
   const language = useLocale().language === "en" && studio ? "en" : "ru";
   const { user } = useAuth();
   const has = (s: string) => employeeAllowed(user, s);
-  const pending = state.requests.filter(needsReview);
-  const tasks = state.tasks.filter((task) => !task.completed).sort(byDeadline);
-  const steps = state.tasks.filter((t) => t.category === "onboarding");
+  const pending = state?.requests.filter(needsReview) ?? [];
+  const tasks = (state?.tasks ?? []).filter((task) => !task.completed).sort(byDeadline);
+  const steps = (state?.tasks ?? []).filter((t) => t.category === "onboarding");
   const completed = steps.filter((t) => t.completed).length;
-  const unread = state.documents.filter((item) => !item.acknowledged_at);
+  const unread = (state?.documents ?? []).filter((item) => !item.acknowledged_at);
   return (
     <>
       <div className="ep-metrics">
@@ -507,14 +507,14 @@ function Overview({
             label={
               language === "en" ? "Pending requests" : "Заявок на рассмотрении"
             }
-            value={pending.length}
+            value={state && pending.length}
             section="leave"
           />
         )}
         {has("tasks") && (
           <Metric
             label={language === "en" ? "Open tasks" : "Открытых задач"}
-            value={tasks.length}
+            value={state && tasks.length}
             section="tasks"
           />
         )}
@@ -523,28 +523,28 @@ function Overview({
             label={
               language === "en" ? "Unread guides" : "Памятки к прочтению"
             }
-            value={unread.length}
+            value={state && unread.length}
             section="documents"
           />
         )}
-        {has("onboarding") && steps.length > 0 && (
+        {has("onboarding") && (!state || steps.length > 0) && (
           <Link
             className="ep-metric ep-steps-link"
             to="/employee-pilot/onboarding"
           >
             {studio && <PathIcon weight="duotone" size={30} />}
             <strong>
-              <CountUp value={completed} />{" "}
+              {!state ? <i className="sk-mark sk-total" /> : <><CountUp value={completed} />{" "}
               <small>
                 {language === "en" ? "of" : "из"} {steps.length}
-              </small>
+              </small></>}
             </strong>
             <span>{language === "en" ? "Onboarding" : "Адаптация"}</span>
-            <progress
+            {state && <progress
               aria-label="Прогресс адаптации"
               value={completed}
               max={steps.length}
-            />
+            />}
           </Link>
         )}
       </div>
@@ -556,13 +556,13 @@ function Overview({
               href="leave"
               label="Все заявки"
             />
-            <RequestsTable
+            {!state ? <Loading layout="excerpt" /> : <RequestsTable
               items={[
                 ...pending,
                 ...state.requests.filter((x) => !needsReview(x)),
               ].slice(0, 5)}
               open={(id) => open({ kind: "request_detail", id })}
-            />
+            />}
           </section>
         )}
         {has("tasks") && (
@@ -572,7 +572,7 @@ function Overview({
               href="tasks"
               label="Все задачи"
             />
-            {tasks.length ? (
+            {!state ? <Loading layout="excerpt" /> : tasks.length ? (
               tasks
                 .slice(0, 5)
                 .map((task) => (
@@ -675,14 +675,14 @@ function Leave({
   state,
   open,
 }: {
-  state: EmployeeState;
+  state?: EmployeeState;
   open: (value: ModalState) => void;
 }) {
   const studio=useStudio();
   const { user } = useAuth();
   const [view, setView] = useState<"list" | "calendar">("list");
   const [status, setStatus] = useState("");
-  const items = state.requests.filter(
+  const items = (state?.requests ?? []).filter(
     (item) => !status || reviewStatus(item) === status,
   );
   return (
@@ -691,16 +691,16 @@ function Leave({
       <div className="ep-metrics">
         <Metric
           label="На рассмотрении"
-          value={state.requests.filter(needsReview).length}
+          value={state?.requests.filter(needsReview).length}
         />
         <Metric
           label="Одобрено"
           value={
-            state.requests.filter((item) => reviewStatus(item) === "approved")
+            state?.requests.filter((item) => reviewStatus(item) === "approved")
               .length
           }
         />
-        <Metric label="Всего заявок" value={state.requests.length} />
+        <Metric label="Всего заявок" value={state?.requests.length} />
       </div>
       <div className="ep-toolbar">
         <div className="ep-tabs" aria-label="Вид заявок">
@@ -743,7 +743,7 @@ function Leave({
           </Select>
         </div>
       </div>
-      {view === "list" ? (
+      {!state ? <Loading layout="directory" /> : view === "list" ? (
         <RequestsTable
           items={items}
           open={(id) => open({ kind: "request_detail", id })}

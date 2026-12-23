@@ -155,6 +155,14 @@ try {
   }
   const pages = {
     "/trash": "sk-register",
+    "/hr": "sk-table",
+    "/hr/staff?view=chart": "sk-tree",
+    "/hr-preview/employees?view=map": "sk-tree",
+    "/hr-preview/documents": "sk-table",
+    "/hr-preview/documents/library": "sk-sheet",
+    "/onboarding": "sk-board",
+    "/register": "sk-narrow",
+    "/interview": "sk-welcome",
     "/hr-preview/overview": "sk-cards",
     "/hr-preview/employees": "sk-table",
     "/hr-preview/recruitment": "sk-table",
@@ -220,14 +228,86 @@ try {
     ],
     page_access: [...user.page_access, "users", "hr"],
   };
+  // Resolve realistic data after the first paint, without a fixed timer.
+  // Measure the same slots at mobile, tablet and desktop breakpoints.
+  const dashboards = {
+    "/hr-preview/overview": [".studio-kpis a", ".hrp-overview-grid > section"],
+    "/employee-pilot/overview": [".ep-metric", ".ep-overview-grid > section"],
+    "/employee-pilot/leave": [".ep-metric", ".ep-toolbar"],
+    "/crm-reports": [".cr-strip button", ".cr-pair"],
+  };
+  const mockData = {
+    "/hr-preview/overview": {
+      schema_version: 1,
+      section: "overview",
+      state: "ready",
+      columns: [],
+      sources: [],
+      notices: [],
+      rows: [
+        { kind: "department", name: "Sales", department: "Sales", count: 42 },
+      ],
+      metrics: [
+        { label: "Активные сотрудники", value: 30 },
+        { label: "На паузе", value: 4 },
+      ],
+    },
+    "/employee-pilot": {
+      revision: 1,
+      profile: { name: "QA" },
+      requests: [],
+      documents: [],
+      activity: [],
+      tasks: [
+        { category: "onboarding", title: "Test", id: "t", completed: true },
+      ],
+    },
+    "/employee-pilot/leave-policy": { policy: { published: false } },
+    "/crm-reports": {
+      meta: {
+        asof: new Date().toISOString(),
+        last: new Date().toISOString(),
+        complete: true,
+        errors: [],
+        calendars: true,
+        forms: true,
+      },
+      people: {},
+      team: [],
+      stages: [],
+      reasons: [],
+      alerts: [],
+      metrics: [],
+      channels: [],
+      totals: {},
+      pipelines: [],
+      sources: [],
+      trend: {},
+      hours: {},
+    },
+    "/hr/recruitment/reply-counts": [],
+  };
+  const measure = async (page, selectors) => {
+    const result = [];
+    for (const width of [1440, 1280, 1024, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => document.fonts.ready);
+      const [card, panel] = await bounds(page, selectors);
+      // Panel contents grow with the number of records. Its origin and width stay fixed.
+      result.push(card, panel.slice(0, 3));
+      await fits(page, page.url() + " " + width);
+    }
+    return result;
+  };
   const pending = {
-    "/hr-preview/overview": "[data-layout=hrOverview] .sk-cards",
+    "/hr-preview/overview": ".studio-kpis .sk-total",
     "/hr-preview/leave": "[data-layout=calendar] .sk-calendar",
     "/hr-preview/reports": ".hrr-summary .sk-total",
     "/hr-preview/video-interviews": ".iv-panel .sk-board",
     "/hr-preview/documents?view=corporate": "[data-layout=library] .sk-sheet",
+    "/employee-pilot/leave": ".ep-workspace .ep-metric .sk-total",
     "/employee-pilot/tasks": ".ep-workspace .sk-lane",
-    "/employee-pilot/overview": ".ep-workspace .sk-cards",
+    "/employee-pilot/overview": ".ep-workspace .ep-metrics .sk-total",
     "/employee-pilot/profile": ".ep-workspace [data-layout=profile]",
     "/payments": ".payments-table .sk-payment",
     "/price-book": "main [data-layout=price] .sk-price",
@@ -237,16 +317,43 @@ try {
   for (const [path, selector] of Object.entries(pending)) {
     const page = await pageFor(1440);
     const closed = page.waitForEvent("close", { timeout: 0 });
-    await page.route("**/api/v1/**", (r) =>
-      new URL(r.request().url()).pathname.endsWith("/auth/me")
-        ? r.fulfill({ json: account })
-        : closed,
-    );
+    const data = Promise.withResolvers();
+    const slots = dashboards[path];
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/api/v1/**", async (r) => {
+      const endpoint = new URL(r.request().url()).pathname.slice(
+        "/api/v1".length,
+      );
+      if (endpoint === "/auth/me") return r.fulfill({ json: account });
+      if (!slots) return closed;
+      await data.promise;
+      return r.fulfill({
+        json: mockData[endpoint] ?? {
+          people: [],
+          tasks: [],
+          requests: [],
+          items: [],
+          counts: {},
+        },
+      });
+    });
     await page.goto(origin + path);
     await page.waitForSelector(selector);
     await fits(page, path);
     await page.setViewportSize({ width: 360, height: 820 });
     await fits(page, path + " mobile");
+    if (path === "/hr-preview/overview") {
+      const bars = await page.locator(".studio-plot .pulse-bars").boundingBox();
+      assert.ok(bars?.height > 100, "Department chart skeleton collapsed");
+    }
+    if (slots) {
+      const before = await measure(page, slots);
+      data.resolve();
+      await page.waitForSelector(selector, { state: "detached" });
+      await page.waitForSelector(slots[1]);
+      const after = await measure(page, slots);
+      aligned(before, after, 1, path);
+    }
     await page.close();
   }
   assert.deepEqual(errors, []);

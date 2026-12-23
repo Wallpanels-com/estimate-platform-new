@@ -421,12 +421,15 @@ def expire():
 async def new_activity(db, book):
     # The live mirror may commit in a different process. Probe only the new
     # part of the date index, once per shared snapshot, never GHL per viewer.
+    # Moving an existing deal doesn't change its creation date. The collector
+    # records that change separately, even if the contact never sent a message.
     until = now()
     if book.end <= datetime.combine(until.astimezone(ZONE).date(), datetime.min.time(), ZONE):
         return False
     return bool(await db.scalar(text("""
         select 1 from sales_records
-        where location_id=:loc and active and kind in ('messages', 'conversations')
+        where location_id=:loc and active
+          and kind in ('messages', 'conversations', 'opportunities', 'stage_events')
         and occurred_at>=:start and occurred_at<=:end limit 1
     """), {"loc": loc(), "start": book.end, "end": until}))
 

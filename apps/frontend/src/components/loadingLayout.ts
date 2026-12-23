@@ -116,10 +116,10 @@ const activity = () =>
     ...copies(6, panel(person(), mark("sk-wide"), mark("sk-label"))),
   );
 const plot = () => panel(box("pulse-ghost pulse-bars"));
-const history = () =>
+const history = (count = 4) =>
   box(
     "sk-rows",
-    ...copies(4, line(box("sk-caption", mark(), mark()), mark("sk-trailing"))),
+    ...copies(count, line(box("sk-caption", mark(), mark()), mark("sk-trailing"))),
   );
 const excerpt = () => box("sk-excerpt", mark(), mark("sk-label"));
 const editor = () =>
@@ -154,7 +154,6 @@ const shapes = {
       field(),
       ...copies(3, line(mark("sk-field sk-grow"), mark("sk-symbol"))),
     ),
-  balances: () => cards(3),
   account: () => line(person(), mark("sk-field")),
   dialogues: () => box("sk-dialogues", rows(7), chat()),
   agreement: () => stack(toolbar(), box("sk-price", forms(), mark("sk-sheet"))),
@@ -206,8 +205,8 @@ const shapes = {
     stack(
       cards(5),
       pair(
-        panel(title(), box("pulse-ghost pulse-ring")),
-        panel(title(), rows()),
+        panel(title(), box("pulse-ghost pulse-bars")),
+        panel(title(), rows(3)),
       ),
     ),
   hrReports: (n = 6) =>
@@ -218,10 +217,10 @@ const shapes = {
   overview: (n = 4) =>
     stack(
       ...(n ? [cards(n)] : []),
-      pair(panel(title(), rows(3)), panel(title(), rows(3))),
+      pair(panel(title(), excerpt()), panel(title(), excerpt())),
     ),
   profile: () => stack(panel(person(), line(mark(), mark())), forms()),
-  leave: () => stack(cards(3), toolbar(), table()),
+  leave: () => stack(panel(line(title(), mark("sk-field")), mark("sk-wide")), cards(3), toolbar(), table()),
   documents: () => stack(tabs(), panel(rows())),
   library: () =>
     box("sk-price", panel(rows()), panel(title(), mark("sk-sheet"))),
@@ -345,6 +344,7 @@ export function routeShape(layout: Layout, full: boolean) {
     "recruitment",
   ].includes(layout);
   const tools = [
+    "hrOverview",
     "hrReports",
     "calendar",
     "interviews",
@@ -357,7 +357,9 @@ export function routeShape(layout: Layout, full: boolean) {
   ].includes(layout)
     ? []
     : [line(mark("sk-circle"), mark("sk-field"), mark("sk-field"))];
-  const header = box("sk-heading", title(), ...tools);
+  const header = box("sk-heading", title(), ...(layout === "overview"
+    ? [line(...copies(3, mark("sk-field")))]
+    : layout === "leave" ? [line(mark("sk-field"))] : tools));
   const chrome = full
     ? [box("sk-navigation", mark("sk-logo"), tabs(), mark("sk-account"))]
     : [];

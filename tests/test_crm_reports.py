@@ -745,7 +745,7 @@ class Archive(IsolatedAsyncioTestCase):
             )
             report_data._expiry.cancel()
 
-    async def test_cached_report_checks_for_new_messages_and_coalesces_followers(self):
+    async def test_cached_report_checks_for_messages_deals_and_stage_moves_and_coalesces_followers(self):
         db = SimpleNamespace(scalar=AsyncMock(return_value=1))
         day = START.date()
         with (
@@ -763,6 +763,11 @@ class Archive(IsolatedAsyncioTestCase):
             self.assertEqual(await report_data.snapshot(*args, preview=True), "next")
             self.assertEqual(loader.await_count, 2)
             db.scalar.assert_awaited_once()
+            probe, params = db.scalar.await_args.args
+            for kind in ("messages", "conversations", "opportunities", "stage_events"):
+                self.assertIn(f"'{kind}'", str(probe))
+            self.assertEqual(params["start"], START + timedelta(seconds=1))
+            self.assertEqual(params["end"], START + timedelta(minutes=4))
             report_data._expiry.cancel()
 
     def test_volume_guards_leave_headroom_for_live_calendars(self):

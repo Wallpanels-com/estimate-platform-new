@@ -1548,3 +1548,24 @@
     }
   }
 }
+
+/* Pending metrics use the same translated labels, line wraps and grid as live data. */
+#main-content .crm.cr-page .cr-loading .cr-strip > button {
+  opacity: 1;
+}
+.cr-loading .pulse-metric::before {
+  display: none;
+}
+.cr-loading .cr-strip .pulse-metric::after {
+  content: "";
+  inset: auto 10% 16px;
+  width: 80%;
+  height: 20px;
+  border-radius: 6px;
+}
+.cr-loading .sk-total {
+  width: 1.5em;
+}
+.cr-loading .sk-replies::after {
+  mask: repeating-linear-gradient(0deg,#000 0 22px,transparent 22px 54px);
+}

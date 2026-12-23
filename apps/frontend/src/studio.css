@@ -4425,6 +4425,12 @@ body[data-portal-design="studio"]
     }
   }
 }
+@media (max-width: 600px) {
+  body[data-portal-design="studio"] .main-page .estimate-register:not(.trash-register) .estimate-row {
+    /* Reserve both lines and the badge while the webfont and actions load. */
+    min-height: 113px;
+  }
+}
 @media (max-width: 360px) {
   body[data-portal-design="studio"] .main-page .register-people {
     column-gap: 5px;
@@ -5664,14 +5670,8 @@ body[data-portal-design="studio"] {
 }
 
 @keyframes studio-arrive {
-  from {
-    opacity: 0.48;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0.48; }
+  to { opacity: 1; }
 }
 
 .studio-kpi-count {
