@@ -447,7 +447,7 @@ export default function HRReports() {
           {errorMessage(report.error)}
         </ErrorNotice>
       ) : !d ? (
-        <Loading />
+        <Loading layout="overview" />
       ) : (
         <>
           <div className="hrr-summary">

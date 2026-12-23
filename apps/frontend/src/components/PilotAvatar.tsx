@@ -1,3 +1,4 @@
+import { Loading } from "./PulseLoading";
 import { ModalPresence } from "./ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -171,7 +172,7 @@ export function PilotAvatarPicker({
               </label>
               <div className="pilot-photo-list" key={normalized}>
                 {query.isPending ? (
-                  <p role="status">Загрузка…</p>
+                  <Loading />
                 ) : query.isError ? (
                   <button
                     type="button"

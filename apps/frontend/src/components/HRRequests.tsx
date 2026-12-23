@@ -1,3 +1,4 @@
+import { Loading } from "./PulseLoading";
 import { ModalPresence } from "./ui";
 import { previewDate } from "../lib/hrPreview";
 import { useEffect, useState } from "react";
@@ -135,13 +136,13 @@ function Inbox({
               applicant={applicant}
               open={open}
             />
+          ) : query.isLoading ? (
+            <Loading />
           ) : (
             <p>
               {query.isError
                 ? "Не удалось получить историю"
-                : query.isLoading
-                  ? "Загрузка…"
-                  : "Рассмотренных заявок пока нет"}
+                : "Рассмотренных заявок пока нет"}
             </p>
           )}
         </section>

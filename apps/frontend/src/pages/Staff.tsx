@@ -102,7 +102,7 @@ function Directory() {
       : s === "paused"
         ? L("Paused", "На паузе")
         : L("Inactive", "Не работает");
-  if (query.isLoading) return <Loading />;
+  if (query.isLoading) return <Loading layout="overview" />;
   return (
     <div className="staff-page">
       <header className="page-header">

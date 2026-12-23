@@ -1,9 +1,10 @@
-import { ReportChart } from "../components/crm/Charts";
+import { Loading } from "../components/PulseLoading";
+import { ReportChart, timeline, type Series } from "../components/crm/Charts";
 import { Pair } from "../components/StableLabel";
 import Select from "../components/Select";
 import DatePicker from "../components/sales/DatePicker";
 import { Filter } from "../components/crm/Filter";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -170,7 +171,9 @@ function Workspace({ userId }: { userId: string }) {
     [rankingPeriod, ...people.map((id) => r && personName(r, id, s))]
       .filter(Boolean)
       .join(" · ");
+  const series = useMemo(() => r && valid ? timeline(r, first, last) : [], [r, valid, first, last]);
   const props = r && {
+    series,
     rankingPeriod,
     r,
     s,
@@ -377,21 +380,12 @@ function Workspace({ userId }: { userId: string }) {
           </button>
         </div>
       ) : !r || !props ? (
-        <div
-          className="cr-skeleton"
-          role="status"
-          aria-label={s("Загрузка отчёта", "Loading report")}
-        >
-          <div className="cr-strip">
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} />
-            ))}
-          </div>
-          <div className="cr-pair">
-            <div />
-            <div />
-          </div>
-        </div>
+        <Loading
+          label={s("Загрузка отчёта", "Loading report")}
+          layout="chart"
+          plot={tab === 0}
+          count={tab < 2 ? 6 : 5}
+        />
       ) : (
         <>
           {res.isError && (
@@ -617,7 +611,7 @@ function Alerts({
     </section>
   );
 }
-function Pipeline(p: PanelProps) {
+function Pipeline(p: PanelProps & {series: Series}) {
   const { r, s } = p;
   return (
     <>

@@ -1,5 +1,6 @@
+import { Loading } from "../PulseLoading";
 import "./dialogue.css";
-import { InboxRow, activityName } from "./InboxRow";
+import { Initials, InboxRow, activityName } from "./InboxRow";
 import Brief from "./Brief";
 import { useAuth } from "../../lib/auth";
 import Share from "./Share";
@@ -246,6 +247,7 @@ export function RecordItem({
       data-conversation={conversation || undefined}
     >
       <div className="cr-record-title">
+        {selected && <Initials name={h.name} />}
         <strong>{h.name}</strong>
         <time>{date(h.at, s)}</time>
       </div>
@@ -551,9 +553,7 @@ export function Items({
             {s("Повторить загрузку", "Retry")}
           </button>
         ) : !data || term !== q ? (
-          <div className="cr-load" role="status">
-            {s("Загружаем события…", "Loading events…")}
-          </div>
+          <Loading label={s("Загружаем события…", "Loading events…")} layout="list" />
         ) : !data.total ? (
           <div className="cr-empty">
             {s("Нет подходящих записей", "No matching records")}

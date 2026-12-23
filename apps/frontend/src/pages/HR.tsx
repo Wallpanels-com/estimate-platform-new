@@ -941,7 +941,7 @@ function Board({
         )}
       </ModalPresence>
       {vacancies.isPending ? (
-        <Loading />
+        <Loading layout="list" />
       ) : vacancies.isError ? (
         <ErrorNotice retry={() => void vacancies.refetch()}>
           {errorMessage(vacancies.error)}
@@ -1284,7 +1284,7 @@ function Board({
                 </div>
               )}
               {query.isPending ? (
-                <Loading />
+                <Loading layout="list" />
               ) : query.isError ? (
                 <ErrorNotice retry={() => void query.refetch()}>
                   {errorMessage(query.error)}

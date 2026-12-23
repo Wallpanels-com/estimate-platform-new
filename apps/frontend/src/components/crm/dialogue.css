@@ -564,3 +564,112 @@
   .cr-pilot .cr-live-head {flex-wrap:wrap}
   .cr-pilot .cr-activity {max-width:100%}
 }
+
+.crm.cr-pilot {
+  & .cr-inbox {
+    background: #f6f5f2;
+    border: 0;
+    border-radius: 18px;
+    padding: 6px;
+  }
+  & .cr-inbox button {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 5px 9px;
+    padding: 14px 9px;
+    align-items: center;
+  }
+  & .cr-inbox button span {
+    grid-column: 2/-1;
+  }
+  & .cr-inbox .cr-selection {
+    inset-inline: 6px;
+    background: #f8dec7;
+    border-radius: 16px;
+  }
+  & .cr-initials {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #e4ebf4;
+    color: #46413c;
+    font: 620 13px var(--font-ui);
+    letter-spacing: -0.03em;
+  }
+  & .cr-inbox .cr-initials {
+    grid-row: 1/4;
+    align-self: start;
+  }
+  & .cr-record-title {
+    align-items: center;
+    gap: 6px 10px;
+  }
+  & .cr-record-title time {
+    margin-left: auto;
+  }
+  & .cr-selected .cr-chat {
+    background: white;
+    gap: 11px;
+    padding: 10px 8px;
+    border-block: 1px solid #e7e4df;
+    border-radius: 0;
+  }
+  & .cr-bubble[data-side="left"] {
+    background: #f0efeb;
+    box-shadow: none;
+  }
+  & .cr-bubble[data-side="right"]:not([data-call]) {
+    background: #272723;
+    color: white;
+    & :is(p, time, span) {
+      color: inherit;
+    }
+    & a {
+      color: #ffd2b2;
+    }
+  }
+  & .cr-bubble[data-side="note"] {
+    width: 100%;
+    max-width: 100%;
+    background: #fff3df;
+    box-shadow: none;
+    border-radius: 12px;
+  }
+  & .cr-stream-filter {
+    display: flex;
+    flex: none;
+    border-radius: 12px;
+    padding: 3px;
+    background: #f5f4f2;
+    border: 1px solid #eae6e3;
+  }
+  & .cr-stream-filter button {
+    white-space: nowrap;
+    font-size: 13px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    flex: 1;
+  }
+  & .cr-stream-filter button[aria-pressed="true"] {
+    background: white;
+    box-shadow: 0 1px 4px #17141116;
+  }
+}
+@media (min-width: 761px) {
+  .crm.cr-drawer.cr-pilot {
+    width: min(1150px, calc(100vw - 42px));
+    height: min(905px, calc(100dvh - 42px));
+  }
+}
+@media (max-width: 760px) {
+  .crm.cr-pilot .cr-stream-filter {
+    order: 3;
+    width: 100%;
+  }
+  .crm.cr-pilot .cr-inbox button[aria-pressed="true"] {
+    background: #f8dec7;
+  }
+}

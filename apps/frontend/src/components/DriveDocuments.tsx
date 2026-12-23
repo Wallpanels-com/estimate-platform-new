@@ -1,3 +1,4 @@
+import { Loading } from "./PulseLoading";
 import { ModalPresence } from "./ui";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -82,7 +83,7 @@ function PrivatePreview({ file, back }: { file: DriveFile; back: () => void }) {
       </div>
       {error && <p role="alert">{error}</p>}
       {!view ? (
-        !error && <p role="status">Загрузка…</p>
+        !error && <Loading />
       ) : view.mime === "text/plain" ? (
         <>
           <span>
@@ -309,7 +310,7 @@ export function StaffDocuments({
     refetchOnMount: "always",
   });
   if (!allowed || !employee.staff_key) return null;
-  if (query.isLoading) return <p role="status">Загрузка документов…</p>;
+  if (query.isLoading) return <Loading layout="list" />;
   if (query.error instanceof ApiError && query.error.status === 403)
     return null;
   if (query.isError)

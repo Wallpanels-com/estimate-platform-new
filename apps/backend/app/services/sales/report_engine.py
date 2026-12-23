@@ -37,6 +37,15 @@ INBOX_CHANNELS = CHANNELS | NOTES | {
 }
 
 
+# Metrics displayed in the report strip and activity plot. "reached" is
+# counted after deduplication across the selected owners below.
+TREND_METRICS = frozenset({
+    "calls", "connections", "messages", "qualified", "booked", "leads",
+    "design", "project", "lost", "cards", "checked", "missing", "skipped",
+    "issues", "dialogs", "incoming", "waiting", "callback",
+})
+
+
 class Hit(NamedTuple):
     at: datetime
     cid: str
@@ -759,14 +768,7 @@ class Ledger:
                 groups[h.owner][key] += 1
                 if key == "replies":
                     replies.append(h.seconds)
-                if key in (
-                    "calls",
-                    "connections",
-                    "messages",
-                    "qualified",
-                    "booked",
-                    "leads",
-                ):
+                if key in TREND_METRICS:
                     local = h.at.astimezone(ZONE)
                     bucket = local.date().isoformat()
                     trend[bucket][key] += 1

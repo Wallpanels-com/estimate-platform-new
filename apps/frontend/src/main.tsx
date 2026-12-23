@@ -103,7 +103,7 @@ function Protected() {
   return !token ? (
     <Navigate to="/login" replace />
   ) : loading ? (
-    <Loading />
+    <Loading layout="overview" />
   ) : !user ? (
     <ErrorNotice retry={() => window.location.reload()}>
       {ru
@@ -119,7 +119,7 @@ function Protected() {
 function App() {
   const { user } = useAuth();
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading layout="overview" />}>
       <Routes>
         <Route path="/i" element={<InterviewPortal />} />
         <Route path="/interview" element={<InterviewPortal />} />
@@ -236,7 +236,7 @@ function App() {
             <Route
               path="onboarding"
               element={
-                <Suspense fallback={<Loading />}>
+                <Suspense fallback={<Loading layout="overview" />}>
                   <Onboarding />
                 </Suspense>
               }
@@ -252,7 +252,7 @@ function App() {
             <Route
               path="price-book"
               element={
-                <Suspense fallback={<Loading />}>
+                <Suspense fallback={<Loading layout="overview" />}>
                   <PageGate page="price_book">
                     <PriceBook />
                   </PageGate>
@@ -262,7 +262,7 @@ function App() {
             <Route
               path="users"
               element={
-                <Suspense fallback={<Loading />}>
+                <Suspense fallback={<Loading layout="overview" />}>
                   <PageGate page="users">
                     <Users />
                   </PageGate>
@@ -276,7 +276,7 @@ function App() {
             <Route
               path="quick-estimate"
               element={
-                <Suspense fallback={<Loading />}>
+                <Suspense fallback={<Loading layout="overview" />}>
                   <PageGate page="quick_estimate">
                     <QuickEstimate />
                   </PageGate>

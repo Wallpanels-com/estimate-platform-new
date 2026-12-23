@@ -1,3 +1,4 @@
+import { Loading } from "../components/PulseLoading";
 import { ModalPresence } from "../components/ui";
 import CountUp from "../components/CountUp";
 import {lazy as corpLazy,Suspense as CorpLoad} from "react";
@@ -268,14 +269,10 @@ function Workspace({ section }: { section: EmployeeSection }) {
             edit={(task) => open({ kind: "task", task })}
           />
         ) : (
-          <p className="ep-loading" role="status">
-            Загрузка…
-          </p>
+          <Loading layout="list" />
         )
       ) : query.isLoading ? (
-        <p className="ep-loading" role="status">
-          Загрузка…
-        </p>
+        <Loading layout={section === "overview" ? "overview" : "list"} />
       ) : query.isError && !state ? (
         <div className="ep-empty" role="alert">
           <p>Не удалось загрузить кабинет</p>
@@ -903,7 +900,7 @@ function Documents({
     const unread = documents.filter(item => !item.acknowledged_at);
     const read = documents.filter(item => item.acknowledged_at);
     return (
-      <CorpLoad fallback={<p role="status">{ru ? "Загрузка…" : "Loading…"}</p>}>
+      <CorpLoad fallback={<Loading layout="list" />}>
         <CorporateDocuments mine guides={{ unread: list(unread), read: list(read), unreadCount: unread.length, readCount: read.length }} />
       </CorpLoad>
     );

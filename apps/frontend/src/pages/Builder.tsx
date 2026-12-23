@@ -431,7 +431,7 @@ export default function Builder() {
         {null}
       </PageGate>
     );
-  if (query.isLoading) return <Loading label={t("Opening estimate…")} />;
+  if (query.isLoading) return <Loading layout="list" label={t("Opening estimate…")} />;
   if (!estimate)
     return (
       <div className="error-page">

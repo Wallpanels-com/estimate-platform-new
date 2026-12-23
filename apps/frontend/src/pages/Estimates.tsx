@@ -535,7 +535,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
           </ErrorNotice>
         ) : null}
         {data.isLoading ? (
-          <Loading />
+          <Loading layout="list" />
         ) : data.error && !data.data ? (
           <ErrorNotice retry={() => data.refetch()}>
             {errorMessage(data.error)}

@@ -48,6 +48,26 @@ export function activityName(h: Item, s: Text) {
   }
 }
 
+export function Initials({ name }: { name: string }) {
+  const color = ["#f6ddc9", "#e4ebf4", "#e7e2ee", "#e9e8df", "#f4e7cd"][
+    name.charCodeAt(0) % 5
+  ];
+  return (
+    <i
+      aria-hidden="true"
+      className="cr-initials"
+      style={{ backgroundColor: color }}
+    >
+      {name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => Array.from(part)[0])
+        .join("")
+        .toUpperCase()}
+    </i>
+  );
+}
 export function InboxRow({
   h,
   r,
@@ -87,6 +107,7 @@ export function InboxRow({
       : "";
   return (
     <button type="button" onClick={choose} aria-pressed={selected}>
+      <Initials name={h.name} />
       <strong>{h.name}</strong>
       <time dateTime={h.at} title={date(h.at, s)}>
         {stamp(h.at, s)}

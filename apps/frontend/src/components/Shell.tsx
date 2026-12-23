@@ -148,7 +148,7 @@ export default function Shell() {
           </nav>
         )}
         <main id="main-content" className="embedded-content">
-          <Suspense fallback={<Loading />}>
+          <Suspense fallback={<Loading layout="overview" />}>
             <Outlet />
           </Suspense>
         </main>
@@ -334,7 +334,7 @@ export default function Shell() {
       )}
       <main id="main-content" className="main-page">
         <HRCounts.Provider value={{ mail, leave: pendingCount }}>
-          <Suspense fallback={<Loading />}>
+          <Suspense fallback={<Loading layout="overview" />}>
             <Outlet />
           </Suspense>
         </HRCounts.Provider>

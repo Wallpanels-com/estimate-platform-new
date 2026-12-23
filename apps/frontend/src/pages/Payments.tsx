@@ -1,3 +1,4 @@
+import { Loading } from "../components/PulseLoading";
 import { useStudio } from "../components/studioContext";
 import AmountInput from "../components/AmountInput";
 import { StudioInput } from "../components/StudioDate";
@@ -418,7 +419,7 @@ function PaymentsView({ userId }: { userId: string }) {
             {query.isPending ? (
               <tr>
                 <td colSpan={10}>
-                  {s("Загрузка Payments…", "Loading Payments…")}
+                  <Loading layout="list" label={s("Загрузка Payments…", "Loading Payments…")} />
                 </td>
               </tr>
             ) : !filtered.length ? (

@@ -1,3 +1,4 @@
+import { Loading } from "../components/PulseLoading";
 import { LanguageSwitch, useI18n } from "../lib/i18n";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -73,7 +74,7 @@ export default function Auth({ register = false }: { register?: boolean }) {
   }
   if (token) return <Navigate to="/" replace />;
   if (register && settings.isPending)
-    return <main className="entry" aria-busy="true" />;
+    return <Loading />;
   if (register && !settings.data?.self_registration)
     return <Navigate to="/login" replace />;
   return (

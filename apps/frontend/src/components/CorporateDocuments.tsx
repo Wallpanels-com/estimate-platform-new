@@ -746,7 +746,7 @@ export default function CorporateDocuments({
             )}
           {!current && notices}
           {q.isLoading ? (
-            <Loading />
+            <Loading layout="list" />
           ) : q.error ? (
             <ErrorNotice>{errorMessage(q.error)}</ErrorNotice>
           ) : archive && !!guides?.readCount && !available.length ? null : (

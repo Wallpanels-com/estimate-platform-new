@@ -1,3 +1,4 @@
+import { Loading } from "./PulseLoading";
 import { ModalPresence } from "./ui";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -317,7 +318,7 @@ export function PersonalLeave() {
           Загрузить дни отпуска ещё раз
         </button>
       ) : !d ? (
-        <p>Загрузка…</p>
+        <Loading />
       ) : !d.policy.published ? (
         <p>
           Дни на {year} год появятся после подтверждения HR. Подать заявку можно
@@ -403,7 +404,7 @@ export function TeamLeave() {
             Загрузить сотрудников ещё раз
           </button>
         ) : !d ? (
-          <p>Загрузка…</p>
+          <Loading />
         ) : (
           <>
             {q.isError && (

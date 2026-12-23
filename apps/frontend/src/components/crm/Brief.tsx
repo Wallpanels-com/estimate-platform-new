@@ -1,3 +1,4 @@
+import { Loading } from "../PulseLoading";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Phone, RefreshCw, Sparkles, StickyNote } from "lucide-react";
@@ -98,8 +99,10 @@ export default function Brief({
   const suffix = params.toString();
   const history = useConversation<Evidence>(suffix);
   const events = history.data?.events || [];
+  const [filter, setFilter] = useState("all");
+  const visible = filter === "all" ? events : events.filter(event => event.role === filter);
   const scroll = useRef<HTMLDivElement>(null);
-  const latest = events.at(-1)?.ref;
+  const latest = visible.at(-1)?.ref;
   const [unseen, notify] = useState(false);
   const near = useRef(true);
   const last = useRef<string>();
@@ -139,7 +142,7 @@ export default function Brief({
       if (last.current && last.current !== latest) notify(true);
     }
     last.current = latest;
-  }, [events, latest]);
+  }, [events, latest, filter]);
 
   // Keep the newest message in view on rotation or after the layout settles.
   // Never interrupt someone scrolling up through earlier messages.
@@ -275,6 +278,22 @@ export default function Brief({
   return (
     <div className="cr-review cr-brief cr-dialogue">
       <div className="cr-live-head">
+        <div className="cr-stream-filter" role="group" aria-label={s("Тип события", "Event type")}>
+          {[
+            ["all", s("Все", "All")],
+            ["recording", s("Звонки", "Calls")],
+            ["note", s("Заметки", "Notes")],
+          ].map(([id, title]) => (
+            <button key={id} type="button" aria-pressed={filter === id}
+              onClick={() => {
+                near.current = true;
+                notify(false);
+                setFilter(id);
+              }}>
+              {title}
+            </button>
+          ))}
+        </div>
         <button
           className="cr-summary-action"
           disabled={summary.isFetching}
@@ -386,9 +405,7 @@ export default function Brief({
         </p>
       )}
       {history.isLoading && (
-        <p role="status">
-          {s("Загружаем переписку…", "Loading conversation…")}
-        </p>
+        <Loading label={s("Загружаем переписку…", "Loading conversation…")} layout="list" />
       )}
       {history.data && (
         <>
@@ -429,15 +446,15 @@ export default function Brief({
             tabIndex={0}
             aria-label={s("История общения", "Chat history")}
           >
-            {!events.length && (
+            {!visible.length && (
               <p>
-                {s(
+                {filter !== "all" ? s("В загруженной истории нет таких событий.", "No matches in the loaded history.") : s(
                   "В этой части переписки нет доступных сообщений.",
                   "No available messages on this page.",
                 )}
               </p>
             )}
-            {events.map((event, i) => {
+            {visible.map((event, i) => {
               const d = day(event.at);
               const out = d < params.get("first")! || d > params.get("last")!;
               const callEvent = event.role === "recording";
@@ -452,8 +469,8 @@ export default function Brief({
               return (
                 <div key={event.ref} data-ref={event.ref}>
                   {(!i ||
-                    calendarDay(events[i - 1].at) !== calendarDay(event.at) ||
-                    day(events[i - 1].at) !== d) && (
+                    calendarDay(visible[i - 1].at) !== calendarDay(event.at) ||
+                    day(visible[i - 1].at) !== d) && (
                     <div className="cr-chat-day">
                       {date(event.at, s, false)}
                       {out && s(" · вне периода", " · outside period")}
@@ -469,6 +486,7 @@ export default function Brief({
                   ) : (
                     <div
                       className="cr-bubble"
+                      data-call={callEvent || undefined}
                       data-side={
                         note
                           ? "note"

@@ -550,6 +550,15 @@ async function run() {
       await chat.locator("[data-ref]").last().getAttribute("data-ref"),
       "note1",
     );
+    const filter = p.locator(".cr-stream-filter button");
+    await filter.last().click();
+    assert.equal(await chat.locator("[data-ref]").count(), 1);
+    assert.equal(await note.count(), 1);
+    await filter.nth(1).click();
+    assert.equal(await note.count(), 0);
+    assert.ok(await chat.locator("[data-call]").count());
+    await filter.first().click();
+    await note.waitFor();
     await shot("inbox");
     const marker = p.locator(".cr-inbox .cr-selection");
     const aligned = () =>

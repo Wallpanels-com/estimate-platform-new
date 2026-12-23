@@ -232,7 +232,7 @@ export default function PriceBook() {
     <>
       <PageHeader title={t("Price book")} />
       {query.isLoading || catalog.isLoading ? (
-        <Loading />
+        <Loading layout="list" />
       ) : query.error || catalog.error || !config || !category ? (
         <ErrorNotice
           retry={() => {

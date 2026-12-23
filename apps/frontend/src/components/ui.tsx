@@ -265,16 +265,7 @@ export function EmptyState({
     </div>
   );
 }
-export function Loading({ label = "Loading…" }: { label?: string }) {
-  const { t } = useI18n();
-
-  return (
-    <div className="loading" role="status">
-      <Loader2 className="spin" size={20} />
-      {t(label)}
-    </div>
-  );
-}
+export { Loading } from "./PulseLoading";
 export function ErrorNotice({
   children,
   retry,

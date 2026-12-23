@@ -1,8 +1,9 @@
 import CountUp from "../CountUp";
 import ChartCopy from "../ChartCopy";
 import type { ComponentProps } from "react";
+import { Sparkline } from "./Sparkline";
 import MetricIcon from "../MetricIcon";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Filter } from "./Filter";
 import { ArrowDown, ArrowUp, Clock3 } from "../StudioIcons";
 import { ChartColumn } from "lucide-react";
@@ -13,6 +14,7 @@ import {
   pct,
   personName,
   offset,
+  zone,
   type PanelProps,
   type Metrics,
 } from "./model";
@@ -20,25 +22,49 @@ import {
 export function ReportChart(props: ComponentProps<typeof ChartCopy>) {
   return props.period ? <ChartCopy {...props} /> : <>{props.children}</>;
 }
-export function Strip({ r, open, s, keys }: { keys: string[] } & PanelProps) {
+export type Series = ReturnType<typeof timeline>;
+export function Strip({
+  r,
+  open,
+  s,
+  keys,
+  series,
+}: { keys: string[]; series: Series } & PanelProps) {
   const t = r.totals;
   return (
     <div className="cr-strip">
       {keys.map((k) => {
         return (
-          <button key={k} onClick={() => open(k)}>
+          <button key={k} data-tooltip="off" onClick={() => open(k)}>
             <MetricIcon metric={k} />
             <span>{label(k, s, r)}</span>
-            <strong><CountUp value={t[k] || 0} format={num} /></strong>
+            <strong>
+              <CountUp value={t[k] || 0} format={num} />
+            </strong>
+            <Sparkline series={series} metric={k} total={t[k] || 0} s={s} />
           </button>
         );
       })}
     </div>
   );
 }
-function timeline(r: PanelProps["r"], first: string, last: string) {
-  if (first === last)
-    return Array.from({ length: 24 }, (_, hour) => {
+export function timeline(r: PanelProps["r"], first: string, last: string) {
+  if (first === last) {
+    // The snapshot ends at the current instant or midnight of the following day.
+    const asOf = new Date(r.meta.asof);
+    const partial =
+      Number.isFinite(+asOf) &&
+      asOf.toLocaleDateString("sv-SE", { timeZone: zone }) === first;
+    const length = partial
+      ? Number(
+          asOf.toLocaleTimeString("en-GB", {
+            timeZone: zone,
+            hour: "2-digit",
+            hourCycle: "h23",
+          }),
+        ) + 1
+      : 24;
+    return Array.from({ length }, (_, hour) => {
       const title = String(hour).padStart(2, "0") + ":00";
       return {
         bucket: first + "T" + title.slice(0, 2),
@@ -46,10 +72,12 @@ function timeline(r: PanelProps["r"], first: string, last: string) {
         values: r.hours[hour] ?? {},
       };
     });
-  const monthly = Date.parse(last) - Date.parse(first) > 65 * 86400000;
+  }
+
   const groups: Record<string, Metrics> = {};
   const start =
     first === "1970-01-01" ? Object.keys(r.trend).sort()[0] || last : first;
+  const monthly = Date.parse(last) - Date.parse(start) > 65 * 86400000;
   for (let day = start; day <= last; day = offset(day, 1)) {
     const group: Metrics = (groups[monthly ? day.slice(0, 7) : day] ??= {});
     for (const [key, value] of Object.entries(r.trend[day] || {}))
@@ -75,6 +103,7 @@ const palette: Record<string, string> = {
 };
 const measures = Object.keys(palette);
 type ChartProps = PanelProps & {
+  series: Series;
   metrics: string[];
   first: string;
   last: string;
@@ -259,8 +288,7 @@ export function Activity({
     </section>
   );
 }
-function Timeline({ r, s, open, first, last, metrics: keys }: ChartProps) {
-  const data = useMemo(() => timeline(r, first, last), [r, first, last]);
+function Timeline({ r, s, open, first, last, metrics: keys, series: data }: ChartProps) {
   // Empty buckets between events represent true gaps in activity.
   const nonzero = data
     .map((p, i) => (keys.some((k) => p.values[k]) ? i : -1))

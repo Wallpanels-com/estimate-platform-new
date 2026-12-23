@@ -1,3 +1,4 @@
+import { Loading } from "./PulseLoading";
 import { useDialogMotion } from "./ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -252,8 +253,10 @@ export function HRSourcePanel({
         </div>
       ) : data ? (
         <HRSourceCatalog data={data} variant={variant} readings={readings} />
+      ) : loading ? (
+        <Loading />
       ) : (
-        <p role="status">{loading ? "Загрузка…" : "Нет данных"}</p>
+        <p role="status">Нет данных</p>
       )}
     </dialog>
   );

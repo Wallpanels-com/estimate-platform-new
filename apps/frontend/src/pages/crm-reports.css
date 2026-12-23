@@ -1005,28 +1005,6 @@
   white-space: pre-wrap;
   line-height: 1.8;
 }
-.cr-skeleton .cr-strip > div {
-  padding: 20px;
-}
-.cr-skeleton .cr-strip > div::before,
-.cr-skeleton .cr-strip > div::after {
-  content: "";
-  display: block;
-  border-radius: 6px;
-  background: var(--light);
-  width: 70%;
-  height: 14px;
-}
-.cr-skeleton .cr-strip > div::after {
-  margin-top: 12px;
-  width: 32%;
-  height: 26px;
-}
-.cr-skeleton .cr-pair > div {
-  min-height: 256px;
-  border-radius: 22px;
-  background: linear-gradient(white 20%,transparent), repeating-linear-gradient(white 0 48px,var(--line) 48px 49px);
-}
 @media (hover: hover) {
   .crm
     :is(
@@ -1415,3 +1393,158 @@
 }
 .crm .cr-plot .chart-sheet .chart-export > :is(.cr-legend, .cr-total) { padding-right:0 }
 .crm .cr-plot .chart-sheet .cr-name { line-height:1.35; text-wrap:balance }
+
+/* Pulse */
+#main-content .crm.cr-page {
+  --ds-radius: 21px;
+  & .cr-panel {
+    border-radius: var(--ds-radius);
+  }
+  & .cr-strip {
+    background: none;
+    box-shadow: none;
+    gap: 12px;
+    overflow: visible;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  & .cr-strip > :is(button, .pulse-ghost) {
+    min-height: 148px;
+    min-width: 0;
+    border-radius: var(--ds-radius);
+    background: #fff;
+    border: 1px solid var(--ds-rule, #23231f0d);
+    box-shadow: var(--studio-shadow, 0 1px 3px #201e1708);
+  }
+  & .cr-strip > button {
+    --spark: #c66836;
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 1fr auto 32px;
+    gap: 10px 6px;
+    transition:
+      box-shadow 0.22s,
+      transform 0.24s cubic-bezier(0.2, 0.75, 0.18, 1);
+  }
+  & .cr-strip > button::before {
+    display: none;
+  }
+  & .cr-strip > button:nth-child(3n + 2) {
+    --spark: #597ba4;
+  }
+  & .cr-strip > button:nth-child(3n + 3) {
+    --spark: #8172a1;
+  }
+  & .cr-strip > button > span:first-of-type {
+    grid-area: 1/1/2/-1;
+    align-self: start;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  & .cr-strip > button strong {
+    grid-area: 2/1;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  & .cr-strip .studio-metric-mark {
+    grid-area: 2/2;
+    justify-self: end;
+  }
+  & .cr-strip > :first-child {
+    background: #242421;
+    --spark: #f4ae80;
+    --ghost: #4b4945;
+    --lit: #716b63;
+  }
+  & .cr-strip > button:first-child {
+    color: white;
+    & :is(span, strong) {
+      color: inherit;
+    }
+    & .studio-metric-mark {
+      color: var(--spark);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--spark);
+    }
+  }
+  & .cr-strip > button > span.cr-spark {
+    display: block;
+    position: relative;
+    grid-area: 3/1/4/-1;
+    height: 32px;
+    width: 100%;
+    color: var(--spark);
+    overflow: visible;
+    & svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: static;
+      color: inherit;
+    }
+    & i {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      width: 7px;
+      height: 7px;
+      background: currentColor;
+      pointer-events: none;
+    }
+    & b {
+      position: absolute;
+      bottom: 100%;
+      right: 0;
+      padding: 3px 7px;
+      box-shadow: 0 1px 6px #241a131a;
+      border-radius: 7px;
+      background: #242421;
+      color: white;
+      font-size: 11px;
+      font-weight: 550;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+  }
+  & .cr-strip > button:first-child .cr-spark b {
+    background: #fff;
+    color: #242421;
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    & .cr-strip > button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 19px #3b281411;
+    }
+  }
+}
+@container reports (max-width: 1100px) {
+  #main-content .crm.cr-page .cr-strip {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container reports (max-width: 670px) {
+  #main-content .crm.cr-page .cr-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    & > :last-child:nth-child(odd) {
+      grid-column: 1/-1;
+    }
+    & > button {
+      padding: 13px;
+      gap: 8px 4px;
+    }
+    & > button strong {
+      font-size: clamp(20px, 6cqw, 26px);
+      overflow-wrap: anywhere;
+    }
+    & > button .studio-metric-mark {
+      width: 19px;
+      height: 19px;
+    }
+    & > button > span:first-of-type {
+      font-size: 13px;
+    }
+  }
+}

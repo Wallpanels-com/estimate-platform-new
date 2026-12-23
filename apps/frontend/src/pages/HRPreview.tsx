@@ -1,3 +1,4 @@
+import { Loading } from "../components/PulseLoading";
 import { ModalPresence, useDialogMotion } from "../components/ui";
 import CountUp from "../components/CountUp";
 import { RosterSync } from "../components/RosterSync";
@@ -740,7 +741,7 @@ function PreviewWorkspace({
         </div>
       )}
       {library ? (
-        <Suspense fallback={<div role="status">{locale === "ru" ? "Загрузка…" : "Loading…"}</div>}>
+        <Suspense fallback={<Loading layout="list" />}>
           <CorporateDocuments />
         </Suspense>
       ) : (<>
@@ -807,7 +808,7 @@ function PreviewWorkspace({
         </p>
       )}
       {activeView === "history" ? null : query.isLoading ? (
-        <LoadingWorkspace />
+        <Loading layout="list" />
       ) : query.isError && !data ? (
         <div className="hrp-empty" role="alert">
           <p>Не удалось загрузить данные</p>
@@ -1087,7 +1088,7 @@ function PreviewWorkspace({
                       clear={hasFilters ? clear : undefined}
                     />
                   ) : isMap ? (
-                    <Suspense fallback={<LoadingWorkspace />}>
+                    <Suspense fallback={<Loading layout="list" />}>
                       <DepartmentMap
                         key={JSON.stringify([
                           search,
@@ -2205,14 +2206,6 @@ function Board({
           </section>
         );
       })}
-    </div>
-  );
-}
-
-function LoadingWorkspace() {
-  return (
-    <div className="hrp-loading" role="status">
-      Загрузка…
     </div>
   );
 }

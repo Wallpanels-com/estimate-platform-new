@@ -1,3 +1,4 @@
+import { Loading } from "./PulseLoading";
 import { ModalPresence } from "./ui";
 import { useStudio } from "../components/studioContext";
 import { useI18n } from "../lib/i18n";
@@ -664,9 +665,7 @@ export function TaskForm({
       {task?.category !== "onboarding" && (
         <Suspense
           fallback={
-            <div className="task-editor-wait" role="status">
-              Загрузка редактора…
-            </div>
+            <Loading />
           }
         >
           <TaskEditor

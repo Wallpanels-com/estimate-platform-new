@@ -25,7 +25,7 @@ from app.services.sales.report_archive import (
     project,
     save_events,
 )
-from app.services.sales.report_engine import ZONE, Ledger
+from app.services.sales.report_engine import ZONE, Hit, Ledger
 from app.services.sales.report_rules import FORMS, missing, signal, topic
 from app.services.sales.report_sync import fetch, progress, store_page
 
@@ -90,6 +90,28 @@ class Reports(TestCase):
         self.b.pipes = {"pipe": "PIPELINE"}
         self.b.stage_names = {"start": "NEW LEAD", "qual": "QUALIFIED LEAD"}
         self.deal()
+
+    def test_card_sparklines_use_filtered_hits_and_new_york_dates(self):
+        ledger = Ledger(START, START + timedelta(days=2), preview=True)
+        keys = (
+            "leads", "calls", "reached", "qualified", "booked", "messages",
+            "design", "project", "lost", "cards", "checked", "missing",
+            "skipped", "issues", "dialogs", "incoming", "waiting", "callback",
+        )
+        before = datetime.fromisoformat("2026-12-02T04:59:00+00:00")
+        after = before + timedelta(minutes=2)
+        for key in keys:
+            ledger.add(key, Hit(before, "a", "one"))
+            ledger.add(key, Hit(after, "b", "two"))
+            ledger.add(key, Hit(after, "c", "excluded"))
+        ledger.add("reached", Hit(after, "a", "two"))
+        report = ledger.summary(["one", "two"])
+        for key in keys:
+            self.assertEqual(report["totals"][key], 2)
+            self.assertEqual(report["trend"]["2026-12-01"][key], 1)
+            self.assertEqual(report["trend"]["2026-12-02"][key], 1)
+            self.assertEqual(report["hours"][23][key], 1)
+            self.assertEqual(report["hours"][0][key], 1)
 
     def deal(self, **kw):
         self.b.deal(

@@ -1,3 +1,4 @@
+import { Loading } from "../components/PulseLoading";
 import { ModalPresence, useDialogMotion } from "../components/ui";
 import { useHRSync } from "../lib/useHRSync";
 import { HRProgress } from "../components/HRProgress";
@@ -453,7 +454,7 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
         </p>
       )}
       {query.isLoading ? (
-        <LoadingWorkspace />
+        <Loading layout="list" />
       ) : query.isError && !data ? (
         <div className="hr3-empty" role="alert">
           <p>Не удалось загрузить данные</p>
@@ -1461,13 +1462,6 @@ function Board({
   );
 }
 
-function LoadingWorkspace() {
-  return (
-    <div className="hr3-loading" role="status">
-      Загрузка…
-    </div>
-  );
-}
 
 function leaveKind(value: unknown) {
   const type = previewText(value).toLowerCase();
