@@ -347,6 +347,22 @@ def check_files(storage, references, images, resumes):
                 work_candidates=len(resumes), with_resume=sum(bool(paths & valid) for paths in resumes.values()))
 
 
+def imported_resumes(cursor, storage):
+    # A channel label alone does not imply a file: manually tagged leads can
+    # have text only. A linked vacancy's Work.ua import always includes a CV.
+    cursor.execute("SELECT c.id, a.id FROM hr_candidates c "
+                   "JOIN hr_vacancies v ON v.id = c.vacancy_id "
+                   "LEFT JOIN hr_candidate_attachments a ON a.candidate_id = c.id AND a.resume "
+                   "WHERE c.channel = 'work' AND v.work_job_id IS NOT NULL "
+                   "AND c.source LIKE ('https://www.work.ua/employer/my/applicants/%/?jobId=' || v.work_job_id)")
+    resumes = {}
+    for candidate, attachment in cursor:
+        paths = resumes.setdefault(candidate, set())
+        if attachment:
+            paths.add(storage / "hr-files" / str(candidate) / str(attachment))
+    return resumes
+
+
 def audit_storage():
     from contextlib import closing
     storage = Path(settings.STORAGE_PATH).resolve()
@@ -359,13 +375,7 @@ def audit_storage():
         cursor.execute("SELECT file_path FROM voice_files UNION "
                        "SELECT file_path FROM document_versions WHERE kind <> 'pdf'")
         refs.update({storage / path: None for path, in cursor if path})
-        cursor.execute("SELECT c.id, a.id FROM hr_candidates c LEFT JOIN hr_candidate_attachments a "
-                       "ON a.candidate_id = c.id AND a.resume WHERE c.channel = 'work'")
-        resumes = {}
-        for candidate, attachment in cursor:
-            paths = resumes.setdefault(candidate, set())
-            if attachment:
-                paths.add(storage / "hr-files" / str(candidate) / str(attachment))
+        resumes = imported_resumes(cursor, storage)
     counts = check_files(storage, refs, images, resumes)
     alert = counts["invalid"] or counts["work_candidates"] != counts["with_resume"]
     logging.getLogger("uvicorn.error").log(logging.WARNING if alert else logging.INFO,

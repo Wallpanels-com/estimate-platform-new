@@ -12,6 +12,25 @@ from app.services import backups
 
 
 class BackupSafety(unittest.TestCase):
+    def test_resume_audit_includes_missing_imports_but_not_manual_channel_tags(self):
+        import sqlite3
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        conn.executescript("""
+            CREATE TABLE hr_candidates(id, vacancy_id, channel, source);
+            CREATE TABLE hr_vacancies(id, work_job_id);
+            CREATE TABLE hr_candidate_attachments(id, candidate_id, resume);
+            INSERT INTO hr_vacancies VALUES (1, '123'), (2, NULL);
+            INSERT INTO hr_candidates VALUES
+              (1, 1, 'work', 'https://www.work.ua/employer/my/applicants/11/?jobId=123'),
+              (2, 1, 'work', 'https://www.work.ua/employer/my/applicants/22/?jobId=123'),
+              (3, 1, 'work', 'Work.ua'),
+              (4, 2, 'work', 'https://www.work.ua/employer/my/applicants/44/?jobId=456');
+            INSERT INTO hr_candidate_attachments VALUES (7, 1, 1), (8, 2, 0);
+        """)
+        self.assertEqual(backups.imported_resumes(conn.cursor(), Path("/data")),
+                         {1: {Path("/data/hr-files/1/7")}, 2: set()})
+
     def test_storage_audit_counts_only_readable_photos_and_complete_resumes(self):
         from tempfile import TemporaryDirectory
         from PIL import Image
