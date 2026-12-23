@@ -122,6 +122,7 @@ class Reports(TestCase):
                     name="contact",
                     owner="owner",
                     source="web",
+                    fields=[{"id": "f2Zf2ZWmA8gJ78Gru5EK", "fieldValueString": "web"}],
                     status="open",
                     stage_id="start",
                     stage_at=None,
@@ -577,10 +578,39 @@ class Reports(TestCase):
         self.assertEqual(len(self.b.hits("waiting")), 1)
         self.assertEqual(len(self.b.hits("signals")), 0)
 
+    def test_lead_source_on_sales_pipelines_only_and_raw_visibility(self):
+        self.b.pipes.update(cheap="Cheap Leads PIPELINE", b2b="B2B")
+        fields = [{"id": "f2Zf2ZWmA8gJ78Gru5EK", "fieldValueString": " Brochure "}]
+        self.deal(id="a", cid="a", fields=fields, source=None)
+        self.deal(id="b", cid="b", fields=fields, source="Google", pipeline_id="cheap")
+        self.deal(id="hidden", cid="h", source="VERONA", fields=fields)
+        self.deal(id="company", cid="f", pipeline_id="b2b", fields=fields, source="Trade")
+        self.assertEqual(self.b.sources, {"web": 1, "Brochure": 2, "Trade": 1})
+        self.assertNotIn("hidden", self.b.deals)
+        self.assertEqual(self.b.deals["b"]["source"], "Brochure")
+        self.assertEqual(self.b.deals["company"]["source"], "Trade")
+
+    def test_missing_lead_source_never_guesses_from_system_or_utm(self):
+        self.b.source = frozenset(["—"])
+        self.b.fields.update(lead="lead_source", campaign="utm_source")
+        self.deal(id="a", cid="a", fields=None, source="Google")
+        self.deal(id="b", cid="b", fields=[
+            {"id": "lead", "fieldValueString": "  -  "},
+            {"id": "campaign", "fieldValueString": "Meta"},
+        ])
+        self.deal(id="q", cid="q", fields=[{"id": "lead", "fieldValueString": "Quiz"}])
+        self.assertEqual(self.b.sources["—"], 2)
+        self.assertEqual(self.b.sources["Quiz"], 1)
+        self.assertEqual(set(self.b.deals), {"o", "a", "b"})
+        self.assertIsNone(self.b.deals["b"]["source"])
+
     def test_grouped_filters_and_first_unique_contact_bucket(self):
         self.b.source = frozenset(["web", "second"])
-        self.deal(id="included", cid="c2", source="second")
-        self.deal(id="excluded", cid="c3", source="unselected")
+        self.b.fields["lead"] = "lead_source"
+        self.deal(id="included", cid="c2", source=None,
+                  fields=[{"id": "lead", "fieldValueString": "second"}])
+        self.deal(id="excluded", cid="c3", source="web",
+                  fields=[{"id": "lead", "fieldValueString": "unselected"}])
         self.assertEqual(set(self.b.deals), {"o", "included"})
         self.msg(1, author="outside")
         self.msg(62, author="a")

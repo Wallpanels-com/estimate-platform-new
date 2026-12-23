@@ -84,7 +84,9 @@ class Ledger:
         self.deals = {}
         self.by_contact = defaultdict(list)
         self.excluded = set()
-        self.fields = {}
+        # WallPanels opportunity.lead_source also works during a cold start
+        # before the hourly custom field catalogue arrives. Synced keys win.
+        self.fields = {"f2Zf2ZWmA8gJ78Gru5EK": "lead_source"}
         self.labels = {}
         self.calendars = {}
         self.rows = defaultdict(list)
@@ -155,6 +157,14 @@ class Ledger:
         if self.pipeline and d["pipeline"] != self.pipeline:
             self.excluded.add(cid)
             return
+        d["fields"] = card_values(d.get("fields"), self.fields)
+        # Keep raw Source for the visibility checks above and other pipelines.
+        # Marketing tracks the form/channel on the deal, never a contact or UTM.
+        if (
+            d["pipeline"] in STANDARD_PIPELINES
+            and (d["stage"] or "").strip().casefold() != "recruiting"
+        ):
+            d["source"] = d["fields"].get("lead_source")
         self.sources[d["source"] or "—"] += 1
         if self.source and (d["source"] or "—") not in self.source:
             self.excluded.add(cid)
@@ -162,7 +172,6 @@ class Ledger:
         self.deals[oid] = d
         self.by_contact[cid].append(oid)
         self.contacts[cid] = contact or self.contacts.get(cid) or d["name"] or "—"
-        d["fields"] = card_values(d.get("fields"), self.fields)
         step = STEPS.get(self.stage_key(d["stage"]))
         if step:
             self.transition(oid, step, stamp(d["stage_at"]), None, "snapshot")
