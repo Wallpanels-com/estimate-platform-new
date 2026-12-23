@@ -1,4 +1,6 @@
-import { DocumentLink } from "../components/DocumentLink";
+import { ApplicationDetails } from "../components/ApplicationDetails";
+import { ProfileText } from "../components/ProfileText";
+import "./candidateCard.css";
 import { StudioInput } from "../components/StudioDate";
 import { useStudio } from "../components/studioContext";
 import StableLabel, { Pair } from "../components/StableLabel";
@@ -18,7 +20,6 @@ import {
   Source,
   SourceButtons,
   StatusPicker,
-  ExperienceFields,
   splitDetails,
   type IntakeField,
 } from "../components/IntakeControls";
@@ -97,7 +98,9 @@ import VacancyList, {
 import HRStatusManager from "../components/HRStatusManager";
 import ManualCandidate from "../components/ManualCandidate";
 import CandidateLink from "../components/CandidateLink";
-import CandidateFiles from "../components/CandidateFiles";
+import CandidateFiles, {
+  OriginalApplication,
+} from "../components/CandidateFiles";
 import { defaultStatuses, statusLabel, useHRStatuses } from "../lib/hrStatuses";
 import {
   type Rubric,
@@ -1888,7 +1891,7 @@ function CandidateCard({
   const items = professional(c.answers).filter(
     ([k]) =>
       !workspace ||
-      !work ||
+      (!work && c.source !== "Manual") ||
       (!Object.values(detailFields).includes(k) && !k.startsWith("field_")),
   );
   const answersText = useHRLocalization(
@@ -1906,7 +1909,7 @@ function CandidateCard({
   const [origin, setOrigin] = useState(c.channel);
   const [details, setDetails] = useState(() => detailsFrom(c.answers));
   const experience = (
-    <ExperienceFields
+    <ApplicationDetails
       fields={c.intake_fields}
       values={details}
       edit={(key, v) => setDetails((old) => ({ ...old, [key]: v }))}
@@ -2297,9 +2300,6 @@ function CandidateCard({
               </div>
             )}
             <div hidden={cardTab !== "application" && cardTab !== "ai"}>
-              {cardTab === "application" && workspace && (
-                <DocumentLink email={c.email} />
-              )}
               <CandidateFiles
                 reviewMode={cardTab === "ai"}
                 active={cardTab === "ai" || cardTab === "application"}
@@ -2390,20 +2390,6 @@ function CandidateCard({
                     autoComplete="off"
                   />
                 </Field>
-                {workspace &&
-                  (c.source === "Manual" || work) &&
-                  (studio ? (
-                    <section className="studio-experience-fields span-all">
-                      <h3 className="span-all">
-                        {language === "ru"
-                          ? "Опыт и навыки"
-                          : "Experience and skills"}
-                      </h3>
-                      {experience}
-                    </section>
-                  ) : (
-                    experience
-                  ))}
                 <Field label="HR notes" className="span-all">
                   <textarea
                     name="notes"
@@ -2417,25 +2403,8 @@ function CandidateCard({
                   />
                 </Field>
               </form>
-              <div
-                className={studio ? "studio-application-info" : undefined}
-                style={studio ? undefined : { display: "contents" }}
-              >
-                {work && (
-                  <a href={c.source} target="_blank" rel="noopener noreferrer">
-                    {language === "ru"
-                      ? "Открыть отклик на Work.ua"
-                      : "View application on Work.ua"}
-                  </a>
-                )}
-                {c.answers["Исходная анкета"] && (
-                  <details className="rc-original">
-                    <summary>
-                      {language === "ru" ? "Исходная анкета" : "Original text"}
-                    </summary>
-                    <p>{c.answers["Исходная анкета"]}</p>
-                  </details>
-                )}
+              {workspace && (c.source === "Manual" || work) && experience}
+              <div className="cv-additional">
                 {answersText.translating && (
                   <p role="status">{t("Translating HR content…")}</p>
                 )}
@@ -2447,41 +2416,46 @@ function CandidateCard({
                 {!answersText.translating &&
                   !(language === "en" && answersText.isError) && (
                     <>
-                      <ScoreDetail candidate={c} />
-                      {(!workspace ||
-                        (c.source !== "Manual" && items.length > 0)) && (
-                        <section className="hr-answers">
+                      {!!items.length && (
+                        <section className="cv-info">
                           <h3>{t("Application answers")}</h3>
-                          <dl>
-                            {items.map(([k, v]) => (
-                              <div key={k}>
-                                <dt>{answersText.display(k)}</dt>
-                                <dd>
-                                  {work && k === "Ссылки"
-                                    ? v.split("\n").map((url, i) => (
-                                        <div key={i}>
-                                          {/^https:\/\/[^\s]+$/.test(url) ? (
-                                            <a
-                                              href={url}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                            >
-                                              {url}
-                                            </a>
-                                          ) : (
-                                            url
-                                          )}
-                                        </div>
-                                      ))
-                                    : answersText.display(v) || "—"}
-                                </dd>
-                              </div>
-                            ))}
-                          </dl>
+                          {items.map(([k, v]) => (
+                            <div className="cv-answer" key={k}>
+                              <h4>{answersText.display(k)}</h4>
+                              <ProfileText
+                                value={
+                                  k === "Ссылки"
+                                    ? v
+                                    : answersText.display(v) || "—"
+                                }
+                              />
+                            </div>
+                          ))}
                         </section>
                       )}
                     </>
                   )}
+                {c.answers["Исходная анкета"] && (
+                  <OriginalApplication
+                    key={c.id}
+                    id={c.id}
+                    work={work}
+                    text={c.answers["Исходная анкета"]}
+                  />
+                )}
+                <ScoreDetail candidate={c} />
+                {work && (
+                  <a
+                    className="cv-source"
+                    href={c.source}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {language === "ru"
+                      ? "Открыть отклик на Work.ua"
+                      : "View application on Work.ua"}
+                  </a>
+                )}
               </div>
             </div>
           </div>

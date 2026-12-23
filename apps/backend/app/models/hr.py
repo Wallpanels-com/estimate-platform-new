@@ -40,6 +40,7 @@ class Candidate(Base):
     email: Mapped[str] = mapped_column(String(320), default='')
     telegram_username: Mapped[str | None] = mapped_column(String(32), nullable=True)
     phone: Mapped[str] = mapped_column(String(100), default='')
+    intake_fields: Mapped[list | None] = mapped_column(JSON)
     cv_facts: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     answers: Mapped[dict] = mapped_column(JSON, default=dict)
     channel: Mapped[str] = mapped_column(String(20), server_default='other')

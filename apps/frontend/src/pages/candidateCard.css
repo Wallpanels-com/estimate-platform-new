@@ -1,0 +1,341 @@
+dialog.hr-review-modal #hr-application-panel:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+dialog.hr-review-modal #hr-application-panel > * {
+  min-width: 0;
+}
+dialog.hr-review-modal #hr-card-edit.form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+dialog.hr-review-modal #hr-card-edit .field {
+  min-width: 0;
+}
+.cv-library,
+.cv-info,
+.cv-additional,
+.cv-file-info,
+.cv-file,
+.cv-file-info > div,
+.cv-picker,
+.cv-config-field,
+.cv-form-layout {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+dialog.hr-review-modal :is(.cv-info, .cv-library) {
+  padding: 20px;
+  border-radius: 19px;
+  background: #fff;
+  color: var(--ink);
+}
+dialog.hr-review-modal :is(.cv-info, .cv-library) h3,
+dialog.hr-review-modal #hr-card-edit h3,
+dialog.hr-review-modal .cv-original > summary {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+dialog.hr-review-modal .cv-library {
+  margin: 0 0 16px;
+}
+.cv-library-bar,
+.cv-file,
+.cv-file-info,
+.cv-actions,
+.cv-picker,
+.cv-detail-bar,
+.cv-config-label,
+.cv-config-actions,
+.cv-config-more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cv-library-bar,
+.cv-file,
+.cv-picker,
+.cv-config-more,
+.cv-config-label {
+  flex-wrap: wrap;
+}
+.cv-library-bar > h3,
+.cv-file-info,
+.cv-picker span,
+.cv-detail-bar > h4,
+.cv-config-label > label,
+.cv-config-label > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cv-library-bar input[hidden],
+.cv-picker input[hidden] {
+  display: none !important;
+}
+.cv-file {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-block-start: 1px solid var(--border, #e5e3e2);
+  gap: 12px;
+}
+.cv-file-info {
+  gap: 12px;
+  flex: 1 1 210px;
+}
+.cv-file-info > svg {
+  flex: none;
+  color: var(--bronze-dark, #8c461e);
+}
+.cv-file-info strong,
+.cv-file-info small {
+  display: block;
+  line-height: 1.4;
+}
+.cv-file-info strong {
+  font-size: 15px;
+  font-weight: 550;
+}
+.cv-file-info small {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.cv-actions {
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+dialog.hr-review-modal .cv-actions .button,
+dialog.hr-review-modal .cv-library-bar .button {
+  margin: 0;
+  min-height: 40px;
+  padding: 8px 14px;
+  gap: 8px;
+}
+dialog.hr-review-modal .cv-actions button[aria-label],
+dialog.hr-review-modal .cv-detail-bar .button,
+dialog.hr-create-candidate .cv-config-actions .button {
+  padding: 8px;
+  min-width: 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  flex: none;
+}
+.cv-additional {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.cv-answer {
+  margin-top: 20px;
+}
+.cv-answer + .cv-answer {
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--border, #e5e3e2);
+}
+.cv-answer > h4,
+.cv-detail-bar > h4 {
+  font-weight: 550;
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 0;
+  color: var(--muted, #655e59);
+}
+.cv-answer > .cv-prose,
+.cv-original[open] > .cv-prose {
+  margin-top: 8px;
+}
+.cv-original[open] > .cv-prose {
+  margin-block-start: 20px;
+}
+.cv-answer textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.55;
+  font: inherit;
+  field-sizing: content;
+  min-height: 112px;
+  max-height: 55dvh;
+}
+.cv-fill,
+.cv-source,
+.cv-unfilled summary,
+.cv-config-more summary {
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--bronze-dark, #8c461e);
+  text-underline-offset: 3px;
+}
+.cv-fill {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+}
+.cv-unfilled {
+  margin-top: 16px;
+}
+.cv-original > summary {
+  cursor: pointer;
+}
+.cv-library .button svg,
+.cv-picker svg {
+  flex: none;
+}
+.cv-form-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  align-items: start;
+  scroll-margin: 16px;
+}
+.cv-form-layout .span-all {
+  grid-column: 1/-1;
+}
+.cv-form-layout:has(.cv-config-field) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cv-form-layout > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.cv-config-label {
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.cv-config-label > input,
+.cv-config-label > label {
+  flex-basis: 150px;
+}
+.cv-config-actions {
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.cv-config-field > input[readonly] {
+  pointer-events: none;
+  color: var(--muted);
+  background: var(--soft, #f5f4f3);
+}
+.cv-config-more {
+  gap: 16px;
+}
+.cv-config-more summary {
+  padding: 8px 0;
+}
+.cv-config-more details[open] .button {
+  margin: 4px 8px 4px 0;
+}
+.cv-picker span {
+  flex-basis: 130px;
+  font-size: 14px;
+}
+dialog.hr-create-candidate .cv-picker .button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+}
+dialog.hr-create-candidate .modal-footer [role="status"] {
+  color: var(--bronze-dark, #8c461e);
+}
+@media (max-width: 600px) {
+  dialog.hr-review-modal :is(.cv-info, .cv-library) {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .cv-actions {
+    margin-inline-start: 0;
+  }
+  .cv-file-info {
+    flex-basis: 100%;
+  }
+  dialog.hr-review-modal .cv-actions .button {
+    padding: 8px 10px;
+  }
+  .cv-contacts a {
+    max-width: 100%;
+  }
+  dialog.hr-create-candidate .modal-footer {
+    flex-wrap: wrap;
+  }
+}
+
+.cv-original .cv-pdf {
+  margin-top: 16px;
+  background: var(--workspace, #f5f4f2);
+  padding-inline: 8px;
+}
+.cv-original .cv-unfilled > .cv-prose {
+  margin-top: 16px;
+}
+dialog.hr-create-candidate
+  :is(.cv-picker, .cv-config-more, .wp-intake-tools, .modal-footer)
+  .button {
+  border-radius: 22px;
+  min-height: 40px;
+  padding: 8px 16px;
+}
+dialog.hr-create-candidate .cv-config-field input {
+  border-radius: 12px;
+  min-height: 42px;
+}
+dialog.hr-create-candidate .cv-config-actions .button {
+  border-radius: 50%;
+}
+dialog.hr-create-candidate .cv-config-actions .button:focus-visible {
+  outline: 2px solid var(--bronze-dark, #8c461e);
+}
+dialog.hr-create-candidate .cv-config-actions .button:last-child:hover {
+  color: #a22c24;
+  background: #fdf1ee;
+}
+dialog.hr-create-candidate .cv-config-label > label {
+  font-size: 14px;
+}
+dialog.hr-create-candidate .cv-picker {
+  margin-bottom: 4px;
+}
+dialog.hr-create-candidate .hr-form-fieldset + .field {
+  margin-top: 16px;
+}
+dialog.hr-create-candidate .cv-form-layout {
+  gap: 16px;
+}
+dialog.hr-review-modal .cv-prose h4 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.cv-prose .cv-data-label {
+  font-weight: 540;
+  margin-inline-end: 8px;
+}
+.cv-prose > .cv-subheading {
+  margin: 24px 0 8px;
+  font-weight: 600;
+  font-size: 18px;
+}
+.cv-prose > .cv-subheading:first-child {
+  margin-top: 0;
+}
+.cv-prose > .cv-subheading + h4 {
+  margin-top: 12px;
+}
+@media (max-width: 440px) {
+  dialog.hr-create-candidate .modal-footer .button {
+    padding-inline: 9px;
+    min-width: 0;
+    white-space: normal;
+  }
+  dialog.hr-create-candidate .cv-config-label {
+    gap: 0;
+  }
+}

@@ -114,7 +114,7 @@ def source_data(candidate, vacancy):
     remaining = 9000
     name = getattr(candidate,'name','')
     from app.services.hr_intake import labeled_answers
-    for question, answer in labeled_answers(vacancy, candidate.answers).items():
+    for question, answer in labeled_answers(vacancy, candidate.answers, candidate).items():
         q = str(question).replace('_',' ')
         if q=='Исходная анкета' or PRIVATE.search(q) or not PROFESSIONAL.search(q):
             continue

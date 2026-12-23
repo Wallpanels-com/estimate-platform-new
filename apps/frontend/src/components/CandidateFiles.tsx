@@ -1,11 +1,21 @@
+import { ProfileText } from "./ProfileText";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient, useIsFetching } from "@tanstack/react-query";
-import { Paperclip, Download, FileUp, RefreshCw } from "lucide-react";
+import {
+  Paperclip,
+  Download,
+  FileUp,
+  RefreshCw,
+  Eye,
+  FileText,
+  ScanText,
+} from "lucide-react";
 import type { Candidate } from "../pages/HR";
 import type { ReviewResult } from "../lib/hrReview";
 import { patch, request, download, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
-import { Button, ErrorNotice, useNotice } from "./ui";
+import { ResumePreview } from "./ResumePreview";
+import { Button, ErrorNotice, useNotice, Modal } from "./ui";
 type Attachment = { id: string; name: string; size: number; resume?: boolean };
 export default function CandidateFiles({
   id,
@@ -26,6 +36,7 @@ export default function CandidateFiles({
     input = useRef<HTMLInputElement>(null);
   const ru = language === "ru";
   const cvInput = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<Attachment>();
   const aiKey = ["hr-ai", id];
   const fetching = useIsFetching({ queryKey: aiKey }) > 0;
   const [reviewing, analyze] = useState("");
@@ -144,76 +155,58 @@ export default function CandidateFiles({
     }
   }
   return (
-    <section
-      className={
-        reviewMode ? "hr-candidate-files cv-review" : "hr-candidate-files"
-      }
-      aria-busy={!!reviewing || busy}
-    >
-      {reviewMode && (
-        <div className="cv-controls">
-          <div>
-            <strong>{ru ? "Резюме" : "CV"}</strong>
-            <small>
-              {reviewing
-                ? ru
-                  ? "Обновляем разбор…"
-                  : "Updating review…"
-                : ru
-                  ? "PDF с текстом, DOCX или TXT до 20 МБ"
-                  : "Text PDF, DOCX or TXT up to 20 MB"}
-            </small>
-          </div>
-          <input
-            type="file"
-            accept=".pdf,.docx,.txt"
-            hidden
-            ref={cvInput}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void review(file);
-            }}
-          />
-          {client.getQueryData<ReviewResult>(aiKey)?.review && (
-            <Button
-              disabled={disabled}
-              busy={reviewing === "refresh"}
-              onClick={() => void review()}
-            >
-              <RefreshCw size={15} />
-              {ru ? "Обновить разбор" : "Refresh review"}
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            disabled={disabled}
-            busy={reviewing === "upload"}
-            onClick={() => cvInput.current?.click()}
-          >
-            <FileUp size={16} />
-            {ru ? "Загрузить и разобрать" : "Upload and review"}
-          </Button>
-        </div>
-      )}
-      <div hidden={reviewMode}>
-        <div className="hr-section-heading">
-          <h3>{t("Files")}</h3>
+    <section className="cv-library" aria-busy={!!reviewing || busy}>
+      <div className="cv-library-bar">
+        <h3>{reviewMode ? (ru ? "Резюме" : "CV") : t("Files")}</h3>
+        <input
+          hidden
+          type="file"
+          multiple
+          ref={input}
+          onChange={(e) => void upload(e.target.files)}
+        />
+        <input
+          type="file"
+          accept=".pdf,.docx,.txt"
+          hidden
+          ref={cvInput}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void review(file);
+          }}
+        />
+        {!reviewMode ? (
           <Button
             disabled={disabled}
             busy={busy}
             onClick={() => input.current?.click()}
           >
             <Paperclip size={16} />
-            {language === "ru" ? "Добавить файл" : "Add file"}
+            {ru ? "Добавить файл" : "Add file"}
           </Button>
-          <input
-            hidden
-            type="file"
-            multiple
-            ref={input}
-            onChange={(e) => void upload(e.target.files)}
-          />
-        </div>
+        ) : (
+          <>
+            {client.getQueryData<ReviewResult>(aiKey)?.review && (
+              <Button
+                disabled={disabled}
+                busy={reviewing === "refresh"}
+                onClick={() => void review()}
+              >
+                <RefreshCw size={16} />
+                {ru ? "Обновить разбор" : "Refresh review"}
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              disabled={disabled}
+              busy={reviewing === "upload"}
+              onClick={() => cvInput.current?.click()}
+            >
+              <FileUp size={16} />
+              {ru ? "Загрузить и разобрать" : "Upload and review"}
+            </Button>
+          </>
+        )}
       </div>
       {error && <ErrorNotice>{t(error)}</ErrorNotice>}
       {files.isError && (
@@ -221,22 +214,21 @@ export default function CandidateFiles({
           {t(errorMessage(files.error))}
         </ErrorNotice>
       )}
-      <div className="hr-file-list">
-        {files.data
-          ?.filter((f) => !reviewMode || /\.(pdf|docx|txt)$/i.test(f.name))
-          .map((f) => (
-            <div key={f.id}>
-              <span>
-                {f.resume
-                  ? reviewMode
-                    ? ru
-                      ? "В разборе · "
-                      : "In review · "
-                    : "CV · "
-                  : ""}
-                {f.name}
-                <small>{Math.ceil(f.size / 1024)} KB</small>
-              </span>
+      {files.data
+        ?.filter((f) => !reviewMode || /\.(pdf|docx|txt)$/i.test(f.name))
+        .map((f) => (
+          <div className="cv-file" key={f.id}>
+            <div className="cv-file-info">
+              <FileText size={20} />
+              <div>
+                <strong>{f.name}</strong>
+                <small>
+                  {f.resume ? (ru ? "Резюме · " : "CV · ") : ""}
+                  {Math.ceil(f.size / 1024)} {ru ? "КБ" : "KB"}
+                </small>
+              </div>
+            </div>
+            <div className="cv-actions">
               {(!reviewMode || !f.resume) &&
                 /\.(pdf|docx|txt)$/i.test(f.name) && (
                   <Button
@@ -244,13 +236,21 @@ export default function CandidateFiles({
                     busy={reviewing === f.id}
                     onClick={() => void review(f)}
                   >
-                    {language === "ru"
-                      ? "Разобрать резюме с ИИ"
-                      : "Review CV with AI"}
+                    <ScanText size={16} />
+                    {ru ? "Разобрать с ИИ" : "Review with AI"}
                   </Button>
                 )}
+              {/\.(pdf|docx?|txt)$/i.test(f.name) && (
+                <Button
+                  title={ru ? "Просмотреть" : "Preview"}
+                  aria-label={(ru ? "Просмотреть " : "Preview ") + f.name}
+                  onClick={() => setPreview(f)}
+                >
+                  <Eye size={18} />
+                </Button>
+              )}
               <Button
-                variant="ghost"
+                title={ru ? "Скачать" : "Download"}
                 aria-label={t("Download {0}", f.name)}
                 onClick={() =>
                   void download("/hr/candidate-files/" + f.id, f.name).catch(
@@ -261,8 +261,59 @@ export default function CandidateFiles({
                 <Download size={17} />
               </Button>
             </div>
-          ))}
-      </div>
+          </div>
+        ))}
+      {preview && (
+        <Modal
+          title={preview.name}
+          wide
+          className="cv-reader"
+          onClose={() => setPreview(undefined)}
+        >
+          <div className="cv-reader-body">
+            <ResumePreview key={preview.id} id={preview.id} ru={ru} />
+          </div>
+        </Modal>
+      )}
     </section>
+  );
+}
+
+export function OriginalApplication({
+  id,
+  work,
+  text,
+}: {
+  id: string;
+  work: boolean;
+  text: string;
+}) {
+  const ru = useI18n().language === "ru";
+  const [open, setOpen] = useState(false);
+  // Work.ua imports attach the original CV before any recruiter uploads.
+  const { data } = useQuery<Attachment[]>({
+    queryKey: ["hr-files", id],
+    enabled: false,
+  });
+  const first = work ? data?.[0] : undefined;
+  const pdf = first && /\.pdf$/i.test(first.name) ? first : undefined;
+  return (
+    <details
+      className="cv-info cv-original"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>{ru ? "Исходная анкета" : "Original application"}</summary>
+      {pdf ? (
+        <>
+          {open && <ResumePreview key={pdf.id} id={pdf.id} ru={ru} />}
+          <details className="cv-unfilled">
+            <summary>{ru ? "Текст из файла" : "Extracted text"}</summary>
+            <ProfileText value={text} />
+          </details>
+        </>
+      ) : (
+        <ProfileText value={text} />
+      )}
+    </details>
   );
 }

@@ -180,7 +180,7 @@ async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
         for entry, (row, fp, status) in zip(result["items"], items):
             if status != "new":
                 continue
-            c = Candidate(id=uuid4(), vacancy_id=job.id, name=row.name, email=row.email,
+            c = Candidate(id=uuid4(), vacancy_id=job.id, intake_fields=fields_for(job), name=row.name, email=row.email,
                           phone=row.phone, telegram_username=row.telegram_username, location=row.location,
                           answers=row.answers(job), updated_by=actor, channel="work", fingerprint=fp,
                           source=f"https://www.work.ua/employer/my/applicants/{row.applicant}/?jobId={batch.job}",

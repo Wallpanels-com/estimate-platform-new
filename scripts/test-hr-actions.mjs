@@ -373,7 +373,9 @@ try {
     await click(language==='ru'?'Настроить поля':'Edit fields');
     await click(language==='ru'?'Скрыть Чертежи':'Hide Technical drawings');
     await click(language==='ru'?'Добавить поле':'Add field');
-    const fieldInput=document.querySelector(".wp-field-row input");
+    assert.equal(document.querySelectorAll("dialog[open]").length,1);
+    assert.ok(document.querySelector("input[name=name]"));
+    const fieldInput=document.querySelector(".cv-config-label input");
     await act(async()=>{
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(fieldInput,'Portfolio');
       fieldInput.dispatchEvent(new Event('input',{bubbles:true}));
@@ -389,7 +391,7 @@ try {
     assert.ok(document.querySelector('.hr-review-modal'));
     assert.ok(document.querySelector('.hr-candidate-contact .hr-card-priority'));
     assert.ok(!document.querySelector('.hr-review-modal .hr-source'));
-    assert.ok(document.querySelector('.hr-candidate-files'));
+    assert.ok(document.querySelector('.cv-library'));
     assert.equal(document.querySelector('.hr-create-candidate'),null);
     await act(async () => root.unmount());
     client.clear();

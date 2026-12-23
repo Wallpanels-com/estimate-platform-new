@@ -715,7 +715,7 @@ try {
       await el(".hr-name").click();
       await page.getByRole("tab", { name: /Разбор/ }).click();
       await el(".rc-summary").waitFor();
-      await el(".cv-controls input").setInputFiles({
+      await el(".cv-library-bar input[accept]").setInputFiles({
         name: "Test.txt",
         mimeType: "text/plain",
         buffer: Buffer.from("Interior architect working with AutoCAD."),
@@ -747,10 +747,10 @@ try {
       await capture("cv");
       await page.getByRole("tab", { name: /Анкета/ }).click();
       await el(".hr-contact-flags").waitFor();
-      assert.equal(await page.locator(".hr-file-list > div").count(), 3);
+      assert.equal(await page.locator(".cv-library .cv-file").count(), 3);
       assert(
         await el(".rc-profile-scroll").evaluate((panel) => {
-          const files = panel.querySelector(".hr-candidate-files");
+          const files = panel.querySelector(".cv-library");
           const alert = panel.querySelector(".hr-contact-flags");
           return (
             panel.scrollWidth <= panel.clientWidth &&

@@ -1,0 +1,147 @@
+.cv-pdf,
+.cv-pages {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.cv-pages {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.cv-zoom {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 6px 0;
+  font-variant-numeric: tabular-nums;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--workspace, #f5f4f2);
+}
+.cv-zoom > span {
+  flex: 1;
+  font-size: 14px;
+  color: var(--muted, #655e59);
+}
+.cv-zoom .button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px 10px;
+  background: #fff;
+  color: #282723;
+  border-radius: 12px;
+}
+.cv-sheet {
+  position: relative;
+  width: 100%;
+  isolation: isolate;
+  background: white;
+  margin-bottom: 12px;
+}
+.cv-sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cv-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  transform-origin: 0 0;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  --min-font-size: 1;
+}
+.cv-text-layer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+}
+.cv-text-layer span {
+  font-size: calc(
+    var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px)
+  );
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+.cv-text-layer .markedContent {
+  display: contents;
+}
+.cv-text-layer ::selection {
+  background: #c6683645;
+  color: transparent;
+}
+.cv-prose {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--ink, #242421);
+  font-size: 15px;
+  line-height: 1.58;
+}
+.cv-prose a {
+  color: var(--bronze-dark, #8c461e);
+  text-underline-offset: 3px;
+}
+.cv-prose > h4 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 24px 0 6px;
+}
+.cv-prose > h4:first-child {
+  margin-top: 0;
+}
+.cv-prose > p {
+  margin: 0 0 8px;
+  line-height: inherit;
+  font-size: inherit;
+  white-space: pre-wrap;
+}
+.cv-prose > p:last-child {
+  margin-bottom: 0;
+}
+.cv-period {
+  color: var(--muted, #655e59);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.cv-employer {
+  font-weight: 520;
+  margin: 4px 0 8px;
+}
+dialog.modal.cv-reader[open] {
+  width: min(940px, 96vw);
+  max-height: 94dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+dialog.modal.cv-reader .modal-header {
+  flex: none;
+  min-width: 0;
+  padding: 16px 20px;
+  align-items: center;
+}
+dialog.modal.cv-reader .modal-header h2 {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+dialog.modal.cv-reader .cv-reader-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 clamp(8px, 2vw, 24px) 20px;
+  background: var(--workspace, #f5f4f2);
+}
+.cv-reader-body .cv-prose,
+.cv-fallback {
+  background: white;
+  padding: 20px;
+}

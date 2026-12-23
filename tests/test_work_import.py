@@ -111,6 +111,45 @@ class ImportFlow(unittest.IsolatedAsyncioTestCase):
     async def test_import(self):
         await self.flow(package(), 2)
 
+    async def test_field_history(self):
+        from app.services.hr_intake import labeled_answers
+        from app.services.hr_ai import source_data
+        from app.services.recruitment_export import candidate_workbook
+        from openpyxl import load_workbook
+
+        await self.flow(package(), 2)
+        async with self.session.begin() as db:
+            job = await db.get(Vacancy, self.job)
+            before = fields_for(job)
+            first = await db.scalar(select(Candidate))
+            source = source_data(first, job)
+            changes = [dict(f, hidden=True) if f["key"] == "field_format" else
+                       dict(f, label="Ставка") if f["key"] == "field_pay" else f for f in before[::-1]]
+            changes.append({"key": "field_hours", "label": "График"})
+            body = IntakeUpdate(expected=before, fields=changes)
+            await hr.change_intake(self.job, body, db, SimpleNamespace())
+            self.assertEqual(hr.candidate_out(first, job)["intake_fields"], before)
+            self.assertEqual(source_data(first, job), source)
+            self.assertEqual(fields_for(job), changes)
+            preserved = dict(first.answers)
+            update_custom(job, preserved, {"field_format": "Office"}, first)
+            self.assertEqual(labeled_answers(job, preserved, first)["Формат работы"], "Office")
+            with self.assertRaises(HTTPException):
+                update_custom(job, preserved, {"field_hours": "Day"}, first)
+            with self.assertRaises(HTTPException):
+                update_custom(job, {}, {"field_format": "Office"})
+            with self.assertRaises(HTTPException):
+                await hr.change_intake(self.job, body, db, SimpleNamespace())
+            exported = candidate_workbook("SMM", [first], {}, intake_fields=changes)
+            sheet = load_workbook(BytesIO(exported))["Анкеты"]
+            self.assertIn("Формат работы", [c.value for c in sheet["C"]])
+        # A later edit cannot relabel even previously hidden fields.
+        async with self.session.begin() as db:
+            job = await db.get(Vacancy, self.job)
+            next_fields = [dict(f, label="Другой формат", hidden=False) if f["key"] == "field_format" else f for f in changes]
+            await hr.change_intake(self.job, IntakeUpdate(expected=changes, fields=next_fields), db, SimpleNamespace())
+            self.assertEqual(fields_for(job, await db.scalar(select(Candidate))), before)
+
     async def test_rollback(self):
         data = package()
         preview = await self.send(data)

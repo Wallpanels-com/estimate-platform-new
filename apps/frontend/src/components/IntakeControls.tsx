@@ -1,7 +1,15 @@
 import { useState } from "react";
-import { Pencil, X, Plus, RotateCcw } from "lucide-react";
-import { patch, errorMessage } from "../lib/api";
-import { ErrorNotice } from "./ui";
+import {
+  Pencil,
+  X,
+  Plus,
+  RotateCcw,
+  ArrowUp,
+  ArrowDown,
+  Check,
+  Paperclip,
+} from "lucide-react";
+import { useRef } from "react";
 import { useStudio } from "../components/studioContext";
 import { CandidateStatusMark } from "./HRStatusSelect";
 import { Settings2 } from "lucide-react";
@@ -115,10 +123,12 @@ export function StatusPicker({
   );
 }
 export function ExperienceFields({
+  editor,
   values,
   edit,
   fields = standardFields,
 }: {
+  editor?: { current: IntakeField[]; set: (fields: IntakeField[]) => void };
   values: Record<string, string>;
   edit: (key: string, value: string) => void;
   fields?: IntakeField[];
@@ -141,25 +151,7 @@ export function ExperienceFields({
           onChange={(e) => edit("experience", e.target.value)}
         />
       </Field>
-      {fields
-        .filter((f) => !f.hidden || values[f.key])
-        .map(({ key, label, hidden }) => (
-          <Field
-            key={key}
-            label={
-              (language === "en" && base[key] === label ? en[key] : label) +
-              (hidden ? (language === "ru" ? " (скрыто)" : " (hidden)") : "")
-            }
-          >
-            <input
-              name={key}
-              value={values[key] || ""}
-              readOnly={hidden}
-              maxLength={2000}
-              onChange={(e) => edit(key, e.target.value)}
-            />
-          </Field>
-        ))}
+      <IntakeRows fields={fields} editor={editor} values={values} edit={edit} />
     </>
   );
 }
@@ -197,115 +189,145 @@ export function splitDetails(
     }
   return { ...body, custom };
 }
-export function EditIntake({
-  id,
-  name,
-  current,
-  save,
-  cancel,
-  block,
+
+export function fieldName({ key, label }: IntakeField, ru: boolean) {
+  return !ru && base[key] === label ? en[key] : label;
+}
+
+function IntakeRows({
+  fields,
+  editor,
+  values,
+  edit,
 }: {
-  id: string;
-  name: string;
-  current: IntakeField[];
-  save: (f: IntakeField[]) => void;
-  cancel: () => void;
-  block: (v: boolean) => void;
+  fields: IntakeField[];
+  editor?: { current: IntakeField[]; set: (fields: IntakeField[]) => void };
+  values: Record<string, string>;
+  edit: (key: string, value: string) => void;
 }) {
-  const [fields, set] = useState(current),
-    [busy, wait] = useState(false),
-    [error, fail] = useState(""),
-    [editing, focus] = useState("");
+  const [renaming, rename] = useState("");
   const ru = useI18n().language === "ru";
-  const change = (key: string, p: Partial<IntakeField>) =>
-    set((fs) => fs.map((f) => (f.key === key ? { ...f, ...p } : f)));
-  const display = (key: string, label: string) =>
-    !ru && base[key] === label ? en[key] : label;
   const active = fields.filter((f) => !f.hidden);
-  const valid =
-    active.every((f) => f.label.trim()) &&
-    new Set(
-      active.map((f) => f.label.trim().replace(/\s+/g, " ").toLowerCase()),
-    ).size === active.length;
+  function change(key: string, patch: Partial<IntakeField>) {
+    editor?.set(fields.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+  }
+  function move(i: number, j: number) {
+    if (j < 0 || j >= active.length) return;
+    const next = [...fields];
+    const from = next.indexOf(active[i]),
+      to = next.indexOf(active[j]);
+    [next[from], next[to]] = [next[to], next[from]];
+    editor?.set(next);
+  }
   return (
-    <form
-      className="wp-intake"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!valid || busy) return;
-        wait(true);
-        block(true);
-        fail("");
-        try {
-          save(
-            await patch<IntakeField[]>(
-              "/hr/vacancies/" + id + "/intake-fields",
-              { expected: current, fields },
-            ),
+    <>
+      {active.map((field, i) => {
+        const { key } = field;
+        const name = fieldName(field, ru);
+        const control = (
+          <input
+            id={"intake-" + key}
+            aria-label={name || (ru ? "Новое поле" : "New field")}
+            name={key}
+            value={values[key] || ""}
+            maxLength={2000}
+            readOnly={!!editor}
+            tabIndex={editor ? -1 : undefined}
+            onChange={(e) => edit(key, e.target.value)}
+          />
+        );
+        if (!editor)
+          return (
+            <Field key={key} label={name}>
+              {control}
+            </Field>
           );
-        } catch (e) {
-          fail(errorMessage(e));
-        } finally {
-          wait(false);
-          block(false);
-        }
-      }}
-    >
-      <div className="modal-body">
-        <h3>
-          {ru ? "Поля вакансии" : "Vacancy fields"} · {name}
-        </h3>
-        <p>
-          {ru
-            ? "Изменения увидят все рекрутеры. При скрытии поля старые ответы сохранятся."
-            : "All recruiters will see the changes. Hiding fields preserves previous answers."}
-        </p>
-        <fieldset disabled={busy} className="hr-form-fieldset">
-          {active.map(({ key, label }) => (
-            <div className="wp-field-row" key={key}>
-              {editing === key ? (
+        const renamingNow = renaming === key;
+        return (
+          <div className="cv-config-field" key={key}>
+            <div className="cv-config-label">
+              {renamingNow ? (
                 <input
                   autoFocus
                   aria-label={ru ? "Название поля" : "Field name"}
-                  value={display(key, label)}
+                  placeholder={ru ? "Название поля" : "Field name"}
                   maxLength={80}
+                  value={field.label}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) => change(key, { label: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      rename("");
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      rename("");
+                    }
+                  }}
                 />
               ) : (
-                <span>{display(key, label)}</span>
+                <label htmlFor={"intake-" + key}>
+                  {name || (ru ? "Введите название" : "Enter a name")}
+                </label>
               )}
-              <Button
-                variant="ghost"
-                aria-label={
-                  (ru ? "Переименовать " : "Rename ") + display(key, label)
-                }
-                onClick={() => focus(key)}
-              >
-                <Pencil size={16} />
-              </Button>
-              <Button
-                variant="ghost"
-                aria-label={(ru ? "Скрыть " : "Hide ") + display(key, label)}
-                onClick={() => {
-                  if (!current.some((f) => f.key === key))
-                    set(fields.filter((f) => f.key !== key));
-                  else
-                    change(key, {
-                      hidden: true,
-                      label: current.find((f) => f.key === key)!.label,
-                    });
-                }}
-              >
-                <X size={18} />
-              </Button>
+              <div className="cv-config-actions">
+                <Button
+                  variant="ghost"
+                  disabled={!i}
+                  aria-label={(ru ? "Поднять " : "Move up ") + name}
+                  onClick={() => move(i, i - 1)}
+                >
+                  <ArrowUp size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={i === active.length - 1}
+                  aria-label={(ru ? "Опустить " : "Move down ") + name}
+                  onClick={() => move(i, i + 1)}
+                >
+                  <ArrowDown size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  aria-label={
+                    renamingNow
+                      ? ru
+                        ? "Готово"
+                        : "Done"
+                      : (ru ? "Переименовать " : "Rename ") + name
+                  }
+                  onClick={() => rename(renamingNow ? "" : key)}
+                >
+                  {renamingNow ? <Check size={16} /> : <Pencil size={16} />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  aria-label={(ru ? "Скрыть " : "Hide ") + name}
+                  onClick={() => {
+                    const existing = editor.current.find((f) => f.key === key);
+                    if (existing)
+                      change(key, { label: existing.label, hidden: true });
+                    else editor.set(fields.filter((f) => f.key !== key));
+                  }}
+                >
+                  <X size={17} />
+                </Button>
+              </div>
             </div>
-          ))}
+            {control}
+          </div>
+        );
+      })}
+      {editor && (
+        <div className="span-all cv-config-more">
           <Button
-            disabled={active.length >= 30}
+            disabled={active.length >= 30 || fields.length >= 80}
             onClick={() => {
               const key = "field_" + crypto.randomUUID().replaceAll("-", "");
-              set([...fields, { key, label: "" }]);
-              focus(key);
+              editor.set([...fields, { key, label: "" }]);
+              rename(key);
             }}
           >
             <Plus size={16} />
@@ -323,29 +345,66 @@ export function EditIntake({
                     onClick={() => change(f.key, { hidden: false })}
                   >
                     <RotateCcw size={14} />
-                    {display(f.key, f.label)}
+                    {fieldName(f, ru)}
                   </Button>
                 ))}
             </details>
           )}
-        </fieldset>
-        {!valid && (
-          <p role="status">
-            {ru
-              ? "Укажите уникальное название для каждого поля."
-              : "Enter a unique name for each field."}
-          </p>
-        )}
-        {error && <ErrorNotice>{error}</ErrorNotice>}
-      </div>
-      <footer className="modal-footer">
-        <Button disabled={busy} onClick={cancel}>
-          {ru ? "Отмена" : "Cancel"}
-        </Button>
-        <Button variant="primary" type="submit" disabled={!valid} busy={busy}>
-          {ru ? "Сохранить поля" : "Save fields"}
-        </Button>
-      </footer>
-    </form>
+        </div>
+      )}
+    </>
+  );
+}
+export function AttachmentPicker({
+  accept,
+  file,
+  disabled,
+  onChange,
+}: {
+  accept: string;
+  file?: File;
+  disabled?: boolean;
+  onChange: (f?: File) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const ru = useI18n().language === "ru";
+  return (
+    <div className="cv-picker">
+      <input
+        type="file"
+        hidden
+        ref={input}
+        disabled={disabled}
+        accept={accept}
+        onChange={(e) => {
+          const next = e.target.files?.[0];
+          if (next) onChange(next);
+          e.target.value = "";
+        }}
+      />
+      <Button disabled={disabled} onClick={() => input.current?.click()}>
+        <Paperclip size={16} />
+        {file
+          ? ru
+            ? "Заменить файл"
+            : "Replace file"
+          : ru
+            ? "Выбрать файл"
+            : "Choose file"}
+      </Button>
+      {file && (
+        <>
+          <span>{file.name}</span>
+          <Button
+            variant="ghost"
+            disabled={disabled}
+            aria-label={ru ? "Убрать файл" : "Remove file"}
+            onClick={() => onChange()}
+          >
+            <X size={17} />
+          </Button>
+        </>
+      )}
+    </div>
   );
 }

@@ -2,7 +2,7 @@
 from pathlib import Path
 from app.services.hr_statuses import validate_extra
 from app.api.v1.hr import Channel
-from app.services.hr_intake import CustomAnswers, update_custom
+from app.services.hr_intake import CustomAnswers, update_custom, fields_for, IntakeField
 from app.services.recruitment import notify_after_commit
 import re
 import uuid
@@ -79,6 +79,7 @@ async def delete_status(key:str,body:DeleteStatus,db:AsyncSession=Depends(get_db
     return {'moved':len(people)}
 
 class ManualCandidate(BaseModel):
+    expected_fields: list[IntakeField] | None = Field(default=None, max_length=80)
     custom: CustomAnswers = Field(default_factory=dict,max_length=30)
     channel: Channel = 'manual'
     extra_statuses: list[str] = Field(default_factory=list, max_length=24)
@@ -113,6 +114,8 @@ async def add_candidate(ident:uuid.UUID,body:ManualCandidate,db:AsyncSession=Dep
     from app.services.hr_match import match_profile
     v=await vacancy(db,ident,True)
     if v.archived:raise HTTPException(409,'Restore the vacancy before adding candidates.')
+    if body.expected_fields is not None and [f.model_dump(exclude_defaults=True) for f in body.expected_fields] != fields_for(v):
+        raise HTTPException(409, "Форма вакансии изменилась. Откройте актуальную форму перед добавлением.")
     if not body.name.strip():raise HTTPException(422,'Enter a candidate name.')
     if not (body.email or body.phone.strip() or body.telegram_username):raise HTTPException(422,'Enter at least one contact.')
     await validate_status(db,body.status)
@@ -122,7 +125,7 @@ async def add_candidate(ident:uuid.UUID,body:ManualCandidate,db:AsyncSession=Dep
     fingerprint = uuid.uuid4().hex
     answers={k:v.strip() for k,v in [('Years of experience',body.experience),('English level',body.english),('US market',body.us_market),('Technical drawings',body.drawings),('Skills',body.skills),('Исходная анкета',body.original)] if v.strip()}
     update_custom(v,answers,body.custom)
-    c=Candidate(vacancy_id=ident,name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=match_profile(answers,v.rubric)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
+    c=Candidate(vacancy_id=ident,intake_fields=fields_for(v),name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=match_profile(answers,v.rubric)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
     db.add(c);await db.flush();await db.refresh(c)
     notify_after_commit(db)
     return candidate_out(c,v)
@@ -168,6 +171,15 @@ async def upload_file(ident:uuid.UUID,file:UploadFile=File(...),db:AsyncSession=
         return result
     finally:
         await file.close()
+
+@router.get('/candidate-files/{ident}/preview')
+async def preview_file(ident: uuid.UUID, db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    from app.services.cv_preview import preview
+    file = await db.get(CandidateAttachment, ident)
+    if not file:
+        raise HTTPException(404, "File not found.")
+    return await preview(file)
+
 
 @router.get('/candidate-files/{ident}')
 async def download_file(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):

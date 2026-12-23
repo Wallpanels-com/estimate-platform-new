@@ -14,7 +14,10 @@ CustomAnswers = dict[Annotated[str, Field(pattern=r"^field_[a-z0-9]{1,32}$")],
                      Annotated[str, Field(max_length=2000)]]
 
 
-def fields_for(job):
+def fields_for(job, candidate=None):
+    saved = getattr(candidate, "intake_fields", None)
+    if saved is not None:
+        return saved
     fields = getattr(job, "intake_fields", None)
     if fields is not None:
         return fields
@@ -52,8 +55,8 @@ class IntakeUpdate(BaseModel):
         return [f.model_dump(exclude_defaults=True) for f in part]
 
 
-def update_custom(job, answers, values):
-    active = {f["key"] for f in fields_for(job) if not f.get("hidden")}
+def update_custom(job, answers, values, candidate=None):
+    active = {f["key"] for f in fields_for(job, candidate) if not f.get("hidden")}
     for key, value in values.items():
         if key not in active:
             raise HTTPException(409, "Поля вакансии изменились. Обновите форму.")
@@ -61,6 +64,6 @@ def update_custom(job, answers, values):
             answers[key] = value.strip()
 
 
-def labeled_answers(job, answers):
-    labels = {f["key"]: f["label"] for f in fields_for(job) if f["key"].startswith("field_")}
+def labeled_answers(job, answers, candidate=None):
+    labels = {f["key"]: f["label"] for f in fields_for(job, candidate) if f["key"].startswith("field_")}
     return {labels.get(k, k): v for k, v in answers.items()}

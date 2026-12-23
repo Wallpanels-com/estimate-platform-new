@@ -1,11 +1,9 @@
 """A guest with an expiring link can read one CV and its saved review."""
 import hmac
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
-from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +11,7 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, CandidateAIReview, CandidateAttachment, CandidateLink, Vacancy
-from app.services import hr_ai, hr_resume
+from app.services import hr_ai, hr_resume, cv_preview
 
 router = APIRouter()
 private = [Depends(get_current_user)]
@@ -135,7 +133,20 @@ async def view(response: Response, x_candidate_link: str = Header(""), db: Async
     review = None
     if saved and saved.source_hash == hr_ai.fingerprint(source):
         review = review_fields(hr_ai.present_review(dict(saved.content), c, job))
+    # Explicit profile fields only. Never publish the full answers map, custom
+    # recruiter fields, generic attachments, recruitment stages or notes.
+    profile = {}
+    if c.source == "Manual" or c.source.startswith("https://www.work.ua/employer/my/applicants/"):
+        for key, label in (("experience", "Years of experience"), ("skills", "Skills"),
+                           ("english", "English level"), ("languages", "Языки"),
+                           ("education", "Образование и курсы"), ("links", "Ссылки"),
+                           ("about", "О себе")):
+            value = c.answers.get(label)
+            if isinstance(value, str) and value.strip():
+                profile[key] = value
     return {"name": c.name, "vacancy": job.name, "filename": file.name if file else None,
+            "phone": c.phone, "email": c.email, "telegram": c.telegram_username,
+            "location": c.location, "profile": profile,
             "text": cv_text(c, source), "review": review, "expires": expires}
 
 
@@ -144,8 +155,4 @@ async def resume(x_candidate_link: str = Header(""), db: AsyncSession = Depends(
     _, _, _, file, _ = await resolve(db, x_candidate_link)
     if not file:
         raise HTTPException(404, "No CV file.", headers=HEADERS)
-    path = Path(settings.STORAGE_PATH) / "hr-files" / str(file.candidate_id) / str(file.id)
-    if not path.is_file():
-        raise HTTPException(404, "CV unavailable.", headers=HEADERS)
-    return FileResponse(path, filename=file.name, media_type="application/octet-stream",
-                        headers={**HEADERS, "X-Content-Type-Options": "nosniff"})
+    return await cv_preview.preview(file)

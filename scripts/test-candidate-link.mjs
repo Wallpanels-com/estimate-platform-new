@@ -80,6 +80,13 @@ try {
       return Response.json(
         options.method === "POST" ? { key, expires } : { expires: null },
       );
+    if (url === "/api/v1/candidate-view/resume") {
+      assert.equal(options.credentials, "omit");
+      assert.equal(options.headers["X-Candidate-Link"], key);
+      return new Response("Original CV", {
+        headers: { "Content-Type": "text/plain" },
+      });
+    }
     assert.equal(url, "/api/v1/candidate-view");
     assert.equal(options.credentials, "omit");
     assert.equal(options.headers["X-Candidate-Link"], key);
@@ -89,7 +96,9 @@ try {
       name: "Test Candidate",
       vacancy: "SMM",
       text: "Original CV",
-      filename: "CV.docx",
+      filename: "CV.txt",
+      phone: "+380000000001",
+      profile: { skills: "Figma" },
       expires,
       review: {
         summary: "Test summary",
@@ -133,12 +142,19 @@ try {
       h(CandidateView),
     ),
   );
+  await act(async () => new Promise((r) => setTimeout(r, 40)));
   assert.equal(reads, 1);
+  assert.doesNotMatch(document.body.textContent, /Скачать|Download/);
+  assert.equal(
+    document.querySelector(".candidate-view img, .language-switch, [download]"),
+    null,
+  );
   for (const text of [
     "Test Candidate",
     "Original CV",
     "Test summary",
-    "Скачать резюме",
+    "Figma",
+    "+380000000001",
   ])
     assert.ok(document.body.textContent.includes(text), text);
   await act(async () => root.unmount());

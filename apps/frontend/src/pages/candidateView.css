@@ -1,103 +1,145 @@
+@import "@fontsource-variable/onest";
+body:has(.candidate-view) {
+  background: #f5f4f2;
+}
 .candidate-view {
-  width: min(920px, 100%);
-  margin: 0 auto;
-  padding: 0 clamp(16px, 4vw, 36px) 56px;
-  color: #212c28;
+  --ink: #242421;
+  --muted: #645f5b;
+  --workspace: #f5f4f2;
+  --bronze-dark: #8c461e;
+  color: var(--ink);
+  font:
+    400 16px/1.6 "Onest Variable",
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.01em;
+  width: min(860px, 100%);
+  padding: clamp(12px, 3vw, 32px) clamp(12px, 2vw, 20px) 56px;
+  margin: auto;
   overflow-wrap: anywhere;
-  font-size: 16px;
-  line-height: 1.6;
 }
-.candidate-view > header,
-.candidate-view .cv-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
+.candidate-view .cv-report {
+  padding: clamp(20px, 5vw, 48px);
+  border-radius: 24px;
+  background: white;
+  box-shadow:
+    0 1px 2px #26241905,
+    0 4px 14px #26241903;
 }
-.candidate-view > header {
-  padding: 18px 0;
-  border-bottom: 1px solid #d5ded6;
-}
-.candidate-view > header img {
-  width: 130px;
-  max-width: 44%;
-  height: auto;
-}
-.candidate-view .cv-title {
-  margin: 32px 0 22px;
+.candidate-view :is(h1, h2, h3) {
+  color: var(--ink);
+  font-family: inherit;
+  text-wrap: balance;
+  font-weight: 600;
+  line-height: 1.22;
+  margin: 0;
 }
 .candidate-view h1 {
-  font-size: clamp(26px, 4vw, 38px);
+  font-size: clamp(26px, 4vw, 36px);
   letter-spacing: -0.035em;
-  line-height: 1.14;
-  margin: 0;
-}
-.candidate-view .cv-title p {
-  color: #53645d;
-  font-size: 18px;
-  margin: 6px 0 0;
-}
-.candidate-view section {
-  min-width: 0;
-  background: #fff;
-  border: 1px solid #dce2dc;
-  border-radius: 18px;
-  padding: clamp(16px, 3vw, 28px);
-  margin-top: 14px;
 }
 .candidate-view h2 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 19px;
-  line-height: 1.3;
-  margin: 22px 0 10px;
+  font-size: 23px;
+  letter-spacing: -0.02em;
+  margin-bottom: 14px;
 }
-.candidate-view h2:first-child {
+.candidate-view h3 {
+  font-size: 17px;
+  margin: 24px 0 6px;
+}
+.candidate-view h3:first-child {
   margin-top: 0;
 }
-.candidate-view h2 svg {
-  width: 20px;
-  color: #316b53;
+.candidate-view section > div + div h3:first-child {
+  margin-top: 24px;
 }
-.candidate-view p,
-.candidate-view blockquote {
-  margin: 0;
+.candidate-view header > p {
+  color: var(--bronze-dark);
+  font-size: 18px;
+  margin-top: 6px;
+  font-weight: 500;
+}
+.cv-report section,
+.cv-report header + p {
+  margin-top: 28px;
+  border-block-start: 1px solid #e5e3e2;
+  padding-top: 28px;
+}
+.cv-report .cv-prose {
+  font-size: inherit;
+}
+.candidate-view p {
+  margin-block: 0;
   white-space: pre-wrap;
 }
-.candidate-view h1 + p {
+.candidate-view .cv-contacts {
+  display: flex;
+  gap: 10px 24px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  font-size: 15px;
+}
+.cv-contacts :is(a, span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-decoration: none;
+  color: var(--ink);
+}
+.cv-contacts a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.cv-contacts svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex: none;
+}
+.cv-report ul {
+  padding-inline-start: 20px;
+  margin: 8px 0 0;
+}
+.cv-report li::marker {
+  color: var(--bronze-dark);
+}
+.cv-report li + li {
   margin-top: 12px;
 }
-.candidate-view .cv-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(295px, 100%), 1fr));
-  gap: 14px;
+.cv-report details {
+  margin-top: 6px;
 }
-.candidate-view ul {
-  padding-left: 20px;
-  margin: 0;
-}
-.candidate-view li + li {
-  margin-top: 14px;
-}
-.candidate-view details {
-  margin-top: 8px;
-}
-.candidate-view summary {
-  font-size: 14px;
-  color: #28614b;
-  font-weight: 600;
+.cv-report summary {
+  width: fit-content;
   cursor: pointer;
+  line-height: 1.75;
+  color: var(--bronze-dark);
+  font-weight: 500;
+  font-size: 14px;
 }
-.candidate-view blockquote {
-  border-left: 2px solid #abc4b7;
-  padding-left: 12px;
+.cv-report blockquote {
+  margin: 8px 0 0;
+  border-inline-start: 2px solid #e5bea2;
+  padding-inline-start: 16px;
+  color: var(--muted);
   font-size: 15px;
-  color: #45594f;
+  white-space: pre-wrap;
 }
-.candidate-view small {
-  display: block;
-  color: #56675e;
-  margin: 6px 0;
+.cv-document {
+  margin-top: 32px;
+}
+.cv-document > h2 {
+  margin: 0 0 12px;
+}
+@media (max-width: 560px) {
+  .candidate-view .cv-report {
+    border-radius: 18px;
+  }
+  .cv-contacts {
+    flex-direction: column;
+  }
+  .candidate-view h2 {
+    font-size: 21px;
+  }
 }

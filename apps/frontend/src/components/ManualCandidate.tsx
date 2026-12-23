@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useRef, type FormEvent } from "react";
 import {
   SourceButtons,
   StatusPicker,
@@ -6,14 +6,14 @@ import {
 } from "./IntakeControls";
 import { useHRStatuses } from "../lib/hrStatuses";
 import { parseIntake, intakeNotes } from "../lib/candidateIntake";
-import { request, post, errorMessage } from "../lib/api";
+import { request, post, patch, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { Button, Field, Modal, ErrorNotice } from "./ui";
 
 import { Pencil, Upload } from "lucide-react";
 import WorkImport from "./WorkImport";
 import {
-  EditIntake,
+  AttachmentPicker,
   standardFields,
   splitDetails,
   type IntakeField,
@@ -46,6 +46,33 @@ export default function ManualCandidate({
   const [created, setCreated] = useState<Candidate>();
   const [fields, configure] = useState(initialFields ?? standardFields);
   const [mode, view] = useState<"manual" | "edit" | "work">("manual");
+  const [draft, setDraft] = useState(fields);
+  const configuring = mode === "edit";
+  const editable = useRef<HTMLDivElement>(null);
+  const active = draft.filter((f) => !f.hidden);
+  const names = active.map((f) =>
+    f.label.replace(/\s+/g, " ").trim().toLowerCase(),
+  );
+  const valid = names.every(Boolean) && new Set(names).size === names.length;
+  async function saveForm() {
+    if (busy || !valid) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await patch<IntakeField[]>(
+        "/hr/vacancies/" + vacancyId + "/intake-fields",
+        { expected: fields, fields: draft },
+      );
+      configure(updated);
+      setDraft(updated);
+      view("manual");
+      refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   const parsed = parseIntake(text);
   const values = { ...parsed, ...edits };
   const [notes, setNotes] = useState<string | null>(null);
@@ -72,6 +99,11 @@ export default function ManualCandidate({
     "new";
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (configuring) {
+      void saveForm();
+      return;
+    }
+    if (busy || mode !== "manual") return;
     const data = new FormData(e.currentTarget);
     setBusy(true);
     setError("");
@@ -90,6 +122,7 @@ export default function ManualCandidate({
           channel,
           extra_statuses: extra,
           original: text,
+          expected_fields: fields,
         }));
       if (file) {
         setCreated(candidate);
@@ -117,15 +150,11 @@ export default function ManualCandidate({
   return (
     <Modal
       title={
-        mode === "manual"
-          ? "Add candidate"
-          : mode === "work"
-            ? ru
-              ? "Импорт Work.ua"
-              : "Work.ua import"
-            : ru
-              ? "Настроить поля"
-              : "Edit fields"
+        mode === "work"
+          ? ru
+            ? "Импорт Work.ua"
+            : "Work.ua import"
+          : "Add candidate"
       }
       wide
       className="hr-create-candidate"
@@ -148,37 +177,39 @@ export default function ManualCandidate({
           block={setBusy}
         />
       )}
-      {mode === "edit" && (
-        <EditIntake
-          id={vacancyId}
-          name={vacancyName}
-          current={fields}
-          save={(f) => {
-            configure(f);
-            refresh();
-            view("manual");
-          }}
-          cancel={() => view("manual")}
-          block={setBusy}
-        />
-      )}
       <form
         onSubmit={submit}
-        style={mode === "manual" ? undefined : { display: "none" }}
+        noValidate={configuring}
+        style={mode === "work" ? { display: "none" } : undefined}
       >
         <div className="modal-body">
           <fieldset disabled={busy || !!created} className="hr-form-fieldset">
             <div className="form-grid">
               <div className="wp-intake-tools span-all">
                 <strong>{vacancyName}</strong>
-                <Button onClick={() => view("work")}>
-                  <Upload size={15} />
-                  {ru ? "Импорт Work.ua" : "Import Work.ua"}
-                </Button>
-                <Button onClick={() => view("edit")}>
-                  <Pencil size={15} />
-                  {ru ? "Настроить поля" : "Edit fields"}
-                </Button>
+                {!configuring && (
+                  <>
+                    <Button onClick={() => view("work")}>
+                      <Upload size={15} />
+                      {ru ? "Импорт Work.ua" : "Import Work.ua"}
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        setDraft(fields);
+                        view("edit");
+                        setError("");
+                        window.requestAnimationFrame?.(() =>
+                          editable.current?.scrollIntoView?.({
+                            block: "start",
+                          }),
+                        );
+                      }}
+                    >
+                      <Pencil size={15} />
+                      {ru ? "Настроить поля" : "Edit fields"}
+                    </Button>
+                  </>
+                )}
               </div>
               <SourceButtons value={channel} change={setChannel} />
               <Field
@@ -230,11 +261,23 @@ export default function ManualCandidate({
                   onManage={onManage}
                 />
               </Field>
-              <ExperienceFields
-                fields={fields.filter((f) => !f.hidden)}
-                values={values}
-                edit={edit}
-              />
+              <div ref={editable} className="cv-form-layout span-all">
+                {configuring && (
+                  <p className="span-all" role="status">
+                    {ru
+                      ? "Изменения применятся к новым кандидатам этой вакансии."
+                      : "Changes apply to new candidates for this vacancy."}
+                  </p>
+                )}
+                <ExperienceFields
+                  editor={
+                    configuring ? { current: fields, set: setDraft } : undefined
+                  }
+                  fields={configuring ? draft : fields}
+                  values={values}
+                  edit={edit}
+                />
+              </div>
               <Field label="HR notes" className="span-all">
                 <textarea
                   name="notes"
@@ -253,11 +296,11 @@ export default function ManualCandidate({
                 : "Resume · PDF, DOCX, TXT up to 20 MB"
             }
           >
-            <input
-              type="file"
+            <AttachmentPicker
+              file={file}
               disabled={busy}
               accept=".pdf,.docx,.txt"
-              onChange={(e) => setFile(e.target.files?.[0])}
+              onChange={setFile}
             />
           </Field>
           {created && error && (
@@ -269,21 +312,54 @@ export default function ManualCandidate({
           )}
           {error && <ErrorNotice>{t(error)}</ErrorNotice>}
         </div>
-        <footer className="modal-footer">
-          <Button
-            disabled={busy}
-            onClick={() => (created ? saved(created) : close())}
-          >
-            {created ? (ru ? "Открыть карточку" : "Open profile") : t("Cancel")}
-          </Button>
-          <Button type="submit" variant="primary" busy={busy}>
-            {created
-              ? ru
-                ? "Повторить загрузку"
-                : "Retry upload"
-              : t("Add candidate")}
-          </Button>
-        </footer>
+        {configuring ? (
+          <footer className="modal-footer">
+            {!valid && (
+              <span role="status">
+                {ru
+                  ? "Введите уникальные названия полей"
+                  : "Enter unique field names"}
+              </span>
+            )}
+            <Button
+              disabled={busy}
+              onClick={() => {
+                view("manual");
+                setError("");
+              }}
+            >
+              {t("Cancel")}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!valid}
+              busy={busy}
+            >
+              {ru ? "Сохранить поля" : "Save fields"}
+            </Button>
+          </footer>
+        ) : (
+          <footer className="modal-footer">
+            <Button
+              disabled={busy}
+              onClick={() => (created ? saved(created) : close())}
+            >
+              {created
+                ? ru
+                  ? "Открыть карточку"
+                  : "Open profile"
+                : t("Cancel")}
+            </Button>
+            <Button type="submit" variant="primary" busy={busy}>
+              {created
+                ? ru
+                  ? "Повторить загрузку"
+                  : "Retry upload"
+                : t("Add candidate")}
+            </Button>
+          </footer>
+        )}
       </form>
     </Modal>
   );

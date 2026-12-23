@@ -19,7 +19,6 @@ def worksheet_url(value):
 
 
 def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_fields=None):
-    field_labels = {f["key"]: f["label"] for f in intake_fields or []}
     book = Workbook()
     sheet = book.active
     sheet.title = 'Кандидаты'
@@ -49,6 +48,8 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_f
     kyiv = ZoneInfo('Europe/Kyiv')
     answers = None
     for row in candidates:
+        schema = getattr(row, "intake_fields", None)
+        field_labels = {f["key"]: f["label"] for f in (schema if schema is not None else intake_fields or [])}
         facts = getattr(row,'cv_facts',None)
         profile = match_profile(row.answers or {},rubric,facts,row.created_at)
         breakdown = {e['criterion']:e for e in profile['evidence']}

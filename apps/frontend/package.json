@@ -24,6 +24,7 @@
     "html-to-image": "1.11.13",
     "lucide-react": "^0.468.0",
     "motion": "^15.0.3",
+    "pdfjs-dist": "^5.6.205",
     "pdfmake": "^0.2.20",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-history": "^1.5.3",

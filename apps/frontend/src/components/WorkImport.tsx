@@ -1,3 +1,4 @@
+import { AttachmentPicker } from "./IntakeControls";
 import { useState } from "react";
 import { ArrowLeft, FileCheck2 } from "lucide-react";
 import { Button, ErrorNotice, Field } from "./ui";
@@ -89,21 +90,19 @@ export default function WorkImport({
                 : "Applications with resumes · ZIP up to 40 MB"
             }
           >
-            <input
-              type="file"
+            <AttachmentPicker
               accept=".zip"
+              file={file}
               disabled={busy}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
+              onChange={(f) => {
                 select(f);
                 show(undefined);
                 if (f) void send(f);
-                e.target.value = "";
               }}
             />
           </Field>
         )}
-        {file && <p>{file.name}</p>}
+
         {data && (
           <>
             <p>

@@ -20,7 +20,7 @@ def accepts_gzip(header):
 
 class BuildAssets(StaticFiles):
     async def get_response(self, path, scope):
-        if not path.endswith(('.js', '.css', '.wasm')):
+        if not path.endswith(('.js', '.mjs', '.css', '.wasm')):
             return await super().get_response(path, scope)
         headers = Headers(scope=scope)
         if 'range' not in headers and accepts_gzip(headers.get('accept-encoding', '')):
@@ -31,7 +31,7 @@ class BuildAssets(StaticFiles):
                     raise
             else:
                 response.headers['Content-Encoding'] = 'gzip'
-                response.headers['Content-Type'] = 'application/wasm' if path.endswith('.wasm') else ('text/javascript' if path.endswith('.js') else 'text/css') + '; charset=utf-8'
+                response.headers['Content-Type'] = 'application/wasm' if path.endswith('.wasm') else ('text/javascript' if path.endswith(('.js', '.mjs')) else 'text/css') + '; charset=utf-8'
                 response.headers.add_vary_header('Accept-Encoding')
                 return response
         response = await super().get_response(path, scope)

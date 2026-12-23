@@ -142,13 +142,17 @@ async def attach_sheet(db,v,body):
 
 
 def candidate_out(c,job):
-    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'intake_fields':fields_for(job),'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job,include_columns=True)}
+    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'intake_fields':fields_for(job,c),'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job,include_columns=True)}
 
 @router.patch('/vacancies/{ident}/intake-fields')
 async def change_intake(ident:uuid.UUID, body:IntakeUpdate, db=Depends(get_db), user=Depends(get_current_user)):
     v = await vacancy(db, ident, True)
     if v.archived or fields_for(v) != body.stored(body.expected):
         raise HTTPException(409, "Вакансия изменилась. Откройте форму заново.")
+    # Older app instances may still have created profiles during a rolling deployment.
+    from sqlalchemy import update
+    await db.execute(update(Candidate).where(Candidate.vacancy_id == v.id, Candidate.intake_fields.is_(None))
+                     .values(intake_fields=fields_for(v), updated_at=Candidate.updated_at))
     v.intake_fields = body.stored(body.fields)
     await db.flush()
     notify_after_commit(db)
@@ -394,7 +398,7 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
                                  body.details.drawings,body.details.skills)):
             if value.strip() or label in answers:
                 answers[label] = value.strip()
-        update_custom(await db.get(Vacancy,c.vacancy_id), answers, body.details.custom)
+        update_custom(await db.get(Vacancy,c.vacancy_id), answers, body.details.custom, c)
         if answers != original:
             answers.setdefault('Исходная анкета', '\n'.join(f'{k}: {v}' for k,v in original.items()))
             c.answers = answers
@@ -519,7 +523,7 @@ async def confirm_import(ident:uuid.UUID,body:ImportInput,db:AsyncSession=Depend
     seen=await existing_keys(db,batch.vacancy_id);added=duplicates=0
     for row in rows:
         if row_keys(row) & seen:duplicates+=1;continue
-        db.add(Candidate(vacancy_id=batch.vacancy_id,source=batch.filename,channel='target',updated_by=user.name or user.email,score=match_profile(row["answers"],v.rubric,as_of=row.get("created_at"))["score"],**row))
+        db.add(Candidate(vacancy_id=batch.vacancy_id,intake_fields=fields_for(v),source=batch.filename,channel='target',updated_by=user.name or user.email,score=match_profile(row["answers"],v.rubric,as_of=row.get("created_at"))["score"],**row))
         seen.update(row_keys(row));added+=1
     batch.result=info|{'added':added,'duplicates':duplicates}
     batch.payload={}  # candidate answers are now durable; do not keep a second copy

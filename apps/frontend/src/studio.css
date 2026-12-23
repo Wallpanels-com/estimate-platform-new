@@ -2517,29 +2517,6 @@ body[data-portal-design="studio"] {
     height: auto;
   }
 }
-@media (min-width: 830px) {
-  body[data-portal-design="studio"]
-    .rc-profile.hr-review-modal
-    #hr-application-panel:not([hidden]) {
-    display: grid;
-    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
-    gap: 16px;
-    align-content: start;
-    align-items: start;
-  }
-  body[data-portal-design="studio"] .rc-profile.hr-review-modal #hr-card-edit {
-    grid-column: 1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-  body[data-portal-design="studio"]
-    .rc-profile.hr-review-modal
-    #hr-application-panel
-    > :not(.studio-application-info, #hr-card-edit) {
-    grid-column: 1/-1;
-  }
-}
 @media (min-width: 768px) and (max-width: 1150px) {
   body[data-portal-design="studio"] .studio-kpis > a {
     min-height: 132px;
