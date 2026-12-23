@@ -236,6 +236,12 @@ async def authorize_request(user, db, request):
         if path.startswith('/corporate/hr/') and can_view_hr_preview(user, 'documents'):
             return
         raise HTTPException(403, 'Нет доступа к документам.')
+    if path == '/employee-pilot/board':
+        if not can_use_owner_preview(user) or getattr(user, 'deleted_at', None):
+            raise HTTPException(403, 'Personal workspace only.')
+        if method not in ('GET', 'PUT'):
+            raise HTTPException(405, 'Method not allowed.')
+        return
     if path == '/employee-pilot' or path.startswith('/employee-pilot/'):
         if path in ('/employee-pilot/leave-policy', '/employee-pilot/leave-policy/team'):
             if can_view_hr_preview(user, 'leave') and (

@@ -19,7 +19,7 @@ from app.api.v1 import payments, interviews, staff_ops, recruitment
 from app.api.v1 import hr_preview
 from app.api.v1 import hr_design
 from app.api.v1 import hr_avatars
-from app.api.v1 import employee_pilot
+from app.api.v1 import employee_pilot, personal_board
 from app.api.v1 import hr_preview_seed
 from app.services import audit  # register transaction-level audit hooks
 
@@ -174,6 +174,7 @@ app.include_router(hr_preview.router, prefix="/api/v1")
 app.include_router(hr_design.router, prefix="/api/v1")
 app.include_router(hr_avatars.router, prefix="/api/v1")
 app.include_router(employee_pilot.router, prefix="/api/v1")
+app.include_router(personal_board.router, prefix="/api/v1")
 app.include_router(hr_preview_seed.router, prefix="/api/v1")
 
 

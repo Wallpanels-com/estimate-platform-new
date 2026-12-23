@@ -45,6 +45,7 @@ const code = {
   VideoInterviews: shareImport(() => import("./pages/VideoInterviews")),
   HR: shareImport(() => import("./pages/HR")),
   HRPreview: shareImport(() => import("./pages/HRPreview")),
+  PersonalBoard: shareImport(() => import("./pages/board/Board")),
   EmployeePilot: shareImport(() => import("./pages/EmployeePilot")),
   Users: shareImport(() => import("./pages/Users")),
   CRMReports: shareImport(() => import("./pages/CRMReports")),
@@ -66,6 +67,7 @@ const HR = lazy(code.HR);
 const HRReports = lazy(code.HRReports);
 const VideoInterviews = lazy(code.VideoInterviews);
 const HRPreview = lazy(code.HRPreview);
+const PersonalBoard = lazy(code.PersonalBoard);
 const EmployeePilot = lazy(code.EmployeePilot);
 const Users = lazy(code.Users);
 const CRMReports = lazy(code.CRMReports);
@@ -222,6 +224,9 @@ function App() {
             ))}
             <Route path="hr-design/*" element={<HRPreviewLanding />} />
             <Route path="employee-pilot" element={<EmployeeLanding />} />
+            <Route path="employee-pilot/board" element={
+              user?.owner_preview ? <PersonalBoard key={user.id} /> : <EmployeeLanding />
+            } />
             {EMPLOYEE_PAGES.map((page) => (
               <Route
                 key={`employee-pilot-${page.section}`}

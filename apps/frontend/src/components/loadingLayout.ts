@@ -191,6 +191,7 @@ const shapes = {
   recruitment: () => stack(toolbar(), toolbar(), table(6, true)),
   candidates: () => table(6, true),
   employees: () => stack(toolbar(), table(6, true)),
+  mindMap: () => panel(toolbar(), box("sk-tree", person(), line(person(), person()), line(person(), person()))),
   map: () =>
     panel(
       toolbar(),
@@ -296,6 +297,8 @@ export function pageLayout(pathname: string, search: string): Layout {
     case "/employee-pilot":
     case "/employee-pilot/overview":
       return "overview";
+    case "/employee-pilot/board":
+      return "mindMap";
     case "/employee-pilot/profile":
       return "profile";
     case "/employee-pilot/tasks":
@@ -329,6 +332,7 @@ export function routeShape(layout: Layout, full: boolean) {
     "overview",
     "tasks",
     "profile",
+    "mindMap",
     "documents",
     "leave",
     "checklist",
@@ -351,6 +355,7 @@ export function routeShape(layout: Layout, full: boolean) {
     "documents",
     "checklist",
     "profile",
+    "mindMap",
     "files",
     "progress",
     "tasks",
