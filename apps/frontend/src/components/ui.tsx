@@ -178,6 +178,7 @@ export function Modal({
   leading,
   description,
   dismissible = true,
+  closeOnBackdrop = true,
 }: {
   title: string;
   children: ReactNode;
@@ -187,6 +188,7 @@ export function Modal({
   leading?: ReactNode;
   description?: ReactNode;
   dismissible?: boolean;
+  closeOnBackdrop?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -208,7 +210,12 @@ export function Modal({
         if (!closing && dismissible) close.current();
       }}
       onClick={(e) => {
-        if (!closing && dismissible && e.target === e.currentTarget) {
+        if (
+          closeOnBackdrop &&
+          !closing &&
+          dismissible &&
+          e.target === e.currentTarget
+        ) {
           const r = e.currentTarget.getBoundingClientRect();
           if (
             e.clientX < r.left ||

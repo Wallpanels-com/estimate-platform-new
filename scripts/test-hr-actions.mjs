@@ -209,6 +209,40 @@ try {
       await act(async () => button(label).click());
       await settle();
     };
+    const unloadBlocked = () =>
+      !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const checkDraft = async (field, next) => {
+      const dialog = field.closest("dialog");
+      let prompts = 0;
+      const confirm = window.confirm;
+      window.confirm = () => { prompts++; return false; };
+      try {
+        // Chromium can target the dialog when a selection ends on its backdrop.
+        const outside = { bubbles: true, clientX: -40, clientY: 60 };
+        const drag = async () => act(async () => {
+          field.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+          dialog.dispatchEvent(new MouseEvent("pointerup", outside));
+          dialog.dispatchEvent(new MouseEvent("click", outside));
+        });
+        await drag();
+        assert.ok(dialog.open, "Selecting text before the first change must not close the form");
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, next);
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await drag();
+        assert.equal(prompts, 0, "Selection must never prompt to discard");
+        assert.ok(unloadBlocked(), "Warn about reload while editing");
+        await act(async () => dialog.dispatchEvent(new Event("cancel", { cancelable: true })));
+        await act(async () => dialog.querySelector("header button").click());
+        await act(async () => dialog.querySelector(".modal-footer button[type=button]").click());
+        assert.equal(prompts, 3, "Escape, close and cancel must all protect unsaved work");
+        assert.ok(dialog.open && field.isConnected);
+        assert.equal(field.value, next);
+      } finally {
+        window.confirm = confirm;
+      }
+    };
     const columns = [
       {score: 89, evidence: [
         {criterion:"english",short:"B1",points:12},
@@ -326,6 +360,7 @@ try {
       document.querySelector("textarea[name=notes]"),
     );
     assert.equal(document.querySelector('input[name="location"]'), null);
+    await checkDraft(document.querySelector("textarea[name=notes]"), "Existing");
     assert.equal(
       document.querySelector('input[name="location_verified"]'),
       null,
@@ -340,6 +375,8 @@ try {
     );
     await settle();
     assert.equal(document.querySelector("dialog"), null);
+    assert.equal(row.notes, "Existing");
+    assert.equal(unloadBlocked(), false);
     assert.equal(row.location, "Previously recorded location");
     assert.equal(row.location_verified, true);
     assert.equal(row.telegram_username, "example_user");
@@ -354,7 +391,7 @@ try {
     assert.equal(row.hidden, true);
     assert.ok(!document.querySelector(".hr-name"));
     assert.equal(row.status, "interview");
-    assert.equal(row.notes, "Existing note");
+    assert.equal(row.notes, "Existing");
     await click(labels[4]);
     assert.ok(document.querySelector(".hr-name"));
     await click(labels[5]);
@@ -367,6 +404,11 @@ try {
     assert.equal(row.priority, false);
     await click(language==='ru'?'Добавить кандидата':'Add candidate');
     assert.ok(document.querySelector('.hr-create-candidate'));
+    await checkDraft(document.querySelector('.hr-create-candidate [name=name]'), "Draft candidate");
+    client.setQueryData(["hr-vacancies", undefined], (jobs) =>
+      [{ id: "other", name: "Other vacancy", count: 0 }, ...jobs]);
+    await settle();
+    assert.equal(document.querySelector('.hr-create-candidate [name=name]').value, "Draft candidate");
     await click(language==='ru'?'Импорт Work.ua':'Import Work.ua');
     assert.ok(document.querySelector('input[accept=".zip"]'));
     await click(language==='ru'?'Назад':'Back');
@@ -388,6 +430,8 @@ try {
     await act(async()=>document.querySelector('.hr-create-candidate form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     await settle();
     assert.equal(row.name,'Manual UI person');
+    assert.ok(requests.some(r => r.options.method === "POST" && r.url.pathname.endsWith("/vacancies/vacancy/candidates")));
+    assert.equal(unloadBlocked(), false);
     assert.ok(document.querySelector('.hr-review-modal'));
     assert.ok(document.querySelector('.hr-candidate-contact .hr-card-priority'));
     assert.ok(!document.querySelector('.hr-review-modal .hr-source'));

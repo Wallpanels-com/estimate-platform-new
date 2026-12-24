@@ -5,6 +5,7 @@ import {
   ExperienceFields,
 } from "./IntakeControls";
 import { useHRStatuses } from "../lib/hrStatuses";
+import { useCandidateDismiss } from "../hooks/useCandidateDismiss";
 import { parseIntake, intakeNotes } from "../lib/candidateIntake";
 import { request, post, patch, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
@@ -99,6 +100,20 @@ export default function ManualCandidate({
         ),
     )?.key ||
     "new";
+  const dirty =
+    !created &&
+    (!!text ||
+      !!notes ||
+      !!file ||
+      Object.values(edits).some(Boolean) ||
+      channel !== "manual" ||
+      status !== "new" ||
+      extra.length > 0 ||
+      (configuring && draft !== fields));
+  const dismiss = useCandidateDismiss(dirty, busy, () => {
+    if (mode === "work" || mode === "djinni") refresh();
+    created ? saved(created) : close();
+  });
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (configuring) {
@@ -160,12 +175,8 @@ export default function ManualCandidate({
       }
       wide
       className="hr-create-candidate"
-      onClose={() => {
-        if (!busy) {
-          if (mode === "work" || mode === "djinni") refresh();
-          created ? saved(created) : close();
-        }
-      }}
+      closeOnBackdrop={false}
+      onClose={dismiss}
     >
       {(mode === "work" || mode === "djinni") && (
         <WorkImport
@@ -175,7 +186,8 @@ export default function ManualCandidate({
           back={() => view("manual")}
           done={() => {
             refresh();
-            close();
+            if (dirty) view("manual");
+            else close();
           }}
           block={setBusy}
         />
@@ -350,10 +362,7 @@ export default function ManualCandidate({
           </footer>
         ) : (
           <footer className="modal-footer">
-            <Button
-              disabled={busy}
-              onClick={() => (created ? saved(created) : close())}
-            >
+            <Button disabled={busy} onClick={dismiss}>
               {created
                 ? ru
                   ? "Открыть карточку"

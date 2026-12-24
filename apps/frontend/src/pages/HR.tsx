@@ -98,6 +98,7 @@ import VacancyList, {
 } from "../components/VacancyList";
 import HRStatusManager from "../components/HRStatusManager";
 import ManualCandidate from "../components/ManualCandidate";
+import { useCandidateDismiss } from "../hooks/useCandidateDismiss";
 import CandidateLink from "../components/CandidateLink";
 import CandidateFiles, {
   OriginalApplication,
@@ -307,7 +308,8 @@ function Board({
   const statusesQuery = useHRStatuses();
   const statuses = statusesQuery.data || defaultStatuses;
   const [manageStatuses, setManageStatuses] = useState(false);
-  const [addingCandidate, setAddingCandidate] = useState(false);
+  // A background refresh can reorder vacancies while the form is open.
+  const [addingCandidate, setAddingCandidate] = useState<Vacancy>();
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState({
     contact: "",
@@ -803,7 +805,7 @@ function Board({
               <Button
                 disabled={!current || current.archived}
                 variant={workspace ? "primary" : "secondary"}
-                onClick={() => setAddingCandidate(true)}
+                onClick={() => setAddingCandidate(current)}
               >
                 <Plus size={17} />
                 <StableLabel text="Add candidate" />
@@ -815,7 +817,7 @@ function Board({
               <Button
                 disabled={!current || current.archived}
                 variant={workspace ? "primary" : "secondary"}
-                onClick={() => setAddingCandidate(true)}
+                onClick={() => setAddingCandidate(current)}
               >
                 <Plus size={17} />
                 {t("Add candidate")}
@@ -1797,17 +1799,17 @@ function Board({
         )}
       </ModalPresence>
       <ModalPresence>
-        {addingCandidate && ident && (
+        {addingCandidate && (
           <ManualCandidate
-            key={ident}
-            initialFields={current?.intake_fields}
-            vacancyName={current?.name || ""}
+            key={addingCandidate.id}
+            initialFields={addingCandidate.intake_fields}
+            vacancyName={addingCandidate.name}
             refresh={() => void refresh()}
-            vacancyId={ident}
-            close={() => setAddingCandidate(false)}
+            vacancyId={addingCandidate.id}
+            close={() => setAddingCandidate(undefined)}
             onManage={() => setManageStatuses(true)}
             saved={(c) => {
-              setAddingCandidate(false);
+              setAddingCandidate(undefined);
               setCandidate(c);
               void refresh();
               notify(t("Candidate added"));
@@ -1921,10 +1923,7 @@ function CandidateCard({
     draft.email !== c.email ||
     draft.notes !== c.notes ||
     draft.telegram_username !== (c.telegram_username || "");
-  function dismiss() {
-    if (!busy && (!dirty || window.confirm(t("Discard unsaved changes?"))))
-      onClose();
-  }
+  const dismiss = useCandidateDismiss(dirty, busy, onClose);
   async function changeStatus(status: string, extra?: string[]) {
     if (busy || (!extra && status === c.status)) return;
     setBusy(true);
@@ -2022,6 +2021,7 @@ function CandidateCard({
       title={c.name}
       wide
       className={workspace ? "hr-review-modal rc-profile" : "hr-review-modal"}
+      closeOnBackdrop={false}
       onClose={dismiss}
       description={
         workspace &&
