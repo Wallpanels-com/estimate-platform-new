@@ -19,17 +19,20 @@ type Preview = {
 };
 export default function WorkImport({
   id,
+  provider,
   name,
   back,
   done,
   block,
 }: {
   id: string;
+  provider: "work" | "djinni";
   name: string;
   back: () => void;
   done: () => void;
   block: (busy: boolean) => void;
 }) {
+  const site = provider === "work" ? "Work.ua" : "Djinni";
   const ru = useI18n().language === "ru";
   const [file, select] = useState<File>(),
     [data, show] = useState<Preview>(),
@@ -64,8 +67,9 @@ export default function WorkImport({
       const result = await request<Preview>(
         "/hr/vacancies/" +
           id +
-          "/work-import" +
-          (confirm ? "?confirm=" + confirm : ""),
+          "/work-import?provider=" +
+          provider +
+          (confirm ? "&confirm=" + confirm : ""),
         { method: "POST", body },
         120000,
       );
@@ -81,7 +85,9 @@ export default function WorkImport({
   return (
     <>
       <div className="modal-body wp-intake">
-        <h3>Work.ua · {name}</h3>
+        <h3>
+          {site} · {name}
+        </h3>
         {!added && (
           <Field
             label={
@@ -106,7 +112,7 @@ export default function WorkImport({
         {data && (
           <>
             <p>
-              Work.ua № {data.job} → {data.vacancy}
+              {site} № {data.job} → {data.vacancy}
             </p>
             {data.items.map((row) => (
               <div className="wp-import-row" key={row.response + row.file}>

@@ -18,7 +18,7 @@ from app.api.v1.hr_preview import snapshot_path
 from app.core.database import get_db
 from app.models.hr import Candidate
 from app.models.staff_ops import RosterEdit
-from app.services.hr_preview import get_section, export_section
+from app.services.hr_preview import get_section, export_section, section_options
 from app.services.miami_roster import read_miami
 from app.services.page_access import can_view_hr_preview
 from app.services.staff_ops import active_rows, fields, project_staff, saved_edits
@@ -53,10 +53,16 @@ async def miami(db: AsyncSession = Depends(get_db)):
 
 
 @router.get('/miami/export')
-async def export_miami(db: AsyncSession = Depends(get_db)):
+async def export_miami(db: AsyncSession = Depends(get_db), columns: str | None = None, options: bool = False):
     directory = await miami(db)
     directory['rows'] = active_rows(directory['rows'])
-    return Response(await run_in_threadpool(export_section, directory),
+    if options:
+        return section_options(directory)
+    try:
+        content = await run_in_threadpool(export_section, directory, columns)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return Response(content,
                     media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                     headers={'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="Miami.xlsx"'})
 

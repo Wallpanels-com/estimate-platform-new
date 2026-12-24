@@ -250,7 +250,9 @@ globalThis.fetch = async (url, options = {}) => {
     String(url).includes("/hr-design/"),
     "HR3 only uses its owner-protected endpoint",
   );
-  const key = String(url).split("/").at(-1);
+  const key = String(url).split("/").at(-1).split("?columns=")[0];
+  if (String(url).endsWith("/export/employees?options=true"))
+    return new Response(JSON.stringify([{key:"name",label:"Имя"},{key:"email",label:"Email"}]),{headers:{"Content-Type":"application/json"}});
   assert.ok(payloads[key], `Unexpected read: ${url}`);
   if (String(url).includes("/export/"))
     return new Response(new Blob(["synthetic xlsx"]));
@@ -478,9 +480,18 @@ try {
   assert.equal(document.querySelectorAll("tbody tr").length, 1);
   await click("Сбросить фильтры");
   await click("Скачать Excel");
+  const excel = document.querySelector("dialog.hr-export");
+  assert.ok(excel && !exported);
+  await click("Снять все");
+  const save = excel.querySelector("footer button:last-child");
+  assert.ok(save.disabled);
+  await act(async () => excel.querySelector("input").click());
+  assert.ok(!save.disabled);
+  await act(async () => save.click());
+  await settle();
   assert.ok(exported.download.endsWith(".xlsx"));
   assert.ok(
-    reads.some((read) => read.url.endsWith("/hr-design/export/employees")),
+    reads.some((read) => read.url.endsWith("/hr-design/export/employees?columns=name")),
   );
   await click("Источники");
   const panel = document.querySelector(".hs-panel");

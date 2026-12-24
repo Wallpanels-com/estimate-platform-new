@@ -1,0 +1,128 @@
+dialog.modal.hr-export {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(86dvh, 820px);
+  overflow: hidden;
+  padding: 0;
+}
+dialog.modal.hr-export[open] {
+  display: flex;
+  flex-direction: column;
+}
+.hr-export .modal-heading-text span,
+.hr-export-hint,
+.hr-export-bar span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hr-export .modal-body {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  display: block;
+  padding: 12px 24px 18px;
+}
+.hr-export .modal-footer,
+.hr-export .modal-header {
+  flex-shrink: 0;
+}
+.hr-export-bar {
+  display: flex;
+  align-items: center;
+  padding: 10px 24px;
+  column-gap: 16px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.hr-export-bar button,
+.hr-export-error button {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--bronze-dark);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 0;
+}
+.hr-export-bar button:disabled {
+  color: var(--muted);
+  font-weight: 400;
+  cursor: default;
+}
+.hr-export-bar button:enabled:hover {
+  text-decoration: underline;
+}
+.hr-export-bar span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.hr-export fieldset {
+  margin: 0;
+  padding: 0 0 10px;
+  border: none;
+  min-width: 0;
+}
+.hr-export fieldset + fieldset {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.hr-export legend {
+  float: left;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 5px 0 7px;
+}
+.hr-export-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  clear: both;
+}
+.hr-export-fields label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 38px;
+  line-height: 1.4;
+  font-size: 14px;
+  padding: 6px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.hr-export-fields label:hover,
+.hr-export-fields label:focus-within {
+  background: var(--workspace, #f5f5f2);
+}
+.hr-export-fields input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--bronze-dark, #394358);
+  flex: none;
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+}
+.hr-export-hint {
+  margin: 6px 0 0;
+}
+.hr-export-error {
+  padding: 8px 24px;
+  color: #a03629;
+}
+@media (max-width: 520px) {
+  .hr-export .modal-body,
+  .hr-export-bar {
+    padding-inline: 16px;
+  }
+  .hr-export-bar {
+    column-gap: 12px;
+  }
+  .hr-export-fields {
+    grid-template-columns: 1fr;
+  }
+  .hr-export-fields label {
+    min-height: 44px;
+  }
+}

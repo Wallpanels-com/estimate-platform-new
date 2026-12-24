@@ -72,6 +72,23 @@ class HRDocuments(IsolatedAsyncioTestCase):
         self.assertEqual(book['Анкеты']['A2'].data_type, 's')
         self.assertEqual(item.answers['Исходная анкета'], original)
 
+    def test_selection_does_not_write_omitted_fields_or_supplemental_sheets(self):
+        item = SimpleNamespace(name='HiddenName', created_at=datetime.now(timezone.utc), priority=False,
+            status='new', answers={'Исходная анкета':'HiddenResume','custom':'HiddenAnswer'}, email='HiddenEmail',
+            phone='+123', telegram_username='', location='', notes='Note', source='HiddenSource', channel='work')
+        def generate(keys):
+            return load_workbook(BytesIO(candidate_workbook('SMM', [item], {}, columns=keys)))
+        book = generate('phone,notes')
+        self.assertEqual(book.sheetnames, ['Кандидаты'])
+        self.assertEqual(list(book.active.values), [('Телефон','Заметки HR'),('+123','Note')])
+        self.assertEqual(book.active.freeze_panes, 'A2')
+        for key in ('', 'notes,unknown', 'name,source,'):
+            with self.assertRaises(ValueError):
+                generate(key)
+        book = generate('original')
+        self.assertEqual(list(book['Анкеты'].values)[1], ('Строка 2', 'Исходная анкета', 'HiddenResume'))
+        self.assertNotIn('HiddenSource',str([list(s.values) for s in book]))
+
     def test_long_answers_and_notes_round_trip_without_truncation(self):
         text = ('🔥' * 16000 + '=literal\nКиїв') * 4
         item = SimpleNamespace(name='Кандидат', created_at=datetime.now(timezone.utc), priority=False,
@@ -81,6 +98,6 @@ class HRDocuments(IsolatedAsyncioTestCase):
         self.assertEqual(book['Кандидаты'].max_row, 2)
         self.assertEqual(book['Анкеты']['D3'].value, '0')
         for ref in ('Кандидаты!K2', 'Анкеты!D2'):
-            parts = [row[3] for row in book['Длинные тексты'].iter_rows(min_row=2) if row[1].value == ref]
+            parts = [row[3] for row in book['Длинные тексты'].iter_rows(min_row=2) if row[1].hyperlink.location.replace("'", "") == ref]
             self.assertTrue(all(c.data_type == 's' for c in parts))
             self.assertEqual(''.join(c.value for c in parts), text)

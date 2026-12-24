@@ -7,7 +7,6 @@ untrusted: neither arbitrary fields nor arbitrary URLs cross this boundary.
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import math
 import os
@@ -17,10 +16,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import quote, urlsplit
 
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
-
+from app.services.hr_workbook import HRBook, select_keys
 from app.services.hr_preview_sources import SOURCE_ALLOWLIST
 
 SECTIONS = ('overview', 'recruitment', 'employees', 'leave', 'documents',
@@ -341,68 +337,58 @@ def get_section(path, section, *, now=None):
             'columns': columns, 'rows': clean, 'metrics': metrics, 'notices': list(dict.fromkeys(notices))}
 
 
-def export_section(payload):
-    """Export only the already projected section; never the underlying snapshot."""
+def section_options(payload):
+    allowed = BASE_FIELDS | FIELDS[payload['section']]
+    labels = {c['key']: c['label'] for c in payload['columns'] if c['key'] in allowed}
+    if not labels and payload['rows']:
+        labels.update({k: k for k in payload['rows'][0] if k in FIELDS[payload['section']]})
+    if payload['section'] == 'recruitment' and any(r.get('source_fields') for r in payload['rows']):
+        labels['source_fields'] = 'Ответы анкеты и дополнительные заметки'
+    if payload['metrics']:
+        labels['_metrics'] = 'Показатели'
+    if payload['sources'] or payload['notices']:
+        labels['_sources'] = 'Источники и примечания'
+    return [dict(key=k, label=v) for k, v in labels.items()]
+
+
+def export_section(payload, columns=None):
+    """Export only the authorized projection, never the underlying snapshot."""
     if payload['state'] in {'unavailable', 'error'} or not (payload['rows'] or payload['metrics']):
         raise ValueError('В этом разделе пока нет данных для выгрузки.')
-    book = Workbook()
-    sheet = book.active
-    sheet.title = TITLES[payload['section']]
-    sheet.sheet_view.showGridLines = False
-
-    def literal(row, col, value):
-        c = sheet.cell(row, col, value)
-        if isinstance(value, str):
-            c.data_type = 's'
-        c.alignment = Alignment(vertical='top', wrap_text=True)
-        return c
-
-    literal(1, 1, 'HR · ' + TITLES[payload['section']]).font = Font(bold=True, size=14)
-    literal(2, 1, 'Сохранённая копия · ' + str(payload['as_of'] or 'Дата неизвестна'))
-    literal(3, 1, 'Актуальность требует проверки' if payload['stale'] else 'Данные из сохранённого снимка источников')
-    cursor = 5
-    for metric in payload['metrics']:
-        literal(cursor, 1, metric['label'])
-        literal(cursor, 2, metric['value'])
-        literal(cursor, 3, metric.get('detail'))
-        cursor += 1
-    cursor += 1
-    columns = [c for c in payload['columns'] if c['key'] in BASE_FIELDS | FIELDS[payload['section']]]
-    if not columns and payload['rows']:
-        columns = [{'key': key, 'label': key} for key in payload['rows'][0] if key in FIELDS[payload['section']]]
-    if payload['section'] == 'recruitment' and any(row.get('source_fields') for row in payload['rows']):
-        columns = [c for c in columns if c['key'] != 'source_fields']
-        longest = max(len('\n\n'.join(f"{f['label']}: {f['value']}" for f in _source_fields(row.get('source_fields')))) for row in payload['rows'])
-        parts = max(1, math.ceil(longest / 32000))
-        columns.extend({'key': 'source_fields', 'part': part, 'label': 'Ответы анкеты и дополнительные заметки' + (f' · {part + 1}' if parts > 1 else '')} for part in range(parts))
-    header = cursor
-    for ci, column in enumerate(columns, 1):
-        c = literal(header, ci, column['label'])
-        c.font = Font(bold=True, color='FFFFFF')
-        c.fill = PatternFill('solid', fgColor='374B43')
-        sheet.column_dimensions[get_column_letter(ci)].width = 26
-    for row in payload['rows']:
-        cursor += 1
-        for ci, column in enumerate(columns, 1):
-            value = row.get(column['key'])
-            if column['key'] == 'source_fields':
-                start = column.get('part', 0) * 32000
-                value = '\n\n'.join(f"{f['label']}: {f['value']}" for f in _source_fields(value))[start:start + 32000]
-            literal(cursor, ci, value)
-    if columns:
-        sheet.freeze_panes = f'A{header + 1}'
-        sheet.auto_filter.ref = f'A{header}:{get_column_letter(len(columns))}{max(header, cursor)}'
-    cursor += 3
-    for notice in payload['notices']:
-        literal(cursor, 1, notice)
-        cursor += 1
-    for source in payload['sources']:
-        literal(cursor, 1, source['title'])
-        literal(cursor, 2, source['url'])
-        cursor += 1
-    buffer = io.BytesIO()
-    book.save(buffer)
-    return buffer.getvalue()
+    options = section_options(payload)
+    labels = {c['key']: c['label'] for c in options}
+    selected = select_keys(options, columns)
+    keys = [k for k in selected if k not in ('_metrics', '_sources')]
+    book = HRBook()
+    if keys:
+        widths = dict(email=40, name=34, employee_name=34, notes=48, detail=45, phone=24,
+                      source_fields=54, source_url=42, url=42, days=15, hours=15, count=15)
+        sheet = book.table(TITLES[payload['section']], [(labels[k], widths.get(k, 28)) for k in keys],
+                           keys[0] in ('name', 'employee_name'))
+        for row in payload['rows']:
+            values = []
+            for k in keys:
+                value = row.get(k)
+                if k == 'source_fields':
+                    value = '\n\n'.join(f"{f['label']}: {f['value']}" for f in _source_fields(value))
+                values.append(value)
+            person = next((row[k] for k in keys if k in ('name', 'employee_name') and row.get(k)), '')
+            book.row(sheet, values, person=person)
+    if '_metrics' in selected:
+        metrics = book.table('Показатели', [('Показатель', 40), ('Значение', 26), ('Подробности', 60)])
+        for metric in payload['metrics']:
+            book.row(metrics, [metric['label'], metric['value'], metric.get('detail')], limit=8)
+    if '_sources' in selected:
+        info = book.table('Источники', [('Источник', 40), ('Ссылка или примечание', 76)])
+        book.row(info, ['Состояние данных', 'Актуальность требует проверки' if payload['stale'] else 'Сохранённая копия'])
+        book.row(info, ['Дата снимка', payload['as_of'] or 'Дата неизвестна'])
+        for notice in payload['notices']:
+            book.row(info, ['Примечание', notice], limit=8)
+        for source in payload['sources']:
+            book.row(info, [source['title'], source['url']], limit=8)
+    if not book.book.worksheets:
+        raise ValueError('Нет доступных колонок.')
+    return book.save()
 
 
 def export_filename(section):

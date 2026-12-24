@@ -26,7 +26,7 @@ from app.services.hr_intake import fields_for, IntakeUpdate, update_custom
 from app.models.hr import Vacancy, Candidate, CandidateAttachment, ImportBatch
 
 
-def package(bad=False):
+def package(bad=False, provider="work", job="123"):
     rows = []
     out = BytesIO()
     with ZipFile(out, "w") as z:
@@ -35,10 +35,10 @@ def package(bad=False):
             name = f"Test {i}.txt"
             z.writestr(name, body)
             rows.append(dict(file=name, sha256="0"*64 if i==2 and bad else sha256(body).hexdigest(),
-                             response=str(i), applicant=str(i*10), applied="2026-12-23", name=f"Example {i}",
+                             response=str(i), applicant=str(i if provider=="djinni" else i*10), applied="2026-12-23", name=f"Example {i}",
                              email=f"test{i}@example.org", telegram_username=f"@example{i}",
                              original=body.decode(), custom={"field_format":"Remote"}))
-        z.writestr("manifest.json", json.dumps(dict(vacancy="SMM", job="123", rows=rows)))
+        z.writestr("manifest.json", json.dumps(dict(vacancy="SMM", job=job, rows=rows, **({"provider":provider} if provider!="work" else {}))))
     return out.getvalue()
 
 
@@ -88,9 +88,9 @@ class ImportFlow(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.engine.dispose()
 
-    async def send(self, data, confirm=""):
+    async def send(self, data, confirm="", provider="work"):
         async with self.session() as db:
-            return await wi.work_import(self.job, UploadFile(BytesIO(data)), confirm, db, SimpleNamespace(name="Recruiter"))
+            return await wi.work_import(self.job, UploadFile(BytesIO(data)), confirm, db, SimpleNamespace(name="Recruiter"),provider)
 
     async def flow(self, data, n):
         preview = await self.send(data)
@@ -108,6 +108,27 @@ class ImportFlow(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(c.cv_facts and c.answers.get("Исходная анкета"))
                 self.assertEqual((c.status,c.channel), ("new","work"))
                 self.assertTrue(hr.candidate_out(c, await db.get(Vacancy, self.job))["source"].startswith("https://www.work.ua/"))
+
+    async def test_djinni_preview_confirm_isolation_and_contact_conflicts(self):
+        data = package(provider="djinni")
+        with self.assertRaises(HTTPException):
+            await self.send(data)
+        preview = await self.send(data, provider="djinni")
+        self.assertEqual([i["status"] for i in preview["items"]], ["new"]*2)
+        result = await self.send(data, preview["token"], "djinni")
+        self.assertTrue(all(i["status"]=="added" for i in result["items"]))
+        async with self.session() as db:
+            self.assertIsNone((await db.get(Vacancy,self.job)).work_job_id)
+            self.assertEqual(len(list(await db.scalars(select(CandidateAttachment)))),2)
+            for c in await db.scalars(select(Candidate)):
+                self.assertEqual(c.channel,"djinni")
+                self.assertRegex(c.source, r"^https://djinni.co/home/inbox/[12]/$")
+        replay = await self.send(data, provider="djinni")
+        self.assertEqual([i["status"] for i in replay["items"]], ["imported"]*2)
+        cross = await self.send(package())
+        self.assertEqual([i["status"] for i in cross["items"]], ["conflict"]*2)
+        with self.assertRaises(HTTPException):
+            await self.send(package(provider="djinni",job="999"),provider="djinni")
 
     async def test_import(self):
         await self.flow(package(), 2)

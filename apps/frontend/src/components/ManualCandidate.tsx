@@ -45,7 +45,9 @@ export default function ManualCandidate({
   const [file, setFile] = useState<File>();
   const [created, setCreated] = useState<Candidate>();
   const [fields, configure] = useState(initialFields ?? standardFields);
-  const [mode, view] = useState<"manual" | "edit" | "work">("manual");
+  const [mode, view] = useState<"manual" | "edit" | "work" | "djinni">(
+    "manual",
+  );
   const [draft, setDraft] = useState(fields);
   const configuring = mode === "edit";
   const editable = useRef<HTMLDivElement>(null);
@@ -150,23 +152,24 @@ export default function ManualCandidate({
   return (
     <Modal
       title={
-        mode === "work"
+        mode === "work" || mode === "djinni"
           ? ru
-            ? "Импорт Work.ua"
-            : "Work.ua import"
+            ? "Импорт " + (mode === "work" ? "Work.ua" : "Djinni")
+            : (mode === "work" ? "Work.ua" : "Djinni") + " import"
           : "Add candidate"
       }
       wide
       className="hr-create-candidate"
       onClose={() => {
         if (!busy) {
-          if (mode === "work") refresh();
+          if (mode === "work" || mode === "djinni") refresh();
           created ? saved(created) : close();
         }
       }}
     >
-      {mode === "work" && (
+      {(mode === "work" || mode === "djinni") && (
         <WorkImport
+          provider={mode}
           id={vacancyId}
           name={vacancyName}
           back={() => view("manual")}
@@ -180,7 +183,9 @@ export default function ManualCandidate({
       <form
         onSubmit={submit}
         noValidate={configuring}
-        style={mode === "work" ? { display: "none" } : undefined}
+        style={
+          mode === "work" || mode === "djinni" ? { display: "none" } : undefined
+        }
       >
         <div className="modal-body">
           <fieldset disabled={busy || !!created} className="hr-form-fieldset">
@@ -192,6 +197,10 @@ export default function ManualCandidate({
                     <Button onClick={() => view("work")}>
                       <Upload size={15} />
                       {ru ? "Импорт Work.ua" : "Import Work.ua"}
+                    </Button>
+                    <Button onClick={() => view("djinni")}>
+                      <Upload size={15} />
+                      {ru ? "Импорт Djinni" : "Import Djinni"}
                     </Button>
                     <Button
                       onClick={() => {

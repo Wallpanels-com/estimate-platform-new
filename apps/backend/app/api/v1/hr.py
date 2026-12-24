@@ -279,7 +279,7 @@ async def recruiting_sources(response:Response, db:AsyncSession=Depends(get_db),
 
 
 @router.get('/vacancies/{ident}/candidates')
-async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_length=6),q:str=Query('',max_length=200),status:list[str]|None=Query(None,max_length=100),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,ids:list[uuid.UUID]|None=Query(None,max_length=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_length=6),q:str=Query('',max_length=200),status:list[str]|None=Query(None,max_length=100),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,columns:str|None=None,options:bool=False,ids:list[uuid.UUID]|None=Query(None,max_length=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if page_size not in (20,50,100):raise HTTPException(422,'Choose 20, 50 or 100 candidates per page.')
     job=await vacancy(db,ident)
     where=[Candidate.vacancy_id==ident, Candidate.hidden.is_(hidden)]
@@ -306,6 +306,9 @@ async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_l
                          Candidate.phone.ilike(term), Candidate.telegram_username.ilike(username)))
     order = {'match':(Candidate.priority.desc(),Candidate.score.desc().nulls_last(),Candidate.created_at.desc()),
              'latest':(Candidate.created_at.desc(),),'oldest':(Candidate.created_at.asc(),),'name':(func.lower(Candidate.name),)}
+    if options:
+        from app.services.recruitment_export import candidate_options
+        return candidate_options(fields_for(job))
     if export:
         from app.services.recruitment_export import candidate_workbook
         from app.services.hr_statuses import status_rows
@@ -317,7 +320,10 @@ async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_l
         if not matches or (export=='selected' and len(matches)!=len(set(ids))):
             raise HTTPException(409,'Список изменился. Проверьте выбор.')
         labels={s.key:s.name_ru for s in await status_rows(db)}
-        content=await run_in_threadpool(candidate_workbook,job.name,matches,labels,job.rubric,fields_for(job))
+        try:
+            content=await run_in_threadpool(candidate_workbook,job.name,matches,labels,job.rubric,fields_for(job),columns)
+        except ValueError as exc:
+            raise HTTPException(422, 'Проверьте выбранные поля выгрузки.') from exc
         return Response(content, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         headers={'Content-Disposition':'attachment; filename="Candidates.xlsx"','Cache-Control':'private, no-store'})
     total=(await db.execute(select(func.count()).select_from(Candidate).where(*where))).scalar_one()
@@ -389,7 +395,7 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
     if body.channel:
         c.channel = body.channel
     if body.details:
-        if c.source != 'Manual' and not c.source.startswith('https://www.work.ua/employer/my/applicants/'):
+        if c.source != 'Manual' and not c.source.startswith(('https://www.work.ua/employer/my/applicants/', 'https://djinni.co/home/inbox/')):
             raise HTTPException(422, 'Поля анкеты доступны для ручного ввода.')
         answers = dict(c.answers)
         original = dict(answers)

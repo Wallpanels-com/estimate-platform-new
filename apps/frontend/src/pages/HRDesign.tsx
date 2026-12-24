@@ -1,3 +1,4 @@
+import { HRExport } from "../components/HRExport";
 import { Loading } from "../components/PulseLoading";
 import { ModalPresence, useDialogMotion } from "../components/ui";
 import { useHRSync } from "../lib/useHRSync";
@@ -33,7 +34,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { request, errorMessage, download } from "../lib/api";
+import { request, errorMessage } from "../lib/api";
 import {
   filterPreviewRows,
   isHRPreviewSection,
@@ -231,22 +232,7 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
     else setSelected(row);
   };
   const [sourceOpen, setSourceOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState("");
-  const exportRows = async () => {
-    setExporting(true);
-    setExportError("");
-    try {
-      await download(
-        `/hr-design/export/${section}`,
-        `HR ${details.title}.xlsx`,
-      );
-    } catch (error) {
-      setExportError(errorMessage(error));
-    } finally {
-      setExporting(false);
-    }
-  };
+  const [showExport, setShowExport] = useState(false);
   const [page, setPage] = useState(1);
   const [columnKeys, setColumnKeys] = useState<string[] | null>(null);
   const [sort, setSort] = useState<{ key: string; direction: 1 | -1 } | null>(
@@ -408,14 +394,11 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
             (data.rows.length > 0 || data.metrics.length > 0) && (
               <button
                 className="hr3-button"
-                disabled={exporting}
-                onClick={() => void exportRows()}
+                onClick={() => setShowExport(true)}
                 title="Скачать все записи Google Sheets без фильтров"
               >
                 <Download size={16} />
-                {exporting
-                  ? "Экспорт…"
-                  : pilot &&
+                {pilot &&
                       ["leave", "overview", "analytics"].includes(section)
                     ? "Excel из таблиц"
                     : "Скачать Excel"}
@@ -423,6 +406,17 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
             )}
         </div>
       </header>
+      <ModalPresence>
+        {showExport && (
+          <HRExport
+            key={section}
+            url={`/hr-design/export/${section}`}
+            filename={`HR ${details.title}.xlsx`}
+            caption={details.title}
+            close={() => setShowExport(false)}
+          />
+        )}
+      </ModalPresence>
       <ModalPresence>
         {sourceOpen && (
           <HRSourcePanel
@@ -447,11 +441,6 @@ function PreviewWorkspace({ section }: { section: HRPreviewSection }) {
       )}
       {section === "documents" && pilot && (
         <HRProgress pilot={pilot} name={pilotName} documents />
-      )}
-      {exportError && (
-        <p className="hr3-error-inline" role="alert">
-          {exportError}
-        </p>
       )}
       {query.isLoading ? (
         <Loading layout={section === "overview" ? "hrOverview" : view === "calendar" ? "calendar" : view === "board" ? "board" : "employees"} />

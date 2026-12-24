@@ -205,7 +205,7 @@ class PreviewSnapshotTests(unittest.TestCase):
         self.assertEqual(len(fields[1]['value']), 2000)
         self.assertNotIn('must-not-appear', json.dumps(recruitment))
         book = load_workbook(io.BytesIO(export_section(recruitment)))
-        answers = [c for row in book.active for c in row if isinstance(c.value, str) and c.value.startswith('=Question')]
+        answers = [c for sheet in book for row in sheet for c in row if isinstance(c.value, str) and c.value.startswith('=Question')]
         self.assertEqual(len(answers), 1)
         self.assertEqual(answers[0].data_type, 's')
 
@@ -218,8 +218,11 @@ class PreviewSnapshotTests(unittest.TestCase):
         payload = get_section(self.path, 'recruitment', now=NOW)
         book = load_workbook(io.BytesIO(export_section(payload)))
         headings = [c for values in book.active for c in values if isinstance(c.value, str) and c.value.startswith('Ответы анкеты')]
-        self.assertGreater(len(headings), 1)
-        cells = [book.active.cell(c.row + 1, c.column) for c in headings]
+        self.assertEqual(len(headings), 1)
+        pointer = book.active.cell(headings[0].row + 1, headings[0].column)
+        self.assertIn("Длинные тексты", pointer.hyperlink.location)
+        cells = [r[3] for r in book["Длинные тексты"].iter_rows(min_row=2)
+                 if r[1].hyperlink.location.replace("'", "") == f"{book.active.title}!{pointer.coordinate}"]
         combined = ''.join(c.value or '' for c in cells)
         self.assertEqual(combined, '\n\n'.join(f"{f['label']}: {f['value']}" for f in row['source_fields']))
         self.assertTrue(all(c.data_type == 's' and len(c.value or '') <= 32000 for c in cells))

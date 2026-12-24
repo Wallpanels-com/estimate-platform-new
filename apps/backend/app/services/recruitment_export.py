@@ -1,19 +1,10 @@
-"""Recruitment exports contain the selected applications, never interview tokens or mail."""
-from io import BytesIO
+"""Only selected candidate data, without interview tokens or mail."""
 import re
 from zoneinfo import ZoneInfo
 
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
-
 from app.services.hr_match import match_profile
 from app.services.hr_scoring import details, FIELDS, criterion
-
-
-# XML 1.0 Char excludes noncharacters emitted by some PDF text layers.
-# Keep tabs, line breaks, multilingual text and supplementary characters.
-_INVALID_XML = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
+from app.services.hr_workbook import HRBook, link, select_keys
 
 
 def worksheet_url(value):
@@ -22,98 +13,93 @@ def worksheet_url(value):
     return match[1] if match else None
 
 
-def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_fields=None):
-    book = Workbook()
-    sheet = book.active
-    sheet.title = 'Кандидаты'
-    sheet.freeze_panes = 'B2'
-    sheet.sheet_view.showGridLines = False
-    headers = ['Кандидат', 'Вакансия', 'Отклик (Киев)', 'Статус', 'Приоритет', 'Оценка',
-               'Email', 'Телефон', 'Telegram', 'Местоположение', 'Заметки HR', 'Источник', 'Канал', *FIELDS.values(),
-               'Данные по критериям', 'Стаж, мес.', *(f'{label} · баллы' for label in FIELDS.values())]
-    widths = [30, 28, 22, 24, 15, 12, 34, 22, 22, 26, 48, 42, 18, 42, 34, 30, 38, 42, 24, 16, *([23]*len(FIELDS))]
-    for index, width in enumerate(widths, 1):
-        sheet.column_dimensions[get_column_letter(index)].width = width
+COLUMNS = {
+    'name': ('Имя и фамилия', 32), 'vacancy': ('Вакансия', 22), 'created': ('Добавлен (Киев)', 25),
+    'status': ('Статус', 26), 'priority': ('Приоритет', 18), 'score': ('Оценка', 16),
+    'email': ('Email', 40), 'phone': ('Телефон', 24), 'telegram': ('Telegram', 25),
+    'location': ('Местоположение', 27), 'notes': ('Заметки HR', 46), 'source': ('Источник', 43),
+    'channel': ('Канал', 19), **{key: (label, 42 if key in ('experience', 'skills') else 24)
+                                 for key, label in FIELDS.items()},
+    'coverage': ('Данные по критериям', 24), 'months': ('Стаж, мес.', 18),
+    **{key + '_points': (label + ' · баллы', 25) for key, label in FIELDS.items()},
+    'answers': ('Ответы анкеты', 23), 'original': ('Исходная анкета', 23),
+}
 
-    row_numbers = {}
-    long_text = None
 
-    def write(target, values):
-        nonlocal long_text
-        # openpyxl silently truncates long strings. Keep the full value in
-        # numbered parts and leave one row per candidate on the main sheet.
-        cleaned = []
-        for column, value in enumerate(values, 1):
-            if isinstance(value, str):
-                value = _INVALID_XML.sub(' ', value)
-                if len(value.encode('utf-16-le')) > 32767 * 2:
-                    if long_text is None:
-                        long_text = book.create_sheet("Длинные тексты")
-                        long_text.freeze_panes = "D2"
-                        for letter, width in zip("ABCD", (36, 25, 15, 90)):
-                            long_text.column_dimensions[letter].width = width
-                        write(long_text, ["Кандидат", "Ячейка", "Часть", "Текст"])
-                    cell = f"{target.title}!{get_column_letter(column)}{row_numbers[target] + 1}"
-                    first = row_numbers[long_text] + 1
-                    # Even supplementary characters fit, without cutting surrogate pairs.
-                    for part, start in enumerate(range(0, len(value), 16000), 1):
-                        write(long_text, [values[0], cell, part, value[start:start+16000]])
-                    value = f'Полный текст на листе «Длинные тексты», строки {first}–{row_numbers[long_text]}'
-            cleaned.append(value)
-        target.append(cleaned)
-        row_numbers[target] = row_numbers.get(target, 0) + 1
-        for cell in target[row_numbers[target]]:
-            if isinstance(cell.value, str):
-                cell.data_type = 's'
-            if cell.row == 1:
-                cell.font = Font(bold=True, color='FFFFFF')
-                cell.fill = PatternFill('solid', fgColor='2E493C')
-            cell.alignment = Alignment(vertical='center', wrap_text=True)
+def candidate_options(intake_fields=None):
+    result = [dict(key=key, label=label) for key, (label, _) in COLUMNS.items()]
+    result.extend(dict(key=f["key"], label=f["label"]) for f in intake_fields or []
+                  if f["key"].startswith("field_") and not f.get("hidden"))
+    return result
 
-    write(sheet, headers)
+
+def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_fields=None, columns=None):
+    options = candidate_options(intake_fields)
+    schema_columns = {item['key']: COLUMNS.get(item['key'], (item['label'], 40)) for item in options}
+    selected = select_keys(options, columns)
+    if columns is not None:
+        front = ['name', 'status', 'phone', 'email', 'telegram', 'location', 'vacancy', 'created', 'channel']
+        selected = [k for k in front if k in selected] + [k for k in selected if k not in front]
+    book = HRBook()
+    sheet = book.table('Кандидаты', [schema_columns[k] for k in selected], selected[0] == 'name')
     kyiv = ZoneInfo('Europe/Kyiv')
     answers = None
-    for row in candidates:
-        schema = getattr(row, "intake_fields", None)
-        field_labels = {f["key"]: f["label"] for f in (schema if schema is not None else intake_fields or [])}
-        facts = getattr(row,'cv_facts',None)
-        profile = match_profile(row.answers or {},rubric,facts,row.created_at)
-        breakdown = {e['criterion']:e for e in profile['evidence']}
-        period = breakdown.get('experience',{})
-        fields = details((facts or {}).get('fields',{})) | details(row.answers or {})
-        for key,item in breakdown.items():
-            if item['points'] is not None and item['answer'] and item['origin'] in ('cv','text','both'):
-                fields[key] = item['question'],item['answer']
-        notes = [row.notes] if row.notes else []
-        for label, answer in (row.answers or {}).items():
-            if (answer and not criterion(label) and label != 'Исходная анкета'
-                    and not re.search(r'^(id|created_time|lead_status|platform|is_organic|priority)$|^(ad|adset|campaign|form)_',label,re.I)):
-                label = field_labels.get(label, label)
-                notes.append(f"{label.replace('_',' ')} — {answer}")
-        write(sheet, [
-            row.name, vacancy_name, row.created_at.astimezone(kyiv).replace(tzinfo=None),
-            ', '.join(statuses.get(k,k) for k in [row.status, *(getattr(row,'extra_statuses',None) or [])]), 'Да' if row.priority else 'Нет',
-            profile['score'], row.email, row.phone,
-            row.telegram_username, row.location, "\n".join(notes), row.source,
-            {'target':'Target','work':'Work.ua','djinni':'Djinni','manual':'Вручную','telegram':'Telegram'}.get(getattr(row,'channel',None),'Другое'),
-            *(str(fields[key][1]).replace('_',' ') if key in fields else None for key in FIELDS),
-            f"{profile['coverage']}/{len(breakdown)}",
-            period['months'] if period.get('short') in ('dates','exact') else None,
-            *(breakdown.get(key,{}).get('points') for key in FIELDS),
-        ])
+    contacts = [k for k in ('email', 'phone', 'telegram') if k in selected]
+    for index, row in enumerate(candidates, 2):
+        schema = getattr(row, 'intake_fields', None)
+        field_labels = {f['key']: f['label'] for f in (schema if schema is not None else intake_fields or [])}
+        facts = getattr(row, 'cv_facts', None)
+        profile = match_profile(row.answers or {}, rubric, facts, row.created_at)
+        breakdown = {e['criterion']: e for e in profile['evidence']}
+        period = breakdown.get('experience', {})
+        fields = details((facts or {}).get('fields', {})) | details(row.answers or {})
+        for key, item in breakdown.items():
+            if item['points'] is not None and item['answer'] and item['origin'] in ('cv', 'text', 'both'):
+                fields[key] = item['question'], item['answer']
+        values = dict(name=row.name, vacancy=vacancy_name, created=row.created_at.astimezone(kyiv).replace(tzinfo=None),
+                      status=', '.join(statuses.get(k,k) for k in [row.status, *(getattr(row,'extra_statuses',None) or [])]),
+                      priority='Да' if row.priority else 'Нет', score=profile['score'], email=row.email,
+                      phone=row.phone, telegram=row.telegram_username, location=row.location, notes=row.notes,
+                      source=row.source, channel={'target':'Target','work':'Work.ua','djinni':'Djinni',
+                      'manual':'Вручную','telegram':'Telegram'}.get(getattr(row,'channel',None),'Другое'),
+                      coverage=f"{profile['coverage']}/{len(breakdown)}",
+                      months=period.get('months') if period.get('short') in ('dates','exact') else None)
+        for key in FIELDS:
+            values[key] = str(fields[key][1]) if key in fields else None
+            values[key + '_points'] = breakdown.get(key, {}).get('points')
+        person = row.name if 'name' in selected else f'Строка {index}'
+        # Respect the schema captured when this person applied. Never move a
+        # historical answer beneath a re-purposed field with a different label.
+        custom = {k for k, (label, _) in schema_columns.items()
+                  if k.startswith('field_') and field_labels.get(k) == label}
+        for k in custom:
+            values[k] = (row.answers or {}).get(k)
+        targets = {}
         for question, value in (row.answers or {}).items():
-            if value is None or value == "":
+            if question in custom and question not in selected:
+                continue
+            if criterion(question) and criterion(question) not in selected:
+                continue
+            group = 'original' if question == 'Исходная анкета' else 'answers'
+            if group not in selected or value is None or value == '':
                 continue
             if answers is None:
-                answers = book.create_sheet('Анкеты')
-                answers.freeze_panes = 'B2'
-                for col, width in zip('ABCD', [30, 32, 55, 72]):
-                    answers.column_dimensions[col].width = width
-                write(answers, ['Кандидат', 'Контакт', 'Вопрос', 'Ответ'])
-            write(answers, [row.name, row.email or row.phone or row.telegram_username, field_labels.get(question, question), str(value)])
-    for tab in book:
-        tab.auto_filter.ref = tab.dimensions
-        tab.row_dimensions[1].height = 26
-    output = BytesIO()
-    book.save(output)
-    return output.getvalue()
+                answers = book.table('Анкеты', [('Кандидат' if 'name' in selected else 'Строка', 31),
+                    *([('Контакт', 36)] if contacts else []), ('Вопрос', 30), ('Ответ', 80)])
+            contact = next((values[k] for k in contacts if values[k]), '')
+            title = field_labels.get(question) or FIELDS.get(criterion(question)) or question
+            n = book.row(answers, [person, *([contact] if contacts else []), title, str(value)],
+                         person=person, limit=9, band=index, detail=title)
+            targets.setdefault(group, n)
+            if not answers.cell(n, 1).hyperlink:
+                link(answers.cell(n, 1), sheet, f'A{index}')
+            values[group] = 'Открыть'
+        book.row(sheet, [values.get(k) for k in selected], person=person)
+        if 'source' in selected and re.fullmatch(
+                r'https://(?:www\.work\.ua/employer/my/applicants/\d+/\?jobId=\d+|djinni\.co/home/inbox/\d+/)', row.source or ''):
+            cell = sheet.cell(index, selected.index('source') + 1)
+            if not cell.hyperlink:
+                cell.hyperlink = row.source
+        for key, n in targets.items():
+            link(sheet.cell(index, selected.index(key) + 1), answers, f'A{n}')
+    return book.save()

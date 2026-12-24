@@ -1,5 +1,6 @@
-"""Create a private, deterministic Work.ua upload package from explicitly listed CVs."""
+"""Create a private, deterministic Work.ua or Djinni upload package from explicitly listed CVs."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -65,6 +66,8 @@ def build(path, limit):
     data = json.loads(path.read_text(encoding="utf8"))
     if not 1 <= len(data["rows"]) <= limit <= 10:
         raise ValueError("Check the authorized batch size")
+    provider = data.get("provider", "work")
+    label = {"work": "Work.ua", "djinni": "Djinni"}[provider]
     contents = {}
     responses = set()
     for row in data["rows"]:
@@ -79,8 +82,19 @@ def build(path, limit):
         responses.add(row["response"])
         contents[name] = f.read_bytes()
         row["sha256"] = hashlib.sha256(contents[name]).hexdigest()
-        enrich(row, extract(f), data["job"])
-        print(row["response"], len(row["original"]), sorted(k for k,v in row.items() if v))
+    if sum(map(len, contents.values())) > 40 * 1024**2:
+        raise ValueError("Split the batch")
+    # Bound the number of sandboxed readers. Map preserves manifest order.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        paths = [path.parent / row["file"] for row in data["rows"]]
+        for row, f, text in zip(data["rows"], paths, pool.map(extract, paths)):
+            if hashlib.sha256(f.read_bytes()).hexdigest() != row["sha256"]:
+                raise ValueError("File changed while reading")
+            if provider == "djinni":
+                row["original"] = text
+            else:
+                enrich(row, text, data["job"])
+            print(row["response"], len(row["original"]), sorted(k for k,v in row.items() if v))
     # Validate against the exact local API schema without connecting to the portal.
     sys.path.insert(0, str(Path("apps/backend").resolve()))
     os.environ.update(DATABASE_URL="postgresql://localhost/unused", SECRET_KEY="offline")
@@ -95,8 +109,15 @@ def build(path, limit):
     raw = buf.getvalue()
     if len(raw) > LIMIT:
         raise ValueError("Split the batch")
-    unpack(raw)
-    output = path.with_name("Отклики Work.ua.zip")
+    batch, _ = unpack(raw)
+    from app.api.v1.work_import import contact_keys
+    seen = set()
+    for record in batch.rows:
+        keys = contact_keys(record.model_dump())
+        if seen & keys:
+            raise ValueError("Contact overlap in batch. Review records separately.")
+        seen.update(keys)
+    output = path.with_name(f"Отклики {label}.zip")
     if output.exists() and output.read_bytes() == raw:
         return
     if output.exists():

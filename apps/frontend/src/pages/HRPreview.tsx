@@ -1,3 +1,4 @@
+import { HRExport } from "../components/HRExport";
 import { Loading } from "../components/PulseLoading";
 import { ModalPresence, useDialogMotion } from "../components/ui";
 import CountUp from "../components/CountUp";
@@ -76,7 +77,7 @@ import {
   X,
 } from "lucide-react";
 import { hrQuery } from "../lib/hrQuery";
-import { errorMessage, download, request } from "../lib/api";
+import { errorMessage, request } from "../lib/api";
 import {
   filterPreviewRows,
   isHRPreviewSection,
@@ -353,22 +354,7 @@ function PreviewWorkspace({
     else setSelected(row);
   };
   const [sourceOpen, setSourceOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState("");
-  const exportRows = async () => {
-    setExporting(true);
-    setExportError("");
-    try {
-      await download(
-        miami ? "/staff-office/miami/export" : `/hr-preview/export/${section}`,
-        miami ? "Сотрудники Майами.xlsx" : `HR ${details.title}.xlsx`,
-      );
-    } catch (error) {
-      setExportError(errorMessage(error));
-    } finally {
-      setExporting(false);
-    }
-  };
+  const [showExport, setShowExport] = useState(false);
   const [page, setPage] = useState(1);
   const [columnKeys, setColumnKeys] = useState<string[] | null>(null);
   const [sort, setSort] = useState<{ key: string; direction: 1 | -1 } | null>(
@@ -631,8 +617,7 @@ function PreviewWorkspace({
                 (data.rows.length > 0 || data.metrics.length > 0) && (
                   <button
                     className="hrp-button"
-                    disabled={exporting}
-                    onClick={() => void exportRows()}
+                    onClick={() => setShowExport(true)}
                     title={
                       section === "employees"
                         ? "Скачать реестр без архива"
@@ -640,9 +625,7 @@ function PreviewWorkspace({
                     }
                   >
                     <Download size={16} />
-                    {exporting
-                      ? "Экспорт…"
-                      : pilot && ["leave", "analytics"].includes(section)
+                    {pilot && ["leave", "analytics"].includes(section)
                         ? "Excel из таблиц"
                         : "Скачать Excel"}
                   </button>
@@ -748,6 +731,23 @@ function PreviewWorkspace({
         </Suspense>
       ) : (<>
       <ModalPresence>
+            {showExport && (
+              <HRExport
+                key={section}
+                url={
+                  miami
+                    ? "/staff-office/miami/export"
+                    : `/hr-preview/export/${section}`
+                }
+                filename={
+                  miami ? "Сотрудники Майами.xlsx" : `HR ${details.title}.xlsx`
+                }
+                caption={miami ? "Сотрудники Майами" : details.title}
+                close={() => setShowExport(false)}
+              />
+            )}
+          </ModalPresence>
+      <ModalPresence>
         {sourceOpen && (
           <HRSourcePanel
             readings={sync.progress?.readings}
@@ -804,11 +804,6 @@ function PreviewWorkspace({
             }
           />
         )}
-      {exportError && (
-        <p className="hrp-error-inline" role="alert">
-          {exportError}
-        </p>
-      )}
       {activeView === "history" ? null : studio && section === "overview" && query.isLoading ? (
         <Overview allowed={user?.hr_preview_sections || []} open={openRow} />
       ) : query.isLoading || (section === "onboarding" && teamQuery.isLoading) ? (

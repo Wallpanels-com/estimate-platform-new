@@ -1,8 +1,9 @@
-"""Authenticated Work.ua batch preview and atomic import with the original CVs."""
+"""Authenticated Work.ua and Djinni batch preview and atomic import with the original CVs."""
 from datetime import date
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from typing import Literal
 from uuid import UUID, uuid4
 from zipfile import BadZipFile, ZipFile, ZIP_STORED
 from contextlib import suppress
@@ -79,6 +80,7 @@ class Record(BaseModel):
 
 class Package(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    provider: Literal["work", "djinni"] = "work"
     job: str = Field(pattern=NUMBER)
     vacancy: str = Field(min_length=1, max_length=160)
     rows: list[Record] = Field(min_length=1, max_length=10)
@@ -103,6 +105,11 @@ def unpack(raw):
             raise ValueError
         if len({r.response for r in batch.rows}) != len(batch.rows):
             raise ValueError
+        if batch.provider == "djinni":
+            # The inbox conversation is the stable, vacancy-specific response.
+            if any(r.applicant != r.response for r in batch.rows) or re.search(
+                    r'cv\.djinni\.co/|[?&]token=', manifest.decode(), re.I):
+                raise ValueError
         files = {}
         for row in batch.rows:
             content = z.read(row.file)
@@ -129,9 +136,16 @@ def contact_keys(data):
 async def plan(db, job, batch):
     if job.id == PRACTICE_VACANCY or job.archived or job.name.strip() != batch.vacancy.strip():
         raise HTTPException(409, "Проверьте название и доступность вакансии.")
-    if job.work_job_id and job.work_job_id != batch.job:
+    if batch.provider == "djinni":
+        # Keep the Work.ua mapping independent. Only committed native imports count.
+        linked = await db.execute(select(ImportBatch.vacancy_id, ImportBatch.filename).where(
+            ImportBatch.filename.startswith("Djinni "), ImportBatch.result.is_not(None)))
+        for vacancy_id, label in linked:
+            if re.fullmatch(r"Djinni [0-9]+", label) and ((vacancy_id == job.id) != (label == "Djinni " + batch.job)):
+                raise HTTPException(409, "Проверьте привязку вакансии Djinni.")
+    elif job.work_job_id and job.work_job_id != batch.job:
         raise HTTPException(409, "Здесь подключена другая вакансия Work.ua.")
-    if await db.scalar(select(Vacancy.id).where(Vacancy.work_job_id == batch.job, Vacancy.id != job.id)):
+    elif await db.scalar(select(Vacancy.id).where(Vacancy.work_job_id == batch.job, Vacancy.id != job.id)):
         raise HTTPException(409, "Вакансия Work.ua уже связана с другой вакансией Estimate.")
     contacts, known = set(), set()
     existing = await db.execute(select(Candidate.fingerprint, Candidate.email, Candidate.phone,
@@ -140,7 +154,7 @@ async def plan(db, job, batch):
         contacts.update(contact_keys(item))
         known.add(item["fingerprint"])
     for row in batch.rows:
-        fp = sha256(f"work:{batch.job}:{row.response}".encode()).hexdigest()
+        fp = sha256(f"{batch.provider}:{batch.job}:{row.response}".encode()).hexdigest()
         keys = contact_keys(row.model_dump())
         status = "imported" if fp in known else "conflict" if keys & contacts else "new"
         if status == "new":
@@ -151,14 +165,18 @@ async def plan(db, job, batch):
 
 @router.post("/vacancies/{ident}/work-import")
 async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
-                      db=Depends(get_db), user=Depends(get_current_user)):
+                      db=Depends(get_db), user=Depends(get_current_user),
+                      provider: Literal["work", "djinni"] = "work"):
     raw = await file.read(LIMIT + 1)
     if len(raw) > LIMIT:
         raise HTTPException(413, "Разделите архив на части до 40 МБ.")
     try:
         batch, files = await run_in_threadpool(unpack, raw)
     except (BadZipFile, KeyError, ValueError, RuntimeError, EOFError, OSError):
-        raise HTTPException(422, "Проверьте состав пакета Work.ua, контакты и файлы резюме.") from None
+        raise HTTPException(422, "Проверьте состав пакета, контакты и файлы резюме.") from None
+    if provider != batch.provider:
+        raise HTTPException(422, "Пакет создан для другого источника.")
+    label = "Djinni" if provider == "djinni" else "Work.ua"
     job = await vacancy(db, ident, bool(confirm))
     items = [item async for item in plan(db, job, batch)]
     for row, _, status in items:
@@ -166,7 +184,7 @@ async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
             row.answers(job)
     snapshot = (fields_for(job), [s for _, _, s in items])
     token = sha256(raw + ident.bytes + repr(snapshot).encode()).hexdigest()
-    result = {"job": batch.job, "vacancy": job.name, "token": token,
+    result = {"provider": provider, "job": batch.job, "vacancy": job.name, "token": token,
               "items": [dict(name=r.name, file=r.file, status=s, response=r.response,
                              size=len(files[r.sha256])) for r, _, s in items]}
     if not confirm:
@@ -185,7 +203,8 @@ async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
     created_dirs = []
     actor = user.name or user.email
     try:
-        job.work_job_id = batch.job
+        if provider == "work":
+            job.work_job_id = batch.job
         if job.intake_fields is None:
             job.intake_fields = fields_for(job)
         for entry, (row, fp, status) in zip(result["items"], items):
@@ -193,8 +212,9 @@ async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
                 continue
             c = Candidate(id=uuid4(), vacancy_id=job.id, intake_fields=fields_for(job), name=row.name, email=row.email,
                           phone=row.phone, telegram_username=row.telegram_username, location=row.location,
-                          answers=row.answers(job), updated_by=actor, channel="work", fingerprint=fp,
-                          source=f"https://www.work.ua/employer/my/applicants/{row.applicant}/?jobId={batch.job}",
+                          answers=row.answers(job), updated_by=actor, channel=provider, fingerprint=fp,
+                          source=(f"https://djinni.co/home/inbox/{row.response}/" if provider == "djinni" else
+                                  f"https://www.work.ua/employer/my/applicants/{row.applicant}/?jobId={batch.job}"),
                           status="new", extra_statuses=[])
             data = files[row.sha256]
             f = CandidateAttachment(id=uuid4(), candidate_id=c.id, name=row.file, size=len(data),
@@ -216,7 +236,7 @@ async def work_import(ident: UUID, file: UploadFile, confirm: str = "",
             c.cv_facts = facts
             c.score = match_candidate(c, job)["score"]
             entry.update(status="added", candidate=str(c.id), attachment=str(f.id))
-        db.add(ImportBatch(vacancy_id=job.id, filename="Work.ua " + batch.job, payload={},
+        db.add(ImportBatch(vacancy_id=job.id, filename=label + " " + batch.job, payload={},
                            result={"items": [{k: v for k, v in e.items() if k not in ("name", "file")}
                                              for e in result["items"]]}))
         await db.flush()

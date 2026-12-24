@@ -1,3 +1,4 @@
+import { HRExport } from "../components/HRExport";
 import {
   ApplicationAnswer,
   ApplicationDetails,
@@ -72,7 +73,6 @@ import {
   post,
   patch,
   errorMessage,
-  download,
   safeFilename,
 } from "../lib/api";
 import { useI18n } from "../lib/i18n";
@@ -458,7 +458,7 @@ function Board({
     url: "",
     ids: [],
   });
-  const [exporting, setExporting] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const query = useQuery({
     queryKey: [
       "hr-candidates",
@@ -488,30 +488,10 @@ function Board({
       ? chosen.ids.filter((id) => pageIds.includes(id))
       : [];
   const selectRows = (ids: string[]) => choose({ url: resultURL, ids });
-  async function exportCandidates() {
-    if (!current || !query.data || exporting) return;
-    const extra = new URLSearchParams({
-      export: picked.length ? "selected" : "all",
-    });
-    for (const id of picked) extra.append("ids", id);
-    setExporting(true);
-    try {
-      await download(
-        resultURL + "&" + extra.toString(),
-        safeFilename(current.name + (ru ? " Кандидаты" : " Candidates")) +
-          ".xlsx",
-      );
-    } catch {
-      notify(
-        ru
-          ? "Не удалось скачать Excel. Проверьте список и повторите."
-          : "Could not export. Check the list and retry.",
-        true,
-      );
-    } finally {
-      setExporting(false);
-    }
-  }
+  const exportParams = new URLSearchParams({
+    export: picked.length ? "selected" : "all",
+  });
+  for (const id of picked) exportParams.append("ids", id);
   useEffect(() => {
     if (!query.isPlaceholderData && query.data && query.data.page !== page)
       setPage(query.data.page);
@@ -783,8 +763,7 @@ function Board({
                           !!query.isError ||
                           search !== q
                         }
-                        busy={exporting}
-                        onClick={() => void exportCandidates()}
+                        onClick={() => setShowExport(true)}
                         title={
                           picked.length
                             ? ru
@@ -863,8 +842,7 @@ function Board({
                   disabled={
                     !query.data?.total || !!query.isError || search !== q
                   }
-                  busy={exporting}
-                  onClick={() => void exportCandidates()}
+                  onClick={() => setShowExport(true)}
                   title={
                     picked.length
                       ? ru
@@ -885,6 +863,28 @@ function Board({
         </div>
       </header>
       <WorkspaceTabs />
+      <ModalPresence>
+        {showExport && current && query.data && (
+          <HRExport
+            key={resultURL}
+            url={resultURL + "&" + exportParams}
+            recruitment
+            ru={ru}
+            caption={
+              current.name +
+              " · " +
+              (picked.length
+                ? (ru ? "Выбрано: " : "Selected: ") + picked.length
+                : (ru ? "По фильтрам: " : "Matching: ") + query.data.total)
+            }
+            filename={
+              safeFilename(current.name + (ru ? " Кандидаты" : " Candidates")) +
+              ".xlsx"
+            }
+            close={() => setShowExport(false)}
+          />
+        )}
+      </ModalPresence>
       <ModalPresence>
         {sourcesOpen && (
           <Modal
@@ -1885,7 +1885,9 @@ function CandidateCard({
     if (focusNotes) notesInput.current?.focus();
   }, [focusNotes]);
   const { language } = useI18n();
+  const djinni = /^https:\/\/djinni\.co\/home\/inbox\/\d+\/$/.test(c.source);
   const work =
+    djinni ||
     /^https:\/\/www\.work\.ua\/employer\/my\/applicants\/\d+\/\?jobId=\d+$/.test(
       c.source,
     );
@@ -2418,7 +2420,7 @@ function CandidateCard({
                   <OriginalApplication
                     key={c.id}
                     id={c.id}
-                    work={work}
+                    work={work && !djinni}
                     text={c.answers["Исходная анкета"]}
                   />
                 )}
@@ -2431,8 +2433,9 @@ function CandidateCard({
                     rel="noopener noreferrer"
                   >
                     {language === "ru"
-                      ? "Открыть отклик на Work.ua"
-                      : "View application on Work.ua"}
+                      ? "Открыть отклик на " + (djinni ? "Djinni" : "Work.ua")
+                      : "View application on " +
+                        (djinni ? "Djinni" : "Work.ua")}
                   </a>
                 )}
               </div>
