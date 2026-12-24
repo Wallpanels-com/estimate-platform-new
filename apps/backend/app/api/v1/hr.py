@@ -18,6 +18,7 @@ from app.services.hr_messages import save_shared, vacancy_letter
 from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows, contact_flags, suggested_questions, technical_column, row_keys, MAX_BYTES
 
 from app.services.hr_intake import CustomAnswers, fields_for, update_custom, IntakeUpdate
+from app.services.smm_evidence import is_smm
 from app.services.hr_match import Rubric, DEFAULT, match_profile, match_candidate
 from app.services.hr_statuses import validate_status, validate_extra
 
@@ -204,8 +205,11 @@ async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends
     if body.expected_updated_at!=v.updated_at:raise HTTPException(409,'This vacancy has changed. Reload before saving.')
     if not body.name.strip():raise HTTPException(422,'Enter a vacancy name.')
     await attach_sheet(db,v,body)
-    if body.rubric and body.rubric.model_dump() != (v.rubric or DEFAULT):
-        v.rubric = body.rubric.model_dump()
+    scope_changed = is_smm(v.name) != is_smm(body.name)
+    v.name = body.name.strip()
+    if scope_changed or (body.rubric and body.rubric.model_dump() != (v.rubric or DEFAULT)):
+        if body.rubric:
+            v.rubric = body.rubric.model_dump()
         # The indexed value drives sorting and filters. Refresh it atomically
         # without changing candidate edit times, status or optimistic versions.
         from sqlalchemy import text
@@ -218,7 +222,6 @@ async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends
                 changes.append(dict(ident=row.id,score=score))
         if changes:
             await db.execute(text("UPDATE hr_candidates SET score=:score WHERE id=:ident"), changes)
-    v.name = body.name.strip()
     if 'description' in body.model_fields_set:
         v.description = body.description
     if 'archived' in body.model_fields_set:
@@ -529,7 +532,7 @@ async def confirm_import(ident:uuid.UUID,body:ImportInput,db:AsyncSession=Depend
     seen=await existing_keys(db,batch.vacancy_id);added=duplicates=0
     for row in rows:
         if row_keys(row) & seen:duplicates+=1;continue
-        db.add(Candidate(vacancy_id=batch.vacancy_id,intake_fields=fields_for(v),source=batch.filename,channel='target',updated_by=user.name or user.email,score=match_profile(row["answers"],v.rubric,as_of=row.get("created_at"))["score"],**row))
+        db.add(Candidate(vacancy_id=batch.vacancy_id,intake_fields=fields_for(v),source=batch.filename,channel='target',updated_by=user.name or user.email,score=match_profile(row["answers"],v.rubric,as_of=row.get("created_at"),vacancy_name=v.name)["score"],**row))
         seen.update(row_keys(row));added+=1
     batch.result=info|{'added':added,'duplicates':duplicates}
     batch.payload={}  # candidate answers are now durable; do not keep a second copy

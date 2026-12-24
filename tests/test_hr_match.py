@@ -111,3 +111,50 @@ class MatchTests(unittest.TestCase):
         result=match_profile(answers,DEFAULT,cv)
         self.assertEqual([row['origin'] for row in result['evidence']],['cv','form','text','text'])
         self.assertEqual(result['score'],15+20+12+20)
+
+
+class SmmScoringTests(unittest.TestCase):
+    rubric = DEFAULT | dict(drawings=0, us_market=15, skills=35, years=2, level="B2",
+                            tools="Instagram, TikTok, Meta Business Suite, CapCut, Adobe Premiere Pro, "
+                                  "Canva, ChatGPT, AI Content Creation, AI Video Editing, Social Media Analytics")
+
+    def score(self, answers):
+        return match_profile(answers, self.rubric, as_of=date(2026, 12, 24), vacancy_name="SMM")
+
+    def test_local_levels_without_rewriting_responses(self):
+        for label, expected in [('середній',15), ('середній рівень',15), ('вище середнього',25),
+                                ('початковий',0), ('нижче середнього',0), ('Pre-Intermediate',0),
+                                ('C2',25), ('B1',15), ('вивчаю',None)]:
+            result = self.score({'English level':label})
+            self.assertEqual(result['score'],expected,label)
+            self.assertEqual(result['evidence'][1]['answer'],label)
+        self.assertIsNone(match_profile({'English level':'середній'}, self.rubric)['score'])
+
+    def test_professional_context_and_deduplication(self):
+        answers = {'Skills':'Відеомонтаж у CapCut, Canva AI, Canva, Premiere Pro',
+                   'Опыт':'Вела Instagram і Tik Tok. Створювала контент у Canva.',
+                   'Исходная анкета':'Tools: Chat GPT, CapCut. Не працюю в Meta Business Suite.'}
+        result = self.score(answers)
+        self.assertEqual(result['evidence'][-1]['short'],'6/10')
+        self.assertEqual(result['score'],21)
+        for s in ['Instagram: @example', 'Contacts: TikTok', 'https://instagram.com/portfolio',
+                  'Не працюю в Canva', 'Хочу створювати контент у Canva', 'CanvaPro editor',
+                  'Email: editor@instagram.com', 'Used CapCut?', 'Відео в CanvaPro']:
+            self.assertIsNone(self.score({'Исходная анкета':s})['score'],s)
+
+    def test_calendar_overlap_cutoff_and_original_years(self):
+        data = self.score({'Опыт':'Editor\nлютий 2025 – вересень 2025\nSMM\nлипень 2025 - грудень 2025'})
+        self.assertEqual(data['evidence'][0]['months'],11)
+        data = self.score({'Опыт':'SMM\n2019 – 2023\nОсвіта\n2010 – 2016'})
+        item = data['evidence'][0]
+        self.assertEqual((data['score'],item['months'],item['short']), (25,36,'minimum'))
+        self.assertIn('2019 – 2023',item['answer'])
+        self.assertNotIn('01.2020',item['answer'])
+        self.assertIsNone(self.score({'Опыт':'2028 – 2030'})['score'])
+        self.assertEqual(self.score({'Опыт':'Немає досвіду роботи'})['score'],0)
+        self.assertIsNone(self.score({})['score'])
+
+    def test_full_scale_without_redistribution(self):
+        data = {'Опыт':'SMM 2020 - 2025','English level':'вище середнього','Skills':self.rubric['tools']}
+        self.assertEqual(self.score(data)['score'],85)
+        self.assertEqual(self.score({**data,'US market':'4 years'})['score'],100)

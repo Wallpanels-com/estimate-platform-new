@@ -101,7 +101,7 @@ async def index_resume(db, ident, selected=None):
             if selected:
                 await db.execute(update(CandidateAttachment).where(
                     CandidateAttachment.candidate_id==ident).values(resume=CandidateAttachment.id==selected))
-            score = match_profile(c.answers,job.rubric,facts,c.created_at)['score']
+            score = match_profile(c.answers,job.rubric,facts,c.created_at,vacancy_name=job.name)['score']
             await db.execute(update(Candidate).where(Candidate.id==ident).values(
                 cv_facts=facts,score=score,updated_at=Candidate.updated_at))
             await db.refresh(c)

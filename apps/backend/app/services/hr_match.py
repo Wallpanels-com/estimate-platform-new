@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.services import smm_evidence
 from app.services.hr_scoring import details, normalized, points_for
 from app.services.hr_evidence import pasted_fields, drawing_evidence
 
@@ -180,7 +181,8 @@ def employment(sources,labels):
     return 'form','experience',None
 
 
-def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=False):
+def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=False, vacancy_name=""):
+    smm = smm_evidence.is_smm(vacancy_name)
     rules = rubric or DEFAULT
     cv = cv or {}
     when = as_of or datetime.now(timezone.utc)
@@ -202,17 +204,38 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
         origin, question, value, _ = sources[0]
         ratio, short, months = None, '', None
         if key=='experience':
+            bounds = {}
+            if smm:
+                label, q, a, stamp = sources[0]
+                work, bounds = smm_evidence.work_history(a, stamp)
+                sources[0] = (label, q, work, stamp)
             origin,question,found = employment([sources[2],sources[1],sources[0]],terms(rules['roles']))
             if found:
                 months, short, value = found
+                for period, original in bounds.items():
+                    if period in value:
+                        value = value.replace(period, original + ' (только полные годы между датами)')
+                        short = 'minimum'
+                if smm and origin == 'form' and value == '0':
+                    value = str(form['experience'][1])
                 ratio = min(months/(12*rules['years']),1)
         elif key=='skills':
             wanted = terms(rules['tools'])
             actual = {}
             for label,q,a,_ in sources:
                 for token in re.split(r'[,;|\n]+',a):
+                    if smm and normalized(token) in smm_evidence.CONTEXT_TOOLS:
+                        continue  # Check the whole statement for negation first.
                     if normalized(token):
                         actual.setdefault(normalized(token),label)
+                if smm:
+                    for tool in smm_evidence.professional_tools(a, wanted, skills=True):
+                        actual.setdefault(tool, label)
+            if smm:
+                for label, content in [('form', form.get('experience', ('', ''))[1]),
+                                       ('text', (answers or {}).get('Исходная анкета'))]:
+                    for tool in smm_evidence.professional_tools(str(content or ''), wanted):
+                        actual.setdefault(tool, label)
             if actual:
                 found = [t for t in wanted if t in actual]
                 ratio = len(found)/len(wanted)
@@ -225,7 +248,9 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
             for source, q, a, _ in sources:
                 if not a:
                     continue
-                points = proficiency(key,normalized(a))
+                level_label = smm_evidence.english_level(a) if smm and key == 'english' else ''
+                points = (proficiency(key, normalized(level_label)) if level_label in ('B1', 'B2')
+                          else 0 if level_label == 'basic' else proficiency(key, normalized(a)))
                 if points is None:
                     if key=='drawings' and drawing_evidence(a):
                         practice = (source,q,a)
@@ -239,6 +264,8 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
                     level = re.search(r'\b([abcавс][12]\+?)',normalized(a))
                     short = (level[1].translate(str.maketrans('авс','abc')).upper() if level else
                              {25:'Advanced',20:'Upper-Intermediate',12:'Intermediate',0:'—'}[points])
+                    if level_label:
+                        short = level_label if level_label != 'basic' else a
                 else:
                     short = str(points)
                 break
@@ -271,4 +298,4 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
 
 def match_candidate(candidate,job, *, include_columns=False):
     return match_profile(candidate.answers,job.rubric,candidate.cv_facts,candidate.created_at,
-                         include_columns=include_columns)
+                         include_columns=include_columns, vacancy_name=getattr(job, "name", ""))

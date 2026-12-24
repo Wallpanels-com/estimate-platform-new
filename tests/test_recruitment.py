@@ -277,6 +277,40 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(profile['score'],47)
                 self.assertEqual(profile['evidence'][0]['origin'],'cv')
 
+    async def test_smm_score_migration_only_changes_derived_scores(self):
+        from importlib.util import spec_from_file_location, module_from_spec
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from app.services.hr_match import DEFAULT
+        spec = spec_from_file_location('smm_scores', 'apps/backend/alembic/versions/0054_smm_scores.py')
+        migration = module_from_spec(spec)
+        spec.loader.exec_module(migration)
+
+        def apply(connection):
+            with Operations.context(MigrationContext.configure(connection)):
+                migration.upgrade()
+
+        async with self.db.begin() as db:
+            rules = DEFAULT | {'level': 'B2', 'drawings': 0, 'skills': 25, 'tools': 'Canva'}
+            jobs = [Vacancy(name=name, rubric=rules) for name in ['SMM', 'Other']]
+            db.add_all(jobs)
+            await db.flush()
+            rows = [Candidate(vacancy_id=job.id, name='Sample', hidden=True, status='contacted',
+                              score=0, fingerprint='qa', answers={'English level':'середній',
+                                                               'Skills':'Design in Canva'})
+                    for job in jobs]
+            db.add_all(rows)
+            await db.flush()
+            def snapshot(c):
+                return (c.updated_at, c.version, c.answers, c.status, c.hidden)
+            before = list(map(snapshot, rows))
+            for _ in range(2):
+                await (await db.connection()).run_sync(apply)
+                for c in rows:
+                    await db.refresh(c)
+                self.assertEqual([c.score for c in rows], [40, 0])
+                self.assertEqual(before, list(map(snapshot, rows)))
+
     async def test_evidence_migration_all_rows_and_idempotence(self):
         from importlib.util import spec_from_file_location,module_from_spec
         from alembic.migration import MigrationContext

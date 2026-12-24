@@ -113,7 +113,7 @@ async def add_rows(db, vid, rows):
         if known & keys:
             continue
         known.update(keys)
-        ready.append(dict(**item, vacancy_id=vid, score=match_profile(item['answers'],job.rubric,as_of=item.get('created_at'))['score'],
+        ready.append(dict(**item, vacancy_id=vid, score=match_profile(item['answers'],job.rubric,as_of=item.get('created_at'),vacancy_name=job.name)['score'],
                           updated_by='Google Sheets'))
     if ready:
         await db.execute(insert(Candidate),ready)

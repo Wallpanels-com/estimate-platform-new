@@ -125,7 +125,7 @@ async def add_candidate(ident:uuid.UUID,body:ManualCandidate,db:AsyncSession=Dep
     fingerprint = uuid.uuid4().hex
     answers={k:v.strip() for k,v in [('Years of experience',body.experience),('English level',body.english),('US market',body.us_market),('Technical drawings',body.drawings),('Skills',body.skills),('Исходная анкета',body.original)] if v.strip()}
     update_custom(v,answers,body.custom)
-    c=Candidate(vacancy_id=ident,intake_fields=fields_for(v),name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=match_profile(answers,v.rubric)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
+    c=Candidate(vacancy_id=ident,intake_fields=fields_for(v),name=body.name.strip(),email=body.email,phone=body.phone.strip(),telegram_username=body.telegram_username,answers=answers,source='Manual',channel=body.channel,extra_statuses=await validate_extra(db,body.status,body.extra_statuses),status=body.status,notes=body.notes,priority=False,hidden=False,location='',location_verified=False,score=match_profile(answers,v.rubric,vacancy_name=v.name)['score'],updated_by=user.name or user.email,version=1,fingerprint=fingerprint)
     db.add(c);await db.flush();await db.refresh(c)
     notify_after_commit(db)
     return candidate_out(c,v)

@@ -49,7 +49,7 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_f
         schema = getattr(row, 'intake_fields', None)
         field_labels = {f['key']: f['label'] for f in (schema if schema is not None else intake_fields or [])}
         facts = getattr(row, 'cv_facts', None)
-        profile = match_profile(row.answers or {}, rubric, facts, row.created_at)
+        profile = match_profile(row.answers or {}, rubric, facts, row.created_at, vacancy_name=vacancy_name)
         breakdown = {e['criterion']: e for e in profile['evidence']}
         period = breakdown.get('experience', {})
         fields = details((facts or {}).get('fields', {})) | details(row.answers or {})

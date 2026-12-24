@@ -173,7 +173,11 @@ function fact(e: DisplayFact, ru: boolean) {
             .replaceAll("_", " ")
             .match(/(?:[-–—]|до|to)\s*(\d{1,2})/i)?.[1];
         if (until) return y + "–" + until + " " + yearUnit(Number(until), ru);
-        return "≥ " + y + " " + yr;
+        const months = m % 12;
+        return "≥ " + [
+          y ? y + " " + yr : "",
+          months ? months + (ru ? " мес." : " mo") : "",
+        ].filter(Boolean).join(" ");
       }
       return [
         y ? y + " " + yr : "",
