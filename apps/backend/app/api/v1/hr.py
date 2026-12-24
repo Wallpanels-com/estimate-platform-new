@@ -413,6 +413,7 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
         if answers != original:
             answers.setdefault('Исходная анкета', '\n'.join(f'{k}: {v}' for k,v in original.items()))
             c.answers = answers
+    previous_facts = c.score_overrides
     if body.details or body.score_overrides is not None:
         job = await db.get(Vacancy, c.vacancy_id)
         if body.score_overrides is not None:
@@ -427,6 +428,9 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
     if 'telegram_username' in body.model_fields_set:c.telegram_username=body.telegram_username
     c.version+=1;c.updated_by=user.name or user.email
     await db.flush();await db.refresh(c)
+    if previous_facts != c.score_overrides:
+        from app.api.v1.hr_ai import refresh_after_commit
+        refresh_after_commit(db, c.id, c.updated_by)
     notify_after_commit(db)
     return candidate_out(c,await db.get(Vacancy,c.vacancy_id))
 

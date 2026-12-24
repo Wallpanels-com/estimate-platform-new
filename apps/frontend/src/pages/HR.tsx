@@ -1882,6 +1882,7 @@ function CandidateCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [invite, setInvite] = useState("");
+  const reviewCache = useQueryClient();
   const [composeId, compose] = useState(0);
   const [offer, setOffer] = useState("");
   const panel = useRef<HTMLDivElement>(null);
@@ -1995,6 +1996,8 @@ function CandidateCard({
           telegram_username: draft.telegram_username || null,
         }),
       );
+      if (changedScore)
+        reviewCache.removeQueries({ queryKey: ["hr-ai", c.id], exact: true });
       onClose();
     } catch (e) {
       setError(errorMessage(e));

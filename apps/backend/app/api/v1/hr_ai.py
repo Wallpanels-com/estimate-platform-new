@@ -1,21 +1,62 @@
 """HR-only review endpoints; only explicit CV facts can fill missing manual fields."""
 import asyncio
+import logging
+from types import SimpleNamespace
 import uuid
 from typing import Literal
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
-from sqlalchemy import text, update
+from sqlalchemy import event, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.config import settings
-from app.core.database import get_db
+from app.core.database import AsyncSessionLocal, get_db
 from app.models.hr import Candidate, Vacancy, CandidateAIReview, CandidateAttachment
 from app.services import hr_ai, hr_resume
 from app.services.hr_outreach import format_outreach
 
 router=APIRouter()
 _capacity=asyncio.Semaphore(2)
+_refresh_tasks = set()
+_log = logging.getLogger(__name__)
+
+
+def refresh_after_commit(db, ident, author):
+    """Start only after PATCH commits. A rollback must never submit a review."""
+    if not settings.GROQ_API_KEY:
+        return
+    session = db.sync_session
+    transaction = session.get_transaction()
+
+    @event.listens_for(session, 'after_commit')
+    def start(session):
+        if session.in_nested_transaction() or session.get_transaction() is not transaction:
+            return
+        task = asyncio.create_task(_refresh(ident, author))
+        _refresh_tasks.add(task)
+        task.add_done_callback(_refresh_tasks.discard)
+
+
+async def _refresh(ident, author):
+    # A concurrent foreground review may still be evaluating the previous source.
+    # Always re-read committed facts and reuse the regular lock and cache.
+    for delay in (0, 2, 6, 12, 15):
+        await asyncio.sleep(delay)
+        try:
+            async with AsyncSessionLocal.begin() as db:
+                await generate(ident, GenerateInput(), db, SimpleNamespace(name=author, email=author))
+            return
+        except HTTPException as exc:
+            if exc.status_code not in (409, 429, 503):
+                break
+        except Exception as exc:
+            _log.warning('HR review refresh failed (%s)', type(exc).__name__)
+            return
+    # On next open loadCandidateReview rejects stale results and can retry.
+    _log.warning('HR review refresh deferred to the next card opening')
+
+
 class GenerateInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     refresh: bool=False

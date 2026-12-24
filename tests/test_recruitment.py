@@ -422,6 +422,49 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(custom,other.rubric)
                 self.assertIn('координатор бригад',job.rubric['roles'])
 
+    async def test_review_follows_committed_corrections_only(self):
+        import asyncio
+        from app.api.v1 import hr_ai as ai
+        from app.models.hr import CandidateAIReview
+        actor = SimpleNamespace(name='QA')
+        with patch.object(settings,'GROQ_API_KEY','test'), patch.object(ai,'AsyncSessionLocal',self.db):
+            async with self.db.begin() as db:
+                job = Vacancy(name='SMM')
+                db.add(job)
+                await db.flush()
+                person = Candidate(name='QA',vacancy_id=job.id,source='Meta',fingerprint='english',
+                                   answers={'English level':'B2'}, version=1)
+                db.add(person)
+                await db.flush()
+                ident = person.id
+                await ai.generate(ident,ai.GenerateInput(),db,actor)
+                review = await db.get(CandidateAIReview,ident)
+                review.message_draft = 'Keep draft'
+            async def change(db, level):
+                await hr.edit_candidate(ident,hr.CandidateInput(version=1,status='new',priority=False,
+                                        score_overrides={'english':level}),db,actor)
+            async with self.db() as db:
+                await change(db,'B1')
+                await db.rollback()
+                self.assertFalse(ai._refresh_tasks)
+            async with self.db.begin() as db:
+                await change(db,'C1')
+                self.assertTrue((await ai.get_review(ident,db,actor))['review']['stale'])
+                self.assertFalse(ai._refresh_tasks)
+            await asyncio.gather(*ai._refresh_tasks)
+            async with self.db.begin() as db:
+                result = (await ai.get_review(ident,db,actor))['review']
+                self.assertFalse(result['stale'])
+                self.assertIn('C1',result['content']['summary'])
+                self.assertNotIn('B2',result['content']['summary'])
+                self.assertEqual(result['message_draft'],'Keep draft')
+                self.assertEqual((await db.get(Candidate,ident)).answers,{'English level':'B2'})
+                await hr.edit_candidate(ident,hr.CandidateInput(version=2,status='new',priority=False,
+                                        score_overrides={'english':None}),db,actor)
+            await asyncio.gather(*ai._refresh_tasks)
+            async with self.db() as db:
+                self.assertIn('B2',(await ai.get_review(ident,db,actor))['review']['content']['summary'])
+
     async def test_late_cv_keeps_target_form_and_previous_review_on_failure(self):
         from app.api.v1 import hr_tools, hr_ai as ai
         from tempfile import TemporaryDirectory

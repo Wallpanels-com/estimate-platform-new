@@ -48,6 +48,24 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Managed budgets in Jira',answers.values())
         self.assertNotIn('Ignore',str(answers))
 
+    async def test_confirmed_facts_win_over_cv_even_when_truncated(self):
+        from app.services.hr_match import DEFAULT
+        v = SimpleNamespace(name='SMM',description='',rubric=DEFAULT | {'tools':'Canva, Figma'})
+        c = SimpleNamespace(answers={'English level':'B2'},notes='Private',score_overrides={
+            'english':'C1','drawings':'basic','skills':['canva'],'experience':18,'us_market':'none'})
+        source = source_data(c,v)
+        source['answers'].update({f'CV · {n}':f'English B2 Marketing {n} ' + 'text '*130 for n in range(50)})
+        result = dict(summary=[dict(text='Английский C1.',refs=['Q2'])],experience=[],strengths=[],gaps=[])
+        response = SimpleNamespace(status_code=200,is_success=True,json=lambda:{'choices':[{'message':{'content':json.dumps(result)}}]})
+        with patch('app.services.hr_ai.settings.GROQ_API_KEY','qa'),patch('httpx.AsyncClient.post',new=AsyncMock(return_value=response)) as post:
+            review = await generate_review(source)
+        payload = json.loads(post.call_args.kwargs['json']['messages'][1]['content'])
+        self.assertEqual(len(payload['confirmed_ids']),5)
+        self.assertNotIn('B2',str(payload))
+        self.assertNotIn('Private',str(payload))
+        self.assertIn('C1',review['summary'])
+        self.assertIn('Canva',review['summary'])
+
     def test_minimized_source_and_cache(self):
         c=SimpleNamespace(name='Private Name',phone='+380123456789',email='private@example.com',notes='Private notes',answers={'full_name':'Private Name','English_level':'B2','Years_of_experience':'5 years; contact private@example.com +380123456789','Current location':'Private place','Gender':'Private','ad_id':'meta','Опыт работы':'Residential projects','Nationality':'Private'})
         v=SimpleNamespace(name='Manager',description='Read drawings, email hiring@example.com')
