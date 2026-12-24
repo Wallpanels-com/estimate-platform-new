@@ -106,6 +106,7 @@ import CandidateFiles, {
 import { defaultStatuses, statusLabel, useHRStatuses } from "../lib/hrStatuses";
 import {
   type Rubric,
+  type ScoreChanges,
   defaultRubric,
   ScoreEditor,
   rubricError,
@@ -141,6 +142,7 @@ type Vacancy = {
   count: number;
 };
 export type Candidate = {
+  score_overrides?: ScoreChanges;
   intake_fields?: IntakeField[];
   id: string;
   name: string;
@@ -176,7 +178,11 @@ export type Candidate = {
     points: number | null;
     short?: string;
     months?: number | null;
-    origin?: "cv" | "form" | "both" | "text";
+    origin?: "cv" | "form" | "both" | "text" | "hr";
+    automatic?: Omit<
+      Candidate["evidence"][number],
+      "automatic" | "criterion" | "question" | "maximum"
+    >;
     maximum: number;
   }[];
 };
@@ -1772,6 +1778,10 @@ function Board({
         {candidate && (
           <CandidateCard
             workspace={workspace}
+            rubric={
+              available.find((j) => j.id === candidate.vacancy_id)?.rubric ??
+              defaultRubric
+            }
             initial={candidate}
             mailStart={mailStart}
             unread={unreadById.get(candidate.id) ?? 0}
@@ -1846,6 +1856,7 @@ function Board({
 }
 function CandidateCard({
   workspace,
+  rubric,
   initial: c,
   mailStart,
   unread,
@@ -1857,6 +1868,7 @@ function CandidateCard({
 }: {
   onManageStatuses: () => void;
   workspace: boolean;
+  rubric: Rubric;
   initial: Candidate;
   mailStart: boolean;
   unread: number;
@@ -1912,11 +1924,14 @@ function CandidateCard({
     telegram_username: c.telegram_username || "",
   });
   const [origin, setOrigin] = useState(c.channel);
+  const [scoreChanges, setScoreChanges] = useState<ScoreChanges>({});
+  const changedScore = Object.keys(scoreChanges).length > 0;
   const details = detailsFrom(c.answers);
   function syncProfile(person: Candidate) {
     if (person.id === c.id && person.version > c.version) onSaved(person);
   }
   const dirty =
+    changedScore ||
     origin !== c.channel ||
     draft.name !== c.name ||
     draft.phone !== c.phone ||
@@ -1968,6 +1983,7 @@ function CandidateCard({
         await patch<Candidate>(`/hr/candidates/${c.id}`, {
           version: c.version,
           name: draft.name,
+          ...(changedScore ? { score_overrides: scoreChanges } : {}),
           channel: origin,
           email: draft.email,
           phone: draft.phone,
@@ -2424,7 +2440,13 @@ function CandidateCard({
                     text={c.answers["Исходная анкета"]}
                   />
                 )}
-                <ScoreDetail candidate={c} />
+                <ScoreDetail
+                  candidate={c}
+                  rubric={rubric}
+                  changes={scoreChanges}
+                  onChange={setScoreChanges}
+                  disabled={busy}
+                />
                 {work && (
                   <a
                     className="cv-source"

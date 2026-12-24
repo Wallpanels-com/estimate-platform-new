@@ -2,7 +2,7 @@
 import re
 from zoneinfo import ZoneInfo
 
-from app.services.hr_match import match_profile
+from app.services.hr_match import DEFAULT, confirmed_fact, match_profile
 from app.services.hr_scoring import details, FIELDS, criterion
 from app.services.hr_workbook import HRBook, link, select_keys
 
@@ -49,13 +49,20 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_f
         schema = getattr(row, 'intake_fields', None)
         field_labels = {f['key']: f['label'] for f in (schema if schema is not None else intake_fields or [])}
         facts = getattr(row, 'cv_facts', None)
-        profile = match_profile(row.answers or {}, rubric, facts, row.created_at, vacancy_name=vacancy_name)
+        confirmed = getattr(row, 'score_overrides', None) or {}
+        profile = match_profile(row.answers or {}, rubric, facts, row.created_at, vacancy_name=vacancy_name,
+                                overrides=confirmed)
         breakdown = {e['criterion']: e for e in profile['evidence']}
         period = breakdown.get('experience', {})
         fields = details((facts or {}).get('fields', {})) | details(row.answers or {})
         for key, item in breakdown.items():
-            if item['points'] is not None and item['answer'] and item['origin'] in ('cv', 'text', 'both'):
+            if item['points'] is not None and item['answer'] and item['origin'] in ('cv', 'text', 'both', 'hr'):
                 fields[key] = item['question'], item['answer']
+        # Disabling a weight removes its points, not the facts HR already confirmed.
+        for key in confirmed.keys() - breakdown.keys():
+            value = confirmed[key]
+            label = (', '.join(value) or 'Нет из списка') if key == 'skills' else confirmed_fact(key, value, rubric or DEFAULT)[2]
+            fields[key] = key, label
         values = dict(name=row.name, vacancy=vacancy_name, created=row.created_at.astimezone(kyiv).replace(tzinfo=None),
                       status=', '.join(statuses.get(k,k) for k in [row.status, *(getattr(row,'extra_statuses',None) or [])]),
                       priority='Да' if row.priority else 'Нет', score=profile['score'], email=row.email,
@@ -63,7 +70,7 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_f
                       source=row.source, channel={'target':'Target','work':'Work.ua','djinni':'Djinni',
                       'manual':'Вручную','telegram':'Telegram'}.get(getattr(row,'channel',None),'Другое'),
                       coverage=f"{profile['coverage']}/{len(breakdown)}",
-                      months=period.get('months') if period.get('short') in ('dates','exact') else None)
+                      months=confirmed.get('experience', period.get('months') if period.get('short') in ('dates','exact') else None))
         for key in FIELDS:
             values[key] = str(fields[key][1]) if key in fields else None
             values[key + '_points'] = breakdown.get(key, {}).get('points')

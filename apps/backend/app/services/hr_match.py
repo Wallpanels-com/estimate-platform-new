@@ -181,7 +181,61 @@ def employment(sources,labels):
     return 'form','experience',None
 
 
-def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=False, vacancy_name=""):
+class ScoreChanges(BaseModel):
+    """Sparse patch. Missing keys are preserved, null restores the current source."""
+    model_config = ConfigDict(extra='forbid')
+    experience: int | None = Field(None, strict=True, ge=0, le=840)  # total months
+    english: Literal['none', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] | None = None
+    drawings: Literal['none', 'basic', 'advanced'] | None = None
+    us_market: Literal['none', 'under_year', 'one_to_three', 'three_plus'] | None = None
+    skills: list[Annotated[str, Field(min_length=1, max_length=300)]] | None = Field(None, max_length=150)
+
+    def merge(self, previous, rules):
+        result = dict(previous or {})
+        for key, val in self.model_dump(exclude_unset=True).items():
+            if val is None:
+                result.pop(key, None)
+                continue
+            if not rules[key]:
+                raise ValueError('Критерии вакансии изменились. Обновите карточку.')
+            if key == 'skills':
+                wanted = terms(rules['tools'])
+                chosen = {normalized(t) for t in val}
+                if not chosen.issubset(wanted):
+                    raise ValueError('Список инструментов изменился. Обновите карточку.')
+                val = [t for t in wanted if t in chosen]
+            result[key] = val
+        return result
+
+
+def confirmed_fact(key, val, rules):
+    """Return the same normalized facts used by the profile, list and workbook."""
+    if key == 'experience':
+        years, months = divmod(val, 12)
+        label = ' '.join(filter(None, [f'{years} г.' if years else '', f'{months} мес.' if months else '']))
+        return min(val / (12 * rules['years']), 1), 'exact', label or 'Без стажа', val
+    if key == 'skills':
+        wanted = terms(rules['tools'])
+        found = [t for t in wanted if t in val]
+        labels = {normalized(t): t.strip() for t in rules['tools'].split(',')}
+        return (len(found) / len(wanted), f'{len(found)}/{len(wanted)}',
+                ', '.join(labels[t] for t in found) or 'Нет из списка', None)
+    if key == 'english':
+        points = proficiency(key, normalized(val if val != 'none' else 'no'))
+        maximum = proficiency(key, normalized(rules['level']))
+        label = val if val != 'none' else 'Не владеет'
+        return min(points / maximum, 1), label, label, None
+    if key == 'drawings':
+        label = {'none':'Не читает', 'basic':'Базовый уровень', 'advanced':'Уверенно читает'}[val]
+        points = proficiency(key, val if val != 'none' else 'no')
+    else:
+        label, term = {'none':('Нет опыта', 0), 'under_year':('Меньше года', 1),
+                       'one_to_three':('От 1 до 3 лет', 12), 'three_plus':('3 года и больше', 36)}[val]
+        points = proficiency(key, f'{term} months')
+    return points / 25, str(points), label, None
+
+
+def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=False, vacancy_name="", overrides=None):
     smm = smm_evidence.is_smm(vacancy_name)
     rules = rubric or DEFAULT
     cv = cv or {}
@@ -287,6 +341,13 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
                 if a:
                     origin,question,value = label,q,a
                     break
+        automatic = None
+        if overrides and key in overrides:
+            if include_columns and weight:
+                automatic = dict(origin=origin, short=short, months=months, answer=value or '',
+                                 points=None if ratio is None else int(weight*ratio+0.5))
+            ratio, short, value, months = confirmed_fact(key, overrides[key], rules)
+            origin, question = 'hr', key
         # Keep display-only facts out of the score, evidence and coverage.
         if not weight:
             if short or (key=='english' and value):
@@ -299,6 +360,8 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
             total += points
         evidence.append(dict(criterion=key, question=question or key, answer=value or '',
                              points=points,maximum=weight,origin=origin,short=short,months=months))
+        if automatic is not None:
+            evidence[-1]['automatic'] = automatic
     result = {'score':total if known else None,'evidence':evidence,'coverage':known}
     if unscored:
         result['unscored'] = unscored
@@ -307,4 +370,5 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
 
 def match_candidate(candidate,job, *, include_columns=False):
     return match_profile(candidate.answers,job.rubric,candidate.cv_facts,candidate.created_at,
-                         include_columns=include_columns, vacancy_name=getattr(job, "name", ""))
+                         include_columns=include_columns, vacancy_name=getattr(job, "name", ""),
+                         overrides=getattr(candidate, 'score_overrides', None))

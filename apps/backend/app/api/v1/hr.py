@@ -19,7 +19,7 @@ from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows
 
 from app.services.hr_intake import CustomAnswers, fields_for, update_custom, IntakeUpdate
 from app.services.smm_evidence import is_smm
-from app.services.hr_match import Rubric, DEFAULT, match_profile, match_candidate
+from app.services.hr_match import Rubric, DEFAULT, ScoreChanges, match_profile, match_candidate
 from app.services.hr_statuses import validate_status, validate_extra
 
 router=APIRouter(prefix='/hr', tags=['HR'])
@@ -55,6 +55,7 @@ class Details(BaseModel):
 
 
 class CandidateInput(BaseModel):
+    score_overrides: ScoreChanges | None = None
     channel: Channel | None = None
     details: Details | None = None
     model_config=ConfigDict(extra='forbid')
@@ -143,7 +144,8 @@ async def attach_sheet(db,v,body):
 
 
 def candidate_out(c,job):
-    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'intake_fields':fields_for(job,c),'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job,include_columns=True)}
+    confirmed = getattr(c, 'score_overrides', None) or {}
+    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'score_overrides':confirmed,'intake_fields':fields_for(job,c),'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job,include_columns=True)}
 
 @router.patch('/vacancies/{ident}/intake-fields')
 async def change_intake(ident:uuid.UUID, body:IntakeUpdate, db=Depends(get_db), user=Depends(get_current_user)):
@@ -213,7 +215,7 @@ async def edit_vacancy(ident:uuid.UUID,body:VacancyInput,db:AsyncSession=Depends
         # The indexed value drives sorting and filters. Refresh it atomically
         # without changing candidate edit times, status or optimistic versions.
         from sqlalchemy import text
-        rows = await db.execute(select(Candidate.id, Candidate.answers, Candidate.cv_facts,
+        rows = await db.execute(select(Candidate.id, Candidate.answers, Candidate.cv_facts, Candidate.score_overrides,
             Candidate.created_at, Candidate.score).where(Candidate.vacancy_id==ident).with_for_update())
         changes = []
         for row in rows:
@@ -368,7 +370,7 @@ async def check_candidate_contacts(db, vacancy_id, *, email, phone, telegram, cu
 
 @router.patch('/candidates/{ident}')
 async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
-    if body.model_fields_set & {'email', 'phone', 'telegram_username'}:
+    if body.model_fields_set & {'email', 'phone', 'telegram_username', 'score_overrides', 'details'}:
         await db.execute(select(Vacancy.id).join(Candidate).where(Candidate.id == ident)
                          .with_for_update(of=Vacancy))
     await validate_status(db,body.status)
@@ -411,8 +413,15 @@ async def edit_candidate(ident:uuid.UUID,body:CandidateInput,db:AsyncSession=Dep
         if answers != original:
             answers.setdefault('Исходная анкета', '\n'.join(f'{k}: {v}' for k,v in original.items()))
             c.answers = answers
-            c.score = match_candidate(c,await db.get(Vacancy,c.vacancy_id))['score']
-    for key,value in body.model_dump(exclude_unset=True,exclude={'version','telegram_username','name','email','phone','channel','details'}).items():setattr(c,key,value)
+    if body.details or body.score_overrides is not None:
+        job = await db.get(Vacancy, c.vacancy_id)
+        if body.score_overrides is not None:
+            try:
+                c.score_overrides = body.score_overrides.merge(c.score_overrides, job.rubric or DEFAULT) or None
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+        c.score = match_candidate(c, job)['score']
+    for key,value in body.model_dump(exclude_unset=True,exclude={'version','telegram_username','name','email','phone','channel','details','score_overrides'}).items():setattr(c,key,value)
     if c.status in c.extra_statuses:
         c.extra_statuses = [k for k in c.extra_statuses if k != c.status]
     if 'telegram_username' in body.model_fields_set:c.telegram_username=body.telegram_username

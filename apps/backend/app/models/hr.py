@@ -42,6 +42,7 @@ class Candidate(Base):
     phone: Mapped[str] = mapped_column(String(100), default='')
     intake_fields: Mapped[list | None] = mapped_column(JSON)
     cv_facts: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    score_overrides: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     answers: Mapped[dict] = mapped_column(JSON, default=dict)
     channel: Mapped[str] = mapped_column(String(20), server_default='other')
     # Local SQLite fixtures use JSON. The production PostgreSQL type and default stay unchanged.

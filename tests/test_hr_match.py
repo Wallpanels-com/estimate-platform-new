@@ -174,3 +174,27 @@ class SmmScoringTests(unittest.TestCase):
                   'SMM 01.2020-12.2025\nАвто з США', 'Маю досвід на ринку США']:
             self.assertIsNone(self.score({'Опыт':s})['evidence'][2]['points'],s)
         self.assertEqual(self.score({'US market':'нет', 'Опыт':'4 роки роботи на ринку США'})['evidence'][2]['points'],0)
+
+
+class RecruiterCorrections(unittest.TestCase):
+    def test_strict_facts_only(self):
+        from app.services.hr_match import ScoreChanges
+        for patch in [{'score':100}, {'english':'C8'}, {'experience':-1}, {'experience':True},
+                      {'experience':841}, {'skills':'Canva'}, {'drawings':25}, {'us_market':'unknown'}]:
+            with self.assertRaises(ValueError):
+                ScoreChanges(**patch)
+        with self.assertRaises(ValueError):
+            ScoreChanges(skills=[]).merge({}, DEFAULT)
+
+    def test_no_data_zero_and_restored_values(self):
+        for key,value in [('english','none'), ('drawings','none'), ('us_market','none'), ('experience',0)]:
+            with self.subTest(key=key):
+                state=match_profile({},overrides={key:value},include_columns=True)
+                self.assertEqual((state['coverage'],state['score']),(1,0))
+                self.assertIsNone(next(i for i in state['evidence'] if i['criterion']==key)['automatic']['points'])
+        rules = DEFAULT | dict(level='B2')
+        for level in ('B2','C1','C2'):
+            result=match_profile({'English level':'A1'},rules,overrides={'english':level})
+            self.assertEqual(result['score'],25)
+            self.assertEqual(result['evidence'][1]['short'],level)
+        self.assertIsNone(match_profile({},overrides={})['score'])

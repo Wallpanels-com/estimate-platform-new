@@ -277,6 +277,75 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(profile['score'],47)
                 self.assertEqual(profile['evidence'][0]['origin'],'cv')
 
+    async def test_recruiter_facts_partial_edits_reset_cv_rescore_and_excel(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        from app.services.recruitment_export import candidate_workbook
+        from app.services.hr_match import Rubric
+        from app.api.v1 import hr_tools
+        from fastapi import UploadFile
+        from tempfile import TemporaryDirectory
+        actor = SimpleNamespace(name='QA')
+        rules = Rubric(experience=25, english=25, drawings=10, us_market=15,
+                       skills=25, tools='Canva, Figma', years=2, level='C1')
+        async with self.db() as db:
+            job = Vacancy(name='SMM', rubric=rules.model_dump())
+            db.add(job)
+            await db.flush()
+            answers = {'English level':'B2', 'Skills':'Canva', 'Исходная анкета':'CV text'}
+            person = Candidate(vacancy_id=job.id, name='Example', source='Telegram',
+                               fingerprint='qa', answers=answers.copy(), notes='Private')
+            db.add(person)
+            await db.commit()
+            await db.refresh(job)
+            await db.refresh(person)
+            async def edit(version, changes):
+                return await hr.edit_candidate(person.id, hr.CandidateInput(
+                    version=version, status='new', priority=False, score_overrides=changes), db, actor)
+            result = await edit(1, dict(english='C1', experience=18, us_market='under_year',
+                                        drawings='basic', skills=['Canva','FIGMA','Canva']))
+            self.assertEqual(result['score'], 19+25+6+5+25)
+            self.assertEqual(result['coverage'], 5)
+            self.assertEqual(result['evidence'][1]['automatic']['short'], 'B2')
+            self.assertTrue(all(e['origin']=='hr' for e in result['evidence']))
+            self.assertEqual(person.score, result['score'])
+            self.assertEqual(person.answers, answers)
+            self.assertEqual(person.notes, 'Private')
+            with self.assertRaises(HTTPException) as conflict:
+                await edit(1, {'english':'A1'})
+            self.assertEqual(conflict.exception.status_code, 409)
+            with self.assertRaises(HTTPException):
+                await edit(2, {'skills':['Other']})
+            result = await edit(2, {'skills':[], 'drawings':'none'})
+            self.assertEqual(result['score'], 50)
+            self.assertEqual(result['coverage'], 5)
+            self.assertEqual(result['score_overrides']['english'], 'C1')
+            book = load_workbook(BytesIO(candidate_workbook(job.name, [person], {}, job.rubric)))
+            cols, row = list(book['Кандидаты'].values)
+            data = dict(zip(cols,row))
+            self.assertEqual((data['Оценка'],data['Английский'],data['Стаж, мес.']), (50,'C1',18))
+            self.assertTrue(any(r[-1]=='B2' for r in book['Анкеты'].values))
+            disabled = Rubric(us_market=100, english=0, experience=0, drawings=0)
+            disabled_book = load_workbook(BytesIO(candidate_workbook(job.name, [person], {}, disabled.model_dump())))
+            cols, row = list(disabled_book['Кандидаты'].values)
+            data = dict(zip(cols, row))
+            self.assertEqual((data['Английский'], data['Стаж, мес.'], data['Английский · баллы']), ('C1',18,None))
+            self.assertEqual(data['Навыки и инструменты'], 'Нет из списка')
+            with TemporaryDirectory() as folder, patch.object(settings,'STORAGE_PATH',folder):
+                file = UploadFile(BytesIO(b'Work experience\nEditor\n01.2020 - 12.2023'), filename='cv.txt')
+                uploaded = await hr_tools.upload_file(person.id,file,db,actor,True)
+                self.assertEqual(uploaded['profile']['score'], 50)
+            rules.years = 3
+            await hr.edit_vacancy(job.id, hr.VacancyInput(name=job.name, rubric=rules,
+                                  expected_updated_at=job.updated_at), db, actor)
+            await db.refresh(person)
+            self.assertEqual(person.score, 44)
+            result = await edit(person.version, {'english':None,'experience':None})
+            self.assertEqual(result['evidence'][1]['short'],'B2')
+            self.assertEqual(result['evidence'][0]['origin'],'cv')
+            self.assertEqual(result['score'], 51)
+            self.assertEqual(person.answers, answers)
+
     async def test_smm_score_migration_only_changes_derived_scores(self):
         await self.check_smm_refresh('0054_smm_scores', {}, 40)
 

@@ -115,8 +115,12 @@ try {
       updated_by: "Preview",
       updated_at: new Date().toISOString(),
       contact_flags: [],
-      score: null,
-      evidence: [],
+      score: 20,
+      coverage: 1,
+      evidence: [
+        { criterion: "english", short: "B2", answer: "B2", origin: "form", points: 20, maximum: 25 },
+        { criterion: "us_market", short: "", answer: "", origin: "form", points: null, maximum: 25 },
+      ],
     };
     const writes = [];
     const requests = [];
@@ -361,6 +365,23 @@ try {
     );
     assert.equal(document.querySelector('input[name="location"]'), null);
     await checkDraft(document.querySelector("textarea[name=notes]"), "Existing");
+    const scorePanel = document.querySelector(".rc-score-detail");
+    await act(async () => scorePanel.querySelector("summary").click());
+    const pencils = scorePanel.querySelectorAll(".rc-edit-fact");
+    assert.equal(pencils.length, 2);
+    const correct = async (index, value) => {
+      await act(async () => pencils[index].click());
+      const input = scorePanel.querySelector("select");
+      await act(async () => {
+        input.value = value;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    };
+    await correct(0, "C1");
+    await correct(1, "under_year");
+    assert.match(scorePanel.querySelector("summary").textContent, /35\/100/);
+    await act(async () => scorePanel.querySelector(".rc-fact-actions button").click());
+    assert.match(scorePanel.querySelector("summary").textContent, /25\/100/);
     assert.equal(
       document.querySelector('input[name="location_verified"]'),
       null,
@@ -380,6 +401,7 @@ try {
     assert.equal(row.location, "Previously recorded location");
     assert.equal(row.location_verified, true);
     assert.equal(row.telegram_username, "example_user");
+    assert.deepEqual(row.score_overrides, { english: "C1" });
     assert.equal(document.querySelector(".hr-telegram"), null);
     assert.equal(document.querySelector(".hr-telegram-web"), null);
     fail = true;

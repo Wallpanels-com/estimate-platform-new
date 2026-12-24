@@ -105,6 +105,7 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
     channel: "Источник",
     extra_statuses: "Дополнительные статусы",
     answers: "Анкета",
+    score_overrides: "Уточнения HR",
     score: "Опыт и навыки",
     notes: "Заметки",
     name: "Имя",
@@ -142,9 +143,13 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
                               statusLabel(statuses.data || [], v!, language),
                             )
                             .join(" → ")
-                        : ru
-                          ? names[k] || k
-                          : k,
+                        : k === "score_overrides"
+                          ? ru
+                            ? names[k]
+                            : "HR corrections"
+                          : ru
+                            ? names[k] || k
+                            : k,
                     )
                     .join(" · ") || (ru ? "Обновлено" : "Updated")}
             </strong>
