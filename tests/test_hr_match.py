@@ -158,3 +158,19 @@ class SmmScoringTests(unittest.TestCase):
         data = {'Опыт':'SMM 2020 - 2025','English level':'вище середнього','Skills':self.rubric['tools']}
         self.assertEqual(self.score(data)['score'],85)
         self.assertEqual(self.score({**data,'US market':'4 years'})['score'],100)
+
+    def test_market_duration_is_bound_to_work_not_country_or_total_tenure(self):
+        a = self.score({'Опыт':'4,5 роки роботи зі страховим агентством на ринку США'})
+        self.assertEqual(a['evidence'][2]['points'], 15)
+        b = self.score({'Опыт':'SMM\nтрав 2024 — вер 2025\nСтратегія під ринок США\n'
+                                  'Editor\nлютий 2020 — березень 2024\nРобота в Україні'})
+        self.assertEqual(b['evidence'][2]['points'],12)
+        c = self.score({'Опыт':'SMM\n03.2026 — 07.2026\nПросування на ринку США'})
+        self.assertEqual(c['evidence'][2]['points'],6)
+        for s in ['SMM\n2020 - 2025\nUSA, Florida', 'SMM 01.2020-12.2025\nНе працюю на ринку США',
+                  '5 років досвіду в Україні. Хочу працювати на ринку США',
+                  '5 років досвіду в Україні та вихід на ринок США',
+                  'США, 3 роки', 'Знання американського ринку',
+                  'SMM 01.2020-12.2025\nАвто з США', 'Маю досвід на ринку США']:
+            self.assertIsNone(self.score({'Опыт':s})['evidence'][2]['points'],s)
+        self.assertEqual(self.score({'US market':'нет', 'Опыт':'4 роки роботи на ринку США'})['evidence'][2]['points'],0)

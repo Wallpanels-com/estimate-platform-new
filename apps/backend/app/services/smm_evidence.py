@@ -28,7 +28,9 @@ _MONTHS = (
     "жовтень жовтня октябрь октября", "листопад листопада ноябрь ноября", "грудень грудня декабрь декабря",
 )
 _NUM = {name: i for i, names in enumerate(_MONTHS, 1) for name in names.split()}
-_LOCAL = re.compile(r"\b(" + "|".join(_NUM) + r")[ \t]+((?:19|20)\d{2})\b", re.I)
+_NUM.update({word: i for i, word in enumerate(
+    "січ лют бер квіт трав чер лип сер вер жов листоп груд".split(), 1)})
+_LOCAL = re.compile(r"\b(" + "|".join(_NUM) + r")\.?[ \t]+((?:19|20)\d{2})\b", re.I)
 _YEAR_RANGE = re.compile(
     r"(?<![\w./])((?:19|20)\d{2})[ \t]*(?:[-–—]|по|до|to)[ \t]*"
     r"((?:19|20)\d{2}|present|now|current|зараз|дотепер|нині|сейчас|теперішній час|сьогодні)"
@@ -43,7 +45,7 @@ def work_history(text, when):
         return "0", {}
     text = re.split(r"(?im)^\s*(?:освіта|образование|education|навички|skills)\s*:?\s*$", text)[0]
     text = _LOCAL.sub(lambda m: f"{_NUM[m[1].lower()]:02d}.{m[2]}", text)
-    text = re.sub(r"(?i)\bзараз\b", "нині", text)
+    text = re.sub(r"(?i)\b(?:зараз|тепер)\b", "нині", text)
     text = re.sub(r"(?i)(\d{2}\.\d{4}),\s*(?:по\s+)?(?=\d{2}\.\d{4}|сьогодні|нині)", r"\1 – ", text)
 
     bounds = {}
@@ -94,3 +96,58 @@ def professional_tools(text, wanted, *, skills=False):
             continue
         found.update(key for key, rx in patterns.items() if rx.search(phrase))
     return found
+
+
+# Require actual work tied to the market. A country, headquarters or audience
+# in a contact block, a client's name, and generic knowledge are not sufficient.
+_MARKET = (r"(?:рин(?:ок|ку|ком) США|рын(?:ок|ке|ком) США|американськ\w* рин\w*|"
+           r"американск\w* рын\w*|US(?:A)? market)")
+_TERM = re.compile(
+    r"(?<![\d.,])(?P<term>\d{1,2}(?:[.,]\d)?\+?\s*(?:years?|months?|роки|років|рік|лет|года?|місяц\w+|месяц\w+))"
+    r"\s+(?:of )?(?:роботи|досвіду|работы|опыта|working|managing|experience|працюва\w+|работал\w*)"
+    r"(?:[ \t]+[\w'-]+){0,9}[ \t]+" + _MARKET + r"\b", re.I)
+_TARGET = re.compile(r"\b(?:smm|просуван\w*|продвижен\w*|контент\w*|стратег\w*|"
+                     r"реклам\w*|кампані\w*|marketing|campaigns?|managed|content)\b"
+                     r"[^.;!?\n]{0,68}\b" + _MARKET + r"\b", re.I)
+
+
+def market_evidence(work, cover, about, when):
+    from app.services.hr_match import DATES, ranges, duration
+    for label, text in (("Опыт", work), ("Сопроводительный текст", cover), ("О себе", about)):
+        for phrase in statements(text):
+            match = _TERM.search(phrase)
+            if not match or re.search(r"\b(?:до|менше|менее|близько|около|about|less than|under)\s*$",
+                                      phrase[:match.start()], re.I):
+                continue
+            if re.search(r"\b(?:але|но|but|та|и|and|або|or|план\w*|хот\w*)\b", match[0], re.I):
+                continue
+            term = duration(match["term"])
+            if term:
+                return term[0], label, match[0]
+
+    # Count each calendar month at most once in dated assignments.
+    # Never sum a project with a narrative summary.
+    history, bounds = work_history(work, when)
+    periods = list(DATES.finditer(history))
+    months, proof = set(), []
+    for i, period in enumerate(periods):
+        end = periods[i+1].start() if i+1 < len(periods) else len(history)
+        # Restrict the evidence to the opening of the assignment, not a
+        # later project or the job title belonging to the next period.
+        body = history[period.end():end]
+        if i + 1 < len(periods):
+            body = re.sub(r'(?i)(?:^|\s)[зс]\s*$', '', body).strip()
+            before, sep, last_line = body.rpartition('\n')
+            if sep and re.match(r'(?i)^(?:smm|head|manager|marketing|editor|менеджер|керівник)\b', last_line):
+                body = before
+        fragment = body[:450]
+        match = next((m for line in statements(fragment) if (m := _TARGET.search(line))), None)
+        if not match or re.search(r"\b(?:лише|окремий|разовий|одноразовий|one-off|лишь|только|міжнародн\w*|"
+                                  r"international|різних ринках|ринки|рынки|планую|хочу|хотел|want|plan)\b",
+                                  fragment, re.I):
+            continue
+        for _, start, last, stamp in ranges(history[period.start():end], when):
+            months.update(range(start, last+1))
+            proof.append(bounds.get(stamp, stamp) + ' · ' + match[0])
+    if months:
+        return len(months), 'Опыт', '; '.join(proof)

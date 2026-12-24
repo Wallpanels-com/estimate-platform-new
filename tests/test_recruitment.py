@@ -278,11 +278,17 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(profile['evidence'][0]['origin'],'cv')
 
     async def test_smm_score_migration_only_changes_derived_scores(self):
+        await self.check_smm_refresh('0054_smm_scores', {}, 40)
+
+    async def test_smm_market_migration_only_changes_derived_scores(self):
+        await self.check_smm_refresh('0055_smm_market', {'О себе':'4 роки роботи на ринку США'}, 65)
+
+    async def check_smm_refresh(self, revision, extra, expected):
         from importlib.util import spec_from_file_location, module_from_spec
         from alembic.migration import MigrationContext
         from alembic.operations import Operations
         from app.services.hr_match import DEFAULT
-        spec = spec_from_file_location('smm_scores', 'apps/backend/alembic/versions/0054_smm_scores.py')
+        spec = spec_from_file_location(revision, f'apps/backend/alembic/versions/{revision}.py')
         migration = module_from_spec(spec)
         spec.loader.exec_module(migration)
 
@@ -297,7 +303,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             await db.flush()
             rows = [Candidate(vacancy_id=job.id, name='Sample', hidden=True, status='contacted',
                               score=0, fingerprint='qa', answers={'English level':'середній',
-                                                               'Skills':'Design in Canva'})
+                                                               'Skills':'Design in Canva', **extra})
                     for job in jobs]
             db.add_all(rows)
             await db.flush()
@@ -308,7 +314,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
                 await (await db.connection()).run_sync(apply)
                 for c in rows:
                     await db.refresh(c)
-                self.assertEqual([c.score for c in rows], [40, 0])
+                self.assertEqual([c.score for c in rows], [expected, 0])
                 self.assertEqual(before, list(map(snapshot, rows)))
 
     async def test_evidence_migration_all_rows_and_idempotence(self):

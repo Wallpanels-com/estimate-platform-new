@@ -265,10 +265,19 @@ def match_profile(answers, rubric=None, cv=None, as_of=None, *, include_columns=
                     short = (level[1].translate(str.maketrans('авс','abc')).upper() if level else
                              {25:'Advanced',20:'Upper-Intermediate',12:'Intermediate',0:'—'}[points])
                     if level_label:
-                        short = level_label if level_label != 'basic' else a
+                        short = a
                 else:
                     short = str(points)
                 break
+            if smm and key == 'us_market' and ratio is None and not form.get('us_market'):
+                explicit = smm_evidence.market_evidence(
+                    str(form.get('experience', ('', ''))[1]),
+                    str((answers or {}).get('Сопроводительный текст') or ''),
+                    str((answers or {}).get('О себе') or ''), when)
+                if explicit:
+                    length, question, value = explicit
+                    points = proficiency('us_market', f'{length} months')
+                    short, ratio, origin = str(points), points/25, 'text'
             if ratio is None and practice:
                 origin,question,value = practice
                 short,ratio = 'practice',12/25
