@@ -14,10 +14,10 @@ def worksheet_url(value):
 
 
 COLUMNS = {
-    'name': ('Имя и фамилия', 32), 'vacancy': ('Вакансия', 22), 'created': ('Добавлен (Киев)', 25),
+    'name': ('Имя и фамилия', 36), 'vacancy': ('Вакансия', 22), 'created': ('Добавлен (Киев)', 25),
     'status': ('Статус', 26), 'priority': ('Приоритет', 18), 'score': ('Оценка', 16),
     'email': ('Email', 40), 'phone': ('Телефон', 24), 'telegram': ('Telegram', 25),
-    'location': ('Местоположение', 27), 'notes': ('Заметки HR', 46), 'source': ('Источник', 43),
+    'location': ('Местоположение', 27), 'notes': ('Заметки HR', 46), 'source': ('Источник', 51),
     'channel': ('Канал', 19), **{key: (label, 42 if key in ('experience', 'skills') else 24)
                                  for key, label in FIELDS.items()},
     'coverage': ('Данные по критериям', 24), 'months': ('Стаж, мес.', 18),
@@ -94,7 +94,7 @@ def candidate_workbook(vacancy_name, candidates, statuses, rubric=None, intake_f
             if not answers.cell(n, 1).hyperlink:
                 link(answers.cell(n, 1), sheet, f'A{index}')
             values[group] = 'Открыть'
-        book.row(sheet, [values.get(k) for k in selected], person=person)
+        book.row(sheet, [values.get(k) for k in selected], person=person, limit=2)
         if 'source' in selected and re.fullmatch(
                 r'https://(?:www\.work\.ua/employer/my/applicants/\d+/\?jobId=\d+|djinni\.co/home/inbox/\d+/)', row.source or ''):
             cell = sheet.cell(index, selected.index('source') + 1)

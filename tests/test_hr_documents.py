@@ -72,6 +72,22 @@ class HRDocuments(IsolatedAsyncioTestCase):
         self.assertEqual(book['Анкеты']['A2'].data_type, 's')
         self.assertEqual(item.answers['Исходная анкета'], original)
 
+    def test_wrapping_counts_words_on_same_line_as_well_as_hard_breaks(self):
+        from app.services.hr_workbook import HRBook, lines, chunks
+        paragraph = "Managed end-to-end campaigns for different markets. " * 15
+        self.assertGreaterEqual(lines(paragraph, 80), 10)
+        self.assertGreaterEqual(lines("Title\n" + paragraph, 80), 11)
+        self.assertEqual(lines("a b c", 50), 1)
+        text = ("Досвід роботи\n" + paragraph + "\n") * 5
+        sections = list(chunks(text))
+        self.assertEqual("".join(sections), text)
+        self.assertTrue(all(lines(s, 88) <= 12 for s in sections))
+        book = HRBook()
+        sheet = book.table("Example", [("Notes", 80)])
+        book.row(sheet, [paragraph], limit=3)
+        self.assertEqual(sheet["A2"].value, "Читать")
+        self.assertGreater(book.texts.row_dimensions[2].height, 100)
+
     def test_selection_does_not_write_omitted_fields_or_supplemental_sheets(self):
         item = SimpleNamespace(name='HiddenName', created_at=datetime.now(timezone.utc), priority=False,
             status='new', answers={'Исходная анкета':'HiddenResume','custom':'HiddenAnswer'}, email='HiddenEmail',

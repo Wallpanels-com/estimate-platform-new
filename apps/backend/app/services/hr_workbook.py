@@ -42,7 +42,7 @@ def lines(value, width):
                 count += 1
                 used = 0
             count += max(0, (size - 1) // limit)
-            used = (size - 1) % limit + 1
+            used += (size - 1) % limit + 1
     return count
 
 
@@ -117,7 +117,7 @@ class HRBook:
                 ref = detail or sheet.cell(1, idx).value
                 for part, chunk in enumerate(chunks(value), 1):
                     entry = clean(person) or f'Строка {index}'
-                    if lines(entry, 30) > 10:
+                    if len(entry) > 160 or lines(entry, 30) > 10:
                         entry = f'Строка {index}'
                     row = self.row(self.texts, [entry, ref if lines(ref, 26) <= 10 else sheet.title, part, chunk], band=index)
                     link(self.texts.cell(row, 2), sheet, cell.coordinate)
@@ -137,7 +137,7 @@ class HRBook:
                                        horizontal='right' if type(value) in (int, float) else 'left',
                                        wrap_text=True, indent=1)
             height = max(height, count)
-        sheet.row_dimensions[index].height = min(400, height * 17 + 11)
+        sheet.row_dimensions[index].height = min(400, height * 16 + 10)
         return index
 
     def save(self):
