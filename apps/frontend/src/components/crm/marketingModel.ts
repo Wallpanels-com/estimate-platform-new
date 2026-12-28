@@ -92,7 +92,12 @@ export const checkTitles = (s: Text) => ({
   ),
 });
 export function display(data: MarketingData, k: Dimension, v: string, s: Text) {
-  if (v === "—") return s("Не указано", "Not set");
+  if (v === "—")
+    return k === "source"
+      ? s("Без источника", "No source")
+      : k === "campaign"
+        ? s("Без UTM-кампании", "No UTM campaign")
+        : s("Не указано", "Not set");
   if (k === "pipeline") return pipelineLabel(v, s);
   if (k === "owner")
     return v === "unknown"
@@ -155,3 +160,62 @@ export const lostLabel = (d: Deal, s: Text) =>
     : d.reason || s("Не указано", "Not set");
 export const budgetLabel = (d: Deal, s: Text) =>
   d.budget || s("Не указано", "Not set");
+
+export type BreakdownMode = "both" | "source" | "campaign";
+export type SortField = Metric | "designAmount" | "projectAmount" | "name";
+export type Sort = { field: SortField; descending: boolean };
+export const defaultSort: Sort = { field: "leads", descending: true };
+export const defaultMode: BreakdownMode = "both";
+export type Summary = ReturnType<typeof totals>;
+
+export function breakdown(
+  rows: Deal[],
+  mode: BreakdownMode,
+  sort: Sort,
+  s: Text,
+) {
+  const parts = groups(rows.filter(hasEvent), (d) =>
+    JSON.stringify([
+      mode === "campaign" ? null : d.source,
+      mode === "source" ? null : d.campaign,
+    ]),
+  );
+  return parts
+    .map(({ label, items }) => {
+      const source = items[0].source || s("Без источника", "No source");
+      const campaign =
+        items[0].campaign || s("Без UTM-кампании", "No UTM campaign");
+      const name = mode === "campaign" ? campaign : source;
+      const sub = mode === "both" ? campaign : "";
+      return { key: label, items, name, sub, summary: totals(items) };
+    })
+    .sort((a, b) => {
+      const { field, descending } = sort;
+      const compareNames = () =>
+        a.name.localeCompare(b.name) || a.sub.localeCompare(b.sub);
+      if (field === "name") return compareNames() * (descending ? -1 : 1);
+      const value = ({ amounts, counts }: Summary) =>
+        field === "designAmount"
+          ? amounts.design
+          : field === "projectAmount"
+            ? amounts.project
+            : counts[field];
+      const delta = value(a.summary) - value(b.summary);
+      return (
+        delta * (descending ? -1 : 1) ||
+        b.items.length - a.items.length ||
+        compareNames()
+      );
+    });
+}
+export type BreakdownRow = ReturnType<typeof breakdown>[number];
+export type Selection = {
+  title: string;
+  items: Deal[];
+  metric?: Metric | "pending";
+};
+export type Open = (
+  title: string,
+  items: Deal[],
+  metric?: Selection["metric"],
+) => void;

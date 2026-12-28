@@ -185,6 +185,7 @@ try {
     "/estimates/fake": "sk-builder",
     "/hr/staff": "sk-table",
     "/crm-reports": "pulse-ring",
+    "/crm-reports?tab=marketing": "sk-marketing-fields",
     "/sales-control": "sk-board",
     "/login": "sk-narrow",
     "/i": "sk-welcome",
@@ -236,6 +237,7 @@ try {
     "/employee-pilot/overview": [".ep-metric", ".ep-overview-grid > section"],
     "/employee-pilot/leave": [".ep-metric", ".ep-toolbar"],
     "/crm-reports": [".cr-strip button", ".cr-pair"],
+    "/crm-reports?tab=marketing": [".mk .cr-strip button", ".mk-table"],
   };
   const mockData = {
     "/hr-preview/overview": {
@@ -264,6 +266,10 @@ try {
       ],
     },
     "/employee-pilot/leave-policy": { policy: { published: false } },
+    "/crm-reports/marketing": {
+      fields: true, complete: true, calendars: true, people: {}, pipelines: ["PIPELINE"],
+      rows: [], ambiguous: 0,
+    },
     "/crm-reports": {
       meta: {
         asof: new Date().toISOString(),
@@ -314,6 +320,7 @@ try {
     "/price-book": "main [data-layout=price] .sk-price",
     "/users": "main [data-layout=users] .sk-table",
     "/crm-reports": ".cr-strip .pulse-metric",
+    "/crm-reports?tab=marketing": ".mk-loading .mk-placeholder",
   };
   for (const [path, selector] of Object.entries(pending)) {
     const page = await pageFor(1440);
@@ -329,6 +336,8 @@ try {
       if (endpoint === "/auth/me") return r.fulfill({ json: account });
       if (endpoint === "/employee-pilot/team")
         teamRequests.push(new URL(r.request().url()).searchParams.get("pending_only"));
+      if (path.endsWith("?tab=marketing") && endpoint === "/crm-reports")
+        errors.push("A direct marketing visit must not request Overview");
       if (!slots) return closed;
       await data.promise;
       return r.fulfill({
@@ -344,6 +353,13 @@ try {
     await page.goto(origin + path);
     await page.waitForSelector(selector);
     await fits(page, path);
+    if (path.endsWith("?tab=marketing")) {
+      assert.equal(await page.locator(".mk-pending-field").count(), 6);
+      assert.equal(await page.locator(".mk .cr-strip strong .sk-mark").count(), 6);
+      assert.equal(await page.locator(".mk-bars-loading").count(), 2);
+      assert.equal(await page.locator(".mk-checks b .sk-mark").count(), 5);
+      assert.equal(await page.locator(".pulse-ring,.mk-results").count(), 0);
+    }
     await page.setViewportSize({ width: 360, height: 820 });
     await fits(page, path + " mobile");
     if (["/hr-preview/reports", "/hr-preview/video-interviews"].includes(path))

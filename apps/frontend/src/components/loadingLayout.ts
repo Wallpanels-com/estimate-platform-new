@@ -173,6 +173,15 @@ const shapes = {
   estimates: () => register(),
   trash: () => register(true),
   crm: () => stack(tabs(), toolbar(), report()),
+  marketing: () => stack(
+    box("sk-tabs", ...copies(6, mark("sk-chip"))),
+    mark("sk-field sk-period"),
+    box("sk-marketing-fields", ...copies(6,field())),
+    line(mark("sk-chip"),mark("sk-chip")),
+    cards(6),
+    panel(line(title(), mark("sk-field")), table(9)),
+    box("sk-marketing-charts",...copies(3,panel(title(),rows(3)))),
+  ),
   payments: () =>
     stack(
       panel(box("sk-filter-grid", ...copies(12, field())), toolbar()),
@@ -271,7 +280,7 @@ export function pageLayout(pathname: string, search: string): Layout {
     case "/sales-control":
       return "sales";
     case "/crm-reports":
-      return "crm";
+      return new URLSearchParams(search).get("tab") === "marketing" ? "marketing" : "crm";
     case "/hr/staff":
       return view === "chart" ? "map" : "staff";
     case "/hr":

@@ -1,5 +1,6 @@
 import { request } from "../../lib/api";
 import type { User } from "../../lib/types";
+import type { MarketingData } from "./marketingModel";
 import { today, type Report } from "./model";
 
 export const reportScope = (user: User) =>
@@ -37,4 +38,27 @@ export function defaultReport(userId: string) {
     new URLSearchParams({ first: day, last: day, pipeline: "" }).toString(),
     true,
   );
+}
+
+export function marketingQuery(
+  userId: string,
+  query: string,
+  refresh?: { current: boolean },
+) {
+  return {
+    queryKey: ["crm-marketing", userId, query],
+    queryFn: ({ signal }: { signal: AbortSignal }) => {
+      const suffix = refresh?.current ? "&refresh=true" : "";
+      if (refresh) refresh.current = false;
+      return request<MarketingData>(
+        "/crm-reports/marketing?" + query + suffix,
+        { signal, cache: "no-store" },
+        90000,
+      );
+    },
+    staleTime: 15000,
+  };
+}
+export function marketingPeriod(first = today(), last = first) {
+  return new URLSearchParams({ first, last, pipeline: "" }).toString();
 }

@@ -1,5 +1,5 @@
 import { useState, useRef, useLayoutEffect, useMemo } from "react";
-import { ArrowUpRight, Download, X, RotateCcw } from "lucide-react";
+import { ArrowUpRight, X, RotateCcw } from "lucide-react";
 import { useSalesText } from "../sales/shared";
 import { ghlLink } from "../sales/GhlLinks";
 import MetricIcon from "../MetricIcon";
@@ -18,7 +18,10 @@ import {
   units,
   money,
   display,
-  hasEvent,
+  type BreakdownMode,
+  type BreakdownRow,
+  type Selection,
+  type Open,
   budgetLabel,
   lostLabel,
   initialFilters,
@@ -26,10 +29,8 @@ import {
   type MarketingData,
   type Deal,
 } from "./marketingModel";
+import { MarketingTable } from "./MarketingTable";
 import "./marketing.css";
-
-type Selection = { title: string; items: Deal[] };
-type Open = (title: string, items: Deal[]) => void;
 function Deals({
   data,
   selection,
@@ -58,6 +59,14 @@ function Deals({
       .toLowerCase()
       .includes(q.trim().toLowerCase()),
   );
+  const { metric } = selection;
+  const meetings =
+    metric === "booked" || metric === "held" || metric === "pending"
+      ? items.reduce(
+          (n, d) => n + (metric === "pending" ? d.pending.length : d[metric]),
+          0,
+        )
+      : null;
   return (
     <dialog
       className="mk-deals"
@@ -73,9 +82,7 @@ function Deals({
     >
       <div>
         <div className="cr-heading">
-          <h2 id="mk-detail">
-            {selection.title} · {num(items.length)}
-          </h2>
+          <h2 id="mk-detail">{selection.title}</h2>
           <button
             className="cr-btn"
             onClick={close}
@@ -84,6 +91,11 @@ function Deals({
             <X size={17} />
           </button>
         </div>
+        <p className="mk-found" role="status">
+          {s("Сделок", "Deals")} · {num(items.length)}
+          {meetings !== null &&
+            " / " + s("Встреч", "Meetings") + " · " + num(meetings)}
+        </p>
         <input
           type="search"
           placeholder={s(
@@ -114,23 +126,30 @@ function Deals({
                 </span>
                 <span>
                   {[
-                    d.source || "—",
+                    d.source || s("Без источника", "No source"),
                     d.campaign,
                     d.budget,
                     d.events.includes("lost") && lostLabel(d, s),
                     d.events.includes("design") &&
                       d.design &&
-                      "Design " + money(d.design),
+                      s("Дизайн ", "Design ") + money(d.design),
                     d.events.includes("project") &&
                       d.project &&
-                      "Project " + money(d.project),
+                      s("Проект ", "Project ") + money(d.project),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                {(selection.metric === "booked" ||
+                  selection.metric === "held") && (
+                  <span>
+                    {titles(s)[selection.metric]} · {num(d[selection.metric])}
+                  </span>
+                )}
                 {d.pending.map((at, i) => (
                   <span key={i}>
-                    {s("Без статуса", "Missing outcome")} · {date(at, s)}
+                    {s("Без статуса", "Missing outcome")} · {date(at, s)}{" "}
+                    {s("(местное время)", "(local time)")}
                   </span>
                 ))}
               </div>
@@ -149,14 +168,22 @@ function Deals({
   );
 }
 
-function Checks({ rows, open }: { rows: Deal[]; open: Open }) {
+function Checks({
+  rows,
+  open,
+  loading,
+}: {
+  rows: Deal[];
+  open: Open;
+  loading: boolean;
+}) {
   const s = useSalesText();
   return (
     <section className="cr-panel mk-checks">
       <h2>{s("Проверка карточек", "Card checks")}</h2>
       <p>
         {s(
-          "Текущие поля сделок с активностью за период. Одна сделка может попасть в несколько строк.",
+          "Проверяем поля в сделках с активностью за период. Одна сделка может попасть в несколько строк.",
           "Current fields on deals active in the period. Checks may overlap.",
         )}
       </p>
@@ -166,10 +193,12 @@ function Checks({ rows, open }: { rows: Deal[]; open: Open }) {
           <button
             key={key}
             disabled={!items.length}
-            onClick={() => open(label, items)}
+            onClick={() =>
+              open(label, items, key === "meeting" ? "pending" : undefined)
+            }
           >
             <span>{label}</span>
-            <b>{num(items.length)}</b>
+            <b>{loading ? <i className="sk-mark" /> : num(items.length)}</b>
             <ArrowUpRight size={16} />
           </button>
         );
@@ -182,10 +211,12 @@ function Distribution({
   rows,
   open,
   lost = false,
+  loading,
 }: {
   rows: Deal[];
   open: Open;
   lost?: boolean;
+  loading: boolean;
 }) {
   const s = useSalesText();
   const part = rows.filter((d) =>
@@ -204,8 +235,18 @@ function Distribution({
         {lost
           ? s("Проиграно сделок", "Deals lost")
           : s("Квалифицировано сделок", "Deals qualified")}{" "}
-        · {num(part.length)}
+        · {loading ? <i className="sk-mark" /> : num(part.length)}
       </p>
+      {loading && (
+        <div className="mk-bars-loading" aria-hidden="true">
+          {[1, 2, 3].map((i) => (
+            <div key={i}>
+              <i className="sk-mark" />
+              <i className="sk-mark" />
+            </div>
+          ))}
+        </div>
+      )}
       {list.slice(0, all ? undefined : 6).map(({ label, items }) => {
         const pct = (100 * items.length) / part.length;
         return (
@@ -219,9 +260,11 @@ function Distribution({
           </button>
         );
       })}
-      {!list.length && (
+      {!loading && !list.length && (
         <p className="cr-empty">
-          {s("За период нет сделок", "No deals in this period")}
+          {lost
+            ? s("Нет проигранных сделок", "No lost deals")
+            : s("Нет квалифицированных сделок", "No qualified deals")}
         </p>
       )}
       {list.length > 6 && (
@@ -235,205 +278,60 @@ function Distribution({
   );
 }
 
-function Breakdown({
-  rows,
-  open,
-  save,
-  busy,
-}: {
-  rows: Deal[];
-  open: Open;
-  save: () => void;
-  busy: boolean;
-}) {
-  const s = useSalesText(),
-    labels = titles(s);
-  const [by, group] = useState<"source" | "campaign" | "both">("both");
-  const [limit, more] = useState(12);
-  const list = groups(rows.filter(hasEvent), (d) =>
-    JSON.stringify([
-      by === "campaign" ? null : d.source,
-      by === "source" ? null : d.campaign,
-    ]),
-  );
-  const total = totals(rows);
-  const unknown = s("Не указано", "Not set");
-  function cells(items: Deal[], name: string) {
-    const { counts, amounts, gaps } = totals(items);
-    return (
-      <>
-        {metrics.map((k) => (
-          <td key={k} data-label={labels[k]}>
-            {counts[k] ? (
-              <button
-                onClick={() =>
-                  open(
-                    name + " · " + labels[k],
-                    items.filter((d) => units(d, k)),
-                  )
-                }
-              >
-                {num(counts[k])}
-              </button>
-            ) : (
-              0
-            )}
-          </td>
-        ))}
-        {(["design", "project"] as const).map((k) => (
-          <td
-            key={k}
-            data-label={
-              k === "design" ? "Design Budget" : "Project Total Amount"
-            }
-          >
-            {counts[k] > gaps[k] ? money(amounts[k]) : "—"}
-            {gaps[k] > 0 && <sup>*</sup>}
-          </td>
-        ))}
-      </>
-    );
-  }
-  return (
-    <section className="cr-panel mk-table">
-      <div className="cr-heading">
-        <h2>{s("Источники и кампании", "Sources and campaigns")}</h2>
-        <div className="mk-switch">
-          {(["both", "source", "campaign"] as const).map((k) => (
-            <button
-              key={k}
-              aria-pressed={by === k}
-              onClick={() => {
-                group(k);
-                more(12);
-              }}
-            >
-              {k === "both"
-                ? s("Вместе", "Both")
-                : k === "source"
-                  ? s("Источники", "Sources")
-                  : s("Кампании", "Campaigns")}
-            </button>
-          ))}
-        </div>
-        <button
-          className="cr-btn"
-          disabled={busy || !rows.length}
-          onClick={save}
-        >
-          <Download size={15} />
-          Excel
-        </button>
-      </div>
-      <p>
-        {s(
-          "Период по Нью-Йорку. Назначенные встречи считаются по дате записи, состоявшиеся — по дате встречи со статусом посещения.",
-          "Each event uses its own New York date. Bookings use the creation date, attendance uses the meeting date.",
-        )}
-      </p>
-      {!list.length ? (
-        <div className="cr-empty">
-          {s(
-            "Нет событий по выбранным фильтрам",
-            "No events match your filters",
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="mk-scroll" tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th>
-                    {by === "both" ? "Lead Source / UTM Campaign" : labels[by]}
-                  </th>
-                  {metrics.map((k) => (
-                    <th key={k}>{labels[k]}</th>
-                  ))}
-                  <th>Design Budget</th>
-                  <th>Project Total Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th>{s("Всего", "Total")}</th>
-                  {cells(rows, s("Все", "All"))}
-                </tr>
-                {list.slice(0, limit).map(({ label, items }) => {
-                  const [source, campaign] = JSON.parse(label);
-                  const title = [
-                    by !== "campaign" && (source || unknown),
-                    by !== "source" && (campaign || unknown),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ");
-                  return (
-                    <tr key={label}>
-                      <th>
-                        <button onClick={() => open(title, items)}>
-                          {by === "campaign"
-                            ? campaign || unknown
-                            : source || unknown}
-                          {by === "both" && (
-                            <small>{campaign || unknown}</small>
-                          )}
-                        </button>
-                      </th>
-                      {cells(items, title)}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {list.length > limit && (
-            <button className="cr-btn" onClick={() => more(limit + 25)}>
-              {s("Показать ещё", "Show more") + " · " + (list.length - limit)}
-            </button>
-          )}
-          {(total.gaps.design > 0 || total.gaps.project > 0) && (
-            <p>
-              *{" "}
-              {s(
-                "Учтены только известные суммы. Без суммы",
-                "Only recorded amounts are included. Missing amounts",
-              )}{" "}
-              · {s("дизайны", "designs")} {total.gaps.design} ·{" "}
-              {s("проекты", "projects")} {total.gaps.project}
-            </p>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
+const empty: MarketingData = {
+  rows: [],
+  pipelines: [],
+  people: {},
+  location: "",
+  complete: true,
+  fields: true,
+  calendars: true,
+  ambiguous: 0,
+};
 
 export function Marketing({
-  data,
+  data: report,
   filters,
   change,
   period,
 }: {
-  data: MarketingData;
+  data?: MarketingData;
   filters: Filters;
   change?: (v: Filters) => void;
   period: string;
 }) {
   const s = useSalesText(),
     labels = titles(s);
+  const loading = !report;
+  const data = report ?? empty;
   const [selection, set] = useState<Selection | null>(null);
   const [busy, saving] = useState(false),
     [error, failed] = useState(false);
   const rows = useMemo(() => filterRows(data.rows, filters), [data, filters]);
-  const { counts, amounts, gaps } = totals(rows);
-  const open: Open = (title, items) => set({ title, items });
+  const summary = useMemo(() => totals(rows), [rows]);
+  const { counts, amounts, gaps } = summary;
+  const pending = rows.reduce((n, d) => n + d.pending.length, 0);
+  const open: Open = (title, items, metric) => set({ title, items, metric });
+  useLayoutEffect(() => {
+    set(null);
+  }, [period]);
+  const loadingAttributes = loading
+    ? {
+        role: "status",
+        "aria-busy": true,
+        "aria-label": s(
+          "Загрузка маркетингового отчёта",
+          "Loading marketing report",
+        ),
+      }
+    : {};
   const dialog = selection && (
     <Deals data={data} selection={selection} close={() => set(null)} />
   );
   if (!change)
     return (
-      <div className="mk">
-        <Checks rows={rows} open={open} />
+      <div className={loading ? "mk mk-loading" : "mk"} {...loadingAttributes}>
+        <Checks rows={rows} open={open} loading={loading} />
         {dialog}
       </div>
     );
@@ -449,7 +347,7 @@ export function Marketing({
       label: display(data, k, value, s),
     })),
   );
-  async function save() {
+  async function save(list: BreakdownRow[], mode: BreakdownMode) {
     saving(true);
     failed(false);
     try {
@@ -461,6 +359,8 @@ export function Marketing({
           " / ",
         ),
         s,
+        list,
+        mode,
       );
     } catch {
       failed(true);
@@ -469,7 +369,7 @@ export function Marketing({
     }
   }
   return (
-    <div className="mk">
+    <div className={loading ? "mk mk-loading" : "mk"} {...loadingAttributes}>
       <div className="mk-filters">
         {dimensions.map((k) => {
           const pool =
@@ -488,14 +388,21 @@ export function Marketing({
           return (
             <div key={k}>
               <span>{labels[k]}</span>
-              <Filter
-                label={labels[k]}
-                all={s("Все", "All")}
-                values={filters[k]}
-                reset={k === "pipeline" ? standard : []}
-                change={(v) => change({ ...filters, [k]: v })}
-                options={options}
-              />
+              {loading ? (
+                <div className="mk-pending-field">
+                  <i className="sk-mark" />
+                </div>
+              ) : (
+                <Filter
+                  label={labels[k]}
+                  all={s("Все", "All")}
+                  values={filters[k]}
+                  reset={k === "pipeline" ? standard : []}
+                  change={(v) => change({ ...filters, [k]: v })}
+                  options={options}
+                  multipleTitle={s("Выбрано", "Selected")}
+                />
+              )}
             </div>
           );
         })}
@@ -505,12 +412,15 @@ export function Marketing({
           <button
             key={k + ":" + value}
             title={labels[k]}
+            aria-label={
+              s("Убрать", "Remove") + " · " + labels[k] + " · " + label
+            }
             onClick={() =>
               change({ ...filters, [k]: filters[k].filter((v) => v !== value) })
             }
           >
             {k === "owner" || k === "pipeline" ? "" : labels[k] + " · "}
-            {label}
+            {loading && k === "owner" ? <i className="sk-mark" /> : label}
             <X size={13} />
           </button>
         ))}
@@ -542,32 +452,67 @@ export function Marketing({
         {metrics.map((k) => (
           <button
             key={k}
+            disabled={loading || !counts[k]}
             onClick={() =>
               open(
                 labels[k],
                 rows.filter((d) => units(d, k)),
+                k,
               )
             }
           >
             <MetricIcon metric={k === "held" ? "checked" : k} />
             <span>{labels[k]}</span>
             <strong>
-              <CountUp value={counts[k]} format={num} />
+              {loading ? (
+                <i className="sk-mark" />
+              ) : (
+                <CountUp value={counts[k]} format={num} />
+              )}
             </strong>
-            {(k === "design" || k === "project") && (
-              <small>
-                {counts[k] > gaps[k] ? money(amounts[k]) : "—"}
-                {gaps[k] > 0 ? " *" : ""}
-              </small>
-            )}
+            <small>
+              {loading ? (
+                <i className="sk-mark" />
+              ) : k === "design" || k === "project" ? (
+                !counts[k] ? (
+                  "—"
+                ) : counts[k] === gaps[k] ? (
+                  s("Нет суммы", "No amount")
+                ) : (
+                  money(amounts[k]) + (gaps[k] ? " *" : "")
+                )
+              ) : k === "held" && pending ? (
+                s("Без статуса", "No outcome") + " · " + num(pending)
+              ) : k === "booked" || k === "held" ? (
+                s("Сделок", "Deals") +
+                " · " +
+                num(rows.filter((d) => units(d, k)).length)
+              ) : k === "leads" ? (
+                s("С источником", "With source") +
+                " · " +
+                num(rows.filter((d) => d.source && units(d, k)).length)
+              ) : (
+                s("С бюджетом", "With budget") +
+                " · " +
+                num(rows.filter((d) => d.budget && units(d, k)).length)
+              )}
+            </small>
           </button>
         ))}
       </div>
-      <Breakdown rows={rows} open={open} save={save} busy={busy} />
+      <MarketingTable
+        loading={loading}
+        summary={summary}
+        filters={filters}
+        rows={rows}
+        open={open}
+        save={save}
+        busy={busy}
+      />
       <div className="mk-grid">
-        <Distribution rows={rows} open={open} />
-        <Distribution rows={rows} open={open} lost />
-        <Checks rows={rows} open={open} />
+        <Distribution loading={loading} rows={rows} open={open} />
+        <Distribution loading={loading} rows={rows} open={open} lost />
+        <Checks rows={rows} open={open} loading={loading} />
       </div>
       {data.ambiguous > 0 && (
         <p>

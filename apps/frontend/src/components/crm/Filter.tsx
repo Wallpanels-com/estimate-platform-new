@@ -13,6 +13,7 @@ export function Filter({
   options,
   reset = [],
   statusEdit = false,
+  multipleTitle,
   vacancyList = false,
   disabled = false,
 }: {
@@ -23,6 +24,7 @@ export function Filter({
   options: Choice[];
   reset?: string[];
   statusEdit?: boolean;
+  multipleTitle?: string;
   vacancyList?: boolean;
   disabled?: boolean;
 }) {
@@ -49,7 +51,10 @@ export function Filter({
   const selected = values.map(
     (v) => options.find((o) => o.value === v)?.label || v,
   );
-  const title = values.length > 1 && !statusEdit ? label : selected[0] || all;
+  const title =
+    values.length > 1 && !statusEdit
+      ? multipleTitle || label
+      : selected[0] || all;
   // The report endpoint accepts up to 100 repeated manager/source parameters.
   const overLimit = draft.length > (statusEdit ? 25 : 100);
   const valid = !overLimit && (!!all || !!draft.length);
@@ -58,6 +63,17 @@ export function Filter({
     else setTerm("");
   }, [c.open]);
   function show() {
+    // Fast keyboard navigation may focus an offscreen trigger mid-scroll.
+    // Position it before opening so the scroll listener doesn't dismiss the list.
+    const trigger = c.trigger.current;
+    const rect = trigger?.getBoundingClientRect();
+    if (rect && (rect.top < 0 || rect.bottom > window.innerHeight)) {
+      trigger?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+        behavior: "instant",
+      });
+    }
     setDraft(values);
     c.show(0);
   }

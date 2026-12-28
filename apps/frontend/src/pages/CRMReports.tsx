@@ -14,7 +14,12 @@ import {
   FileText,
 } from "../components/StudioIcons";
 import { useAuth } from "../lib/auth";
-import { reportQuery, reportScope } from "../components/crm/reportQuery";
+import {
+  reportQuery,
+  reportScope,
+  marketingPeriod,
+  marketingQuery,
+} from "../components/crm/reportQuery";
 import { useSalesText } from "../components/sales/shared";
 import { Activity, Strip, Team, Bars } from "../components/crm/Charts";
 import {
@@ -43,11 +48,7 @@ import {
 } from "../components/crm/model";
 import "./crm-reports.css";
 import { Marketing } from "../components/crm/Marketing";
-import {
-  initialFilters,
-  type MarketingData,
-} from "../components/crm/marketingModel";
-import { request } from "../lib/api";
+import { initialFilters } from "../components/crm/marketingModel";
 
 export default function CRMReports() {
   const { user } = useAuth();
@@ -190,24 +191,14 @@ function Workspace({ userId }: { userId: string }) {
             ? 10000
             : 16000,
   });
-  const marketingQuery =
-    tab === 3
-      ? query
-      : new URLSearchParams({ first, last, pipeline: "" }).toString();
   const reloadMarketing = useRef(false);
   const market = useQuery({
-    queryKey: ["crm-marketing", userId, marketingQuery],
+    ...marketingQuery(
+      userId,
+      tab === 3 ? query : marketingPeriod(first, last),
+      reloadMarketing,
+    ),
     enabled: valid && (tab === 5 || tab === 3),
-    queryFn: ({ signal }) => {
-      const suffix = reloadMarketing.current ? "&refresh=true" : "";
-      reloadMarketing.current = false;
-      return request<MarketingData>(
-        "/crm-reports/marketing?" + marketingQuery + suffix,
-        { signal, cache: "no-store" },
-        90000,
-      );
-    },
-    staleTime: 15000,
     refetchInterval: last === now ? (days === 0 ? 180000 : 60000) : false,
   });
   const active = tab === 5 ? market : res;
@@ -497,24 +488,27 @@ function Workspace({ userId }: { userId: string }) {
         <>
           {market.isError && (
             <p role="alert">
-              {s(
-                "Маркетинг не удалось обновить.",
-                "Failed to refresh marketing.",
-              )}{" "}
+              {market.data
+                ? s(
+                    "Не удалось обновить отчёт. Показаны последние загруженные данные.",
+                    "Refresh failed. Showing the last loaded report.",
+                  )
+                : s(
+                    "Не удалось загрузить данные маркетинга.",
+                    "Could not load marketing data.",
+                  )}{" "}
               <button className="cr-btn" onClick={() => market.refetch()}>
                 {s("Повторить", "Retry")}
               </button>
             </p>
           )}
-          {market.data ? (
+          {(market.data || !market.isError) && (
             <Marketing
               data={market.data}
               period={period}
               filters={marketingFilters}
               change={setMarketing}
             />
-          ) : (
-            !market.isError && <ReportLoading tab={0} s={s} />
           )}
         </>
       ) : res.isError && !r ? (
@@ -616,7 +610,7 @@ function Workspace({ userId }: { userId: string }) {
                 )}
                 <Alerts {...props} />
               </div>
-              {market.data && (
+              {(market.data || !market.isError) && (
                 <Marketing
                   data={market.data}
                   period={period}

@@ -499,10 +499,38 @@ async function run() {
     await p.screenshot({ path: dir + "/" + name + ".png" });
   };
   await p.locator(".cr-tabs button").nth(5).click();
-  await p.locator(".mk-table").waitFor();
+  await p.locator(".mk-results").waitFor();
   const counts = () => p.locator(".mk .cr-strip strong").allTextContents();
   assert.deepEqual(await counts(), ["2","2","2","1","1","0"]);
   assert.match(await p.locator(".mk-table").innerText(), /3,299.50/);
+  const rowColors = (selector) => p.locator(selector).evaluateAll(
+    els => [...new Set(els.map(el => getComputedStyle(el).backgroundColor))],
+  );
+  const firstRow = ".mk-results tr:nth-child(2)";
+  await p.mouse.move(0, 0);
+  await p.waitForTimeout(300);
+  const paper = ["rgb(255, 255, 255)"];
+  assert.deepEqual(await rowColors(".mk-scroll thead th"), paper);
+  assert.deepEqual(await rowColors(".mk-results tr > *"), paper);
+  await p.locator(firstRow + " .mk-source").hover();
+  await p.waitForTimeout(190);
+  const hoverColors = await rowColors(firstRow + " > *");
+  assert.equal(hoverColors.length, 1);
+  assert.notDeepEqual(hoverColors, paper);
+  await p.locator(".mk-info").click();
+  await p.locator(".mk-guide[open]").waitFor();
+  await p.keyboard.press("Escape");
+  await p.locator(".mk-guide[open]").waitFor({state:"detached"});
+  await p.locator(".mk .cr-strip button").nth(2).click();
+  assert.match(await p.locator(".mk-found").innerText(), /Сделок.*1.*Встреч.*2/);
+  await p.keyboard.press("Escape");
+  await p.locator(".mk-list").waitFor({state:"detached"});
+  const revenueSort = p.locator(".mk-order").nth(7);
+  await revenueSort.click();
+  assert.match(await p.locator(firstRow + " .mk-source").innerText(), /Instagram/);
+  await revenueSort.click();
+  assert.match(await p.locator(firstRow + " .mk-source").innerText(), /Phone/);
+  await p.locator(".mk-order").nth(1).click();
   await p.locator(".mk-switch button").last().click();
   assert.match(await p.locator(".mk-table thead th").first().textContent(), /UTM Campaign/);
   await p.locator(".mk-switch button").first().click();
@@ -513,9 +541,17 @@ async function run() {
   await p.locator(".mk-reset").click();
   await p.screenshot({path:dir+"/marketing-all.png",fullPage:true});
   const filter = p.locator(".mk-filters .choice-trigger").nth(4);
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 1024, 850, 390, 320]) {
     await shot("marketing-"+width,width,900);
+    assert(await p.locator(".mk-scroll").evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Table overflow at "+width);
     if (width===320) await p.screenshot({path:dir+"/marketing-phone.png",fullPage:true});
+    if (width <= 390) {
+      const mobileSort = p.locator(".mk-mobile-sort .choice-trigger");
+      await mobileSort.click();
+      await p.locator(".mk-mobile-sort input:visible").waitFor();
+      await p.keyboard.press("Escape");
+      assert(await mobileSort.evaluate(el => el === document.activeElement));
+    }
     await filter.focus();
     await p.keyboard.press("ArrowDown");
     await p.locator(".mk-filters input:visible").waitFor();
@@ -529,14 +565,15 @@ async function run() {
   await p.locator(".mk-filters .cr-apply:visible").click();
   assert.deepEqual(await counts(), ["1","1","2","1","1","0"]);
   await p.locator(".mk-checks button").last().click();
+  assert.match(await p.locator(".mk-found").innerText(),/Сделок.*1.*Встреч.*1/);
   assert.equal(await p.locator(".mk-list a").count(),1);
   assert.match(await p.locator(".mk-list a").getAttribute("href"), /opportunities\/list\/m1/);
   await p.keyboard.press("Escape");
-  await p.locator(".mk-deals").waitFor({state:"detached"});
+  await p.locator(".mk-list").waitFor({state:"detached"});
   assert(await p.locator(".mk-checks button").last().evaluate(el=>el===document.activeElement));
   await p.setViewportSize({width:1440,height:990});
   const exportFile=p.waitForEvent("download");
-  await p.locator(".mk-table .cr-heading .cr-btn").click();
+  await p.locator(".mk-table .mk-download").click();
   assert.match((await exportFile).suggestedFilename(), /xlsx$/);
   await p.locator(".mk .cr-applied button").last().click();
   assert.deepEqual(await counts(), ["2","2","2","1","1","0"]);

@@ -7,7 +7,9 @@ import {
   titles,
   budgetLabel,
   lostLabel,
-  hasEvent,
+  type BreakdownMode,
+  type BreakdownRow,
+  type Summary,
   display,
   type MarketingData,
   type Deal,
@@ -20,6 +22,8 @@ export async function saveMarketing(
   data: MarketingData,
   scope: string,
   s: Text,
+  list: BreakdownRow[],
+  mode: BreakdownMode,
 ) {
   const title = titles(s);
   const checks = checkTitles(s);
@@ -47,11 +51,16 @@ export async function saveMarketing(
       ),
     );
   }
+  const keys =
+    mode === "both"
+      ? ["Lead Source", "UTM Campaign"]
+      : [mode === "source" ? "Lead Source" : "UTM Campaign"];
   line([s("Маркетинг", "Marketing"), scope], true);
+  sheet[0][1]!.columnSpan = 10;
+  sheet[0][1]!.height = 36;
   line(
     [
-      "Lead Source",
-      "UTM Campaign",
+      ...keys,
       ...metrics.map((k) => title[k]),
       "Design Budget ($)",
       "Project Total Amount ($)",
@@ -60,15 +69,11 @@ export async function saveMarketing(
     ],
     true,
   );
-  for (const { items } of groups(rows.filter(hasEvent), (d) =>
-    JSON.stringify([d.source, d.campaign]),
-  )) {
-    const { counts, amounts, gaps } = totals(items);
+  function writeSummary(names: string[], { counts, amounts, gaps }: Summary) {
     const amount = (k: "design" | "project") =>
       counts[k] > gaps[k] ? amounts[k] / 100 : null;
     line([
-      items[0].source || "—",
-      items[0].campaign || "—",
+      ...names,
       ...metrics.map((k) => counts[k]),
       amount("design"),
       amount("project"),
@@ -76,6 +81,12 @@ export async function saveMarketing(
       gaps.project,
     ]);
   }
+  writeSummary(
+    keys.map((_, i) => (i ? "" : s("Всего", "Total"))),
+    totals(rows),
+  );
+  for (const { name, sub, summary } of list)
+    writeSummary(mode === "both" ? [name, sub] : [name], summary);
   for (const [label, part, key] of [
     ["Budget", rows.filter((d) => d.events.includes("qualified")), budgetLabel],
     ["Lost reason", rows.filter((d) => d.events.includes("lost")), lostLabel],

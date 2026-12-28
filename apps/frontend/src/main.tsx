@@ -30,7 +30,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import Auth from "./pages/Auth";
 import StaffFeedback from "./components/StaffFeedback";
 import Estimates from "./pages/Estimates";
-import { defaultReport, reportScope } from "./components/crm/reportQuery";
+import { defaultReport, marketingQuery, marketingPeriod, reportScope } from "./components/crm/reportQuery";
 import { pageForPath, shareImport, watchPageIntent } from "./lib/pageIntent";
 import "./styles.css";
 import "./workspace-preview.css";
@@ -142,7 +142,10 @@ function App() {
       void client.prefetchQuery(registerQuery(pathname === "/trash"));
       if (pathname === "/") void client.prefetchQuery(managersQuery(account));
     } else if (crmScope) {
-      void client.prefetchQuery(defaultReport(crmScope));
+      // Read the entry URL only on route entry. In-page tab changes keep the chosen dates.
+      const marketing = new URLSearchParams(window.location.search).get("tab") === "marketing";
+      if (marketing) void client.prefetchQuery(marketingQuery(crmScope, marketingPeriod()));
+      else void client.prefetchQuery(defaultReport(crmScope));
     } else if (page === "Payments") {
       void client.prefetchQuery(paymentsQuery(account));
     }

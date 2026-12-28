@@ -1167,3 +1167,24 @@ body:has(#root > .sk-full) {
     gap: 10px;
   }
 }
+
+/* Deep links to Marketing use the same six filters and table before React loads. */
+.sk-root[data-layout="marketing"] :is(.sk-cards,.sk-marketing-fields,.sk-marketing-charts){
+ display:grid;
+ grid-template-columns:repeat(6,minmax(0,1fr));
+ gap:12px;
+}
+.sk-root[data-layout="marketing"] .sk-marketing-fields .sk-stack{gap:8px}
+.sk-root[data-layout="marketing"] .sk-period{width:min(510px,100%)}
+.sk-root[data-layout="marketing"] .sk-marketing-charts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sk-root[data-layout="marketing"] .sk-cells{--cols:8;padding-inline:0;min-height:52px}
+.sk-root[data-layout="marketing"] .sk-th{background:none}
+.sk-root[data-layout="marketing"] .sk-cells:nth-child(n+5){display:none}
+@container pulse (max-width:1100px){
+ .sk-root[data-layout="marketing"] :is(.sk-cards,.sk-marketing-fields){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container pulse (max-width:700px){
+ .sk-root[data-layout="marketing"] :is(.sk-cards,.sk-marketing-fields){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sk-root[data-layout="marketing"] .sk-marketing-charts{grid-template-columns:minmax(0,1fr)}
+ .sk-root[data-layout="marketing"] .sk-tabs{display:none}
+}
