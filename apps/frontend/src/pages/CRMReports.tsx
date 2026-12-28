@@ -5,7 +5,7 @@ import Select from "../components/Select";
 import DatePicker from "../components/sales/DatePicker";
 import { Filter } from "../components/crm/Filter";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarRange,
@@ -42,6 +42,12 @@ import {
   type PanelProps,
 } from "../components/crm/model";
 import "./crm-reports.css";
+import { Marketing } from "../components/crm/Marketing";
+import {
+  initialFilters,
+  type MarketingData,
+} from "../components/crm/marketingModel";
+import { request } from "../lib/api";
 
 export default function CRMReports() {
   const { user } = useAuth();
@@ -51,7 +57,14 @@ export default function CRMReports() {
     <Navigate to="/" replace />
   );
 }
-const overviewMetrics = ["leads", "calls", "reached", "qualified", "booked", "messages"];
+const overviewMetrics = [
+  "leads",
+  "calls",
+  "reached",
+  "qualified",
+  "booked",
+  "messages",
+];
 const reportMetrics = [
   overviewMetrics,
   overviewMetrics,
@@ -60,16 +73,34 @@ const reportMetrics = [
   ["dialogs", "messages", "incoming", "waiting", "callback"],
 ];
 
-function ReportLoading({ tab, s }: { tab: number; s: Parameters<typeof labels>[0] }) {
+function ReportLoading({
+  tab,
+  s,
+}: {
+  tab: number;
+  s: Parameters<typeof labels>[0];
+}) {
   const text = labels(s);
   return (
-    <div className="pulse-loading sk-root cr-loading" role="status" aria-label={s("Загрузка отчёта", "Loading report")} data-layout="chart">
+    <div
+      className="pulse-loading sk-root cr-loading"
+      role="status"
+      aria-label={s("Загрузка отчёта", "Loading report")}
+      data-layout="chart"
+    >
       <div className="cr-strip" aria-hidden="true">
-        {reportMetrics[tab].map(key => (
-          <button type="button" key={key} disabled className="pulse-ghost pulse-metric">
+        {reportMetrics[tab].map((key) => (
+          <button
+            type="button"
+            key={key}
+            disabled
+            className="pulse-ghost pulse-metric"
+          >
             <MetricIcon metric={key} />
             <span>{text[key]}</span>
-            <strong><i className="sk-mark sk-total" /></strong>
+            <strong>
+              <i className="sk-mark sk-total" />
+            </strong>
           </button>
         ))}
       </div>
@@ -84,7 +115,9 @@ function ReportLoading({ tab, s }: { tab: number; s: Parameters<typeof labels>[0
           <div className="pulse-ghost" />
         </div>
       ) : tab === 3 ? (
-        <div className="cr-checks"><div className="pulse-ghost" /></div>
+        <div className="cr-checks">
+          <div className="pulse-ghost" />
+        </div>
       ) : (
         <div className={tab === 4 ? "pulse-ghost sk-replies" : "pulse-ghost"} />
       )}
@@ -94,8 +127,20 @@ function ReportLoading({ tab, s }: { tab: number; s: Parameters<typeof labels>[0
 function Workspace({ userId }: { userId: string }) {
   const s = useSalesText();
   const preview = useAuth().user?.crm_reports_enabled === true;
-  const [tab, select] = useState(0),
-    [days, range] = useState(1),
+  const [search, setSearch] = useSearchParams();
+  const [otherTab, setOther] = useState(0);
+  const tab = search.get("tab") === "marketing" ? 5 : otherTab;
+  const [marketingFilters, setMarketing] = useState(initialFilters);
+  function select(next: number) {
+    if (next !== 5) setOther(next);
+    if (tab === 5 || next === 5) {
+      const params = new URLSearchParams(search);
+      if (next === 5) params.set("tab", "marketing");
+      else params.delete("tab");
+      setSearch(params, { replace: true });
+    }
+  }
+  const [days, range] = useState(1),
     [now, setNow] = useState(today);
   const [from, setFrom] = useState(now),
     [to, setTo] = useState(now);
@@ -130,7 +175,7 @@ function Workspace({ userId }: { userId: string }) {
   const res = useQuery({
     ...reportQuery(userId, query, preview, refresh),
     refetchOnWindowFocus: last === now,
-    enabled: valid,
+    enabled: valid && tab !== 5,
     refetchInterval: !preview
       ? view
         ? false
@@ -145,6 +190,27 @@ function Workspace({ userId }: { userId: string }) {
             ? 10000
             : 16000,
   });
+  const marketingQuery =
+    tab === 3
+      ? query
+      : new URLSearchParams({ first, last, pipeline: "" }).toString();
+  const reloadMarketing = useRef(false);
+  const market = useQuery({
+    queryKey: ["crm-marketing", userId, marketingQuery],
+    enabled: valid && (tab === 5 || tab === 3),
+    queryFn: ({ signal }) => {
+      const suffix = reloadMarketing.current ? "&refresh=true" : "";
+      reloadMarketing.current = false;
+      return request<MarketingData>(
+        "/crm-reports/marketing?" + marketingQuery + suffix,
+        { signal, cache: "no-store" },
+        90000,
+      );
+    },
+    staleTime: 15000,
+    refetchInterval: last === now ? (days === 0 ? 180000 : 60000) : false,
+  });
+  const active = tab === 5 ? market : res;
   const r = res.data;
   const [options, remember] = useState<Report>();
   useEffect(() => {
@@ -178,6 +244,7 @@ function Workspace({ userId }: { userId: string }) {
     ["Воронка", "Pipeline"],
     ["Проверка карточек", "Card checks"],
     ["Общение", "Conversations"],
+    ["Маркетинг", "Marketing"],
   ];
   const presets = [1, -2, 7, 30, 31, 0, -1];
   const dates = [
@@ -212,7 +279,10 @@ function Workspace({ userId }: { userId: string }) {
     [rankingPeriod, ...people.map((id) => r && personName(r, id, s))]
       .filter(Boolean)
       .join(" · ");
-  const series = useMemo(() => r && valid ? timeline(r, first, last) : [], [r, valid, first, last]);
+  const series = useMemo(
+    () => (r && valid ? timeline(r, first, last) : []),
+    [r, valid, first, last],
+  );
   const props = r && {
     series,
     rankingPeriod,
@@ -241,24 +311,32 @@ function Workspace({ userId }: { userId: string }) {
         <div className="cr-actions">
           <button
             className="cr-btn cr-refresh"
-            aria-busy={res.isFetching}
-            disabled={!valid || res.isFetching}
+            aria-busy={active.isFetching}
+            disabled={!valid || active.isFetching}
             aria-label={s("Обновить", "Refresh")}
             onClick={() => {
-              refresh.current = true;
-              void res.refetch();
+              if (tab === 3 || tab === 5) {
+                reloadMarketing.current = true;
+                void market.refetch();
+              }
+              if (tab !== 5) {
+                refresh.current = true;
+                void res.refetch();
+              }
             }}
           >
             <RefreshCw size={16} />
           </button>
-          <button
-            className="cr-btn cr-primary"
-            disabled={!r || !valid}
-            onClick={() => open("report")}
-          >
-            <FileText size={16} />
-            <Pair ru="Сформировать отчёт" en="Create report" />
-          </button>
+          {tab !== 5 && (
+            <button
+              className="cr-btn cr-primary"
+              disabled={!r || !valid}
+              onClick={() => open("report")}
+            >
+              <FileText size={16} />
+              <Pair ru="Сформировать отчёт" en="Create report" />
+            </button>
+          )}
         </div>
       </header>
       <nav className="cr-tabs" aria-label={s("Отчёты CRM", "CRM reports")}>
@@ -312,54 +390,56 @@ function Workspace({ userId }: { userId: string }) {
             );
           })}
         </div>
-        <div className="cr-selects">
-          <Filter
-            label={s("Менеджеры", "Managers")}
-            all={s("Все менеджеры", "All managers")}
-            values={people}
-            change={(ids) => {
-              choose(ids);
-              toggle(ids.length === 1);
-            }}
-            options={managerOptions}
-          />
-          <Select
-            className={pipeline ? "cr-active" : ""}
-            aria-label={s("Воронка", "Pipeline")}
-            value={pipeline}
-            onChange={(e) => setPipe(e.target.value)}
-          >
-            <option value="">{pipelineLabel("", s)}</option>
-            {pipelines.map((name) => (
-              <option value={name} key={name}>
-                {pipelineLabel(name, s)}
-              </option>
-            ))}
-          </Select>
-          <Filter
-            label={s("Источники", "Sources")}
-            all={s("Все источники", "All sources")}
-            values={sources}
-            change={setSources}
-            options={sourceOptions}
-          />
-          {filtered && (
-            <button
-              className={preview ? "cr-reset cr-clear" : "cr-reset"}
-              aria-label={s("Сбросить фильтры", "Clear filters")}
-              title={s("Сбросить фильтры", "Clear filters")}
-              onClick={() => {
-                choose([]);
-                toggle(false);
-                setPipe("");
-                setSources([]);
+        {tab !== 5 && (
+          <div className="cr-selects">
+            <Filter
+              label={s("Менеджеры", "Managers")}
+              all={s("Все менеджеры", "All managers")}
+              values={people}
+              change={(ids) => {
+                choose(ids);
+                toggle(ids.length === 1);
               }}
+              options={managerOptions}
+            />
+            <Select
+              className={pipeline ? "cr-active" : ""}
+              aria-label={s("Воронка", "Pipeline")}
+              value={pipeline}
+              onChange={(e) => setPipe(e.target.value)}
             >
-              <X size={16} />
-              {preview && s("Сбросить", "Reset")}
-            </button>
-          )}
-        </div>
+              <option value="">{pipelineLabel("", s)}</option>
+              {pipelines.map((name) => (
+                <option value={name} key={name}>
+                  {pipelineLabel(name, s)}
+                </option>
+              ))}
+            </Select>
+            <Filter
+              label={s("Источники", "Sources")}
+              all={s("Все источники", "All sources")}
+              values={sources}
+              change={setSources}
+              options={sourceOptions}
+            />
+            {filtered && (
+              <button
+                className={preview ? "cr-reset cr-clear" : "cr-reset"}
+                aria-label={s("Сбросить фильтры", "Clear filters")}
+                title={s("Сбросить фильтры", "Clear filters")}
+                onClick={() => {
+                  choose([]);
+                  toggle(false);
+                  setPipe("");
+                  setSources([]);
+                }}
+              >
+                <X size={16} />
+                {preview && s("Сбросить", "Reset")}
+              </button>
+            )}
+          </div>
+        )}
         {days === -1 && (
           <div className="cr-dates">
             <DatePicker
@@ -377,7 +457,7 @@ function Workspace({ userId }: { userId: string }) {
           </div>
         )}
       </div>
-      {preview && filtered && (
+      {tab !== 5 && preview && filtered && (
         <div className="cr-applied">
           {people.map((id) => (
             <button
@@ -413,6 +493,30 @@ function Workspace({ userId }: { userId: string }) {
         <p role="alert">
           {s("Проверьте даты периода", "Check the date range")}
         </p>
+      ) : tab === 5 ? (
+        <>
+          {market.isError && (
+            <p role="alert">
+              {s(
+                "Маркетинг не удалось обновить.",
+                "Failed to refresh marketing.",
+              )}{" "}
+              <button className="cr-btn" onClick={() => market.refetch()}>
+                {s("Повторить", "Retry")}
+              </button>
+            </p>
+          )}
+          {market.data ? (
+            <Marketing
+              data={market.data}
+              period={period}
+              filters={marketingFilters}
+              change={setMarketing}
+            />
+          ) : (
+            !market.isError && <ReportLoading tab={0} s={s} />
+          )}
+        </>
       ) : res.isError && !r ? (
         <div role="alert">
           {s("Не удалось получить отчёт.", "Unable to load report.")}{" "}
@@ -512,6 +616,21 @@ function Workspace({ userId }: { userId: string }) {
                 )}
                 <Alerts {...props} />
               </div>
+              {market.data && (
+                <Marketing
+                  data={market.data}
+                  period={period}
+                  filters={{ ...initialFilters, pipeline: [], owner: people }}
+                />
+              )}
+              {market.isError && (
+                <p role="alert">
+                  {s(
+                    "Дополнительные проверки недоступны",
+                    "Additional checks unavailable",
+                  )}
+                </p>
+              )}
             </>
           )}
           {tab === 4 && (
@@ -625,7 +744,7 @@ function Alerts({
     </section>
   );
 }
-function Pipeline(p: PanelProps & {series: Series}) {
+function Pipeline(p: PanelProps & { series: Series }) {
   const { r, s } = p;
   return (
     <>

@@ -17,6 +17,7 @@ from .store import loc, now, stamp
 log = logging.getLogger(__name__)
 RESOURCES = (
     "deal_fields",
+    "lost_reasons",
     "calendar",
     "recent_channels",
     "recent_email",
@@ -49,7 +50,7 @@ def store_page(name, state, delay, apply=None, error=False):
             (name, json.dumps(state), int(time.time()) + delay, error),
         )
 
-    if changed and name in ("recent_channels", "recent_email", "calendar"):
+    if changed and name in ("recent_channels", "recent_email", "calendar", "lost_reasons", "deal_fields"):
         from .report_data import notify_change
 
         notify_change()
@@ -80,6 +81,8 @@ def calendar_batch(db, calendars, events):
                 "calendarId",
                 "title",
                 "startTime",
+                "endTime",
+                "opportunityId",
                 "dateAdded",
                 "dateUpdated",
                 "appointmentStatus",
@@ -100,6 +103,29 @@ def calendar_batch(db, calendars, events):
 
 
 async def fetch(c, name, state, started):
+    if name == "lost_reasons":
+        skip = state.get("skip", 0)
+        result = await c.get(
+            "/opportunities/lost-reason",
+            {"locationId": loc(), "limit": 100, "skip": skip},
+        )
+        # Keep previous labels for historical opportunities when options retire.
+        labels = [
+            (r.get("_id") or r.get("id"), json.dumps({"name": r["name"]}))
+            for r in result["lostReasons"]
+            if (r.get("_id") or r.get("id")) and r.get("name")
+            and r.get("locationId", loc()) == loc()
+        ]
+
+        def save_labels(db):
+            db.executemany(
+                "INSERT OR REPLACE INTO info VALUES('lost_reasons',?,?)", labels
+            )
+
+        offset = skip + len(result["lostReasons"])
+        if skip < offset < int(result.get("total") or 0) and offset < 1000:
+            return {"skip": offset}, 2, save_labels
+        return {}, 3600, save_labels
     if name == "deal_fields":
         rows = (
             await c.get(f"/locations/{loc()}/customFields", {"model": "opportunity"})

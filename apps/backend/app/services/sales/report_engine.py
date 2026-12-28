@@ -88,6 +88,7 @@ class Ledger:
         # before the hourly custom field catalogue arrives. Synced keys win.
         self.fields = {"f2Zf2ZWmA8gJ78Gru5EK": "lead_source"}
         self.labels = {}
+        self.reasons = {}
         self.calendars = {}
         self.rows = defaultdict(list)
         self.steps = {}

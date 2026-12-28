@@ -150,6 +150,27 @@ async function run() {
         employee_pilot_sections: [],
         page_access: ["sales_control", "estimates"],
       };
+    if (path.endsWith("/crm-reports/marketing")) {
+      const deal = {
+        id: "m1", name: "Example North", owner: "m", pipeline: "PIPELINE",
+        stage: "DESIGN SOLD", source: "Instagram Direct", utm: "Meta",
+        campaign: "Living room · December", content: "Reel_1", budget: "$20–50k",
+        events: ["leads", "qualified", "design"], missing: ["meeting"],
+        design: 329950, project: null, booked: 2, held: 1, pending: ["2026-12-01T18:00:00Z"],
+      };
+      json = {
+        fields: true, calendars: true, complete: true, location: "local",
+        people: { m: "Anna Miller" }, ambiguous: 0,
+        pipelines: ["PIPELINE", "Cheap Leads PIPELINE", "B2B", "Investors"],
+        rows: [deal,
+          { ...deal, id: "m2", name: "Example South", pipeline: "Cheap Leads PIPELINE",
+            source: "Phone Call", campaign: null, content: null, utm: null,
+            design: null, booked: 0, held: 0, pending: [], missing: ["budget"],
+            events: ["leads", "qualified", "lost"], budget: null, reason: "Timing" },
+          { ...deal, id: "m3", pipeline: "B2B" },
+        ],
+      };
+    }
     if (path.endsWith("/crm-reports")) {
       queries.push(u.search);
       await new Promise((f) => setTimeout(f, 160));
@@ -477,6 +498,50 @@ async function run() {
     );
     await p.screenshot({ path: dir + "/" + name + ".png" });
   };
+  await p.locator(".cr-tabs button").nth(5).click();
+  await p.locator(".mk-table").waitFor();
+  const counts = () => p.locator(".mk .cr-strip strong").allTextContents();
+  assert.deepEqual(await counts(), ["2","2","2","1","1","0"]);
+  assert.match(await p.locator(".mk-table").innerText(), /3,299.50/);
+  await p.locator(".mk-switch button").last().click();
+  assert.match(await p.locator(".mk-table thead th").first().textContent(), /UTM Campaign/);
+  await p.locator(".mk-switch button").first().click();
+  await p.locator(".mk-filters .choice-trigger").nth(1).click();
+  await p.locator(".mk-filters [role=option]:visible").filter({hasText:"B2B"}).click();
+  await p.locator(".mk-filters .cr-apply:visible").click();
+  assert.deepEqual(await counts(), ["3","3","4","2","2","0"]);
+  await p.locator(".mk-reset").click();
+  await p.screenshot({path:dir+"/marketing-all.png",fullPage:true});
+  const filter = p.locator(".mk-filters .choice-trigger").nth(4);
+  for (const width of [1440, 390, 320]) {
+    await shot("marketing-"+width,width,900);
+    if (width===320) await p.screenshot({path:dir+"/marketing-phone.png",fullPage:true});
+    await filter.focus();
+    await p.keyboard.press("ArrowDown");
+    await p.locator(".mk-filters input:visible").waitFor();
+    await shot("marketing-filter-"+width,width,900);
+    await p.keyboard.press("Escape");
+    assert(await filter.evaluate(el => el === document.activeElement));
+  }
+  await filter.click();
+  await p.locator(".mk-filters input:visible").fill("living");
+  await p.keyboard.press("Enter");
+  await p.locator(".mk-filters .cr-apply:visible").click();
+  assert.deepEqual(await counts(), ["1","1","2","1","1","0"]);
+  await p.locator(".mk-checks button").last().click();
+  assert.equal(await p.locator(".mk-list a").count(),1);
+  assert.match(await p.locator(".mk-list a").getAttribute("href"), /opportunities\/list\/m1/);
+  await p.keyboard.press("Escape");
+  await p.locator(".mk-deals").waitFor({state:"detached"});
+  assert(await p.locator(".mk-checks button").last().evaluate(el=>el===document.activeElement));
+  await p.setViewportSize({width:1440,height:990});
+  const exportFile=p.waitForEvent("download");
+  await p.locator(".mk-table .cr-heading .cr-btn").click();
+  assert.match((await exportFile).suggestedFilename(), /xlsx$/);
+  await p.locator(".mk .cr-applied button").last().click();
+  assert.deepEqual(await counts(), ["2","2","2","1","1","0"]);
+  await p.locator(".cr-tabs button").first().click();
+  await p.locator(".cr-team").waitFor();
   async function checkInbox() {
     const pipeline = p.locator(
       ".cr-selects .choice:not(.cr-multi) .choice-trigger",
@@ -527,7 +592,7 @@ async function run() {
     await p.locator(".cr-reset").first().click();
     await p.locator(".cr-team").waitFor();
     await p.setViewportSize({ width: 1440, height: 980 });
-    await p.locator(".cr-tabs button").last().click();
+    await p.locator(".cr-tabs button").nth(4).click();
     await shot("communications");
     await p.locator(".cr-strip button").first().click();
     const row = p.locator(".cr-inbox button");

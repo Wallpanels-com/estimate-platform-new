@@ -281,6 +281,8 @@ def assemble(book, lookups, deals, changes, live, threads=()):
                 book.labels[field] = (row.get("name") or field).replace(
                     " (Required)", ""
                 )
+            if kind == "lost_reasons":
+                book.reasons[key] = row["name"]
             if kind == "report_calendars":
                 book.calendars[key] = row.get("name")
             if kind == "appointments":

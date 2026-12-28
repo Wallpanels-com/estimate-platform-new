@@ -13,6 +13,7 @@ from app.services.sales import report_transcript
 from app.services.sales.report_data import snapshot
 from app.services.sales.report_engine import ZONE
 from app.services.sales.report_rules import topic
+from app.services.sales.report_marketing import marketing
 from app.services.sales.store import loc, now
 
 
@@ -152,6 +153,11 @@ async def summary(
     person: list[str] = Query(default=[], max_length=100), b=Depends(report)
 ):
     return await run_in_threadpool(overview, b, person)
+
+
+@router.get("/marketing")
+async def marketing_report(b=Depends(report)):
+    return await run_in_threadpool(marketing, b)
 
 
 def page_of(b, metric, person, page, q, bucket=""):

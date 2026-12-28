@@ -26,6 +26,7 @@ from app.services.sales.report_archive import (
     save_events,
 )
 from app.services.sales.report_engine import ZONE, Hit, Ledger
+from app.services.sales.report_marketing import marketing, cents
 from app.services.sales.report_rules import FORMS, missing, signal, topic
 from app.services.sales.report_sync import fetch, progress, store_page
 
@@ -36,7 +37,7 @@ END = START + timedelta(days=1)
 class Boundary(IsolatedAsyncioTestCase):
     async def test_independent_read_grant(self):
         user = SimpleNamespace(id=uuid.uuid4(), is_active=True, page_access=["crm_reports"])
-        for suffix in ("", "/items", "/export", "/transcript", "/recording", "/brief"):
+        for suffix in ("", "/marketing", "/items", "/export", "/transcript", "/recording", "/brief"):
             req = Request(dict(type="http", path="/api/v1/crm-reports"+suffix,method="GET", headers=[],query_string=b""))
             await authorize_request(user,None,req)
             await owner(user)
@@ -720,6 +721,67 @@ class Reports(TestCase):
         self.assertEqual(len(self.b.hits("attended", "host")), 1)
         self.assertEqual(self.b.hits("signals")[0].kind, "meeting_hint")
 
+    def test_marketing_fields_and_sale_evidence(self):
+        self.b.fields.update({k: k for k in (
+            "utm_source", "utm_campaign", "utm_content", "design_budget",
+            "project_total_amount", "budget_range", "budget",
+        )})
+        self.b.reasons["r"] = "Timing"
+        self.deal(id="sale", cid="s", status="lost", reason="r", status_at=START.isoformat(),
+                  fields=[{"id": k, "fieldValueString": v} for k, v in {
+                      "utm_source": "Meta", "utm_campaign": "Campaign", "utm_content": "Reel",
+                      "budget_range": "34000", "design_budget": "$1,230.01",
+                      "project_total_amount": "TBD",
+                  }.items()])
+        for step in ("qualified", "project", "design", "deposit"):
+            self.b.transition("sale", step, START, None, "history")
+        self.b.transition("sale", "design", START + timedelta(hours=2), None, "history")
+        self.deal(id="hidden", cid="r", source="Verona")
+        self.b.finish()
+        rows = {x["id"]: x for x in marketing(self.b)["rows"]}
+        self.assertEqual(set(rows), {"sale", "o"})
+        row = rows["sale"]
+        self.assertEqual(row["events"], ["leads", "qualified", "design", "project", "lost"])
+        self.assertEqual(row["missing"], ["source", "budget", "project"])
+        self.assertEqual([row[k] for k in ("source", "utm", "campaign", "content", "reason")],
+                         [None, "Meta", "Campaign", "Reel", "Timing"])
+        self.assertEqual(row["design"], 123001)
+        self.assertIsNone(row["project"])
+        self.assertEqual(rows["o"]["missing"], [])
+        for bad in ("1,20", "20-50k", "1000 + 500", "NaN", "0", None):
+            self.assertIsNone(cents(bad))
+
+    def test_marketing_meetings_use_distinct_dates_outcomes_and_visible_deals(self):
+        self.deal(id="x", cid="dup")
+        self.deal(id="y", cid="dup")
+        for i, status in enumerate(("showed", "no_show", "confirmed", "cancelled", "rescheduled",
+                                    "deleted", "confirmed", "confirmed", "showed", "showed")):
+            self.b.bookings[str(i)] = dict(
+                id=str(i), contactId="dup" if i in (8, 9) else "c",
+                opportunityId="x" if i == 9 else None, appointmentStatus=status,
+                title="Phone call" if i == 6 else "Zoom consultation",
+                dateAdded=(START - timedelta(days=int(i == 0))).isoformat(),
+                startTime=(END if i == 7 else START).isoformat(),
+            )
+        self.b.finish()
+        with patch("app.services.sales.report_marketing.now", return_value=END):
+            report = marketing(self.b)
+        rows = {x["id"]: x for x in report["rows"]}
+        self.assertEqual(report["ambiguous"], 1)
+        self.assertEqual(rows["x"]["held"], 1)
+        self.assertEqual(rows["y"]["held"], 0)
+        self.assertEqual(rows["o"]["booked"], 5)
+        self.assertEqual(rows["o"]["held"], 1)
+        self.assertEqual(rows["o"]["pending"], [START.isoformat()])
+        self.assertEqual(rows["o"]["missing"], ["meeting"])
+
+    def test_marketing_does_not_credit_current_sale_to_prior_period(self):
+        self.b.stage_names["sold"] = "DESIGN SOLD"
+        self.deal(id="later", cid="z", stage_id="sold", stage_at=END.isoformat())
+        self.b.finish()
+        row = next(r for r in marketing(self.b)["rows"] if r["id"] == "later")
+        self.assertEqual(row["events"], ["leads"])
+
     def test_forms_and_evidence(self):
         for keys in FORMS:
             self.assertEqual(missing(dict.fromkeys(keys, "filled")), [])
@@ -731,6 +793,25 @@ class Reports(TestCase):
 
 
 class Archive(IsolatedAsyncioTestCase):
+    async def test_lost_reasons_read_only_and_location_scoped(self):
+        client = AsyncMock()
+        client.get.return_value = {"lostReasons": [
+            {"_id": "a", "name": "Budget"},
+            {"id": "b", "name": "Other", "locationId": "elsewhere"},
+        ], "total": 3}
+        with patch("app.services.sales.report_sync.loc", return_value="local"):
+            state, delay, apply = await fetch(client, "lost_reasons", {}, END)
+        client.get.assert_awaited_once_with(
+            "/opportunities/lost-reason", {"locationId": "local", "limit": 100, "skip": 0}
+        )
+        self.assertEqual(state, {"skip": 2})
+        import sqlite3
+        with sqlite3.connect(":memory:") as db:
+            db.execute("create table info(kind, id, body)")
+            apply(db)
+            self.assertEqual(db.execute("select id from info").fetchall(), [("a",)])
+        db.close()
+
     async def test_manual_refresh_reads_mirror_and_coalesces_bursts(self):
         day = START.date()
         with (
