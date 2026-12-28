@@ -66,7 +66,6 @@ import {
   type EmployeeState,
   type EmployeeTask,
   type LeaveType,
-  type RequestStatus,
 } from "../lib/employeePilot";
 
 type ModalState =

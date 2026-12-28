@@ -1,10 +1,12 @@
 // Local production build, isolated transport. No live sessions, CRM traffic or emails.
 import assert from "node:assert/strict";
+import { qaOutput } from "./qa-output.mjs";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
 const origin = new URL(process.env.QA_ORIGIN || "http://127.0.0.1:5248");
 assert.ok(["localhost", "127.0.0.1"].includes(origin.hostname));
+const shots = process.env.STUDIO_SHOTS && qaOutput(process.env.STUDIO_SHOTS_DIR);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
 });
@@ -552,11 +554,11 @@ try {
         0,
         name,
       );
-      if (process.env.STUDIO_SHOTS)
+      if (shots)
         await page.screenshot({
           animations: "disabled",
           path:
-            (process.env.STUDIO_SHOTS_DIR || "/tmp") +
+            shots +
             "/qa" +
             name +
             width +

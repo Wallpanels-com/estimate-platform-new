@@ -3,13 +3,14 @@ import json
 from pathlib import Path
 from alembic import op
 import sqlalchemy as sa
-from app.core.config import settings
 
 revision = "0050_board_maps"
 down_revision = "0049_personal_board"
 
 
 def upgrade():
+    from app.core.config import settings
+
     op.create_table(
         "board_maps",
         sa.Column("id", sa.String, primary_key=True),

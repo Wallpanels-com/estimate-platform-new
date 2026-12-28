@@ -1,13 +1,13 @@
 // Browser regression against a local frontend with synthetic responses.
 import assert from "node:assert/strict";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { qaOutput } from "./qa-output.mjs";
+import { writeFile, readFile } from "node:fs/promises";
 const { chromium, webkit } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
 const origin = process.env.QA_ORIGIN || "http://127.0.0.1:5197";
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
-const dir = process.env.QA_OUT || ".local/reports-ui";
-await mkdir(dir, { recursive: true });
+const dir = qaOutput();
 const safari = process.env.QA_WEBKIT === "1";
 const b = await (safari ? webkit : chromium).launch({
   headless: true,

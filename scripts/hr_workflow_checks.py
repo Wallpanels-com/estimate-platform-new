@@ -27,7 +27,9 @@ async def check_hr(call, client, tokens):
     assert result['added']==2
     assert (await call('POST',f'/hr/imports/{bid}/confirm',json=body)).json()==result
     rows=(await call('GET',f'/hr/vacancies/{vid}/candidates')).json()['items']
-    assert [r['score'] for r in rows]==[100,0]
+    # Default rubric awards 25 each for experience and English. The import
+    # provides no US market or drawing evidence for the other 50 points.
+    assert [(r['name'], r['score']) for r in rows] == [('First', 50), ('Second', 0)]
     low=rows[1];assert low['contact_flags']==['phone_plus7','email_ru']
     update={k:low[k] for k in ('version','status','priority','location','location_verified','notes')}
     update.update(priority=True,notes='Reviewed on professional criteria',location='Confirmed location',location_verified=True,status='interview')

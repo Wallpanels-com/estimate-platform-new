@@ -1,13 +1,12 @@
 // Run against a local build. All account and report data stays in this browser.
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { qaOutput } from "./qa-output.mjs";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
 const origin = process.env.QA_ORIGIN || "http://127.0.0.1:5197";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
-const dir = process.env.QA_OUT || ".local/reports-ui";
-await mkdir(dir, { recursive: true });
+const dir = qaOutput();
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
 });

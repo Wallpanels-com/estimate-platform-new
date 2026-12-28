@@ -80,10 +80,19 @@ for (const dir of ["pages", "components"])
         node.arguments[0] &&
         ts.isStringLiteral(node.arguments[0])
       ) {
-        assert.ok(
-          node.arguments[0].text in dict,
-          `Missing translation in ${file}: ${node.arguments[0].text}`,
-        );
+        // Board uses a local t(ru, en) pair instead of dictionary keys.
+        if (dir === "pages" && file.replaceAll("\\", "/").startsWith("board/")) {
+          const english = node.arguments[1];
+          assert.ok(
+            english && ts.isStringLiteral(english) && /[a-z]/i.test(english.text),
+            `Missing English pair in ${file}: ${node.arguments[0].text}`,
+          );
+        } else {
+          assert.ok(
+            node.arguments[0].text in dict,
+            `Missing translation in ${file}: ${node.arguments[0].text}`,
+          );
+        }
       }
       if (
         (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&

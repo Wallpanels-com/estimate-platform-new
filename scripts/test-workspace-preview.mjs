@@ -2,7 +2,8 @@
 // Run a frontend at QA_ORIGIN (default http://127.0.0.1:5197), and supply
 // PLAYWRIGHT_MODULE if Playwright is installed outside the repository.
 import assert from "node:assert/strict";
-import { mkdir, readFile } from "node:fs/promises";
+import { qaOutput } from "./qa-output.mjs";
+import { readFile } from "node:fs/promises";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
@@ -16,8 +17,7 @@ const label = (key, value) =>
     "{0}",
     value || "",
   );
-const out = `.local/workspace-preview/${language}`;
-await mkdir(out, { recursive: true });
+const out = qaOutput(process.env.QA_OUT && `${process.env.QA_OUT}/${language}`);
 const now = "2026-12-10T10:00:00Z";
 const zone = {
   id: "00000000-0000-4000-8000-000000000002",

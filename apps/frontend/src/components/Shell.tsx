@@ -23,11 +23,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { embeddedModule, isEmbedded } from "../lib/portal";
-import { canAccess, firstPage } from "../lib/access";
+import { canAccess, firstPage, HR_PREVIEW_PAGES } from "../lib/access";
 import { RouteLoading } from "./PulseLoading";
 import { Button } from "./ui";
 import { warmSection } from "../lib/hrQuery";
-import { HR_PREVIEW_PAGES } from "../lib/access";
 import HRPreviewNavigation from "./HRPreviewNavigation";
 import EmployeeNavigation from "./EmployeeNavigation";
 export function Brand() {
@@ -54,7 +53,11 @@ export default function Shell() {
   const { pathname } = useLocation();
   const client = useQueryClient();
 
-  const { pendingCount } = useHRTeam(true, !pathname.startsWith("/hr-preview"));
+  // Share the full query only with HRPreview. Other pages just need the leave count.
+  const usesTeam = HR_PREVIEW_PAGES.some(
+    (page) => page.path === pathname && page.section !== "recruitment",
+  );
+  const { pendingCount } = useHRTeam(true, !usesTeam);
   const replies = useReplyCounts(
     studio && canAccess(user, "hr_preview_recruitment") ? user?.id : undefined,
     true,

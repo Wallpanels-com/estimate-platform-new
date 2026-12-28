@@ -77,7 +77,7 @@ import {
   X,
 } from "lucide-react";
 import { hrQuery } from "../lib/hrQuery";
-import { errorMessage, request } from "../lib/api";
+import { request } from "../lib/api";
 import {
   filterPreviewRows,
   isHRPreviewSection,
@@ -1511,7 +1511,7 @@ function Overview({
               <>
                 {" "}
                 <div className="studio-plot">
-                  {departments.map((row, index) => {
+                  {departments.map((row) => {
                     const count = Number(row.count) || 0;
                     const name = previewText(row.name);
                     return (

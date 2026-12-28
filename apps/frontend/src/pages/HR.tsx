@@ -6,7 +6,7 @@ import {
 import "./candidateCard.css";
 import { StudioInput } from "../components/StudioDate";
 import { useStudio } from "../components/studioContext";
-import StableLabel, { Pair } from "../components/StableLabel";
+import StableLabel from "../components/StableLabel";
 import { PopupDetails } from "../components/Popup";
 import {
   FileSpreadsheet,
@@ -115,7 +115,7 @@ import {
   ScoreDetail,
 } from "../components/MatchScore";
 import CandidateAI from "../components/CandidateAI";
-import ImportDialog, { type ImportResult } from "../components/CandidateImport";
+import ImportDialog from "../components/CandidateImport";
 import { useHRLocalization } from "../lib/hrLocalization";
 
 // Retry a transient read once after a deployment. Mutations are never replayed.

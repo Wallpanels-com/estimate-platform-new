@@ -139,7 +139,7 @@ async def check_staff(call, client, tokens):
     # Revocation applies to every staff endpoint without changing any directory data.
     client.headers['Authorization']='Bearer '+tokens[0]
     access=(await call('GET',access_path)).json()
-    await call('PUT',access_path,json={'pages':original['pages'],'expected_updated_at':access['updated_at']})
+    await call('PUT',access_path,json={'pages':original['pages'],'estimate_mode':original['estimate_mode'],'expected_updated_at':access['updated_at']})
     client.headers['Authorization']='Bearer '+tokens[1]
     await call('GET','/hr/staff',403)
     await call('GET','/hr/staff/chart',403)

@@ -2,6 +2,7 @@
 
 ## Current architecture and operations
 
+- [Карта проекта — страницы, API и проверки](Карта%20проекта.md)
 - [Architecture](architecture.md)
 - [Corporate release, SSH, User accounts and Railway](corporate-release.md)
 - [QA and regression coverage](qa.md)

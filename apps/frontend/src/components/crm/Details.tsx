@@ -14,18 +14,14 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  Copy,
-  FileSpreadsheet,
-  Check,
 } from "../StudioIcons";
-import { ContactRound, MessageCircle, Printer } from "lucide-react";
-import { request, download } from "../../lib/api";
+import { ContactRound, MessageCircle } from "lucide-react";
+import { request } from "../../lib/api";
 import { ghlLink } from "../sales/GhlLinks";
 import {
   type Item,
   type Report,
   type Text,
-  fields,
   label,
   date,
   timeHint,
@@ -34,8 +30,6 @@ import {
   elapsed,
   today,
   num,
-  pct,
-  partial,
 } from "./model";
 
 export function RecordItem({

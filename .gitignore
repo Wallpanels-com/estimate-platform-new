@@ -15,6 +15,7 @@ node_modules
 
 # Runtime data: may contain clients, users, uploads and generated exports
 .local/
+/tmp/
 /storage/
 /data/
 *.db

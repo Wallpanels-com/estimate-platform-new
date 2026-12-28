@@ -30,7 +30,7 @@ window.matchMedia = () => ({
   addEventListener() {},
   removeEventListener() {},
 });
-globalThis.employeeNavUser = { id: "owner", employee_sections: ["overview","leave","tasks","documents","onboarding","profile"],employee_pilot_enabled: true };
+globalThis.employeeNavUser = { id: "owner", employee_sections: ["overview","leave","tasks","documents","onboarding","profile","board"],employee_pilot_enabled: true };
 await mkdir(resolve(".local"), { recursive: true });
 const dir = await mkdtemp(resolve(".local/employee-navigation-"));
 let root;
@@ -107,11 +107,11 @@ try {
     ),
     EMPLOYEE_PAGES.map((page) => `/employee-pilot/${page.section}`),
   );
-  assert.equal(document.querySelectorAll("#employee-navigation a").length, 6);
+  assert.ok(document.querySelector('#employee-navigation a[href="/employee-pilot/board"]'));
   await render(h(Navigation, { collapsed: true }));
   assert.equal(document.querySelector("#employee-navigation"), null);
   await click(document.querySelector(".employee-nav-trigger"));
-  assert.equal(document.querySelectorAll("#employee-navigation a").length, 6);
+  assert.equal(document.querySelectorAll("#employee-navigation a").length, EMPLOYEE_PAGES.length);
   await act(async () =>
     document
       .querySelector(".employee-nav-trigger")
@@ -162,7 +162,7 @@ try {
   await render(gated);
   assert.ok(document.body.textContent.includes("Home"));
   assert.ok(!document.body.textContent.includes("Employee workspace"));
-  globalThis.employeeNavUser = { id: "owner", employee_sections: ["overview","leave","tasks","documents","onboarding","profile"],employee_pilot_enabled: true };
+  globalThis.employeeNavUser = fullUser;
   await render(
     h(
       Routes,
@@ -177,7 +177,7 @@ try {
   );
   assert.ok(document.body.textContent.includes("Overview destination"));
   console.log(
-    "Employee navigation: six private routes, owner flag, admin/HR grant denial, landing, collapsed menu and Escape — PASS",
+    "Employee navigation: seven private routes, board access, admin/HR grant denial, landing, collapsed menu and Escape — PASS",
   );
   await act(async () => root.unmount());
 } finally {

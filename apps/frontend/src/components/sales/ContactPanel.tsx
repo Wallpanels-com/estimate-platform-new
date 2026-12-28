@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { request, errorMessage } from "../../lib/api";
-import { Modal, Button, ErrorNotice, Loading } from "../ui";
+import { Modal, ErrorNotice, Loading } from "../ui";
 import type { ContactDetail, Lookups } from "./types";
 import { useSalesText, when, userName, stageName, Blank } from "./shared";
 import ReviewCard from "./ReviewCard";

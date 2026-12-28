@@ -3,9 +3,17 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import argparse,io,json,os,httpx
 from openpyxl import load_workbook
+from PIL import Image
 from qa_credentials import qa_credentials
 argparse.ArgumentParser(description=__doc__).parse_args()
-ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'.local/qa';OUT.mkdir(parents=True,exist_ok=True)
+# The checks run in memory unless evidence was explicitly requested.
+output = os.environ.get("QA_OUT")
+def evidence(name, data):
+    if output:
+        folder = Path(output)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+
 base=os.environ.get('LOCAL_QA_BASE_URL','http://127.0.0.1:8010')
 if urlsplit(base).hostname not in ('localhost','127.0.0.1'):raise SystemExit('QA only supports loopback servers.')
 c=httpx.Client(base_url=base+'/api/v1',timeout=60,trust_env=False);checks=[]
@@ -35,10 +43,9 @@ call('POST',f'/estimates/{eid}/line-items/reorder',204,json={'ordered_ids':[i['i
 second=call('POST',f'/estimates/{eid}/zones',201,json={'zone_type':'mirror','label':'Mirror','square_footage':20}).json()
 m=call('POST',f'/estimates/{eid}/line-items',201,json={**mirror['line_items'][0],'zone_id':second['id']}).json();assert float(m['total_price'])==2600
 assert float(call('GET',f'/estimates/{eid}').json()['subtotal'])==12300
-if not (OUT/'upload-photo.jpg').exists():
-    from PIL import Image
-    Image.new('RGB',(800,600),'#d8c9ae').save(OUT/'upload-photo.jpg')
-photo=(OUT/'upload-photo.jpg').read_bytes()
+buffer = io.BytesIO()
+Image.new('RGB', (800, 600), '#d8c9ae').save(buffer, format='JPEG')
+photo = buffer.getvalue()
 call('POST',f'/estimates/{eid}/zones/{zid}/images/1',files={'file':('qa-photo.jpg',photo,'image/jpeg')})
 copy=call('POST',f'/estimates/{eid}/zones/{zid}/duplicate',201).json();assert len(copy['line_items'])==2
 call('DELETE',f'/estimates/{eid}/zones/{copy["id"]}',204)
@@ -46,8 +53,10 @@ assert float(call('GET',f'/estimates/{eid}').json()['subtotal'])==12300
 call('POST',f'/estimates/{eid}/zones/reorder',json=[second['id'],zid])
 for typ in ['pre','final']:
     call('PATCH',f'/estimates/{eid}',json={'type':typ,'markup_pct':10,'discount_pct':5})
-    call('POST',f'/pdf/{eid}/generate');r=call('GET',f'/pdf/{eid}/download');assert r.content.startswith(b'%PDF');(OUT/f'api-{typ}.pdf').write_bytes(r.content)
-r=call('GET',f'/pdf/{eid}/passport');(OUT/'api-passport.xlsx').write_bytes(r.content)
+    call('POST',f'/pdf/{eid}/generate');r=call('GET',f'/pdf/{eid}/download');assert r.content.startswith(b'%PDF')
+    evidence(f'api-{typ}.pdf', r.content)
+r=call('GET',f'/pdf/{eid}/passport')
+evidence('api-passport.xlsx', r.content)
 w=load_workbook(io.BytesIO(r.content));assert w.active['C3'].value=='QA API Client'
 call('DELETE',f'/estimates/{eid}/zones/{zid}/images/1',204)
 # AI errors are explicit without contacting OpenAI when there is no key.
@@ -56,5 +65,5 @@ copy=call('POST',f'/estimates/{eid}/duplicate',201).json()
 call('DELETE',f'/estimates/{copy["id"]}',204);call('GET','/estimates/trash');call('POST',f'/estimates/{copy["id"]}/restore');call('DELETE',f'/estimates/{copy["id"]}',204)
 call('DELETE',f'/estimates/{eid}',204)
 # Stress layouts use scripts/builder_stress.py; never mutate an existing demo.
-(OUT/'api-verification.json').write_text(json.dumps({'base':base,'checks':checks,'passed':len(checks)},indent=2))
-print(f'{len(checks)} local API checks passed. Artifacts: .local/qa')
+evidence('api-verification.json', json.dumps({'base':base,'checks':checks,'passed':len(checks)},indent=2).encode())
+print(f'{len(checks)} local API checks passed.')

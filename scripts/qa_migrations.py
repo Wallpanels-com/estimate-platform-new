@@ -12,7 +12,7 @@ from dotenv import dotenv_values
 from alembic.script import ScriptDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-env = {**os.environ, **{k: v for k, v in dotenv_values(ROOT / ".env").items() if v is not None}}
+env = {**{k: v for k, v in dotenv_values(ROOT / ".env").items() if v is not None}, **os.environ}
 url = env["DATABASE_URL"].replace("postgresql+asyncpg://", "postgresql://")
 parsed = urlsplit(url)
 if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:

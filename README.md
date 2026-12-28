@@ -8,6 +8,11 @@ Book, Wall Panels/Cabinetry/Mirror calculators, Quick Estimate, Pre-Estimate and
 Final Estimate PDF generation, the Project Passport XLSX export, English/Russian
 UI, and Final Estimate corporate slides.
 
+The platform also includes CRM reports, payments, recruitment, video interviews,
+corporate documents, the employee workspace and shared boards.
+
+[Карта проекта — страницы, API и проверки](docs/Карта%20проекта.md)
+
 ## Repository layout
 
 ```text

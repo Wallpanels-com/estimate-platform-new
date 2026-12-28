@@ -34,7 +34,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { request, errorMessage } from "../lib/api";
+import { request } from "../lib/api";
 import {
   filterPreviewRows,
   isHRPreviewSection,

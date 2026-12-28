@@ -30,6 +30,14 @@
   color: inherit;
   letter-spacing: 0;
 }
+/* Both translations are single-line. Keep the hidden label at the current
+   line height when the viewport changes between desktop and mobile. */
+.crm .cr-header h1 {
+  display: flex;
+}
+.crm .cr-header h1 .stable-label {
+  grid-template-rows: 1lh;
+}
 .crm h1 {
   font-size: 34px;
   letter-spacing: -1.2px;

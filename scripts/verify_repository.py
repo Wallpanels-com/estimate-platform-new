@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -36,12 +37,21 @@ FORBIDDEN_PARTS = {
     "dist",
     "output",
     "outputs",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".vite",
+    ".DS_Store",
 }
-FORBIDDEN_SUFFIXES = {".pyc", ".log", ".dump", ".backup", ".sqlite", ".db"}
+FORBIDDEN_SUFFIXES = {
+    ".pyc", ".log", ".dump", ".backup", ".sqlite", ".sqlite3",
+    ".db", ".tsbuildinfo", ".key", ".pem",
+}
+LOCAL_ROOTS = {"tmp", "storage", "data"}
 
 
 def source_files() -> list[Path]:
-    if (ROOT / ".git").is_dir():
+    # Linked worktrees have a .git file pointing at the shared repository.
+    if (ROOT / ".git").exists():
         result = subprocess.run(
             ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
             cwd=ROOT,
@@ -49,12 +59,18 @@ def source_files() -> list[Path]:
             capture_output=True,
         )
         return [ROOT / value.decode() for value in result.stdout.split(b"\0") if value]
-    ignored = {".git", ".local", ".venv", "node_modules", "dist", "output", "outputs"}
-    return [
-        path
-        for path in ROOT.rglob("*")
-        if path.is_file() and not any(part in ignored for part in path.relative_to(ROOT).parts)
-    ]
+    # Source archives have no Git index. Prune dependency and cache trees
+    # before descending, while retaining versioned assets in app/data.
+    files = []
+    for folder, dirs, names in os.walk(ROOT):
+        parent = Path(folder)
+        dirs[:] = [
+            name for name in dirs
+            if name not in FORBIDDEN_PARTS and name != ".git"
+            and not (parent == ROOT and name in LOCAL_ROOTS)
+        ]
+        files.extend(parent / name for name in names)
+    return files
 
 
 def main() -> None:
@@ -63,11 +79,17 @@ def main() -> None:
         if not (ROOT / name).is_file():
             errors.append(f"missing required file: {name}")
 
-    files = source_files()
-    for path in files:
+    files = []
+    for path in source_files():
         relative = path.relative_to(ROOT)
-        if any(part in FORBIDDEN_PARTS for part in relative.parts):
+        if not path.is_file():
+            errors.append(f"missing or invalid source file: {relative}")
+            continue
+        files.append(path)
+        if relative.parts[0] in LOCAL_ROOTS or FORBIDDEN_PARTS.intersection(relative.parts):
             errors.append(f"generated/private path is not ignored: {relative}")
+        if path.name.startswith(".env.") and path.name not in {".env.example", ".env.railway.example"}:
+            errors.append(f"private environment file is not ignored: {relative}")
         if path.suffix.lower() in FORBIDDEN_SUFFIXES:
             errors.append(f"generated/private file is not ignored: {relative}")
         if path.stat().st_size >= 95 * 1024 * 1024:

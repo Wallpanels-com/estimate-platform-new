@@ -1,6 +1,6 @@
 // Local build only. All records, capsules, and file bytes are synthetic.
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { qaOutput } from "./qa-output.mjs";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
@@ -69,8 +69,7 @@ const review = {
     },
   ],
 };
-const dir = ".local/cv-checks";
-await mkdir(dir, { recursive: true });
+const dir = qaOutput();
 try {
   const seed = await browser.newPage();
   await seed.setContent(

@@ -172,6 +172,7 @@ try {
     "/hr-preview/documents?view=corporate": "sk-sheet",
     "/hr-preview/onboarding": "sk-panel",
     "/employee-pilot/tasks": "sk-lane",
+    "/employee-pilot/board": "sk-tree",
     "/employee-pilot/profile": "sk-circle",
     "/employee-pilot/overview": "sk-cards",
     "/employee-pilot/leave": "sk-table",
@@ -319,12 +320,15 @@ try {
     const closed = page.waitForEvent("close", { timeout: 0 });
     const data = Promise.withResolvers();
     const slots = dashboards[path];
+    const teamRequests = [];
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/api/v1/**", async (r) => {
       const endpoint = new URL(r.request().url()).pathname.slice(
         "/api/v1".length,
       );
       if (endpoint === "/auth/me") return r.fulfill({ json: account });
+      if (endpoint === "/employee-pilot/team")
+        teamRequests.push(new URL(r.request().url()).searchParams.get("pending_only"));
       if (!slots) return closed;
       await data.promise;
       return r.fulfill({
@@ -342,7 +346,10 @@ try {
     await fits(page, path);
     await page.setViewportSize({ width: 360, height: 820 });
     await fits(page, path + " mobile");
+    if (["/hr-preview/reports", "/hr-preview/video-interviews"].includes(path))
+      assert.deepEqual(teamRequests, ["true"], path + " needs only the badge");
     if (path === "/hr-preview/overview") {
+      assert.deepEqual(teamRequests, [null], "Overview shares the full team request");
       const bars = await page.locator(".studio-plot .pulse-bars").boundingBox();
       assert.ok(bars?.height > 100, "Department chart skeleton collapsed");
     }
