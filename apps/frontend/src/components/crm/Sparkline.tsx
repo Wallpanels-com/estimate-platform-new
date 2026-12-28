@@ -78,7 +78,7 @@ export function Sparkline({
       {current && (
         <b>
           {current.title}
-          {current.bucket.includes("T") ? s(" НЙ", " NY") : ""} ·{" "}
+          {current.bucket.includes("T") ? s(" НЙ", " NY") : ""} —{" "}
           {num(current.values[metric] ?? 0)}
         </b>
       )}

@@ -148,7 +148,7 @@ export function Filter({
               {" "}
               {statusEdit && (
                 <span className="rc-main-status">
-                  {s("Основной", "Primary")} ·{" "}
+                  {s("Основной", "Primary")} —{" "}
                   {options.find((o) => o.value === draft[0])?.label || "—"}
                 </span>
               )}

@@ -264,12 +264,12 @@ function Workspace({ userId }: { userId: string }) {
         ),
       ]
         .filter(Boolean)
-        .join(" · ");
+        .join(", ");
   const copyPeriod =
     rankingPeriod &&
     [rankingPeriod, ...people.map((id) => r && personName(r, id, s))]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
   const series = useMemo(
     () => (r && valid ? timeline(r, first, last) : []),
     [r, valid, first, last],
@@ -656,7 +656,7 @@ function Conversion({ r, s, open, copyPeriod }: PanelProps) {
             onClick={() => open("converted")}
             aria-label={
               s("Квалифицированы", "Qualified") +
-              " · " +
+              " " +
               pct(t.converted, t.reached)
             }
           >
@@ -806,13 +806,13 @@ function Communications(p: PanelProps) {
           {preview ? (
             <button className="cr-btn" onClick={() => open("method")}>
               {r.meta.last
-                ? s("Проверка диалогов · ", "Inbox checked · ") +
+                ? s("Проверка диалогов ", "Inbox checked ") +
                   stamp(r.meta.last, s)
                 : s("Нет данных о проверке", "Check time unavailable")}
             </button>
           ) : (
             <button onClick={() => open("replies")}>
-              {s("Медиана ответа", "Median reply")} ·{" "}
+              {s("Медиана ответа", "Median reply")}{" "}
               {duration(r.totals.median)}
             </button>
           )}
@@ -902,7 +902,7 @@ function Communications(p: PanelProps) {
           title={s("Телефония", "Phone activity")}
           note={
             s("Суммарное время соединений", "Total connected time") +
-            " · " +
+            " " +
             duration(r.totals.seconds)
           }
           keys={[

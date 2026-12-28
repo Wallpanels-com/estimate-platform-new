@@ -111,7 +111,7 @@ export function RecordItem({
       ? s("Создал запись", "Booked by")
       : h.basis === "author"
         ? s("Сотрудник", "Team member")
-        : label(h.basis, s, r).replaceAll(" · ", ", ");
+        : label(h.basis, s, r);
   const last = h.last_call;
   const event = conversation
     ? activityName(h, s)
@@ -293,7 +293,9 @@ export function RecordItem({
         <details className="cr-contact-info">
           <summary>
             {s("Карточка клиента", "Client details")}
-            {deal?.stage && " · " + deal.stage}
+            {deal?.stage && (
+              <span className="cr-contact-stage">{deal.stage}</span>
+            )}
           </summary>
           {facts}
         </details>
@@ -547,7 +549,10 @@ export function Items({
             {s("Повторить загрузку", "Retry")}
           </button>
         ) : !data || term !== q ? (
-          <Loading label={s("Загружаем события…", "Loading events…")} layout="dialogues" />
+          <Loading
+            label={s("Загружаем события…", "Loading events…")}
+            layout="dialogues"
+          />
         ) : !data.total ? (
           <div className="cr-empty">
             {s("Нет подходящих записей", "No matching records")}
@@ -623,35 +628,36 @@ export function Method({ r, s }: { r: Report; s: Text }) {
   return (
     <div className="cr-scroll cr-method">
       <h3>{s("Синхронизация", "Synchronization")}</h3>
-      <p>
-        {s("Последняя проверка сделок", "Last opportunity check")} ·{" "}
-        {m.deals_checked ? date(m.deals_checked, s) : "—"}
-      </p>
-      <p>
-        {s("Последняя проверка диалогов", "Last conversation check")} ·{" "}
-        {m.last ? date(m.last, s) : "—"}
-      </p>
-      <p>
-        {s("Архив диалогов", "Conversation archive")} ·{" "}
-        {num(Math.max(0, m.scanned - m.pending))} / {num(m.scanned)}{" "}
-        {m.complete ? "✓" : s("обнаруженных", "discovered")}.{" "}
-        {s("Ждут обновления", "Pending updates")} · {num(m.messages)}
-      </p>
-      <p>
-        {s("Календари", "Calendars")} ·{" "}
-        {m.calendars
-          ? s("история загружена", "history imported")
-          : s("история неполная", "incomplete history")}
-      </p>
-      {!!m.gaps && (
-        <p>
-          {s(
-            "Расхождение счётчика API с полученными строками",
-            "API count discrepancy",
-          )}{" "}
-          · {m.gaps}
-        </p>
-      )}
+      <dl className="cr-facts">
+        <dt>{s("Последняя проверка сделок", "Last opportunity check")}</dt>
+        <dd>{m.deals_checked ? date(m.deals_checked, s) : "—"}</dd>
+        <dt>{s("Последняя проверка диалогов", "Last conversation check")}</dt>
+        <dd>{m.last ? date(m.last, s) : "—"}</dd>
+        <dt>{s("Архив диалогов", "Conversation archive")}</dt>
+        <dd>
+          {num(Math.max(0, m.scanned - m.pending))} / {num(m.scanned)}{" "}
+          {m.complete ? "✓" : s("обнаруженных", "discovered")}
+        </dd>
+        <dt>{s("Ждут обновления", "Pending updates")}</dt>
+        <dd>{num(m.messages)}</dd>
+        <dt>{s("Календари", "Calendars")}</dt>
+        <dd>
+          {m.calendars
+            ? s("история загружена", "history imported")
+            : s("история неполная", "incomplete history")}
+        </dd>
+        {!!m.gaps && (
+          <>
+            <dt>
+              {s(
+                "Расхождение счётчика API с полученными строками",
+                "API count discrepancy",
+              )}
+            </dt>
+            <dd>{num(m.gaps)}</dd>
+          </>
+        )}
+      </dl>
       {!m.forms && (
         <p>
           {s(
@@ -670,7 +676,7 @@ export function Method({ r, s }: { r: Report; s: Text }) {
       )}
       {!!m.errors.length && (
         <p role="alert">
-          {s("Задержка загрузки", "Data delayed")} · {m.errors.join(", ")}
+          {s("Задержка загрузки", "Data delayed")} <b>{m.errors.join(", ")}</b>
         </p>
       )}
       <h3>{s("Как считаем", "Counting rules")}</h3>
@@ -745,7 +751,7 @@ export function Drawer({
   const bucket = view?.bucket;
   const range =
     bucket?.length === 13
-      ? period + " · " + bucket.slice(-2) + ":00–" + bucket.slice(-2) + ":59"
+      ? period + ", " + bucket.slice(-2) + ":00–" + bucket.slice(-2) + ":59"
       : bucket?.length === 10
         ? date(bucket, s, false)
         : bucket?.length === 7
@@ -786,13 +792,15 @@ export function Drawer({
             <Dialog.Close
               aria-label={s("Закрыть", "Close")}
               className="cr-close"
+              data-tooltip="off"
             >
               <X size={20} />
             </Dialog.Close>
           </div>
           {metric !== "report" && (
             <div className="cr-sub">
-              {range} · {timeHint(s)}{" "}
+              <span>{range}</span>
+              <span>{timeHint(s)}</span>
               {person.length > 0 && (
                 <span>
                   {person.map((id) => personName(r, id, s)).join(", ")}

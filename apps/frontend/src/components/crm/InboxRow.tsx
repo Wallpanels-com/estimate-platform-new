@@ -125,14 +125,14 @@ export function InboxRow({
           />
         )}
         {event}
-        {duration && " · " + elapsed(h.seconds, s)}
+        {duration && <span className="cr-event-detail">{elapsed(h.seconds, s)}</span>}
         {dialog &&
           h.basis === "system" &&
-          " · " + s("Автоматизация", "Automation")}
+          <span className="cr-event-detail">{s("Автоматизация", "Automation")}</span>}
         {dialog &&
           h.delivery &&
           ["failed", "undelivered"].includes(h.delivery) &&
-          " · " + s("Не доставлено", "Not delivered")}
+          <span className="cr-event-detail cr-delivery-error">{s("Не доставлено", "Not delivered")}</span>}
       </span>
       {detail && <span className="cr-preview">{detail}</span>}
     </button>

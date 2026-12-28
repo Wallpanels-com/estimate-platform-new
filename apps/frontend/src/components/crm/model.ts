@@ -105,7 +105,7 @@ export const calendarDay = (at: string) => localDay.format(new Date(at));
 export const stamp = (at: string, s: Text) =>
   calendarDay(at) === localDay.format(new Date()) ? clock(at) : date(at, s);
 export const timeHint = (s: Text) =>
-  s("Период по Нью-Йорку · Время местное", "New York dates · Local times");
+  s("Период по Нью-Йорку, время местное", "New York dates, local times");
 
 const numbers = new Intl.NumberFormat("ru");
 export const num = (v: number) => numbers.format(v || 0);
@@ -133,7 +133,7 @@ export const personName = (r: Report, id: string, s: Text) =>
     ? s("Не определён", "Unattributed")
     : r.people[id] && r.people[id] !== "—"
       ? r.people[id]
-      : s("Сотрудник", "User") + " · " + id.slice(-5);
+      : s("Сотрудник", "User") + " " + id.slice(-5);
 export const partial = (r: Report) =>
   !!r.meta.gaps ||
   !r.meta.complete ||
@@ -225,13 +225,13 @@ export const labels = (s: Text): Record<string, string> => ({
   host: s("Ведущий встречи", "Meeting host"),
   unknown: s("Автор не определён", "Unknown author"),
   system: s("Автоматизация или самозапись", "System or self-booking"),
-  snapshot: s("По дате этапа · ответственный", "Stage date · owner"),
+  snapshot: s("По дате этапа (ответственный)", "Stage date (owner)"),
   observed: s(
-    "Переход замечен порталом · ответственный",
-    "Observed change · owner",
+    "Переход замечен порталом (ответственный)",
+    "Observed change (owner)",
   ),
-  history: s("История GHL · ответственный", "GHL history · owner"),
-  status: s("По дате статуса · ответственный", "Status date · owner"),
+  history: s("История GHL (ответственный)", "GHL history (owner)"),
+  status: s("По дате статуса (ответственный)", "Status date (owner)"),
   caller: s(
     "Последнее соединение перед квалификацией",
     "Last connection before qualification",
@@ -258,7 +258,7 @@ export function label(key: string, s: Text, r: Report): string {
       !r.stages.some((x) => x.name === stage.name && x.key !== stage.key)
     )
       return stage?.name;
-    return stage.name + " · " + pipelineLabel(stage.pipeline, s);
+    return stage.name + " (" + pipelineLabel(stage.pipeline, s) + ")";
   }
   return key
     .split("|")

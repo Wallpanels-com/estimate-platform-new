@@ -168,18 +168,20 @@ export const defaultSort: Sort = { field: "leads", descending: true };
 export const defaultMode: BreakdownMode = "both";
 export type Summary = ReturnType<typeof totals>;
 
+export function groupKey(d: Deal, mode: BreakdownMode) {
+  return JSON.stringify([
+    mode === "campaign" ? null : d.source,
+    mode === "source" ? null : d.campaign,
+  ]);
+}
+
 export function breakdown(
   rows: Deal[],
   mode: BreakdownMode,
   sort: Sort,
   s: Text,
 ) {
-  const parts = groups(rows.filter(hasEvent), (d) =>
-    JSON.stringify([
-      mode === "campaign" ? null : d.source,
-      mode === "source" ? null : d.campaign,
-    ]),
-  );
+  const parts = groups(rows.filter(hasEvent), (d) => groupKey(d, mode));
   return parts
     .map(({ label, items }) => {
       const source = items[0].source || s("Без источника", "No source");
@@ -209,13 +211,12 @@ export function breakdown(
     });
 }
 export type BreakdownRow = ReturnType<typeof breakdown>[number];
+// Resolve the selection against the latest report, including after a refresh.
 export type Selection = {
+  opener: HTMLButtonElement;
   title: string;
-  items: Deal[];
+  matches: (deal: Deal) => boolean;
   metric?: Metric | "pending";
+  scope?: string[];
 };
-export type Open = (
-  title: string,
-  items: Deal[],
-  metric?: Selection["metric"],
-) => void;
+export type Open = (selection: Selection) => void;

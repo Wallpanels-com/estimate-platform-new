@@ -14,6 +14,8 @@ import { useSalesText } from "../sales/shared";
 import { num, type Text } from "./model";
 import {
   breakdown,
+  groupKey,
+  hasEvent,
   defaultMode,
   defaultSort,
   metrics,
@@ -71,6 +73,7 @@ function Guide() {
             </h2>
             <button
               className="cr-btn"
+              data-tooltip="off"
               aria-label={s("Закрыть", "Close")}
               onClick={() => ref.current?.close()}
             >
@@ -213,7 +216,7 @@ export function MarketingTable({
           className="mk-order"
           aria-label={
             (name ? nameLabel : labels[key]) +
-            " · " +
+            ", " +
             (desc
               ? s("по убыванию", "sort descending")
               : s("по возрастанию", "sort ascending"))
@@ -226,7 +229,7 @@ export function MarketingTable({
       </th>
     );
   }
-  function cells(items: Deal[], name: string, values: Summary) {
+  function cells(values: Summary, scope: string[], key?: string) {
     const { counts, amounts: revenue, gaps } = values;
     return (
       <>
@@ -234,13 +237,16 @@ export function MarketingTable({
           <td key={k} data-label={labels[k]} data-empty={!counts[k]}>
             {counts[k] ? (
               <button
-                aria-label={name + " · " + labels[k] + " · " + num(counts[k])}
-                onClick={() =>
-                  open(
-                    name + " · " + labels[k],
-                    items.filter((d) => units(d, k)),
-                    k,
-                  )
+                aria-label={[...scope, labels[k], num(counts[k])].join(", ")}
+                onClick={(e) =>
+                  open({
+                    opener: e.currentTarget,
+                    title: labels[k],
+                    scope: key ? scope : undefined,
+                    metric: k,
+                    matches: (d) =>
+                      !!units(d, k) && (!key || groupKey(d, mode) === key),
+                  })
                 }
               >
                 {num(counts[k])}
@@ -391,21 +397,29 @@ export function MarketingTable({
               <tbody key={mode + current} className="mk-results">
                 <tr className="mk-total">
                   <th scope="row">{total}</th>
-                  {cells(rows, total, summary)}
+                  {cells(summary, [total])}
                 </tr>
                 {list
                   .slice(
                     showAll ? 0 : offset,
                     showAll ? undefined : offset + size,
                   )
-                  .map(({ key, name, sub, items, summary }) => {
-                    const title = sub ? name + " · " + sub : name;
+                  .map(({ key, name, sub, summary }) => {
+                    const scope = sub ? [name, sub] : [name];
                     return (
                       <tr key={key}>
                         <th scope="row">
                           <button
                             className="mk-source"
-                            onClick={() => open(title, items)}
+                            onClick={(e) =>
+                              open({
+                                opener: e.currentTarget,
+                                title: s("Сделки", "Deals"),
+                                scope,
+                                matches: (d) =>
+                                  hasEvent(d) && groupKey(d, mode) === key,
+                              })
+                            }
                           >
                             <span>
                               {name}
@@ -414,7 +428,7 @@ export function MarketingTable({
                             <ArrowUpRight size={15} aria-hidden />
                           </button>
                         </th>
-                        {cells(items, title, summary)}
+                        {cells(summary, scope, key)}
                       </tr>
                     );
                   })}
@@ -478,8 +492,9 @@ export function MarketingTable({
             summary.gaps.project > 0)
             ? "* "
             : ""}
-          {s("Без указанной суммы", "Missing amounts")} ·{" "}
-          {s("дизайны", "designs")} {summary.gaps.design} ·{" "}
+          {s("Без указанной суммы", "Missing amounts")}
+          {" — "}
+          {s("дизайны", "designs")} {summary.gaps.design},{" "}
           {s("проекты", "projects")} {summary.gaps.project}
         </p>
       )}

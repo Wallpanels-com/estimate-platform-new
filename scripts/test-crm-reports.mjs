@@ -167,7 +167,9 @@ async function run() {
             source: "Phone Call", campaign: null, content: null, utm: null,
             design: null, booked: 0, held: 0, pending: [], missing: ["budget"],
             events: ["leads", "qualified", "lost"], budget: null, reason: "Timing" },
-          { ...deal, id: "m3", pipeline: "B2B" },
+          { ...deal, id: "m3", pipeline: "B2B", name: "Example East",
+            campaign: "broshure_houses_income_inter_design_" + "campaign".repeat(12),
+            pending: [...deal.pending, "2026-12-02T18:00:00Z"] },
         ],
       };
     }
@@ -522,9 +524,45 @@ async function run() {
   await p.keyboard.press("Escape");
   await p.locator(".mk-guide[open]").waitFor({state:"detached"});
   await p.locator(".mk .cr-strip button").nth(2).click();
-  assert.match(await p.locator(".mk-found").innerText(), /Сделок.*1.*Встреч.*2/);
+  assert.match(await p.locator(".mk-found").innerText(), /Сделок.*1.*Встреч.*2/s);
   await p.keyboard.press("Escape");
   await p.locator(".mk-list").waitFor({state:"detached"});
+  const qualify = p.locator(".mk .cr-strip button").nth(1);
+  const popup = p.locator(".mk-detail[open]");
+  const dealSearch = popup.getByRole("searchbox");
+  await qualify.click();
+  const deals = popup.locator(".mk-list a");
+  assert.equal(await deals.count(), 2);
+  assert.deepEqual(
+    (await deals.first().locator("dt").allTextContents()).slice(0, 6),
+    ["Менеджер", "Воронка", "Этап", "Источник", "Бюджет", "Кампания"],
+  );
+  // Punctuation inside the campaign is part of its actual CRM value.
+  assert.equal(await deals.first().getByText("Living room · December", {exact:true}).count(), 1);
+  assert.equal(await deals.first().locator(".mk-outcome time").getAttribute("datetime"),"2026-12-01T18:00:00Z");
+  assert.match(await deals.last().innerText(), /Timing/);
+  await dealSearch.fill("CHEAP LEADS");
+  assert.equal(await deals.count(), 1);
+  assert.match(await deals.first().innerText(), /Example South/);
+  await dealSearch.fill("no such campaign");
+  assert.equal(await deals.count(), 0);
+  assert.match(await popup.innerText(), /Сделки не найдены/);
+  await dealSearch.fill("");
+  for (const width of [1440, 768, 390, 320]) {
+    await p.setViewportSize({width,height:760});
+    await p.waitForTimeout(90);
+    const overflow = await popup.evaluate(el => [el, ...el.querySelectorAll(".mk-list, a, dl, dd, .mk-tools, .mk-outcome")].some(n => n.scrollWidth > n.clientWidth + 1));
+    assert(!overflow, "Marketing details overflow at " + width);
+    await popup.screenshot({path:dir+"/deals-"+width+".png"});
+  }
+  await p.keyboard.press("Escape");
+  await popup.waitFor({state:"detached"});
+  assert(await qualify.evaluate(el => document.activeElement === el));
+  await p.setViewportSize({width:1440,height:990});
+  await p.locator(".mk .cr-strip button").nth(2).click();
+  await popup.screenshot({path:dir+"/meeting.png",animations:"disabled"});
+  await popup.getByRole("button",{name:"Закрыть"}).click();
+  await popup.waitFor({state:"detached"});
   const revenueSort = p.locator(".mk-order").nth(7);
   await revenueSort.click();
   assert.match(await p.locator(firstRow + " .mk-source").innerText(), /Instagram/);
@@ -538,6 +576,27 @@ async function run() {
   await p.locator(".mk-filters [role=option]:visible").filter({hasText:"B2B"}).click();
   await p.locator(".mk-filters .cr-apply:visible").click();
   assert.deepEqual(await counts(), ["3","3","4","2","2","0"]);
+  await p.locator(".mk .cr-strip button").nth(2).click();
+  assert.match(await popup.locator(".mk-found").innerText(), /Сделок.*2.*Встреч.*4/s);
+  assert.equal(await deals.last().locator(".mk-outcome time").count(), 2);
+  assert.equal(await deals.last().locator(".mk-deal-title b").innerText(), "2");
+  await dealSearch.fill("houses_income");
+  assert.match(await popup.locator(".mk-found").innerText(), /Сделок.*1.*Встреч.*2/s);
+  assert.match(await deals.first().getAttribute("href"), /m3/);
+  await dealSearch.fill("");
+  for (const [width, height] of [[640, 360], [320, 690]]) {
+    await p.setViewportSize({width, height});
+    await deals.last().scrollIntoViewIfNeeded();
+    assert(await popup.evaluate(el => el.getBoundingClientRect().height <= window.innerHeight));
+    assert(await deals.last().evaluate(el => [el, ...el.querySelectorAll("dd, time")].every(n => n.scrollWidth <= n.clientWidth + 1)));
+  }
+  await p.keyboard.press("Escape");
+  await popup.waitFor({state:"detached"});
+  await p.setViewportSize({width:1440,height:990});
+  await p.locator(".mk-source").filter({hasText:"broshure_houses"}).click();
+  assert.equal(await deals.count(), 1);
+  assert.match(await popup.locator(".mk-scope").innerText(), /Instagram Direct.*broshure_houses/s);
+  await popup.getByRole("button",{name:"Закрыть"}).click();
   await p.locator(".mk-reset").click();
   await p.screenshot({path:dir+"/marketing-all.png",fullPage:true});
   const filter = p.locator(".mk-filters .choice-trigger").nth(4);
@@ -565,7 +624,7 @@ async function run() {
   await p.locator(".mk-filters .cr-apply:visible").click();
   assert.deepEqual(await counts(), ["1","1","2","1","1","0"]);
   await p.locator(".mk-checks button").last().click();
-  assert.match(await p.locator(".mk-found").innerText(),/Сделок.*1.*Встреч.*1/);
+  assert.match(await p.locator(".mk-found").innerText(),/Сделок.*1.*Встреч.*1/s);
   assert.equal(await p.locator(".mk-list a").count(),1);
   assert.match(await p.locator(".mk-list a").getAttribute("href"), /opportunities\/list\/m1/);
   await p.keyboard.press("Escape");

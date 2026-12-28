@@ -218,7 +218,7 @@ export default function Brief({
         onClick={() => select(id === focus ? undefined : id)}
         aria-pressed={id === focus}
       >
-        {s("Источник", "Source")} · {date(event.at, s)}
+        {s("Источник", "Source")} <time>{date(event.at, s)}</time>
       </button>
     );
   }
@@ -336,7 +336,7 @@ export default function Brief({
           <section className="cr-insight">
             {data.events.length > 0 && (
               <small>
-                {s("События для разбора", "Events reviewed")} ·{" "}
+                {s("События для разбора", "Events reviewed")} —{" "}
                 {date(data.events[0].at, s, false)} –{" "}
                 {date(data.events.at(-1)!.at, s, false)}
               </small>
@@ -368,7 +368,7 @@ export default function Brief({
             {source && (
               <div className="cr-evidence">
                 <strong>
-                  {who(source)} · {date(source.at, s)}
+                  {who(source)}, {date(source.at, s)}
                 </strong>
                 <p>{source.text}</p>
               </div>
@@ -384,7 +384,7 @@ export default function Brief({
           .filter((e) => e.missing)
           .map((e) => (
             <p className="cr-missing" key={e.ref}>
-              {date(e.at, s)} ·{" "}
+              {date(e.at, s)} —{" "}
               {e.reason === "not_requested"
                 ? s(
                     "Запись не выбрана для автоматического разбора",
@@ -473,7 +473,7 @@ export default function Brief({
                     day(visible[i - 1].at) !== d) && (
                     <div className="cr-chat-day">
                       {date(event.at, s, false)}
-                      {out && s(" · вне периода", " · outside period")}
+                      {out && s(" (вне периода)", " (outside period)")}
                     </div>
                   )}
                   {event.activity ? (

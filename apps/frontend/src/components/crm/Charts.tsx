@@ -252,7 +252,7 @@ export function Activity({
           time && p.first === p.last
             ? [p.copyPeriod, s("Время Нью-Йорка", "New York time")]
                 .filter(Boolean)
-                .join(" · ")
+                .join(", ")
             : (!time && p.rankingPeriod) || p.copyPeriod || ""
         }
       >
@@ -620,9 +620,9 @@ export function Team({
                             onClick={() => open(k, id || undefined)}
                             aria-label={
                               title(k) +
-                              " · " +
+                              ", " +
                               (id ? name : s("Итого", "Total")) +
-                              " · " +
+                              ", " +
                               m[k]
                             }
                           >

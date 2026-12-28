@@ -1,0 +1,55 @@
+.record-fields {
+  container: record / inline-size;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.record-fields > div {
+  grid-column: span 4;
+  padding-inline-end: 16px;
+}
+@container record (min-width: 566px) {
+  .record-fields > div:nth-child(3n + 2) {
+    grid-column: span 3;
+  }
+  .record-fields > div:nth-child(3n) {
+    grid-column: span 5;
+    padding-inline-end: 0;
+  }
+}
+.record-fields dt {
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted, #64675f);
+}
+.record-fields dd {
+  margin: 2px 0 0;
+  font-weight: 500;
+  color: var(--ink, #1c1e16);
+}
+.record-fields dd[data-missing] {
+  color: var(--mk-accent, #91451f);
+}
+@container record (max-width: 565px) {
+  .record-fields > div {
+    grid-column: span 6;
+  }
+}
+@container record (max-width: 400px) {
+  .record-fields > div {
+    grid-column: 1 / -1;
+    padding-inline-end: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+    gap: 10px;
+    align-items: baseline;
+  }
+  .record-fields dd {
+    margin: 0;
+  }
+}

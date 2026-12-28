@@ -1,11 +1,11 @@
-import { useState, useRef, useLayoutEffect, useMemo } from "react";
+import { useState, useLayoutEffect, useMemo } from "react";
 import { ArrowUpRight, X, RotateCcw } from "lucide-react";
 import { useSalesText } from "../sales/shared";
-import { ghlLink } from "../sales/GhlLinks";
+import { MarketingDeals } from "./MarketingDeals";
 import MetricIcon from "../MetricIcon";
 import CountUp from "../CountUp";
 import { Filter } from "./Filter";
-import { num, date } from "./model";
+import { num } from "./model";
 import {
   metrics,
   dimensions,
@@ -31,142 +31,6 @@ import {
 } from "./marketingModel";
 import { MarketingTable } from "./MarketingTable";
 import "./marketing.css";
-function Deals({
-  data,
-  selection,
-  close,
-}: {
-  data: MarketingData;
-  selection: Selection;
-  close: () => void;
-}) {
-  const s = useSalesText();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [limit, more] = useState(40);
-  const [q, search] = useState("");
-  useLayoutEffect(() => {
-    const el = dialog.current!;
-    const opener = document.activeElement;
-    el.showModal();
-    return () => {
-      el.close();
-      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
-    };
-  }, []);
-  const items = selection.items.filter((d) =>
-    [d.name, d.stage, d.source, d.campaign, data.people[d.owner]]
-      .join(" ")
-      .toLowerCase()
-      .includes(q.trim().toLowerCase()),
-  );
-  const { metric } = selection;
-  const meetings =
-    metric === "booked" || metric === "held" || metric === "pending"
-      ? items.reduce(
-          (n, d) => n + (metric === "pending" ? d.pending.length : d[metric]),
-          0,
-        )
-      : null;
-  return (
-    <dialog
-      className="mk-deals"
-      ref={dialog}
-      aria-labelledby="mk-detail"
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-      onClick={(e) => {
-        if (e.target === dialog.current) close();
-      }}
-    >
-      <div>
-        <div className="cr-heading">
-          <h2 id="mk-detail">{selection.title}</h2>
-          <button
-            className="cr-btn"
-            onClick={close}
-            aria-label={s("Закрыть", "Close")}
-          >
-            <X size={17} />
-          </button>
-        </div>
-        <p className="mk-found" role="status">
-          {s("Сделок", "Deals")} · {num(items.length)}
-          {meetings !== null &&
-            " / " + s("Встреч", "Meetings") + " · " + num(meetings)}
-        </p>
-        <input
-          type="search"
-          placeholder={s(
-            "Сделка, менеджер, кампания",
-            "Deal, manager, campaign",
-          )}
-          aria-label={s("Поиск сделок", "Find deals")}
-          value={q}
-          onChange={(e) => {
-            search(e.target.value);
-            more(40);
-          }}
-        />
-        <div className="mk-list">
-          {items.slice(0, limit).map((d) => (
-            <a
-              key={d.id}
-              href={ghlLink(data.location, "opportunity", d.id)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <div>
-                <b>{d.name || d.id}</b>
-                <span>
-                  {[display(data, "owner", d.owner, s), d.pipeline, d.stage]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                <span>
-                  {[
-                    d.source || s("Без источника", "No source"),
-                    d.campaign,
-                    d.budget,
-                    d.events.includes("lost") && lostLabel(d, s),
-                    d.events.includes("design") &&
-                      d.design &&
-                      s("Дизайн ", "Design ") + money(d.design),
-                    d.events.includes("project") &&
-                      d.project &&
-                      s("Проект ", "Project ") + money(d.project),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                {(selection.metric === "booked" ||
-                  selection.metric === "held") && (
-                  <span>
-                    {titles(s)[selection.metric]} · {num(d[selection.metric])}
-                  </span>
-                )}
-                {d.pending.map((at, i) => (
-                  <span key={i}>
-                    {s("Без статуса", "Missing outcome")} · {date(at, s)}{" "}
-                    {s("(местное время)", "(local time)")}
-                  </span>
-                ))}
-              </div>
-              <ArrowUpRight size={17} />
-            </a>
-          ))}
-          {!items.length && <p>{s("Сделки не найдены", "No deals found")}</p>}
-          {items.length > limit && (
-            <button className="cr-btn" onClick={() => more(limit + 40)}>
-              {s("Показать ещё", "Show more")}
-            </button>
-          )}
-        </div>
-      </div>
-    </dialog>
-  );
-}
 
 function Checks({
   rows,
@@ -193,8 +57,13 @@ function Checks({
           <button
             key={key}
             disabled={!items.length}
-            onClick={() =>
-              open(label, items, key === "meeting" ? "pending" : undefined)
+            onClick={(e) =>
+              open({
+                opener: e.currentTarget,
+                title: label,
+                matches: (d) => d.missing.includes(key),
+                metric: key === "meeting" ? "pending" : undefined,
+              })
             }
           >
             <span>{label}</span>
@@ -219,11 +88,11 @@ function Distribution({
   loading: boolean;
 }) {
   const s = useSalesText();
-  const part = rows.filter((d) =>
-    d.events.includes(lost ? "lost" : "qualified"),
-  );
+  const include = (d: Deal) => d.events.includes(lost ? "lost" : "qualified");
+  const group = (d: Deal) => (lost ? lostLabel : budgetLabel)(d, s);
+  const part = rows.filter(include);
   const [all, expand] = useState(false);
-  const list = groups(part, (d) => (lost ? lostLabel : budgetLabel)(d, s));
+  const list = groups(part, group);
   return (
     <section className="cr-panel mk-chart">
       <h2>
@@ -235,7 +104,7 @@ function Distribution({
         {lost
           ? s("Проиграно сделок", "Deals lost")
           : s("Квалифицировано сделок", "Deals qualified")}{" "}
-        · {loading ? <i className="sk-mark" /> : num(part.length)}
+        <b>{loading ? <i className="sk-mark" /> : num(part.length)}</b>
       </p>
       {loading && (
         <div className="mk-bars-loading" aria-hidden="true">
@@ -250,7 +119,19 @@ function Distribution({
       {list.slice(0, all ? undefined : 6).map(({ label, items }) => {
         const pct = (100 * items.length) / part.length;
         return (
-          <button key={label} onClick={() => open(label, items)}>
+          <button
+            key={label}
+            onClick={(e) =>
+              open({
+                opener: e.currentTarget,
+                title: lost
+                  ? s("Причина отказа", "Lost reason")
+                  : s("Бюджет", "Budget"),
+                scope: [label],
+                matches: (d) => include(d) && group(d) === label,
+              })
+            }
+          >
             <span>{label}</span>
             <b>{num(items.length)}</b>
             <small>{+pct.toFixed(1)}%</small>
@@ -271,7 +152,7 @@ function Distribution({
         <button className="cr-btn" onClick={() => expand(!all)}>
           {all
             ? s("Свернуть", "Collapse")
-            : s("Показать все", "Show all") + " · " + list.length}
+            : s("Показать все", "Show all") + " (" + list.length + ")"}
         </button>
       )}
     </section>
@@ -311,7 +192,7 @@ export function Marketing({
   const summary = useMemo(() => totals(rows), [rows]);
   const { counts, amounts, gaps } = summary;
   const pending = rows.reduce((n, d) => n + d.pending.length, 0);
-  const open: Open = (title, items, metric) => set({ title, items, metric });
+  const open: Open = set;
   useLayoutEffect(() => {
     set(null);
   }, [period]);
@@ -326,7 +207,12 @@ export function Marketing({
       }
     : {};
   const dialog = selection && (
-    <Deals data={data} selection={selection} close={() => set(null)} />
+    <MarketingDeals
+      data={data}
+      rows={rows}
+      selection={selection}
+      close={() => set(null)}
+    />
   );
   if (!change)
     return (
@@ -355,9 +241,7 @@ export function Marketing({
       await saveMarketing(
         rows,
         data,
-        [period, ...picked.map((p) => labels[p.k] + " · " + p.label)].join(
-          " / ",
-        ),
+        [period, ...picked.map((p) => labels[p.k] + " " + p.label)].join(" / "),
         s,
         list,
         mode,
@@ -412,14 +296,14 @@ export function Marketing({
           <button
             key={k + ":" + value}
             title={labels[k]}
-            aria-label={
-              s("Убрать", "Remove") + " · " + labels[k] + " · " + label
-            }
+            aria-label={[s("Убрать", "Remove"), labels[k], label].join(", ")}
             onClick={() =>
               change({ ...filters, [k]: filters[k].filter((v) => v !== value) })
             }
           >
-            {k === "owner" || k === "pipeline" ? "" : labels[k] + " · "}
+            {k !== "owner" && k !== "pipeline" && (
+              <span className="mk-filter-label">{labels[k]}</span>
+            )}
             {loading && k === "owner" ? <i className="sk-mark" /> : label}
             <X size={13} />
           </button>
@@ -438,7 +322,8 @@ export function Marketing({
       )}
       {(!data.fields || !data.calendars || !data.complete) && (
         <p role="status">
-          {s("Возможны пропуски в данных", "Coverage may be incomplete")} ·{" "}
+          {s("Возможны пропуски в данных", "Coverage may be incomplete")}
+          {" — "}
           {[
             !data.fields ? s("поля CRM", "CRM fields") : "",
             !data.calendars ? s("календарь", "calendar") : "",
@@ -453,12 +338,13 @@ export function Marketing({
           <button
             key={k}
             disabled={loading || !counts[k]}
-            onClick={() =>
-              open(
-                labels[k],
-                rows.filter((d) => units(d, k)),
-                k,
-              )
+            onClick={(e) =>
+              open({
+                opener: e.currentTarget,
+                title: labels[k],
+                matches: (d) => !!units(d, k),
+                metric: k,
+              })
             }
           >
             <MetricIcon metric={k === "held" ? "checked" : k} />
@@ -482,18 +368,18 @@ export function Marketing({
                   money(amounts[k]) + (gaps[k] ? " *" : "")
                 )
               ) : k === "held" && pending ? (
-                s("Без статуса", "No outcome") + " · " + num(pending)
+                s("Без статуса", "No outcome") + " " + num(pending)
               ) : k === "booked" || k === "held" ? (
                 s("Сделок", "Deals") +
-                " · " +
+                " " +
                 num(rows.filter((d) => units(d, k)).length)
               ) : k === "leads" ? (
                 s("С источником", "With source") +
-                " · " +
+                " " +
                 num(rows.filter((d) => d.source && units(d, k)).length)
               ) : (
                 s("С бюджетом", "With budget") +
-                " · " +
+                " " +
                 num(rows.filter((d) => d.budget && units(d, k)).length)
               )}
             </small>
@@ -520,7 +406,7 @@ export function Marketing({
             "Встречи за период, которые нельзя связать с одной сделкой (до фильтров)",
             "Meetings excluded across all filters because the deal is ambiguous",
           )}{" "}
-          · {num(data.ambiguous)}
+          <b>{num(data.ambiguous)}</b>
         </p>
       )}
       {dialog}
