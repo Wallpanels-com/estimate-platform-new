@@ -346,7 +346,7 @@ export default function Users() {
                   </>
                 ) : (
                   <p className="span-2">
-                    {passwordUser.name} · {passwordUser.email}
+                    <strong>{passwordUser.name}</strong><br />{passwordUser.email}
                   </p>
                 )}
                 {editing === "new" || passwordUser ? (

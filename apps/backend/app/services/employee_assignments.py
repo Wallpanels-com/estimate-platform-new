@@ -33,7 +33,7 @@ async def assignments(db, actor):
     names = {u.id: (u.name or '').strip() or 'Сотрудник'
              for u in accounts if can_assign_tasks(u)}
     counts = Counter(names.values())
-    names = {key: f'{name} · {str(key)[:6]}' if counts[name] > 1 or name == 'Сотрудник' else name
+    names = {key: f'{name} ({str(key)[:6]})' if counts[name] > 1 or name == 'Сотрудник' else name
              for key, name in names.items()}
     rows = await db.scalars(select(Task).where(participants(actor.id)).order_by(Task.created_at.desc()))
     tasks = []

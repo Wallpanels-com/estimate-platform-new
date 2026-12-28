@@ -96,7 +96,7 @@ export function RosterSync({
           </time>
         )}
         {!fresh && sync.available && !failed && (!sync.connected || ["access", "reconnect"].includes(sync.reason || "")) && (
-          <span style={{ display: "block" }}>{ru ? "Аккаунт Google" : "Google account"} · hr@wallpanels.com</span>
+          <span style={{ display: "block" }}>{ru ? "Аккаунт Google" : "Google account"} <strong>hr@wallpanels.com</strong></span>
         )}
         {error && <span role="alert">{error}</span>}
       </div>

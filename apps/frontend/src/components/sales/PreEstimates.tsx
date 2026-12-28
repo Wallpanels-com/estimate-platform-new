@@ -1,3 +1,4 @@
+import RecordFields from "../RecordFields";
 import { useAuth } from "../../lib/auth";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
@@ -218,7 +219,7 @@ function ImportCard({
         <span className="sales-badge">{status}</span>
       </header>
       <p className="sales-muted">
-        {when(item.created_at)} ·{" "}
+        {when(item.created_at)},{" "}
         {item.source_kind === "test"
           ? s("Тестовая заметка", "Test note")
           : item.source_kind === "messages"
@@ -226,13 +227,18 @@ function ImportCard({
             : s("Заметка CRM", "CRM note")}
       </p>
       {item.status === "ready" && (
-        <p>
-          {s("Зон", "Zones")}: {item.details.zones} · {s("Позиций", "Items")}:{" "}
-          {item.details.items} · {s("Сумма без TBD", "Total excluding TBD")}:{" "}
-          {Number(item.details.total || 0).toLocaleString(undefined, {
-            minimumFractionDigits: 2,
-          })}
-        </p>
+        <RecordFields
+          fields={[
+            { label: s("Зон", "Zones"), value: item.details.zones },
+            { label: s("Позиций", "Items"), value: item.details.items },
+            {
+              label: s("Сумма без TBD", "Total excluding TBD"),
+              value: Number(item.details.total || 0).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+              }),
+            },
+          ]}
+        />
       )}
       {item.queue && <QueueStatus queue={item.queue} />}
       {item.details.error &&
@@ -247,7 +253,7 @@ function ImportCard({
       {!!item.details.warnings?.length && (
         <details open>
           <summary>
-            {s("Проверить", "Review")} · {item.details.warnings.length}
+            {s("Проверить", "Review")} ({item.details.warnings.length})
           </summary>
           <ul>
             {item.details.warnings.map((w, i) => (
@@ -320,8 +326,8 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
       <div className="sales-import-intro">
         <h2>
           {s(
-            "AI pre-estimates · для команды",
-            "AI pre-estimates · team drafts",
+            "AI pre-estimates — для команды",
+            "AI pre-estimates — team drafts",
           )}
         </h2>
         <p>
@@ -336,8 +342,8 @@ export default function PreEstimates({ contactId }: { contactId?: string }) {
         <details className="sales-import-test">
           <summary>
             {s(
-              "Проверить на своей заметке · только для тебя",
-              "Test a note · owner only",
+              "Проверить на своей заметке — только для тебя",
+              "Test a note — owner only",
             )}
           </summary>
           <form

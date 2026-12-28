@@ -19,7 +19,7 @@ export function AnswerDuration({ seconds }: { seconds?: number }) {
   const ru = useI18n().language === "ru";
   return (
     <small className="iv-answer-time">
-      {ru ? "На ответ · " : "Answer time · "}
+      {ru ? "На ответ " : "Answer time "}
       {label(answerSeconds(seconds), ru)}
     </small>
   );

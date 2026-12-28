@@ -86,7 +86,7 @@ try {
     await btn("К вопросам без проверки").click();
     for (let i = 0; i < 4; i++) {
       const t = (limits[i] || 180) / 60;
-      await p.getByText("Лимит · 0" + t + ":00").waitFor();
+      await p.getByText("Лимит 0" + t + ":00").waitFor();
       await fit();
       if (i === 3 && width === 1320) break;
       await btn("Не знаю ответа").click();

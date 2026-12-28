@@ -141,7 +141,7 @@ export default function CatalogPicker({
                       language,
                       t,
                     )}{" "}
-                    · {t(item.unit)}
+                    ({t(item.unit)})
                   </small>
                 </span>
                 <strong>

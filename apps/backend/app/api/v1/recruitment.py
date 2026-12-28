@@ -160,7 +160,7 @@ async def google_result(result: str):
     message = messages.get(result.removeprefix('roster-'), messages['failed'])
     return HTMLResponse(f"""<!doctype html><html lang="ru"><meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>Estimate · {title}</title><style>body{{font:16px/1.55 system-ui;color:#262421;background:#f6f5f3;
+        <title>Estimate — {title}</title><style>body{{font:16px/1.55 system-ui;color:#262421;background:#f6f5f3;
         max-width:460px;margin:18vh auto;padding:24px}}h1{{font-size:24px}}</style>
         <h1>{title}</h1><p>{message}</p></html>""", headers={
             **_PRIVATE, 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"})

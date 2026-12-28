@@ -170,7 +170,7 @@ export function Comments({
       className="mb-thread"
       role="dialog"
       tabIndex={-1}
-      aria-label={t("Комментарии", "Comments") + " · " + card.title}
+      aria-label={t("Комментарии", "Comments") + " — " + card.title}
       style={{
         visibility: positioned ? "visible" : "hidden",
         pointerEvents: present ? "auto" : "none",

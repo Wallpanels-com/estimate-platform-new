@@ -89,7 +89,7 @@ function Plan({
         "corporate-badge",
       ])
         void client.invalidateQueries({ queryKey: [k] });
-      notice("Адаптация назначена · " + selected.name);
+      notice("Адаптация назначена для " + selected.name);
       close();
     } catch (e) {
       fail(errorMessage(e));
@@ -119,7 +119,7 @@ function Plan({
         </label>
         {selected && !!selected.steps?.length && (
           <details>
-            <summary>Уже назначено · {selected.steps.length}</summary>
+            <summary>Уже назначено ({selected.steps.length})</summary>
             <ul>
               {selected.steps.map((t) => (
                 <li key={t.id}>

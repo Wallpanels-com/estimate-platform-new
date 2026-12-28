@@ -88,7 +88,7 @@ function PrivatePreview({ file, back }: { file: DriveFile; back: () => void }) {
         <>
           <span>
             Предпросмотр текста
-            {file.name.toLowerCase().endsWith(".xlsx") ? " · первый лист" : ""}
+            {file.name.toLowerCase().endsWith(".xlsx") ? " (первый лист)" : ""}
           </span>
           <pre className="drive-text">{view.body}</pre>
         </>

@@ -842,7 +842,7 @@ try {
   await click(find(".task-date-trigger",dialog()));
   await click(button("Завтра", dialog()));
   await click(button("Поручить", dialog()));
-  assert.ok(find('.ept-edit').textContent.includes("Кому · Коллега"));
+  assert.ok(find('.ept-edit').textContent.includes("Кому Коллега"));
   assert.equal(delegated.tasks[0].priority,"urgent");
   assert.equal(delegated.tasks[0].due_date, mod.planningDays(today).tomorrow);
   assert.equal(document.querySelector('.ep-task input[type="checkbox"]'),null);
@@ -864,7 +864,7 @@ try {
   assert.equal(delegated.tasks[0].completed,true);
   await click(find(".ept-boxes button:first-child"));
   const incoming = [...document.querySelectorAll(".ep-task")].find(node=>node.textContent.includes("Сверить макет"));
-  assert.ok(incoming.textContent.includes("От · Коллега"));
+  assert.ok(incoming.textContent.includes("От Коллега"));
   assert.equal(incoming.querySelector(".ept-edit"), null);
   await click(find('input[type="checkbox"]',incoming));
   assert.equal(delegated.tasks[1].completed,true);

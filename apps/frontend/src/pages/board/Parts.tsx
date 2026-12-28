@@ -123,7 +123,7 @@ export const TopicNode = memo(function TopicNode({
         aria-expanded={data.discussing}
         aria-haspopup="dialog"
         aria-label={
-          t("Комментарии", "Comments") + " · " + (data.comments || c.title)
+          t("Комментарии", "Comments") + " — " + (data.comments || c.title)
         }
         onDoubleClick={(e) => e.stopPropagation()}
         onClick={(e) => {

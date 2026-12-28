@@ -168,7 +168,7 @@ export default function PdfPages({
       <div className="cv-zoom">
         <span>
           {doc
-            ? (ru ? "Страниц — " : "Pages · ") + doc.numPages
+            ? (ru ? "Страниц — " : "Pages — ") + doc.numPages
             : ru
               ? "Открываем…"
               : "Opening…"}

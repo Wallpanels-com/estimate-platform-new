@@ -42,7 +42,7 @@ export function ProgressList({
               </span>
               <span className="hs-progress-meter">
                 <progress
-                  aria-label={heading + " · " + person.name}
+                  aria-label={heading + ", " + person.name}
                   max={total || 1}
                   value={done}
                 />

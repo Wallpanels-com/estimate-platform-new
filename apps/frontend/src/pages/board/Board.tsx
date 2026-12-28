@@ -702,7 +702,7 @@ function WorkspaceView({ initial, t }: { initial: Workspace; t: T }) {
                 <option key={v.id} value={v.id}>
                   {v.title}
                   {board.info[v.id]?.owner === false
-                    ? " · " + board.info[v.id].name
+                    ? " — " + board.info[v.id].name
                     : ""}
                 </option>
               ))}

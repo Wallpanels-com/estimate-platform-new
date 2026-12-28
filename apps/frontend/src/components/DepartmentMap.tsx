@@ -77,7 +77,7 @@ function Team({ team, compact }: { team: Department; compact: boolean }) {
   const places = departmentPlaces(team.members);
   const limit = compact || places.length > 3 ? 2 : 3;
   const allPlaces = places
-    .map(({ place, count }) => `${place.label} · ${count}`)
+    .map(({ place, count }) => `${place.label} (${count})`)
     .join("\n");
   return (
     <>

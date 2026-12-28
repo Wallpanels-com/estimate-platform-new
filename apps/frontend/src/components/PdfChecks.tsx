@@ -13,7 +13,7 @@ export default function PdfChecks({ checks }: { checks?: ExportChecks }) {
   return (
     <details className="export-check" open={!!checks?.errors.length}>
       <summary>
-        {t("Review before export")} · {issues.length}
+        {t("Review before export")} ({issues.length})
       </summary>
       <ul>
         {issues.map((issue) => (

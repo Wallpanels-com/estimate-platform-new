@@ -81,7 +81,7 @@ export default function PhotoPicker({
       wide
       className="photo-picker"
       title={t(
-        replacing ? "Replace photo · {0}" : "Add photo · {0}",
+        replacing ? "Replace photo — {0}" : "Add photo — {0}",
         zoneLabel,
       )}
       onClose={() => {
@@ -95,7 +95,7 @@ export default function PhotoPicker({
               <Upload size={17} />
               {t("Upload from computer")}
             </Button>
-            <p>{t("JPEG, PNG, WebP · up to 20 MB")}</p>
+            <p>{t("JPEG, PNG, WebP, up to 20 MB")}</p>
           </div>
           <PastePhoto disabled={saving} onFile={upload} onError={setError} />
         </div>
@@ -173,7 +173,7 @@ export default function PhotoPicker({
                   <PhotoReference
                     key={photo.id}
                     path={`${basePath}/photo-library/${encodeURIComponent(photo.id)}`}
-                    label={`${photo.category.split("/").filter(Boolean).slice(-2).join(" / ")} · ${(page - 1) * 8 + index + 1}`}
+                    label={`${photo.category.split("/").filter(Boolean).slice(-2).join(" / ")} №${(page - 1) * 8 + index + 1}`}
                     disabled={saving}
                     onSelect={() => void save(() => onReference(photo.id))}
                   />

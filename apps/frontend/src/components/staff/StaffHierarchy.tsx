@@ -73,10 +73,9 @@ export default function StaffHierarchy({
       aria-label={L("Team structure", "Структура команды")}
     >
       <div className="staff-hierarchy-toolbar">
-        <span>
-          {people.length} {L("people", "сотрудников")}
-          <i aria-hidden="true">·</i>
-          {departments.length} {L("departments", "отделов")}
+        <span className="meta-parts">
+          <span>{people.length} {L("people", "сотрудников")}</span>
+          <span>{departments.length} {L("departments", "отделов")}</span>
         </span>
         <div>
           <Button variant="ghost" onClick={onEdit} disabled={!canEdit}>

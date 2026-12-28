@@ -1048,7 +1048,7 @@ function Profile({
         <div>
           <strong>{values.display_name || name || login}</strong>
           {directory?.title && <span>{directory.title}</span>}
-          <small>Логин · {login}</small>
+          <small>Логин <b>{login}</b></small>
         </div>
         <PilotAvatarPicker
           value={profile.avatar_handle || ""}
@@ -1255,7 +1255,7 @@ function RequestForm({
       </div>
       {policy?.half_days&&start===end&&<label className="lp-check"><input type="checkbox" checked={half} onChange={e=>setHalf(e.target.checked)}/>Половина рабочего дня</label>}
       <div className="ep-duration">
-        {calc?(calc.days===null?"По каждому году отдельно · проверьте условия обоих лет":calc.days?calc.days+" раб. дн. · выход "+previewDate(calc.returning):"В периоде нет рабочих дней"):days
+        {calc?(calc.days===null?"По каждому году отдельно. Проверьте условия обоих лет":calc.days?calc.days+" раб. дн., выход "+previewDate(calc.returning):"В периоде нет рабочих дней"):days
           ? countLabel(
               days,
               "календарный день",

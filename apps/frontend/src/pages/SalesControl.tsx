@@ -258,7 +258,7 @@ function SalesWorkspace() {
                       </strong>{" "}
                       <time>{when(r.last_success)}</time>{" "}
                       {r.state.total != null &&
-                        ` · ${r.state.loaded ?? r.state.total} / ${r.state.total}`}{" "}
+                        ` ${r.state.loaded ?? r.state.total} / ${r.state.total}`}{" "}
                       {r.error && (
                         <span className="sales-error">{r.error}</span>
                       )}
@@ -268,7 +268,7 @@ function SalesWorkspace() {
                     {s("Очередь", "Queue")}:{" "}
                     {Object.entries(state?.jobs || {})
                       .map(([k, v]) => `${k}: ${v}`)
-                      .join(" · ") || "0"}
+                      .join(", ") || "0"}
                   </p>
                   <p>
                     {s(
@@ -278,7 +278,7 @@ function SalesWorkspace() {
                   </p>
                   {state?.job_errors.map((e, i) => (
                     <p key={i}>
-                      {e.kind}: {e.count} · {e.error}
+                      {e.kind}: {e.count} <span>{e.error}</span>
                     </p>
                   ))}
                 </div>
@@ -348,7 +348,7 @@ function SalesWorkspace() {
             </div>
             <span className="sales-owner">
               <ShieldCheck size={16} />
-              {s("CRM · только чтение", "CRM · read-only")}
+              {s("CRM только для чтения", "Read-only CRM")}
             </span>
           </header>
           {tab !== "reports" && (
@@ -410,9 +410,9 @@ function SalesWorkspace() {
                   )}
                   {state?.resources.map((r) => (
                     <p key={r.name}>
-                      <strong>{r.name}</strong> · {when(r.last_success)}{" "}
+                      <strong>{r.name}</strong> <time>{when(r.last_success)}</time>{" "}
                       {r.state.total != null &&
-                        ` · ${r.state.loaded ?? r.state.total} / ${r.state.total}`}{" "}
+                        ` ${r.state.loaded ?? r.state.total} / ${r.state.total}`}{" "}
                       {r.error && (
                         <span className="sales-error">{r.error}</span>
                       )}
@@ -422,7 +422,7 @@ function SalesWorkspace() {
                     {s("Очередь", "Queue")}:{" "}
                     {Object.entries(state?.jobs || {})
                       .map(([k, v]) => `${k}: ${v}`)
-                      .join(" · ") || "0"}
+                      .join(", ") || "0"}
                   </p>
                   <p>
                     {s(
@@ -432,7 +432,7 @@ function SalesWorkspace() {
                   </p>
                   {state?.job_errors.map((e, i) => (
                     <p key={i}>
-                      {e.kind}: {e.count} · {e.error}
+                      {e.kind}: {e.count} <span>{e.error}</span>
                     </p>
                   ))}
                 </div>
@@ -638,7 +638,7 @@ function SalesWorkspace() {
               )}
             </span>
             <strong>
-              {s("Готово всего", "Total ready")}: {state?.analyses ?? 0} ·{" "}
+              {s("Готово всего", "Total ready")}: {state?.analyses ?? 0},{" "}
               {s("В очереди", "Queued")}: {state?.jobs.analysis ?? 0}
             </strong>
             <span>

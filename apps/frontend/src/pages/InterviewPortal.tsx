@@ -381,7 +381,7 @@ function SessionPage({
                   {ru ? "Вопрос" : "Question"} {i + 1} / {data.questions.length}
                 </strong>
                 <span>
-                  {ru ? "Лимит" : "Limit"} ·{" "}
+                  {ru ? "Лимит" : "Limit"}{" "}
                   {String(seconds / 60).padStart(2, "0")}:00
                 </span>
               </div>

@@ -387,7 +387,7 @@ export default function AddItems({
                           })),
                           ...catalogItems.map((item) => ({
                             value: `item:${item.id}`,
-                            label: `${localized(item, language, t)} · ${item.pricing_mode === "unpriced" ? t("Price pending") : money(item.unit_price)}`,
+                            label: `${localized(item, language, t)} — ${item.pricing_mode === "unpriced" ? t("Price pending") : money(item.unit_price)}`,
                             keywords: `${item.name} ${item.name_ru} ${item.description} ${item.description_ru}`,
                           })),
                         ]}
@@ -454,7 +454,7 @@ export default function AddItems({
                                 {language === "ru"
                                   ? v.label_ru || t(v.label)
                                   : v.label}{" "}
-                                · {money(v.rate)}/SF
+                                — {money(v.rate)}/SF
                               </option>
                             ))}
                           </Select>
@@ -536,7 +536,7 @@ export default function AddItems({
                                   {language === "ru"
                                     ? v.label_ru || t(v.label)
                                     : v.label}{" "}
-                                  · {money(v.rate)}/LF
+                                  — {money(v.rate)}/LF
                                 </option>
                               ))}
                             </Select>
@@ -571,7 +571,7 @@ export default function AddItems({
                                   {language === "ru"
                                     ? v.label_ru || t(v.label)
                                     : v.label}{" "}
-                                  · {money(v.rate)}/SF
+                                  — {money(v.rate)}/SF
                                 </option>
                               ))}
                             </Select>

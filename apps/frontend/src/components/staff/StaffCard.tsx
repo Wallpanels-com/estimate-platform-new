@@ -447,7 +447,7 @@ export default function StaffCard({
                               .filter((p) => p.id !== person.id)
                               .map((p) => (
                                 <option key={p.id} value={p.id}>
-                                  {p.name} · {p.title}
+                                  {p.name}{p.title && ` (${p.title})`}
                                 </option>
                               ))}
                           </Select>

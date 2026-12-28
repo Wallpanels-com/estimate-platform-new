@@ -44,13 +44,13 @@ export default function WorkImport({
     ? {
         new: "Новый",
         added: "Добавлен",
-        conflict: "Совпали контакты · пропуск",
+        conflict: "Пропуск из-за совпадения контактов",
         imported: "Уже загружен",
       }
     : {
         new: "New",
         added: "Added",
-        conflict: "Matching contact · skip",
+        conflict: "Skipped matching contact",
         imported: "Already imported",
       };
   async function send(f: File, confirm = "") {
@@ -86,14 +86,14 @@ export default function WorkImport({
     <>
       <div className="modal-body wp-intake">
         <h3>
-          {site} · {name}
+          {site} — {name}
         </h3>
         {!added && (
           <Field
             label={
               ru
-                ? "Пакет откликов с резюме · ZIP до 40 МБ"
-                : "Applications with resumes · ZIP up to 40 MB"
+                ? "Пакет откликов с резюме (ZIP до 40 МБ)"
+                : "Applications with resumes (ZIP up to 40 MB)"
             }
           >
             <AttachmentPicker
@@ -119,7 +119,7 @@ export default function WorkImport({
                 <div>
                   <strong>{row.name}</strong>
                   <small>
-                    {row.file} · {Math.ceil(row.size / 1024)} KB
+                    {row.file} ({Math.ceil(row.size / 1024)} KB)
                   </small>
                 </div>
                 <span>{labels[row.status]}</span>
@@ -131,7 +131,7 @@ export default function WorkImport({
                 {ru
                   ? "Добавлено с проверенными резюме"
                   : "Added with verified resumes"}{" "}
-                · {added}
+                ({added})
               </p>
             )}
           </>
@@ -155,7 +155,7 @@ export default function WorkImport({
               disabled={!count}
               onClick={() => file && data && send(file, data.token)}
             >
-              {ru ? "Добавить в" : "Import into"} {name} · {count}
+              {ru ? "Добавить в" : "Import into"} {name} ({count})
             </Button>
           </>
         )}

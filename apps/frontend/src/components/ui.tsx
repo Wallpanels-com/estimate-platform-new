@@ -242,6 +242,7 @@ export function Modal({
         <Button
           variant="ghost"
           aria-label={t("Close dialog")}
+          data-tooltip="off"
           onClick={onClose}
           disabled={closing}
         >

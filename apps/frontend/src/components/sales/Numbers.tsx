@@ -85,7 +85,7 @@ export default function Numbers({
                 <dd>
                   {n.inboundCallService?.type || "—"}
                   {n.inboundCallService?.value &&
-                    " · " +
+                    " — " +
                       (lookups?.agents.find(
                         (a) => a.id === n.inboundCallService?.value,
                       )?.name || n.inboundCallService.value)}

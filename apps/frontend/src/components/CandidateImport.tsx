@@ -229,10 +229,9 @@ export default function CandidateImport({
                   <article key={index}>
                     <div>
                       <strong>{candidate.name}</strong>
-                      <span>
-                        {[candidate.email, candidate.phone]
-                          .filter(Boolean)
-                          .join(" · ")}
+                      <span className="meta-parts">
+                        {candidate.email && <span>{candidate.email}</span>}
+                        {candidate.phone && <span>{candidate.phone}</span>}
                       </span>
                     </div>
                     <dl>
@@ -390,7 +389,7 @@ export default function CandidateImport({
                       )}
                     </summary>
                     <p className="hr-import-excluded">
-                      {sheet.technical_columns.map(friendly).join(" · ")}
+                      {sheet.technical_columns.map(friendly).join(", ")}
                     </p>
                   </details>
                 )}

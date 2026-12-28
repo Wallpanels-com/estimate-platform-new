@@ -108,7 +108,7 @@ export default function CatalogItems({
                 {!studio && (
                   <small>
                     {t(itemKindLabel[item.kind])}
-                    {item.archived ? ` · ${t("Archived")}` : ""}
+                    {item.archived ? ` (${t("Archived")})` : ""}
                   </small>
                 )}
                 {(
@@ -126,7 +126,7 @@ export default function CatalogItems({
               {studio && (
                 <span className={"studio-tag book-kind kind-" + item.kind}>
                   {t(itemKindLabel[item.kind])}
-                  {item.archived ? ` · ${t("Archived")}` : ""}
+                  {item.archived ? ` (${t("Archived")})` : ""}
                 </span>
               )}
               <span className="book-item-unit">{t(item.unit)}</span>

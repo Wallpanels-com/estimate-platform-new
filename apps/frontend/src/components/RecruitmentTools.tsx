@@ -151,10 +151,10 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
                             ? names[k] || k
                             : k,
                     )
-                    .join(" · ") || (ru ? "Обновлено" : "Updated")}
+                    .join(", ") || (ru ? "Обновлено" : "Updated")}
             </strong>
-            <span>
-              {event.actor_name} · {when(event.created_at)}
+            <span className="meta-parts">
+              <span>{event.actor_name}</span><time>{when(event.created_at)}</time>
             </span>
           </div>
         ))
@@ -170,7 +170,7 @@ export function HistoryTab({ candidate: c }: { candidate: Candidate }) {
             ) : (
               c.source
             )}{" "}
-            · {when(c.created_at)}
+            <br /><time>{when(c.created_at)}</time>
           </span>
         </div>
       )}
@@ -632,8 +632,8 @@ export function MailTab({
                     <Field
                       label={
                         ru
-                          ? "Пароль приложения · " + data.host
-                          : "App password · " + data.host
+                          ? "Пароль приложения для " + data.host
+                          : "App password for " + data.host
                       }
                     >
                       <input

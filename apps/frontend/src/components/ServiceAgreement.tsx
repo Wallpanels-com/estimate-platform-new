@@ -668,7 +668,7 @@ export default function ServiceAgreement({
                           )}
                       {doc.fields.total &&
                       doc.payments.every((p) => p.mode !== "amount")
-                        ? ` · ${money(paymentValues(doc).reduce((n, value) => n + value, 0))}`
+                        ? ` (${money(paymentValues(doc).reduce((n, value) => n + value, 0))})`
                         : ""}
                     </strong>
                   </div>

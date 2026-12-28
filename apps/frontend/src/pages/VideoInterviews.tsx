@@ -415,7 +415,7 @@ export default function VideoInterviews() {
                     {s.title || (ru ? "Свои вопросы" : "Custom questions")}
                     {!!s.skipped?.length && (
                       <small>
-                        {ru ? "Пропущено · " : "Skipped · "}
+                        {ru ? "Пропущено " : "Skipped "}
                         {s.skipped.length}
                       </small>
                     )}
@@ -433,11 +433,11 @@ export default function VideoInterviews() {
                     aria-label={
                       (s.answered
                         ? ru
-                          ? "Удалить прохождение · "
-                          : "Delete submission · "
+                          ? "Удалить прохождение "
+                          : "Delete submission "
                         : ru
-                          ? "Удалить приглашение · "
-                          : "Delete invitation · ") + s.name
+                          ? "Удалить приглашение "
+                          : "Delete invitation ") + s.name
                     }
                     title={
                       s.answered
@@ -555,7 +555,7 @@ export default function VideoInterviews() {
                   : "Practice interview"
                 : [selected.vacancy, selected.title]
                     .filter((v, i, a) => v && a.indexOf(v) === i)
-                    .join(" · ")
+                    .join(" — ")
             }
             onClose={() => {
               show(undefined);
@@ -601,7 +601,7 @@ function SessionStatus({ item, ru }: { item: Session; ru: boolean }) {
         {state(item, ru)}
       </span>
       <time dateTime={last?.[0]}>
-        {state(item, ru) !== last?.[1] && last?.[1] && last[1] + " · "}
+        {state(item, ru) !== last?.[1] && last?.[1] && last[1] + ", "}
         {date(last?.[0] || item.invited_at, ru, true)}
       </time>
     </>
@@ -690,7 +690,7 @@ function DeleteSession({
       error={error}
     >
       <strong>
-        {session.name} · {session.title || session.vacancy}
+        {session.name}<br />{session.title || session.vacancy}
       </strong>
       <br />
       {date(session.completed_at || session.invited_at, ru, true)}
@@ -1598,9 +1598,9 @@ function Editor({
           ) : (
             <>
               {item.draft
-                ? bilingual("Видео сохранено · ", "Video saved · ")
+                ? bilingual("Видео сохранено. ", "Video saved. ")
                 : ""}
-              {bilingual("Вопросов", "Questions")} · {questionCount}
+              {bilingual("Вопросов", "Questions")} {questionCount}
             </>
           )}
         </span>
@@ -1699,7 +1699,7 @@ function Invitation({
           )
         ) : (
           <div className="iv-choose">
-            <p>{[vacancy, value.title].filter(Boolean).join(" · ")}</p>
+            <p>{[vacancy, value.title].filter(Boolean).join(" — ")}</p>
             <input
               value={term}
               onChange={(e) => input(e.target.value)}

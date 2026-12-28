@@ -281,7 +281,7 @@ export function Members({
   return (
     <Panel title={t("Поделиться картой", "Share map")} t={t} close={close}>
       <p>
-        «{m.title}» ·{" "}
+        <strong>«{m.title}»</strong><br />
         {t(
           "Участники смогут редактировать карту и оставлять комментарии.",
           "Participants can edit and comment on this map.",

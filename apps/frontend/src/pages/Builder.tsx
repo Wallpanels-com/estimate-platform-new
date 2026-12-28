@@ -498,7 +498,7 @@ export default function Builder() {
             ) : (
               <span>
                 {estimate.client_name || t("No client")}
-                {estimate.project_name ? ` · ${estimate.project_name}` : ""}
+                {estimate.project_name ? `, ${estimate.project_name}` : ""}
               </span>
             )}
             {studio ? (
@@ -518,9 +518,11 @@ export default function Builder() {
                     {estimate.prepared_by || estimate.created_by_name || "—"}
                   </summary>
                   <span>
-                    {t("Created by")}: {estimate.created_by_name || "—"} ·{" "}
+                    {t("Created by")}: {estimate.created_by_name || "—"}
+                    <br />
                     {t("Created at")}:{" "}
-                    {new Date(estimate.created_at).toLocaleString()} ·{" "}
+                    {new Date(estimate.created_at).toLocaleString()}
+                    <br />
                     {t("Last edited by")}: {estimate.updated_by_name || "—"}
                   </span>
                 </details>

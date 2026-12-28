@@ -190,8 +190,8 @@ export default function ChatTimeline({
         <span>
           <MessageCircle size={15} />
           {s(
-            "Клиент слева · Компания справа",
-            "Client on the left · Company on the right",
+            "Клиент слева, Компания справа",
+            "Client on the left, Company on the right",
           )}
         </span>
         <button

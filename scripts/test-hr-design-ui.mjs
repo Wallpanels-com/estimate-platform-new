@@ -670,7 +670,7 @@ try {
   assert.ok(
     document
       .querySelector(".hr3-catalog-heading")
-      .textContent.includes("2 таблицы · 3 листа"),
+      .textContent.includes("2 таблицы, 3 листа"),
   );
   assert.ok(
     document

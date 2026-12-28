@@ -208,7 +208,7 @@ try {
       await screenshot("before");
       await drag(job, folder);
     } else {
-      await button("Переместить · Project manager 1").click();
+      await button("Переместить Project manager 1").click();
       await modal.locator(".vf-move .choice-trigger").click();
       await modal.getByRole("option", { name: "Проектный отдел" }).click();
     }
@@ -217,13 +217,13 @@ try {
     await screenshot("list");
     if (width > 600) {
       await drag(folder, modal.locator(".vf-heading").first());
-    } else await button("Выше · Проектный отдел").click();
+    } else await button("Выше Проектный отдел").click();
     await modal
       .locator(".vf-heading")
       .first()
       .getByText("Проектный отдел", { exact: false })
       .waitFor();
-    await button("Переименовать · Проектный отдел").click();
+    await button("Переименовать Проектный отдел").click();
     await button("Мир").click();
     await save("Проекты · Международное направление");
     assert.equal(layout.folders[0].icon, "globe");
@@ -255,7 +255,7 @@ try {
     await page.keyboard.press("Escape");
     assert(await pick.evaluate((e) => document.activeElement === e));
     await button("Список вакансий").click();
-    await button("Удалить папку · Проекты · Международное направление").click();
+    await button("Удалить папку Проекты · Международное направление").click();
     await button("Удалить папку").click();
     await modal.locator(".vf-confirm").waitFor({ state: "hidden" });
     await modal.locator(".vf-lane").first().locator("#vf-job-j1").waitFor();

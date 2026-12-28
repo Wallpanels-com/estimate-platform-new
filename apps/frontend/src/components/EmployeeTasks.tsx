@@ -280,7 +280,7 @@ export function TaskRow({
   const shared = task.category === "assignment";
   const peer = shared && (
     <small className="ept-peer">
-      {task.outgoing ? "Кому" : "От"} · {task.peer}
+      {task.outgoing ? "Кому" : "От"} <strong>{task.peer}</strong>
     </small>
   );
   const mark = (completed: boolean) =>
@@ -541,7 +541,7 @@ export function TaskForm({
       task
         ? "Задача обновлена"
         : assignee
-          ? "Задача поручена · " + people?.find((p) => p.id === assignee)?.name
+          ? "Задача поручена — " + people?.find((p) => p.id === assignee)?.name
           : "Задача добавлена",
     );
     if (saved) {
@@ -575,7 +575,7 @@ export function TaskForm({
                   {photos?.[id] ? (
                     <img src={photos[id]} alt="" />
                   ) : (
-                    previewInitials(name.split(" · ")[0])
+                    previewInitials(name.replace(/ (?:· [\da-f]{6}|\([\da-f]{6}\))$/i, ""))
                   )}
                 </span>
               ) : null

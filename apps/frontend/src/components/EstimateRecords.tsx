@@ -99,7 +99,7 @@ export default function EstimateRecords({
               history.data.map((entry) => (
                 <details className="record-row" key={entry.id}>
                   <summary>
-                    <strong>{entry.actor_name}</strong> · {t(entry.action)} ·{" "}
+                    <strong>{entry.actor_name}</strong><br />{t(entry.action)}{" "}
                     {entry.entity}
                     <small>{new Date(entry.created_at).toLocaleString()}</small>
                   </summary>
@@ -148,11 +148,11 @@ export default function EstimateRecords({
                 <div className="record-row record-document" key={doc.id}>
                   <div>
                     <strong>
-                      {doc.kind.toUpperCase()} · {t("Version")} {doc.version}
+                      {doc.kind.toUpperCase()}, {t("Version")} {doc.version}
                     </strong>
-                    <small>
-                      {doc.actor_name} ·{" "}
-                      {new Date(doc.created_at).toLocaleString()}
+                    <small className="meta-parts">
+                      <span>{doc.actor_name}</span>
+                      <time>{new Date(doc.created_at).toLocaleString()}</time>
                     </small>
                   </div>
                   <Button

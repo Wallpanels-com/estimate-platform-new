@@ -559,7 +559,7 @@ function Organizer({
         <button
           type="button"
           disabled={busy || index === 0 || !!term}
-          aria-label={(ru ? "Выше · " : "Move up · ") + label}
+          aria-label={(ru ? "Выше " : "Move up ") + label}
           onClick={() => step(-1)}
         >
           <ArrowUp />
@@ -567,7 +567,7 @@ function Organizer({
         <button
           type="button"
           disabled={busy || index === items.length - 1 || !!term}
-          aria-label={(ru ? "Ниже · " : "Move down · ") + label}
+          aria-label={(ru ? "Ниже " : "Move down ") + label}
           onClick={() => step(2)}
         >
           <ArrowDown />
@@ -604,7 +604,7 @@ function Organizer({
           {actions(j, id, index, entries)}
           <button
             disabled={busy || !layout.data}
-            aria-label={(ru ? "Переместить · " : "Move · ") + j.name}
+            aria-label={(ru ? "Переместить " : "Move ") + j.name}
             title={ru ? "Переместить в папку" : "Move to folder"}
             aria-expanded={move === j.id}
             onClick={() => {
@@ -888,7 +888,7 @@ function Organizer({
                             {actions(undefined, id, i, folders)}
                             <button
                               aria-label={
-                                (ru ? "Переименовать · " : "Rename · ") + name
+                                (ru ? "Переименовать " : "Rename ") + name
                               }
                               disabled={busy}
                               onClick={() => {
@@ -900,7 +900,7 @@ function Organizer({
                             </button>
                             <button
                               aria-label={
-                                (ru ? "Удалить папку · " : "Remove folder · ") +
+                                (ru ? "Удалить папку " : "Remove folder ") +
                                 name
                               }
                               disabled={busy}

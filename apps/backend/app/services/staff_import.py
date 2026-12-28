@@ -13,11 +13,11 @@ COLUMNS = {
     'C': ('Start date', 'Дата выхода'), 'D': ('End date', 'Дата окончания'),
     'E': ('Position', 'Должность'), 'F': ('Phone / contact', 'Телефон / контакт'),
     'G': ('Department', 'Отдел'), 'H': ('Location', 'Местоположение'),
-    'I': ('Employment', 'Занятость'), 'J': ('Working hours · Kyiv / Miami', 'Рабочее время · Киев / Майами'),
+    'I': ('Employment', 'Занятость'), 'J': ('Working hours (Kyiv / Miami)', 'Рабочее время (Киев / Майами)'),
     'K': ('Email', 'Email'), 'L': ('Date of birth', 'Дата рождения'),
-    'M': ('Documents', 'Документы'), 'N': ('Additional information · N', 'Дополнительные сведения · N'),
-    'O': ('Additional information · O', 'Дополнительные сведения · O'),
-    'P': ('Additional information · P', 'Дополнительные сведения · P'),
+    'M': ('Documents', 'Документы'), 'N': ('Additional information (N)', 'Дополнительные сведения (N)'),
+    'O': ('Additional information (O)', 'Дополнительные сведения (O)'),
+    'P': ('Additional information (P)', 'Дополнительные сведения (P)'),
 }
 
 

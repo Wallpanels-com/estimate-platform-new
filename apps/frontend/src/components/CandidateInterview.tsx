@@ -325,11 +325,11 @@ function InterviewEditor({
             </details>
           )}
           <h3>
-            {ru ? "Видеоответы" : "Video answers"} ·{" "}
+            {ru ? "Видеоответы" : "Video answers"}{" "}
             {data.answered - skipped.length} / {data.questions.length}
             {!!skipped.length && (
               <small className="iv-answer-time">
-                {ru ? "Пропущено · " : "Skipped · "}
+                {ru ? "Пропущено " : "Skipped "}
                 {skipped.length}
               </small>
             )}

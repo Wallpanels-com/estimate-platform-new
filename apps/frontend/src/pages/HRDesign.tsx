@@ -1195,7 +1195,7 @@ function DetailDrawer({
           {!!row.source_tab && (
             <p>
               {previewText(row.source_tab)}
-              {row.source_row ? ` · строка ${previewText(row.source_row)}` : ""}
+              {row.source_row ? `, строка ${previewText(row.source_row)}` : ""}
             </p>
           )}
         </section>
@@ -1250,7 +1250,7 @@ function LeaveCalendar({
           </h3>
           <span>
             {active.length} записей
-            {day ? ` · ${previewDate(day)}` : " в этом месяце"}
+            {day ? ` ${previewDate(day)}` : " в этом месяце"}
           </span>
         </div>
         <div>

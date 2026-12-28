@@ -99,7 +99,7 @@ export function SourceStatus({
   if (manual)
     return (
       <span>
-        {data.sources.length - manual} авто · {manual} вручную
+        {data.sources.length - manual} авто, {manual} вручную
       </span>
     );
   const stamp =
@@ -235,8 +235,7 @@ export function HRSourcePanel({
             <SourceAnchor url={data.employee_folder_url}>
               <FolderOpen size={20} />
               <span>
-                {data.office === "miami" ? "Сотрудники Майами" : "Employees"} ·
-                Google Диск
+                {data.office === "miami" ? "Сотрудники Майами" : "Employees"} на Google Диске
                 <small>Общая папка с документами сотрудников</small>
               </span>
               <ExternalLink size={16} />
@@ -424,7 +423,7 @@ export function HRSourceCatalog({
     if (!links.length) return;
     try {
       await navigator.clipboard.writeText(links.join("\n"));
-      setCopyMessage("Скопировано · " + links.length);
+      setCopyMessage("Скопировано (" + links.length + ")");
       setFallback("");
     } catch {
       setFallback(links.join("\n"));
@@ -443,8 +442,7 @@ export function HRSourceCatalog({
         <div className="hs-tools hr3-catalog-heading">
           {expanded && (
             <h2>
-              {countLabel(data.sources.length, "таблица", "таблицы", "таблиц")}{" "}
-              ·{" "}
+              {countLabel(data.sources.length, "таблица", "таблицы", "таблиц")},{" "}
               {countLabel(
                 data.sources.reduce((sum, s) => sum + (s.tabs?.length || 0), 0),
                 "лист",
@@ -479,7 +477,7 @@ export function HRSourceCatalog({
                 setCopyMessage("");
               }}
             >
-              Ручная загрузка · {manualCount}
+              Ручная загрузка ({manualCount})
             </button>
           )}
           {manual && matches.length > 0 && (
@@ -490,7 +488,7 @@ export function HRSourceCatalog({
             >
               <Copy size={15} />
               <span aria-live="polite">
-                {copyMessage || "Скопировать ссылки · " + matches.length}
+                {copyMessage || "Скопировать ссылки (" + matches.length + ")"}
               </span>
             </button>
           )}
@@ -510,7 +508,7 @@ export function HRSourceCatalog({
                 setCopyMessage("");
               }}
             >
-              Не обновлено · {errors}
+              Не обновлено ({errors})
             </button>
           )}
         </div>
@@ -563,7 +561,7 @@ export function HRSourceCatalog({
                   </SourceAnchor>
                   <small>
                     {countable
-                      ? countLabel(count, "запись", "записи", "записей") + " · "
+                      ? countLabel(count, "запись", "записи", "записей") + ", "
                       : ""}
                     {countLabel(tabs.length, "лист", "листа", "листов")}
                   </small>

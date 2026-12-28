@@ -231,7 +231,7 @@ function adjustedPeriod(item: EmployeeRequest, returnDate: string) {
   const end = moveDay(returnDate, -1);
   return (
     requestPeriod({ start_date: item.start_date, end_date: end }) +
-    " · " +
+    ", " +
     countLabel(calendarDayCount(item.start_date, end), "день", "дня", "дней")
   );
 }
@@ -387,7 +387,7 @@ function ChangeForm({ item, act, busy }: ActionProps) {
           </Field>
           {valid && (
             <div className="ep-duration">
-              Новый отпуск · {adjustedPeriod(item, date)}
+              Новый отпуск с {adjustedPeriod(item, date)}
             </div>
           )}
           {!valid && date && (

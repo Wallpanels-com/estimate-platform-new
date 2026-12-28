@@ -134,9 +134,9 @@ export default function ResumeReviews({
                     onClick={() => edit(row)}
                     aria-label={
                       s("Исправить итог", "Edit total") +
-                      " · " +
+                      ", " +
                       row.source +
-                      " · " +
+                      ", " +
                       shortDate(row.day)
                     }
                   >

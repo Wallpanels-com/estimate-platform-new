@@ -464,7 +464,7 @@ export default function CorporateDocuments({
                   {portraits?.[id] ? (
                     <img src={portraits[id]} alt="" />
                   ) : (
-                    previewInitials(text.split(" · ")[0])
+                    previewInitials(data.people.find((p) => p.id === id)?.name || text)
                   )}
                 </span>
               ) : null
@@ -480,7 +480,7 @@ export default function CorporateDocuments({
             </option>
             {data.people.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} · {p.email}
+                {p.name} ({p.email})
               </option>
             ))}
           </Select>
@@ -731,7 +731,7 @@ export default function CorporateDocuments({
                     }}
                   >
                     <PenLine />
-                    {word("Подготовить документ", "Prepare document")} ·{" "}
+                    {word("Подготовить документ", "Prepare document")} —{" "}
                     {match.name}
                   </button>
                 ) : (
@@ -830,11 +830,12 @@ export default function CorporateDocuments({
                             <Bell /> {word("Напоминание от HR", "HR reminder")}
                           </small>
                         )}
-                        <small>
-                          {r.name || r.category} · {word("Версия", "Version")}{" "}
-                          {r.revision}
-                          {r.updated &&
-                            " · " + new Date(r.updated).toLocaleDateString()}
+                        <small className="meta-parts">
+                          <span>{r.name || r.category}</span>
+                          <span>{word("Версия", "Version")} {r.revision}</span>
+                          {r.updated && (
+                            <time>{new Date(r.updated).toLocaleDateString()}</time>
+                          )}
                         </small>
                       </span>
                       {!library && <DocumentState row={r} />}
@@ -1691,7 +1692,7 @@ function Viewer({
                   }}
                 >
                   {editing ? (
-                    i + 1 + " · " + (f.literal || label(f.key))
+                    i + 1 + ". " + (f.literal || label(f.key))
                   ) : filling ? (
                     <EntryText
                       box={f}

@@ -358,14 +358,13 @@ function PaymentsView({ userId }: { userId: string }) {
           {s(
             `Найдено ${filtered.length} из ${rows.length}`,
             `${filtered.length} of ${rows.length} payments`,
-          )}{" "}
-          · {money(total)}
+          )}, {money(total)}
         </strong>}
         <span>
           {missingAmounts > 0 &&
             s(
-              `${missingAmounts} без суммы · `,
-              `${missingAmounts} without an amount · `,
+              `${missingAmounts} без суммы. `,
+              `${missingAmounts} without an amount. `,
             )}
           {data && s("Проверено: ", "Checked: ")}
           {data &&

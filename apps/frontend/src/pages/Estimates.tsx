@@ -687,16 +687,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
                         )
                       : e.client_name || t("No client")}
                     {e.created_by ? (
-                      <span className="creator">
-                        {!preview ||
-                        estimateSubtitle(
-                          estimateHeading(e.title),
-                          e.client_name,
-                        )
-                          ? " · "
-                          : ""}
-                        {e.created_by}
-                      </span>
+                      <span className="creator">{e.created_by}</span>
                     ) : null}
                   </span>
                 </div>
@@ -831,7 +822,7 @@ export default function Estimates({ trash = false }: { trash?: boolean }) {
             {t(
               preview
                 ? "Amounts in USD"
-                : "Amounts in USD · Base totals before markup & discount",
+                : "Amounts in USD. Base totals before markup & discount",
             )}
           </span>
         </footer>

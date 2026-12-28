@@ -1,3 +1,4 @@
+import RecordFields from "../RecordFields";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { request, errorMessage } from "../../lib/api";
@@ -105,7 +106,7 @@ export default function ContactPanel({
                     onClick={() => setTab(key)}
                   >
                     {label}
-                    {key === "analysis" && ` · ${d.analyses.length}`}
+                    {key === "analysis" && ` (${d.analyses.length})`}
                   </button>
                 ))}
               </nav>
@@ -144,10 +145,19 @@ export default function ContactPanel({
                           id={o._id}
                         />
                       </div>
-                      <p>
-                        {stageName(lookups, o.pipelineStageId)} · {o.status} ·{" "}
-                        {userName(lookups, o.assignedTo)}
-                      </p>
+                      <RecordFields
+                        fields={[
+                          {
+                            label: s("Менеджер", "Manager"),
+                            value: userName(lookups, o.assignedTo),
+                          },
+                          { label: s("Статус", "Status"), value: o.status },
+                          {
+                            label: s("Этап", "Stage"),
+                            value: stageName(lookups, o.pipelineStageId),
+                          },
+                        ]}
+                      />
                       <small>
                         {s("Обновлено в GHL", "Updated in GHL")}:{" "}
                         {when(o.updatedAt)}

@@ -42,7 +42,7 @@ export default function PMRefresh({ refresh }: { refresh: () => void }) {
       if (
         !window.confirm(
           ru
-            ? "ПМ · 2026. В файле " +
+            ? "ПМ 2026. В файле " +
                 preview.rows +
                 " записей. Добавить " +
                 preview.added +
@@ -57,7 +57,7 @@ export default function PMRefresh({ refresh }: { refresh: () => void }) {
         return;
       const result = await submit(true);
       refresh();
-      notify((ru ? "Добавлено · " : "Added · ") + result.added);
+      notify((ru ? "Добавлено " : "Added ") + result.added);
     } catch (e) {
       notify(errorMessage(e));
     } finally {

@@ -20,5 +20,5 @@ export function estimateSubtitle(
       seen.add(key);
       return true;
     })
-    .join(" · ");
+    .join(", ");
 }

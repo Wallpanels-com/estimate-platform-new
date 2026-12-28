@@ -216,7 +216,7 @@ export default function CandidateFiles({
             <div>
               <strong>{f.name}</strong>
               <small>
-                {f.resume ? (ru ? "Резюме · " : "CV · ") : ""}
+                {f.resume ? (ru ? "Резюме — " : "CV — ") : ""}
                 {Math.ceil(f.size / 1024)} {ru ? "КБ" : "KB"}
               </small>
             </div>

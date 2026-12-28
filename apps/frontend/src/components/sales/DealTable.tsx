@@ -95,7 +95,7 @@ export default function DealTable({
                         )}
                       </p>
                       <small>
-                        {userName(lookups, o._latest_comment.userId)} ·{" "}
+                        {userName(lookups, o._latest_comment.userId)},{" "}
                         {when(o._latest_comment.dateAdded)}
                       </small>
                     </>

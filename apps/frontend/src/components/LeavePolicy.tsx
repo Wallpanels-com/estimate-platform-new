@@ -332,7 +332,7 @@ export function PersonalLeave() {
             <>
               <Totals b={d.balance} />
               <p>
-                {contracts[d.terms.contract]} · Учтены одобренные заявки и
+                {contracts[d.terms.contract]}. Учтены одобренные заявки и
                 корректировки HR.
               </p>
               {d.terms.agreement && <p>{d.terms.agreement}</p>}
@@ -426,7 +426,7 @@ export function TeamLeave() {
                 />
               </label>
               <span className="lp-progress" data-live={d.policy.published}>
-                {d.policy.published ? "Настроено" : "Проект"} · {configured} из{" "}
+                {d.policy.published ? "Настроено" : "Проект"} — {configured} из{" "}
                 {d.people.length}
               </span>
             </div>
@@ -554,10 +554,10 @@ export function TeamLeave() {
                     {r.scope === "team"
                       ? "Правила"
                       : names.get(r.scope) || "Сотрудник"}{" "}
-                    · {previewDate(r.created_at, true)} · {r.reason}
+                    <time>{previewDate(r.created_at, true)}</time><br />{r.reason}
                   </summary>
                   <p>
-                    Версия {r.version} · {names.get(r.author) || "HR"}
+                    Версия {r.version}, {names.get(r.author) || "HR"}
                   </p>
                   <dl>
                     {Object.entries(r.data).map(([k, v]) => (
@@ -708,7 +708,7 @@ function Editor({
   return (
     <Dialog
       title={
-        (initial === "team" ? "Отпускной год" : initial.name) + " · " + year
+        (initial === "team" ? "Отпускной год" : initial.name) + " " + year
       }
       busy={busy}
       error=""
@@ -821,7 +821,7 @@ function Editor({
                           }
                         >
                           <option value="null">
-                            По умолчанию · {fixed ? "Да" : "Нет"}
+                            По умолчанию ({fixed ? "Да" : "Нет"})
                           </option>
                           <option value="true">Да</option>
                           <option value="false">Нет</option>

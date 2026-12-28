@@ -500,7 +500,7 @@ try {
         await page.getByLabel("Текст блока 1").inputValue(),
         "Расскажите о работе и вашем опыте.",
       );
-      await page.getByText(/Видео сохранено ·/).waitFor({ state: "attached" });
+      await page.getByText(/Видео сохранено\./).waitFor({ state: "attached" });
       if (width === 1280) {
         await page.reload();
         await btn("Видео рекрутеров").click();
@@ -641,7 +641,7 @@ try {
       await btn("Отмена").click();
       assert.equal(deleted, 0);
       await page.keyboard.press("Escape");
-      const rowDelete = btn("Удалить прохождение · QA Applicant");
+      const rowDelete = btn("Удалить прохождение QA Applicant");
       await rowDelete.waitFor();
       await verify();
       await rowDelete.click();

@@ -522,13 +522,10 @@ dialog.hr-review-modal .hr-ai .cv-duties > summary,
   outline-offset: 2px;
   border-radius: 6px;
 }
-.cv-job-body .cv-company,
-.cv-job-body .cv-period {
+.cv-job-body .cv-company {
   display: inline;
 }
+.cv-job-body .cv-period,
 .cv-job-body strong {
   display: block;
-}
-.cv-job-body .cv-period:before {
-  content: " · ";
 }

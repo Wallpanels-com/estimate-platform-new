@@ -418,9 +418,9 @@ function Board({
         !filterCount
       )
         notify(
-          (ru ? "Новые отклики · " : "New responses · ") +
+          (ru ? "Новые отклики по вакансии " : "New responses for ") +
             name +
-            " · +" +
+            " +" +
             delta,
         );
       else
@@ -692,7 +692,7 @@ function Board({
                 setIncoming(undefined);
               }}
             >
-              {incoming.name} · +{incoming.count}
+              {incoming.name} +{incoming.count}
             </Button>
           )}
           {workspace && studio && replies.isError && (
@@ -703,8 +703,8 @@ function Board({
             >
               <Mail size={16} />
               {ru
-                ? "Ответы недоступны · Повторить"
-                : "Replies unavailable · Retry"}
+                ? "Ответы недоступны. Повторить"
+                : "Replies unavailable. Retry"}
             </Button>
           )}
           {workspace && (
@@ -784,7 +784,7 @@ function Board({
                       >
                         <Download size={16} />
                         {ru ? "Скачать Excel" : "Download Excel"}
-                        {picked.length > 0 ? " · " + picked.length : ""}
+                        {picked.length > 0 ? " (" + picked.length + ")" : ""}
                       </Button>
                     )}
                   </div>
@@ -863,7 +863,7 @@ function Board({
                 >
                   <Download size={16} />
                   {ru ? "Скачать Excel" : "Download Excel"}
-                  {picked.length > 0 ? " · " + picked.length : ""}
+                  {picked.length > 0 ? " (" + picked.length + ")" : ""}
                 </Button>
               )}
             </>
@@ -880,7 +880,7 @@ function Board({
             ru={ru}
             caption={
               current.name +
-              " · " +
+              ", " +
               (picked.length
                 ? (ru ? "Выбрано: " : "Selected: ") + picked.length
                 : (ru ? "По фильтрам: " : "Matching: ") + query.data.total)
@@ -1087,7 +1087,7 @@ function Board({
                     <BriefcaseBusiness size={16} />
                     <span>
                       {vacancyText.display(v.name)}
-                      {v.archived ? ` · ${t("Archived")}` : ""}
+                      {v.archived ? ` (${t("Archived")})` : ""}
                     </span>
                     <small>{v.count}</small>
                   </button>
@@ -1447,9 +1447,9 @@ function Board({
                                     className="studio-reply"
                                     aria-label={
                                       (ru ? "Новые ответы" : "New replies") +
-                                      " · " +
+                                      ", " +
                                       c.name +
-                                      " · " +
+                                      ", " +
                                       unreadById.get(c.id)
                                     }
                                     disabled={pendingRows.has(c.id)}
@@ -1682,8 +1682,8 @@ function Board({
                 <Field
                   label={
                     ru
-                      ? "Сообщение кандидату · необязательно"
-                      : "Candidate message · optional"
+                      ? "Сообщение кандидату (необязательно)"
+                      : "Candidate message (optional)"
                   }
                   className="span-all"
                 >
@@ -1713,7 +1713,7 @@ function Board({
                 {edit === "new" && removed.length > 0 && (
                   <details className="span-all rc-removed">
                     <summary>
-                      {ru ? "Восстановить вакансию" : "Restore vacancy"} ·{" "}
+                      {ru ? "Восстановить вакансию" : "Restore vacancy"}{" "}
                       {removed.length}
                     </summary>
                     {removed.map((v) => (

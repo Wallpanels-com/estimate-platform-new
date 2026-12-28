@@ -68,7 +68,7 @@ export default function HRPreviewNavigation({
         aria-label={
           pendingCount
             ? title +
-              (language === "ru" ? " · на согласовании " : " · pending ") +
+              (language === "ru" ? ", на согласовании " : ", pending ") +
               pendingCount
             : title
         }

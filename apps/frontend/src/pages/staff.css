@@ -1476,10 +1476,6 @@
   color: var(--muted);
   font-size: 13px;
 }
-.staff-hierarchy-toolbar i {
-  font-style: normal;
-  padding: 0 10px;
-}
 .staff-hierarchy-toolbar > div {
   display: flex;
   align-items: center;

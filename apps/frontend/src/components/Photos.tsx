@@ -380,7 +380,7 @@ export default function Photos({
       </ModalPresence>
       {!user?.workspace_preview_enabled && (
         <p className="rail-footnote">
-          {t("Up to 4 photos · JPEG, PNG, WebP")}
+          {t("Up to 4 photos (JPEG, PNG, WebP)")}
           <br />
           {t(
             pairMode

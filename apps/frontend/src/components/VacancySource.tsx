@@ -161,7 +161,7 @@ export default function VacancySource({
             <>
               <Field
                 label={
-                  (ru ? "Лист · строк с данными " : "Worksheet · rows ") +
+                  (ru ? "Лист, строк с данными " : "Worksheet, rows ") +
                   preview.count
                 }
               >

@@ -313,8 +313,8 @@ export default function ManualCandidate({
           <Field
             label={
               ru
-                ? "Резюме · PDF, DOCX, TXT до 20 МБ"
-                : "Resume · PDF, DOCX, TXT up to 20 MB"
+                ? "Резюме (PDF, DOCX, TXT до 20 МБ)"
+                : "Resume (PDF, DOCX, TXT up to 20 MB)"
             }
           >
             <AttachmentPicker

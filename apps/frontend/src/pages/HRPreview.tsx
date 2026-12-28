@@ -1666,7 +1666,7 @@ function Overview({
                           leaveIntersects(row, today) ? "Сейчас" : "",
                         ]
                           .filter(Boolean)
-                          .join(" · ")}
+                          .join(", ")}
                       </>
                     )}
                   </small>
@@ -1984,7 +1984,7 @@ function DetailDrawer({
                   <p>
                     {previewText(row.source_tab)}
                     {row.source_row
-                      ? ` · строка ${previewText(row.source_row)}`
+                      ? `, строка ${previewText(row.source_row)}`
                       : ""}
                   </p>
                 )}
@@ -2043,7 +2043,7 @@ function LeaveCalendar({
           </h3>
           <span>
             {active.length} записей
-            {day ? ` · ${previewDate(day)}` : " в этом месяце"}
+            {day ? ` ${previewDate(day)}` : " в этом месяце"}
           </span>
         </div>
         <div>

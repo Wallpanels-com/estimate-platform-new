@@ -71,7 +71,7 @@ export function ScoreEditor({
               <input
                 type="number"
                 aria-label={
-                  names[k][ru ? 0 : 1] + (ru ? " · баллы" : " · points")
+                  names[k][ru ? 0 : 1] + (ru ? ", баллы" : ", points")
                 }
                 min={0}
                 max={100}
@@ -319,7 +319,7 @@ export function ScoreLine({ candidate: c }: { candidate: Candidate }) {
     )
     .filter(Boolean)
     .slice(0, 2)
-    .join(" · ");
+    .join(", ");
   return (
     <div className="hr-skills rc-score-line">
       <strong title={coverageTitle(c, ru)}>
@@ -648,8 +648,8 @@ export function ScoreDetail({
             <span>{label}</span>
             <span aria-live="polite">
               {describe(e, ru)}
-              {e.points != null ? " · " + source : ""}
-              {pending && (ru ? " · не сохранено" : " · unsaved")}
+              {e.points != null ? " (" + source + ")" : ""}
+              {pending && (ru ? ", не сохранено" : ", unsaved")}
             </span>
             <b>
               {e.points ?? "—"}/{e.maximum}
@@ -662,7 +662,7 @@ export function ScoreDetail({
               }}
               aria-label={
                 (open ? (ru ? "Готово" : "Done") : ru ? "Изменить" : "Edit") +
-                " · " +
+                " " +
                 label
               }
               aria-expanded={open}
@@ -697,7 +697,7 @@ export function ScoreDetail({
                   {confirmed != null && (
                     <button type="button" onClick={() => change(null)}>
                       <RotateCcw size={14} />
-                      {ru ? "Вернуть исходное" : "Restore original"} ·{" "}
+                      {ru ? "Вернуть исходное" : "Restore original"}{" "}
                       {describe(base, ru)}
                     </button>
                   )}

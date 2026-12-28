@@ -17,7 +17,7 @@ export function when(value?: string | number | null) {
 export function userName(data: Lookups | undefined, id?: string) {
   if (!id) return "—";
   const u = data?.users.find((x) => x.id === id);
-  return u ? u.name + (u.deleted ? " · inactive" : "") : id;
+  return u ? u.name + (u.deleted ? " (inactive)" : "") : id;
 }
 export function stageName(data: Lookups | undefined, id?: string) {
   return (
@@ -42,7 +42,7 @@ export function Pagination({
   return (
     <div className="sales-pagination">
       <span>
-        {total.toLocaleString()} {s("записей", "records")} · {page} / {pages}
+        {total.toLocaleString()} {s("записей", "records")} <span>{page} / {pages}</span>
       </span>
       <div>
         <Button

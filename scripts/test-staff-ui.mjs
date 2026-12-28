@@ -16,7 +16,8 @@ try {
  await writeFile(resolve(dir,'app.mjs'),bundle.outputFiles[0].contents);
  const {Staff,LanguageProvider,NoticeProvider,QueryClient,QueryClientProvider,MemoryRouter,Routes,Route,createElement:h,act,createRoot}=await import(pathToFileURL(resolve(dir,'app.mjs')));
  for(const language of ['en','ru']) {
-  localStorage.setItem('wallpanels.ui-language',language);globalThis.staffOwner=false;globalThis.staffPages=['hr'];window.matchMedia=()=>({matches:true});
+  localStorage.setItem('wallpanels.ui-language',language);globalThis.staffOwner=false;globalThis.staffPages=['hr'];
+  window.matchMedia=(query)=>({matches:query==="(prefers-reduced-motion: reduce)"});
   const ru=language==='ru';let reads=0,writes=[],failSave=false,historyReads=0,avatarReads=0,copied='';
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async v=>{copied=v}}});
   let rows=Array.from({length:24},(_,i)=>({id:'person-'+i,name:'Person '+String(i).padStart(2,'0'),title:'Role',department:'Sales',status:i<22?'active':'paused',manager_id:i?'person-0':null,fields:{F:'@staff_name\n+15550100000',H:'UA',K:'person@example.com\nPayPal - billing@example.com\nPRIVATE IBAN',M:'Link',N:'Original note',O:'+15550101111 Mother Anna\n+15550102222 Brother Max',P:'Additional note',AA:'Unknown source column'},links:{K:'mailto:person@example.com',M:'https://example.com/document'},avatar_url:i===0?'/api/v1/hr/staff/person-0/avatar?v=preview':null,source_row:i+2,source_sheet:'Main',version:1,updated_by:'Owner',updated_at:'2026-11-06T12:00:00Z'}));

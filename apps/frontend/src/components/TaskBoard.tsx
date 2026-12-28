@@ -81,7 +81,7 @@ function Face({ task }: { task: Card }) {
       {task.peer && (
         <span className="kb-peer">
           <UserRound size={14} />
-          {task.outgoing ? "Кому" : "От"} · {task.peer}
+          {task.outgoing ? "Кому" : "От"} <strong>{task.peer}</strong>
         </span>
       )}
       <span
@@ -95,9 +95,9 @@ function Face({ task }: { task: Card }) {
         )}
         {task.completed
           ? task.completed_at
-            ? "Выполнено · " + previewDate(task.completed_at)
+            ? "Выполнено " + previewDate(task.completed_at)
             : "Выполнено"
-          : (date && date < today ? "Просрочено · " : "") + due}
+          : (date && date < today ? "Срок истёк " : "") + due}
       </span>
     </>
   );

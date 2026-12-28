@@ -344,7 +344,7 @@ export function VideoRecorder({
           {prep !== null && (
             <p className="iv-preparation">
               {prep
-                ? (ru ? "Подготовка · " : "Preparation · ") +
+                ? (ru ? "Подготовка " : "Preparation ") +
                   Math.floor(prep / 60) +
                   ":" +
                   String(prep % 60).padStart(2, "0")
@@ -506,7 +506,7 @@ export function VideoRecorder({
         ) : countdown ? (
           <>
             <strong role="status">
-              {ru ? "До записи" : "Recording in"} · {countdown}
+              {ru ? "До записи" : "Recording in"} {countdown}
             </strong>
             <Button onClick={() => count(0)}>{ru ? "Отмена" : "Cancel"}</Button>
           </>

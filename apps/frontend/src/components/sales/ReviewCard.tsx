@@ -36,8 +36,8 @@ export default function ReviewCard({
       <p className="sales-review-summary">{review.summary}</p>
       <small>
         {s(
-          "Предварительный разбор Groq · не подтверждён человеком",
-          "Preliminary Groq review · not human verified",
+          "Предварительный разбор Groq без проверки человеком",
+          "Preliminary Groq review, pending human review",
         )}
       </small>
       <div className="sales-findings">
@@ -117,12 +117,14 @@ export default function ReviewCard({
             spans.push(source.text.slice(end));
             return (
               <section key={source.id}>
-                <small>
-                  {source.actor}
-                  {source.start_ms != null
-                    ? ` · ${Math.floor(source.start_ms / 60000)}:${String(Math.floor(source.start_ms / 1000) % 60).padStart(2, "0")}`
-                    : ""}{" "}
-                  · {when(source.date)}
+                <small className="meta-parts">
+                  <span>
+                    {source.actor}
+                    {source.start_ms != null
+                      ? ` ${Math.floor(source.start_ms / 60000)}:${String(Math.floor(source.start_ms / 1000) % 60).padStart(2, "0")}`
+                      : ""}
+                  </span>
+                  <time>{when(source.date)}</time>
                 </small>
                 <p>{spans}</p>
               </section>

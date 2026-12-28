@@ -176,7 +176,7 @@ export default function CandidateView() {
   });
   const card = query.data;
   useEffect(() => {
-    document.title = "Резюме и разбор · Estimate";
+    document.title = "Резюме и разбор — Estimate";
     document.documentElement.lang = "ru";
   }, []);
   useEffect(() => {

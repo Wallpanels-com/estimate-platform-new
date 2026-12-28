@@ -742,14 +742,14 @@ try {
       },
     },
   });
-  await click("Ручная загрузка · 1");
+  await click("Ручная загрузка (1)");
   assert.equal(document.querySelectorAll(".hs-expanded .hs-book").length, 1);
-  await click("Скопировать ссылки · 1");
+  await click("Скопировать ссылки (1)");
   assert.equal(
     copied,
     "Private — https://docs.google.com/spreadsheets/d/private/edit",
   );
-  await click("Ручная загрузка · 1");
+  await click("Ручная загрузка (1)");
   assert.equal(document.querySelectorAll(".hs-expanded .hs-book").length, 2);
   globalThis.hrTestUser = {
     id: "owner-b",
