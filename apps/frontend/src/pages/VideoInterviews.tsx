@@ -415,7 +415,7 @@ export default function VideoInterviews() {
               </div>
             )}
             {sessions.data.items.map((s) => {
-              const canOpen = !!user?.owner_preview && !s.practice;
+              const canOpen = !s.practice;
               const Row = canOpen ? "div" : "button";
               return (
                 <div className="iv-session-row" key={s.id}>
@@ -592,7 +592,7 @@ export default function VideoInterviews() {
           />
         )}
       </ModalPresence>
-      {profile && user?.owner_preview && (
+      {profile && (
         <Suspense fallback={<Loading layout="questions" />}>
           <InterviewCandidate
             key={profile.id}

@@ -8,6 +8,7 @@ import {
   Pencil,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { canAccess } from "../lib/access";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_ORIGIN, TOKEN_KEY, request, post } from "../lib/api";
 import { tokenStorage } from "../lib/portal";
@@ -51,7 +52,7 @@ export function InterviewPlayer({
   const { language } = useI18n();
   const ru = language === "ru";
   const [active, setActive] = useState<number | null>(null);
-  const preview = useAuth().user?.owner_preview;
+  const canSetSpeed = canAccess(useAuth().user, "hr_preview_recruitment");
   const [speed, setSpeed] = useState(savedSpeed);
   function changeSpeed(value: number) {
     if (!rates.includes(value)) return;
@@ -72,7 +73,7 @@ export function InterviewPlayer({
               {question}
               {answerSeconds && <AnswerDuration seconds={answerSeconds[i]} />}
             </strong>
-            {preview && active === i && !skipped.includes(i) && (
+            {canSetSpeed && active === i && !skipped.includes(i) && (
               <div className="iv-speed">
                 <Select
                   aria-label={
@@ -115,7 +116,7 @@ export function InterviewPlayer({
               path={path + "/" + i}
               link={link}
               clip={clips?.[i] ?? undefined}
-              speed={preview ? speed : undefined}
+              speed={canSetSpeed ? speed : undefined}
             />
           )}
         </div>

@@ -51,16 +51,16 @@ class Change(BaseModel):
     revision: int = Field(ge=0)
 
 
-# Owner preview links have a separate revocation key. Shared staff links retain
-# their original lifetime and stay independent of the owner's private trial.
-OWNER_VIEWER = "_owner_viewer"
+# Retain the original storage key and signature so links issued during the
+# rollout keep working. Older, time-limited links remain independently revocable.
+VIEWER_KEY = "_owner_viewer"
 VIEW_POLICY = "video-v2-until-revoked"
 
 
-def token(row: Interview, role: str, *, legacy=False, compact=None, personal=False) -> str | None:
+def token(row: Interview, role: str, *, legacy=False, compact=None, indefinite=False) -> str | None:
     """The nonce stays server-side. Re-issue invalidates only the selected role."""
-    if personal:
-        stored = (row.invitation or {}).get(OWNER_VIEWER)
+    if indefinite:
+        stored = (row.invitation or {}).get(VIEWER_KEY)
         if role != "viewer" or not stored or legacy:
             return None
         nonce = UUID(stored)
@@ -120,8 +120,8 @@ async def authorized(db: AsyncSession, request: Request, *, required=None, lock=
     if not expected or not hmac.compare_digest(expected, supplied):
         if not row or role != "viewer" or legacy:
             raise error
-        personal = token(row, "viewer", personal=True)
-        if not personal or not hmac.compare_digest(personal, supplied):
+        permanent = token(row, "viewer", indefinite=True)
+        if not permanent or not hmac.compare_digest(permanent, supplied):
             raise error
     return row, role
 
@@ -159,8 +159,8 @@ def answer_limits(row):
 async def summary(row: Interview | None, db, user):
     if row is None:
         return {"questions": [], "answer_seconds": [], **progress([]), "revision": 0}
-    preview = can_use_owner_preview(user)
-    personal = token(row, "viewer", personal=True) if preview else None
+    recruitment = can_use_recruitment_pilot(user)
+    permanent = token(row, "viewer", indefinite=True) if recruitment else None
     temporary = token(row, "viewer")
     read = row.reviewed_at
     if not read and row.completed_at and row.invited_at:
@@ -172,7 +172,7 @@ async def summary(row: Interview | None, db, user):
         "answer_seconds": answer_limits(row),
         "revision": row.revision,
         "invitation": {k: v for k, v in row.invitation.items()
-                       if k not in (OWNER_VIEWER, "recording_policy")}
+                       if k not in (VIEWER_KEY, "recording_policy")}
                       if answer_prompts(row.invitation) else None,
         "template_id": row.template_id,
         "clips": [a.get("id") if a.get("consent") else None for a in row.answers],
@@ -184,12 +184,12 @@ async def summary(row: Interview | None, db, user):
         "reviewed_at": read,
         "invite": token(row, "invite"),
         "invite_until": row.invite_until,
-        "viewer": personal if preview else temporary,
-        "viewer_until": None if preview else row.viewer_until,
-        **({"viewer_indefinite": bool(personal),
+        "viewer": permanent if recruitment else temporary,
+        "viewer_until": None if recruitment else row.viewer_until,
+        **({"viewer_indefinite": bool(permanent),
             "temporary_viewer_until": row.viewer_until if temporary else None,
             "temporary_consent": any(not a.get("skipped") and a.get("consent") != VIEW_POLICY
-                                     for a in row.answers)} if preview else {}),
+                                     for a in row.answers)} if recruitment else {}),
     }
 
 
@@ -247,7 +247,8 @@ async def change(
                           for i, p in enumerate(answer_prompts(template.details))]
     row = await db.get(Interview, candidate_id, with_for_update=True)
     check_interview_access(row, user)
-    if (row and can_use_recruitment_pilot(user) and not row.invited_at
+    recruitment = can_use_recruitment_pilot(user)
+    if (row and recruitment and not row.invited_at
             and body.action == "invite" and (row.answers or (row.invite_nonce and row.invite_until and row.invite_until > datetime.now(UTC)))):
         raise HTTPException(409, "Existing interview in progress. Use a different application for testing.")
     if row is None:
@@ -275,9 +276,9 @@ async def change(
             row.invitation = template.details if template else None
             if body.answer_seconds:
                 row.invitation = {"answer_seconds": body.answer_seconds}
-            if can_use_owner_preview(user):
+            if recruitment:
                 row.invitation = {**(row.invitation or {}), "recording_policy": VIEW_POLICY}
-            row.invited_at = now if can_use_recruitment_pilot(user) else None
+            row.invited_at = now if recruitment else None
             row.opened_at = row.sent_at = row.started_at = None
         row.invite_nonce = uuid4()
         row.invite_until = now + timedelta(days=7)
@@ -285,16 +286,19 @@ async def change(
     elif body.action == "share":
         if len(row.answers) != len(row.questions):
             raise HTTPException(409, "The interview must be complete before sharing.")
-        if can_use_owner_preview(user):
-            row.invitation = {**(row.invitation or {}), OWNER_VIEWER: uuid4().hex}
+        if recruitment:
+            # A second recruiter copying the link must not invalidate the first copy.
+            if (row.invitation or {}).get(VIEWER_KEY):
+                return await summary(row, db, user)
+            row.invitation = {**(row.invitation or {}), VIEWER_KEY: uuid4().hex}
         else:
             row.viewer_nonce = uuid4()
             row.viewer_until = now + timedelta(days=3)
-    elif body.action == "revoke_viewer" and can_use_owner_preview(user):
-        row.invitation = {k: v for k, v in (row.invitation or {}).items() if k != OWNER_VIEWER} or None
+    elif body.action == "revoke_viewer" and recruitment:
+        row.invitation = {k: v for k, v in (row.invitation or {}).items() if k != VIEWER_KEY} or None
     elif body.action in ("revoke_viewer", "revoke_temporary_viewer"):
-        if body.action == "revoke_temporary_viewer" and not can_use_owner_preview(user):
-            raise HTTPException(403, "Owner preview only.", headers=PRIVATE)
+        if body.action == "revoke_temporary_viewer":
+            require_interview_pilot(user)
         row.viewer_nonce = row.viewer_until = None
     else:
         row.invite_nonce = row.invite_until = row.invite_fingerprint = None
@@ -681,7 +685,7 @@ async def practice(response: Response, db: AsyncSession = Depends(get_db),
             invited_at=now, invite_nonce=uuid4(), invite_until=now + timedelta(days=7),
             invitation=dict(title="Ваш проект", description="Пробная запись. Ответ увидит команда подбора.",
                             instructions="", preview=True,
-                            **({"recording_policy": VIEW_POLICY} if can_use_owner_preview(user) else {}),
+                            recording_policy=VIEW_POLICY,
                             prompts=[dict(name="Личный вклад", text=question, seconds=20, practice=True)]),
         )
         current.invite_fingerprint = sha256(token(current, "invite", compact=True).encode()).hexdigest()
@@ -833,8 +837,6 @@ async def session_candidate(
     from app.api.v1.hr import candidate_out
     from app.services.hr_match import DEFAULT
 
-    if not can_use_owner_preview(user):
-        raise HTTPException(403, "Owner preview only.", headers=PRIVATE)
     response.headers.update(PRIVATE)
     pair = (await db.execute(
         select(Candidate, Vacancy)

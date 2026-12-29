@@ -5,6 +5,7 @@ import {
 } from "./InterviewTime";
 import { interviewLink } from "../lib/interviewLink";
 import { useAuth } from "../lib/auth";
+import { canAccess } from "../lib/access";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Link2, Mail, Plus, Trash2, X } from "lucide-react";
@@ -70,8 +71,8 @@ function InterviewEditor({
 }: Props) {
   const [selection, select] = useState(templateId || "");
   const { user } = useAuth();
-  const owner = !!(user?.owner_preview || user?.hr_preview_pilot);
-  const library = useLibrary(owner && !session);
+  const canRecruit = canAccess(user, "hr_preview_recruitment");
+  const library = useLibrary(canRecruit && !session);
   const templates =
     library.data?.filter((t) => t.active && t.vacancy_id === vacancyId) ?? [];
   const chosen = templates.find((x) => x.id === selection);
@@ -96,7 +97,7 @@ function InterviewEditor({
   // There is no video to play in an entirely skipped session. Opening the
   // result is the review action in that case, just as playback is otherwise.
   const reviewSkipped = !!(
-    owner &&
+    canRecruit &&
     !stale &&
     data?.invited_at &&
     !data.reviewed_at &&
@@ -134,9 +135,9 @@ function InterviewEditor({
   const done = data.answered > 0 && data.answered === data.questions.length;
   const until = done ? data.viewer_until : data.invite_until;
   const key = done ? data.viewer : data.invite;
-  const personal = done && user?.owner_preview && data.viewer_indefinite;
+  const indefinite = done && canRecruit && data.viewer_indefinite;
   const link =
-    key && (personal || (until && Date.parse(until) > Date.now()))
+    key && (indefinite || (until && Date.parse(until) > Date.now()))
       ? interviewLink(key)
       : "";
   const resume = !!data.invitation && !selection && !draft;
@@ -208,7 +209,7 @@ function InterviewEditor({
             : "The candidate already has a different interview. To replace it, revoke the existing link before any answers arrive."}
         </p>
       )}
-      {owner && editable && templates.length > 0 && (
+      {canRecruit && editable && templates.length > 0 && (
         <div className="iv-picker">
           <strong>{ru ? "Выберите интервью" : "Choose interview"}</strong>
           <Select
@@ -231,7 +232,7 @@ function InterviewEditor({
           </Select>
         </div>
       )}
-      {owner && editable && library.isError && (
+      {canRecruit && editable && library.isError && (
         <ErrorNotice retry={() => void library.refetch()}>
           {ru ? "Не удалось загрузить интервью" : "Could not open library"}
         </ErrorNotice>
@@ -377,7 +378,7 @@ function InterviewEditor({
                   dateStyle: "medium",
                   timeStyle: "short",
                 })
-              : done && user?.owner_preview
+              : done && canRecruit
                 ? ru
                   ? "Без входа в Estimate. Действует до отзыва."
                   : "No sign-in required. Valid until revoked."
@@ -389,7 +390,7 @@ function InterviewEditor({
                     ? "Ссылка действует 7 дней."
                     : "Link valid for 7 days."}
           </p>
-          {done && user?.owner_preview && data.temporary_consent && !link && (
+          {done && canRecruit && data.temporary_consent && !link && (
             <p className="iv-muted iv-previous-policy">
               {ru
                 ? "При записи был указан временный доступ. Уточните согласие кандидата перед передачей бессрочной ссылки."
@@ -450,7 +451,7 @@ function InterviewEditor({
           )}
         </div>
         {done &&
-          user?.owner_preview &&
+          canRecruit &&
           data.temporary_viewer_until &&
           Date.parse(data.temporary_viewer_until) > Date.now() && (
             <div className="iv-actions iv-temporary-link">

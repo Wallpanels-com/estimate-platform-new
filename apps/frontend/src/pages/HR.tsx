@@ -1870,6 +1870,7 @@ export function InterviewCandidate({
   const replies = useReplyCounts(user?.id);
   const [manage, setManage] = useState(false);
   const [saved, setSaved] = useState<Candidate>();
+  const canRecruit = canAccess(user, "hr_preview_recruitment");
   const profile = useQuery({
     queryKey: ["interview-candidate", user?.id, id, invitedAt],
     queryFn: ({ signal }) =>
@@ -1880,12 +1881,12 @@ export function InterviewCandidate({
           new URLSearchParams({ invited_at: invitedAt }),
         { signal },
       ),
-    enabled: !!user?.owner_preview,
+    enabled: canRecruit,
     retry: false,
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
-  if (!user?.owner_preview) return null;
+  if (!canRecruit) return null;
   if (!profile.data || profile.data.candidate.id !== id)
     return (
       <Modal title={ru ? "Карточка кандидата" : "Candidate"} onClose={close}>
