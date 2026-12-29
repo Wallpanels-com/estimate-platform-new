@@ -46,8 +46,16 @@ type Interview = {
   invite_until?: string;
   viewer?: string;
   viewer_until?: string;
+  viewer_indefinite?: boolean;
+  temporary_viewer_until?: string;
+  temporary_consent?: boolean;
 };
-type Action = "invite" | "share" | "revoke_viewer" | "revoke_invite";
+type Action =
+  | "invite"
+  | "share"
+  | "revoke_viewer"
+  | "revoke_invite"
+  | "revoke_temporary_viewer";
 
 export default function CandidateInterview(props: Props) {
   return <InterviewEditor key={props.candidateId} {...props} />;
@@ -69,7 +77,7 @@ function InterviewEditor({
   const chosen = templates.find((x) => x.id === selection);
   const { language } = useI18n();
   const ru = language === "ru";
-  const queryKey = ["hr-interview", candidateId];
+  const queryKey = ["hr-interview", candidateId, user?.id];
   const path = "/hr/candidates/" + candidateId + "/interview";
   const client = useQueryClient();
   const { data, refetch, isError } = useQuery({
@@ -126,8 +134,11 @@ function InterviewEditor({
   const done = data.answered > 0 && data.answered === data.questions.length;
   const until = done ? data.viewer_until : data.invite_until;
   const key = done ? data.viewer : data.invite;
+  const personal = done && user?.owner_preview && data.viewer_indefinite;
   const link =
-    key && until && Date.parse(until) > Date.now() ? interviewLink(key) : "";
+    key && (personal || (until && Date.parse(until) > Date.now()))
+      ? interviewLink(key)
+      : "";
   const resume = !!data.invitation && !selection && !draft;
   const editable = !data.answered && !link;
   const mismatch =
@@ -366,14 +377,25 @@ function InterviewEditor({
                   dateStyle: "medium",
                   timeStyle: "short",
                 })
-              : done
+              : done && user?.owner_preview
                 ? ru
-                  ? "Просмотр по ссылке без регистрации на 3 дня."
-                  : "Anyone with this link can watch for 3 days."
-                : ru
-                  ? "Ссылка действует 7 дней."
-                  : "Link valid for 7 days."}
+                  ? "Без входа в Estimate. Действует до отзыва."
+                  : "No sign-in required. Valid until revoked."
+                : done
+                  ? ru
+                    ? "Просмотр по ссылке без регистрации на 3 дня."
+                    : "Anyone with this link can watch for 3 days."
+                  : ru
+                    ? "Ссылка действует 7 дней."
+                    : "Link valid for 7 days."}
           </p>
+          {done && user?.owner_preview && data.temporary_consent && !link && (
+            <p className="iv-muted iv-previous-policy">
+              {ru
+                ? "При записи был указан временный доступ. Уточните согласие кандидата перед передачей бессрочной ссылки."
+                : "The original notice covered temporary access. Confirm permission before sharing an open-ended link."}
+            </p>
+          )}
         </div>
         <div className="iv-actions">
           {link ? (
@@ -427,6 +449,32 @@ function InterviewEditor({
             </Button>
           )}
         </div>
+        {done &&
+          user?.owner_preview &&
+          data.temporary_viewer_until &&
+          Date.parse(data.temporary_viewer_until) > Date.now() && (
+            <div className="iv-actions iv-temporary-link">
+              <span className="iv-muted">
+                {ru
+                  ? "Временная ссылка действует до "
+                  : "Temporary link expires "}
+                {new Date(data.temporary_viewer_until).toLocaleString(
+                  ru ? "ru" : "en",
+                  {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  },
+                )}
+              </span>
+              <Button
+                variant="ghost"
+                disabled={!!busy}
+                onClick={() => void change("revoke_temporary_viewer")}
+              >
+                {ru ? "Отозвать временную" : "Revoke temporary link"}
+              </Button>
+            </div>
+          )}
         {link && fallback === link && (
           <input
             readOnly

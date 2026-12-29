@@ -16,6 +16,7 @@ import {
 
 type Session = {
   consent_required?: boolean;
+  recording_policy?: "video-v2-until-revoked";
   role: "invite" | "viewer";
   name?: string;
   vacancy: string;
@@ -138,7 +139,10 @@ function SessionPage({
       const res = await fetch(API_ORIGIN + "/api/v1/interviews/consent", {
         method: "POST",
         credentials: "omit",
-        headers: { "X-Interview": token, "X-Interview-Consent": "video-v1" },
+        headers: {
+          "X-Interview": token,
+          "X-Interview-Consent": data?.recording_policy ?? "video-v1",
+        },
         signal: AbortSignal.timeout(20000),
       });
       if (!res.ok) throw Error();
@@ -233,7 +237,7 @@ function SessionPage({
         busy={submitting}
         error={error}
       >
-        <RecordingPolicy ru={ru} />
+        <RecordingPolicy ru={ru} extended={!!data.recording_policy} />
       </PracticeWelcome>
     );
 
@@ -325,7 +329,7 @@ function SessionPage({
               <h2>
                 {ru ? "Как используются записи" : "How recordings are used"}
               </h2>
-              <RecordingPolicy ru={ru} />
+              <RecordingPolicy ru={ru} extended={!!data.recording_policy} />
             </div>
             <label className="iv-consent">
               <input
@@ -424,13 +428,23 @@ function SessionPage({
   );
 }
 
-function RecordingPolicy({ ru }: { ru: boolean }) {
+function RecordingPolicy({ ru, extended }: { ru: boolean; extended: boolean }) {
   return (
     <>
       <p>
         {ru
-          ? "WallPanels хранит видео в закрытом хранилище для подбора персонала. Ответы доступны команде подбора и тем, кому она выдаст временную ссылку. Аудио и текст могут обрабатываться сервисом Groq для расшифровки и краткого разбора. Решение принимает человек."
-          : "WallPanels stores videos privately for recruitment. The hiring team and anyone they give a temporary viewing link to can watch your answers. Groq may process audio and text for transcription and summaries. Hiring decisions are made by people."}
+          ? "WallPanels хранит видео в закрытом хранилище для подбора персонала. "
+          : "WallPanels stores videos privately for recruitment. "}
+        {extended
+          ? ru
+            ? "Ответы доступны команде подбора. Любой, кто получит ссылку для просмотра, сможет смотреть ответы без входа в систему, пока команда не отзовёт ссылку. "
+            : "The hiring team can watch your answers. Anyone with a viewing link can watch without signing in until the team revokes the link. "
+          : ru
+            ? "Ответы доступны команде подбора и тем, кому она выдаст временную ссылку. "
+            : "The hiring team and anyone they give a temporary viewing link to can watch your answers. "}
+        {ru
+          ? "Аудио и текст могут обрабатываться сервисом Groq для расшифровки и краткого разбора. Решение принимает человек."
+          : "Groq may process audio and text for transcription and summaries. Hiring decisions are made by people."}
       </p>
       <p>
         {ru

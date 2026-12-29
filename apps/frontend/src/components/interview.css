@@ -1567,3 +1567,93 @@ dialog.modal.iv-dialog.iv-session-detail {
     margin-inline-start: 36px;
   }
 }
+
+.hr-page.iv-profile-host {
+  display: contents;
+}
+.iv-session-row div.iv-session {
+  position: relative;
+  isolation: isolate;
+}
+.iv-session-row :is(.iv-person, .iv-open-answers) {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.iv-session-row .iv-open-answers {
+  position: static;
+}
+.iv-session-row .iv-open-answers::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+.iv-session-row .iv-open-answers:focus-visible::after {
+  outline: 2px solid #79533f;
+  outline-offset: 2px;
+}
+.iv-session-row .iv-person {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: #cfc5be;
+  text-underline-offset: 4px;
+}
+.iv-session-row .iv-person:is(:hover, :focus-visible) {
+  color: #79533f;
+  text-decoration-color: currentColor;
+}
+.iv-speed {
+  flex: 0 0 100px;
+}
+.iv-speed .choice .choice-trigger {
+  min-height: 38px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.iv-access .iv-previous-policy {
+  max-width: 52ch;
+  line-height: 1.45;
+}
+.iv-access .iv-temporary-link {
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  justify-content: space-between;
+}
+@media (max-width: 740px) {
+  .iv-session-row .iv-open-answers {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    display: flex;
+    align-items: end;
+    justify-content: end;
+    padding: 18px;
+  }
+  .iv-answer .iv-line:has(.iv-speed) {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 10px 8px;
+  }
+  .iv-answer .iv-line:has(.iv-speed) > strong {
+    grid-column: 2 / -1;
+  }
+  .iv-answer .iv-line .iv-speed {
+    grid-column: 1 / 3;
+    width: min(100px, 100%);
+  }
+  .iv-answer .iv-line .iv-speed + button {
+    margin: 0;
+    justify-self: end;
+    padding-inline: 8px;
+  }
+}

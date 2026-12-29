@@ -14,7 +14,20 @@ import { tokenStorage } from "../lib/portal";
 import { useI18n } from "../lib/i18n";
 import { Button, ErrorNotice, Loading } from "./ui";
 import { AnswerDuration } from "./InterviewTime";
+import Select from "./Select";
 import "./interview.css";
+
+const rates = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const speedKey = "estimate.interview.playbackRate";
+
+function savedSpeed() {
+  try {
+    const value = Number(localStorage.getItem(speedKey));
+    return rates.includes(value) ? value : 1;
+  } catch {
+    return 1;
+  }
+}
 
 type Playback = {
   questions: string[];
@@ -38,6 +51,17 @@ export function InterviewPlayer({
   const { language } = useI18n();
   const ru = language === "ru";
   const [active, setActive] = useState<number | null>(null);
+  const preview = useAuth().user?.owner_preview;
+  const [speed, setSpeed] = useState(savedSpeed);
+  function changeSpeed(value: number) {
+    if (!rates.includes(value)) return;
+    setSpeed(value);
+    try {
+      localStorage.setItem(speedKey, String(value));
+    } catch {
+      // Private browsers may still keep the selection for this interview.
+    }
+  }
   return (
     <div className="iv-answers">
       {questions.map((question, i) => (
@@ -48,6 +72,23 @@ export function InterviewPlayer({
               {question}
               {answerSeconds && <AnswerDuration seconds={answerSeconds[i]} />}
             </strong>
+            {preview && active === i && !skipped.includes(i) && (
+              <div className="iv-speed">
+                <Select
+                  aria-label={
+                    ru ? "Скорость воспроизведения" : "Playback speed"
+                  }
+                  value={String(speed)}
+                  onChange={(event) => changeSpeed(Number(event.target.value))}
+                >
+                  {rates.map((rate) => (
+                    <option key={rate} value={String(rate)}>
+                      {rate}×
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
             {skipped.includes(i) ? (
               <span className="iv-skipped">{ru ? "Пропущено" : "Skipped"}</span>
             ) : i < answered ? (
@@ -74,6 +115,7 @@ export function InterviewPlayer({
               path={path + "/" + i}
               link={link}
               clip={clips?.[i] ?? undefined}
+              speed={preview ? speed : undefined}
             />
           )}
         </div>
@@ -88,7 +130,9 @@ export function Recording({
   clip,
   useText,
   onEditing,
+  speed,
 }: {
+  speed?: number;
   onEditing?: (editing: boolean) => void;
   useText?: (value: string) => void;
   path: string;
@@ -114,6 +158,10 @@ export function Recording({
   const [url, setUrl] = useState("");
   const [failed, setFailed] = useState(false);
   const [retry, tryAgain] = useState(0);
+  useEffect(() => {
+    if (player.current && speed !== undefined)
+      player.current.playbackRate = speed;
+  }, [speed, url]);
   useEffect(() => {
     const abort = new AbortController();
     let src = "";
@@ -168,6 +216,7 @@ export function Recording({
         ref={player}
         onLoadedMetadata={(e) => {
           const video = e.currentTarget;
+          if (speed !== undefined) video.playbackRate = speed;
           if (video.closest(".iv-takes,.iv-dialog,.iv-answer"))
             video.scrollIntoView({ block: "nearest", behavior: "instant" });
         }}

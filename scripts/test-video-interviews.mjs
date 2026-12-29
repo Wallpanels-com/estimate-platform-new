@@ -34,10 +34,13 @@ try {
     [390, 740],
     [320, 635],
   ]) {
-    const page = await browser.newPage({
+    if (process.argv.includes("--desktop") && width < 1024) continue;
+    const context = await browser.newContext({
       viewport: { width, height },
       serviceWorkers: "block",
     });
+    const page = await context.newPage();
+    const preview = width === 1320 || width === 320;
     let transientFailures = width === 1320 ? 2 : 0;
     let current;
     let answer,
@@ -66,6 +69,16 @@ try {
     });
     let edited;
     let deleted = 0;
+    let shared = false;
+    const completed = () => ({
+      answered: 1,
+      questions: session.questions,
+      invited_at,
+      clips: ["answer"],
+      revision: 2,
+      viewer: shared ? "guest" : undefined,
+      viewer_indefinite: shared,
+    });
     let inactive = true;
     const invited_at = "2026-12-15T12:00:00.012343Z";
     const mock = async (route) => {
@@ -135,6 +148,12 @@ try {
           return reply(current);
         }
         if (path === "/hr/candidates/candidate/interview") {
+          const { action } = req.postDataJSON();
+          if (action === "share" || action === "revoke_viewer") {
+            assert(preview && answer);
+            shared = action === "share";
+            return reply(completed());
+          }
           assert.equal(req.postDataJSON().template_id, "i");
           return reply({
             questions: session.questions,
@@ -146,7 +165,9 @@ try {
           });
         }
         if (path === "/interviews/consent") {
-          granted = req.headers()["x-interview-consent"] === "video-v1";
+          granted =
+            req.headers()["x-interview-consent"] ===
+            (preview ? "video-v2-until-revoked" : "video-v1");
           return route.fulfill({ status: 204 });
         }
         if (path === "/interviews/0" && granted) {
@@ -178,7 +199,8 @@ try {
             req.headers()["authorization"] === "Bearer colleague"
               ? "colleague"
               : "owner",
-          owner_preview: width === 1320,
+          owner_preview:
+            preview && req.headers()["authorization"] !== "Bearer colleague",
           hr_preview_pilot: true,
           is_active: true,
           role: "admin",
@@ -245,7 +267,63 @@ try {
             ],
           },
         });
-      if (path === "/interviews") return reply(session);
+      if (path === "/interviews") {
+        if (req.headers()["x-interview"] === "guest")
+          return reply({
+            role: "viewer",
+            name: "QA Applicant",
+            vacancy: job.name,
+            questions: ["First", "Next"],
+            answered: 2,
+          });
+        return reply(
+          preview
+            ? { ...session, recording_policy: "video-v2-until-revoked" }
+            : session,
+        );
+      }
+      if (path === "/interviews/0" || path === "/interviews/1")
+        return route.fulfill({ body: answer, contentType: mime });
+      if (path === lib + "/sessions/candidate/candidate") {
+        assert.equal(url.searchParams.get("invited_at"), invited_at);
+        return reply({
+          vacancy: job.name,
+          candidate: {
+            id: "candidate",
+            vacancy_id: job.id,
+            name: "QA Applicant",
+            email: "candidate@example.test",
+            phone: "+380000000000",
+            answers: {},
+            source: "Manual",
+            status: "new",
+            channel: "work",
+            notes: "",
+            location: "",
+            hidden: false,
+            contact_flags: [],
+            priority: false,
+            version: 1,
+            score: 0,
+            updated_at: invited_at,
+            created_at: invited_at,
+            evidence: [],
+            coverage: 0,
+          },
+        });
+      }
+      if (path === "/hr/candidates/candidate/ai")
+        return reply({ enabled: false });
+      if (path === "/hr/candidates/candidate/files")
+        return reply([
+          {
+            id: "cv",
+            name: "Resume QA.pdf",
+            size: 1200,
+            resume: true,
+            created_at: invited_at,
+          },
+        ]);
       if (
         path === "/interviews/questions/-1" ||
         (path === "/interviews/questions/0" && granted)
@@ -311,13 +389,7 @@ try {
           },
         });
       if (path === "/hr/candidates/candidate/interview" && answer)
-        return reply({
-          answered: 1,
-          questions: session.questions,
-          invited_at,
-          clips: ["answer"],
-          revision: 2,
-        });
+        return reply(completed());
       if (path === "/hr/candidates/candidate/interview")
         return reply({ questions: [], answered: 0, revision: 0 });
       return reply([]);
@@ -617,7 +689,7 @@ try {
       await openPractice.waitFor();
       assert.equal(
         await openPractice.getAttribute("href"),
-        origin.origin + (width === 1320 ? "/i#demo" : "/i#synthetic"),
+        origin.origin + (preview ? "/i#demo" : "/i#synthetic"),
       );
       await exposed(openPractice);
       if (width <= 390) {
@@ -627,11 +699,64 @@ try {
       }
       await capture("practice");
       await page.keyboard.press("Escape");
-      await page.getByText("QA Applicant").click();
+      const openAnswers = () =>
+        preview
+          ? btn("Открыть интервью — QA Applicant").click()
+          : page.getByText("QA Applicant").click();
+      if (preview) {
+        const person = btn("Открыть карточку — QA Applicant");
+        await person.click();
+        await page.getByText("Resume QA.pdf").first().waitFor();
+        assert(!viewed);
+        await capture("candidate");
+        await page.keyboard.press("Escape");
+        await page.locator("dialog").waitFor({ state: "detached" });
+        await person.waitFor();
+        await page.waitForFunction(() =>
+          document.activeElement?.classList.contains("iv-person"),
+        );
+        assert(!viewed);
+      }
+      if (preview) await page.locator(".iv-session-row .iv-session").click();
+      else await openAnswers();
+      if (preview) {
+        assert.equal(
+          await page.locator(".iv-access [role=combobox]").count(),
+          0,
+        );
+        await btn("Создать ссылку").click();
+        await btn("Скопировать ссылку").waitFor();
+        assert(shared);
+        await verify();
+        await btn("Отозвать ссылку").click();
+        await btn("Создать ссылку").waitFor();
+        assert(!shared);
+      }
       await btn("Смотреть").click();
       const stamp = page.getByText("Сначала планирую проект");
       await stamp.waitFor();
       assert(!viewed);
+      const rate = page.getByRole("combobox", {
+        name: "Скорость воспроизведения",
+      });
+      if (preview) {
+        await rate.click();
+        await page.getByRole("option", { name: "2×", exact: true }).waitFor();
+        await verify();
+        await capture("rates");
+        await page.keyboard.press("Escape");
+        assert(await rate.evaluate((e) => document.activeElement === e));
+        await rate.press("Enter");
+        await page.keyboard.press("End");
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(
+          () => document.querySelector(".iv-answer video")?.playbackRate === 2,
+        );
+        await page
+          .getByText("Без входа в Estimate. Действует до отзыва.")
+          .waitFor();
+        assert(!viewed);
+      } else assert.equal(await rate.count(), 0);
       await stamp.click();
       await page.locator(".iv-analysis button[aria-current=time]").waitFor();
       assert(viewed);
@@ -661,8 +786,31 @@ try {
       await reviewer.getByText("QA Applicant").click();
       await reviewer.locator("dialog .iv-access").waitFor();
       assert.equal(await reviewer.locator(".iv-remove-session").count(), 0);
+      assert.equal(await reviewer.locator(".iv-person").count(), 0);
+      if (preview) {
+        const guest = await page.context().newPage();
+        await guest.route("**/*", mock);
+        await guest.goto(origin.origin + "/i#guest");
+        const watch = guest.getByRole("button", {
+          name: "Смотреть",
+          exact: true,
+        });
+        await watch.first().click();
+        await guest.waitForFunction(
+          () => document.querySelector(".iv-answer video")?.playbackRate === 2,
+        );
+        await guest.locator(".iv-speed button").click();
+        await guest.getByRole("option", { name: "1.5×", exact: true }).click();
+        await watch.last().click();
+        await guest.waitForFunction(
+          () =>
+            document.querySelectorAll(".iv-answer")[1].querySelector("video")
+              ?.playbackRate === 1.5,
+        );
+        await guest.close();
+      }
       if (width > 390) {
-        await page.getByText("QA Applicant").click();
+        await openAnswers();
         await btn("Удалить прохождение").click();
       } else await rowDelete.click();
       await btn("Удалить для всех").click();
@@ -702,7 +850,7 @@ try {
       await page.getByText("Пока нет записей вопросов").waitFor();
       assert.equal(current, undefined);
       await verify();
-      await page.close();
+      await context.close();
       console.log("Public recording + library OK", width);
     } catch (err) {
       await capture("failure");

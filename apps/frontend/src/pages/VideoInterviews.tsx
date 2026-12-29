@@ -1,6 +1,13 @@
 import { AnswerLimit, defaultAnswerSeconds } from "../components/InterviewTime";
 import PracticeInterview from "../components/PracticeInterview";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
@@ -48,6 +55,12 @@ import { VideoRecorder } from "../components/VideoRecorder";
 import { MailTab } from "../components/RecruitmentTools";
 import type { Candidate } from "./HR";
 import "./hr-preview.css";
+
+const InterviewCandidate = lazy(() =>
+  import("./HR").then(({ InterviewCandidate }) => ({
+    default: InterviewCandidate,
+  })),
+);
 
 type Job = { id: string; name: string; archived: boolean };
 type Session = {
@@ -129,6 +142,8 @@ export default function VideoInterviews() {
   const [view, open] = useState<InterviewTemplate>();
   const [invite, choose] = useState<InterviewTemplate>();
   const [opened, show] = useState<Session>();
+  const [profile, showProfile] = useState<Session>();
+  const profileTrigger = useRef<HTMLButtonElement | null>(null);
   const [removing, removeSession] = useState<Session>();
   const library = useLibrary(
     true,
@@ -399,62 +414,97 @@ export default function VideoInterviews() {
                 {ru ? "Нет интервью для показа" : "No interviews to show"}
               </div>
             )}
-            {sessions.data.items.map((s) => (
-              <div className="iv-session-row" key={s.id}>
-                <button
-                  type="button"
-                  className="iv-session"
-                  data-pending={!!s.completed_at && !s.reviewed_at}
-                  onClick={() => show(s)}
-                >
-                  <span>
-                    <strong>{s.name}</strong>
-                    <small>{s.vacancy}</small>
-                  </span>
-                  <span>
-                    {s.title || (ru ? "Свои вопросы" : "Custom questions")}
-                    {!!s.skipped?.length && (
-                      <small>
-                        {ru ? "Пропущено " : "Skipped "}
-                        {s.skipped.length}
-                      </small>
-                    )}
-                  </span>
-                  <span>
-                    {s.answered - (s.skipped?.length || 0)} / {s.total}
-                  </span>
-                  <span className="iv-label">{state(s, ru)}</span>
-                  <ArrowRight size={16} />
-                </button>
-                {s.can_delete && (
-                  <Button
-                    variant="ghost"
-                    className="iv-remove-session"
-                    aria-label={
-                      (s.answered
-                        ? ru
-                          ? "Удалить прохождение "
-                          : "Delete submission "
-                        : ru
-                          ? "Удалить приглашение "
-                          : "Delete invitation ") + s.name
-                    }
-                    title={
-                      s.answered
-                        ? ru
-                          ? "Удалить прохождение"
-                          : "Delete submission"
-                        : ru
-                          ? "Удалить приглашение"
-                          : "Delete invitation"
-                    }
-                    onClick={() => removeSession(s)}
+            {sessions.data.items.map((s) => {
+              const canOpen = !!user?.owner_preview && !s.practice;
+              const Row = canOpen ? "div" : "button";
+              return (
+                <div className="iv-session-row" key={s.id}>
+                  <Row
+                    type={canOpen ? undefined : "button"}
+                    className="iv-session"
+                    data-pending={!!s.completed_at && !s.reviewed_at}
+                    onClick={canOpen ? undefined : () => show(s)}
                   >
-                    <Trash2 size={17} />
-                  </Button>
-                )}
-              </div>
-            ))}
+                    <span>
+                      {canOpen ? (
+                        <button
+                          type="button"
+                          className="iv-person"
+                          aria-label={
+                            (ru ? "Открыть карточку — " : "Open profile — ") +
+                            s.name
+                          }
+                          onClick={(event) => {
+                            profileTrigger.current = event.currentTarget;
+                            showProfile(s);
+                          }}
+                        >
+                          <strong>{s.name}</strong>
+                        </button>
+                      ) : (
+                        <strong>{s.name}</strong>
+                      )}
+                      <small>{s.vacancy}</small>
+                    </span>
+                    <span>
+                      {s.title || (ru ? "Свои вопросы" : "Custom questions")}
+                      {!!s.skipped?.length && (
+                        <small>
+                          {ru ? "Пропущено " : "Skipped "}
+                          {s.skipped.length}
+                        </small>
+                      )}
+                    </span>
+                    <span>
+                      {s.answered - (s.skipped?.length || 0)} / {s.total}
+                    </span>
+                    <span className="iv-label">{state(s, ru)}</span>
+                    {canOpen ? (
+                      <button
+                        type="button"
+                        className="iv-open-answers"
+                        aria-label={
+                          (ru ? "Открыть интервью — " : "Open interview — ") +
+                          s.name
+                        }
+                        onClick={() => show(s)}
+                      >
+                        <ArrowRight size={16} />
+                      </button>
+                    ) : (
+                      <ArrowRight size={16} />
+                    )}
+                  </Row>
+                  {s.can_delete && (
+                    <Button
+                      variant="ghost"
+                      className="iv-remove-session"
+                      aria-label={
+                        (s.answered
+                          ? ru
+                            ? "Удалить прохождение "
+                            : "Delete submission "
+                          : ru
+                            ? "Удалить приглашение "
+                            : "Delete invitation ") + s.name
+                      }
+                      title={
+                        s.answered
+                          ? ru
+                            ? "Удалить прохождение"
+                            : "Delete submission"
+                          : ru
+                            ? "Удалить приглашение"
+                            : "Delete invitation"
+                      }
+                      onClick={() => removeSession(s)}
+                    >
+                      <Trash2 size={17} />
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
             <div className="iv-actions">
               <Button
                 disabled={page === 1}
@@ -542,6 +592,21 @@ export default function VideoInterviews() {
           />
         )}
       </ModalPresence>
+      {profile && user?.owner_preview && (
+        <Suspense fallback={<Loading layout="questions" />}>
+          <InterviewCandidate
+            key={profile.id}
+            id={profile.id}
+            invitedAt={profile.invited_at}
+            close={() => {
+              showProfile(undefined);
+              requestAnimationFrame(() =>
+                profileTrigger.current?.focus({ preventScroll: true }),
+              );
+            }}
+          />
+        </Suspense>
+      )}
       <ModalPresence>
         {selected && (
           <Modal
@@ -690,7 +755,9 @@ function DeleteSession({
       error={error}
     >
       <strong>
-        {session.name}<br />{session.title || session.vacancy}
+        {session.name}
+        <br />
+        {session.title || session.vacancy}
       </strong>
       <br />
       {date(session.completed_at || session.invited_at, ru, true)}

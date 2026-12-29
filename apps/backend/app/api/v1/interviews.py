@@ -43,7 +43,7 @@ Question = Annotated[
 
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["invite", "share", "revoke_invite", "revoke_viewer"]
+    action: Literal["invite", "share", "revoke_invite", "revoke_viewer", "revoke_temporary_viewer"]
     questions: list[Question] | None = Field(default=None, min_length=1, max_length=8)
     answer_seconds: list[AnswerSeconds] | None = Field(default=None, min_length=1, max_length=8)
     template_id: UUID | None = None
@@ -51,14 +51,28 @@ class Change(BaseModel):
     revision: int = Field(ge=0)
 
 
-def token(row: Interview, role: str, *, legacy=False, compact=None) -> str | None:
+# Owner preview links have a separate revocation key. Shared staff links retain
+# their original lifetime and stay independent of the owner's private trial.
+OWNER_VIEWER = "_owner_viewer"
+VIEW_POLICY = "video-v2-until-revoked"
+
+
+def token(row: Interview, role: str, *, legacy=False, compact=None, personal=False) -> str | None:
     """The nonce stays server-side. Re-issue invalidates only the selected role."""
-    expiry = getattr(row, role + "_until")
-    nonce = getattr(row, role + "_nonce")
-    if not nonce or not expiry or expiry <= datetime.now(UTC):
-        return None
+    if personal:
+        stored = (row.invitation or {}).get(OWNER_VIEWER)
+        if role != "viewer" or not stored or legacy:
+            return None
+        nonce = UUID(stored)
+        deadline = "until-revoked"
+    else:
+        expiry = getattr(row, role + "_until")
+        nonce = getattr(row, role + "_nonce")
+        if not nonce or not expiry or expiry <= datetime.now(UTC):
+            return None
+        deadline = str(int(expiry.timestamp()))
     prefix = f"{role}.{row.candidate_id.hex}"
-    message = f"interview:{prefix}:{nonce.hex}:{int(expiry.timestamp())}"
+    message = f"interview:{prefix}:{nonce.hex}:{deadline}"
     signature = hmac.new(
         settings.SECRET_KEY.encode(), message.encode(), sha256
     ).digest()
@@ -101,12 +115,14 @@ async def authorized(db: AsyncSession, request: Request, *, required=None, lock=
         raise error
     row = await db.get(Interview, ident, with_for_update=lock, populate_existing=True)
     expected = token(row, role, legacy=legacy, compact=compact) if row else None
-    if (
-        not expected
-        or not supplied.isascii()
-        or not hmac.compare_digest(expected, supplied)
-    ):
+    if not supplied.isascii():
         raise error
+    if not expected or not hmac.compare_digest(expected, supplied):
+        if not row or role != "viewer" or legacy:
+            raise error
+        personal = token(row, "viewer", personal=True)
+        if not personal or not hmac.compare_digest(personal, supplied):
+            raise error
     return row, role
 
 
@@ -143,6 +159,9 @@ def answer_limits(row):
 async def summary(row: Interview | None, db, user):
     if row is None:
         return {"questions": [], "answer_seconds": [], **progress([]), "revision": 0}
+    preview = can_use_owner_preview(user)
+    personal = token(row, "viewer", personal=True) if preview else None
+    temporary = token(row, "viewer")
     read = row.reviewed_at
     if not read and row.completed_at and row.invited_at:
         receipt = await db.get(InterviewReview, (row.candidate_id, user.id))
@@ -152,7 +171,9 @@ async def summary(row: Interview | None, db, user):
         **progress(row.answers),
         "answer_seconds": answer_limits(row),
         "revision": row.revision,
-        "invitation": row.invitation if answer_prompts(row.invitation) else None,
+        "invitation": {k: v for k, v in row.invitation.items()
+                       if k not in (OWNER_VIEWER, "recording_policy")}
+                      if answer_prompts(row.invitation) else None,
         "template_id": row.template_id,
         "clips": [a.get("id") if a.get("consent") else None for a in row.answers],
         "invited_at": row.invited_at,
@@ -163,8 +184,12 @@ async def summary(row: Interview | None, db, user):
         "reviewed_at": read,
         "invite": token(row, "invite"),
         "invite_until": row.invite_until,
-        "viewer": token(row, "viewer"),
-        "viewer_until": row.viewer_until,
+        "viewer": personal if preview else temporary,
+        "viewer_until": None if preview else row.viewer_until,
+        **({"viewer_indefinite": bool(personal),
+            "temporary_viewer_until": row.viewer_until if temporary else None,
+            "temporary_consent": any(not a.get("skipped") and a.get("consent") != VIEW_POLICY
+                                     for a in row.answers)} if preview else {}),
     }
 
 
@@ -250,6 +275,8 @@ async def change(
             row.invitation = template.details if template else None
             if body.answer_seconds:
                 row.invitation = {"answer_seconds": body.answer_seconds}
+            if can_use_owner_preview(user):
+                row.invitation = {**(row.invitation or {}), "recording_policy": VIEW_POLICY}
             row.invited_at = now if can_use_recruitment_pilot(user) else None
             row.opened_at = row.sent_at = row.started_at = None
         row.invite_nonce = uuid4()
@@ -258,9 +285,16 @@ async def change(
     elif body.action == "share":
         if len(row.answers) != len(row.questions):
             raise HTTPException(409, "The interview must be complete before sharing.")
-        row.viewer_nonce = uuid4()
-        row.viewer_until = now + timedelta(days=3)
-    elif body.action == "revoke_viewer":
+        if can_use_owner_preview(user):
+            row.invitation = {**(row.invitation or {}), OWNER_VIEWER: uuid4().hex}
+        else:
+            row.viewer_nonce = uuid4()
+            row.viewer_until = now + timedelta(days=3)
+    elif body.action == "revoke_viewer" and can_use_owner_preview(user):
+        row.invitation = {k: v for k, v in (row.invitation or {}).items() if k != OWNER_VIEWER} or None
+    elif body.action in ("revoke_viewer", "revoke_temporary_viewer"):
+        if body.action == "revoke_temporary_viewer" and not can_use_owner_preview(user):
+            raise HTTPException(403, "Owner preview only.", headers=PRIVATE)
         row.viewer_nonce = row.viewer_until = None
     else:
         row.invite_nonce = row.invite_until = row.invite_fingerprint = None
@@ -287,6 +321,8 @@ async def public_status(db, row, role):
     }
     if row.invited_at:
         result["consent_required"] = True
+        if role == "invite" and (row.invitation or {}).get("recording_policy") == VIEW_POLICY:
+            result["recording_policy"] = VIEW_POLICY
     prompts = answer_prompts(row.invitation)
     if row.invitation:
         result["blocks"] = [
@@ -328,7 +364,8 @@ async def consent(request: Request, db: AsyncSession = Depends(get_db)):
     row, _ = await authorized(db, request, required="invite", lock=True)
     if not row.invited_at:
         raise HTTPException(404, "No consent step for this link.")
-    if request.headers.get("X-Interview-Consent") != "video-v1" or len(
+    policy = (row.invitation or {}).get("recording_policy", "video-v1")
+    if request.headers.get("X-Interview-Consent") != policy or len(
         row.answers
     ) >= len(row.questions):
         raise HTTPException(422, "Confirm recording consent first.")
@@ -511,7 +548,8 @@ async def submit(
             require_next(row, index)
             answer = {"id": str(ident), "mime": mime, "size": size}
             if row.invited_at:
-                answer.update(consent="video-v1", consented_at=row.started_at.isoformat())
+                answer.update(consent=(row.invitation or {}).get("recording_policy", "video-v1"),
+                              consented_at=row.started_at.isoformat())
                 media.queue(
                     db, ident, row.candidate_id, row.questions[index], size, mime
                 )
@@ -643,6 +681,7 @@ async def practice(response: Response, db: AsyncSession = Depends(get_db),
             invited_at=now, invite_nonce=uuid4(), invite_until=now + timedelta(days=7),
             invitation=dict(title="Ваш проект", description="Пробная запись. Ответ увидит команда подбора.",
                             instructions="", preview=True,
+                            **({"recording_policy": VIEW_POLICY} if can_use_owner_preview(user) else {}),
                             prompts=[dict(name="Личный вклад", text=question, seconds=20, practice=True)]),
         )
         current.invite_fingerprint = sha256(token(current, "invite", compact=True).encode()).hexdigest()
@@ -783,6 +822,31 @@ async def sessions(
             ) in rows[:25]
         ],
     }
+
+
+@router.get(LIB + "/sessions/{candidate_id}/candidate")
+async def session_candidate(
+    candidate_id: UUID, invited_at: datetime, response: Response,
+    db: AsyncSession = Depends(get_db), user=Depends(require_interview_pilot),
+):
+    """Load the exact recruiting record, including hidden or archived applicants."""
+    from app.api.v1.hr import candidate_out
+    from app.services.hr_match import DEFAULT
+
+    if not can_use_owner_preview(user):
+        raise HTTPException(403, "Owner preview only.", headers=PRIVATE)
+    response.headers.update(PRIVATE)
+    pair = (await db.execute(
+        select(Candidate, Vacancy)
+        .join(Interview, Interview.candidate_id == Candidate.id)
+        .join(Vacancy, Vacancy.id == Candidate.vacancy_id)
+        .where(Candidate.id == candidate_id, Interview.invited_at == invited_at,
+               Candidate.vacancy_id != PRACTICE_VACANCY)
+    )).one_or_none()
+    if not pair:
+        raise HTTPException(404, "Interview unavailable.", headers=PRIVATE)
+    person, job = pair
+    return {"candidate": candidate_out(person, job), "vacancy": job.name, "rubric": job.rubric or DEFAULT}
 
 
 @router.delete(LIB + "/sessions/{candidate_id}", status_code=204)

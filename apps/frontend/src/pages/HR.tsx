@@ -1854,6 +1854,87 @@ function Board({
     </div>
   );
 }
+// The video list stays mounted so that its page, filters and scroll survive.
+export function InterviewCandidate({
+  id,
+  invitedAt,
+  close,
+}: {
+  id: string;
+  invitedAt: string;
+  close: () => void;
+}) {
+  const { user } = useAuth();
+  const ru = useI18n().language === "ru";
+  const client = useQueryClient();
+  const replies = useReplyCounts(user?.id);
+  const [manage, setManage] = useState(false);
+  const [saved, setSaved] = useState<Candidate>();
+  const profile = useQuery({
+    queryKey: ["interview-candidate", user?.id, id, invitedAt],
+    queryFn: ({ signal }) =>
+      request<{ candidate: Candidate; vacancy: string; rubric: Rubric }>(
+        "/hr/video-interviews/sessions/" +
+          id +
+          "/candidate?" +
+          new URLSearchParams({ invited_at: invitedAt }),
+        { signal },
+      ),
+    enabled: !!user?.owner_preview,
+    retry: false,
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  });
+  if (!user?.owner_preview) return null;
+  if (!profile.data || profile.data.candidate.id !== id)
+    return (
+      <Modal title={ru ? "Карточка кандидата" : "Candidate"} onClose={close}>
+        <div className="modal-body">
+          {profile.isError || profile.data ? (
+            <ErrorNotice retry={() => void profile.refetch()}>
+              {ru
+                ? "Не удалось открыть карточку кандидата"
+                : "Could not open the candidate"}
+            </ErrorNotice>
+          ) : (
+            <Loading layout="questions" />
+          )}
+        </div>
+      </Modal>
+    );
+  const { candidate, vacancy, rubric } = profile.data;
+  return (
+    <div className="hr-page rc-board hrp-workspace iv-profile-host">
+      <CandidateCard
+        workspace
+        rubric={rubric ?? defaultRubric}
+        vacancy={vacancy}
+        initial={
+          saved && saved.version >= candidate.version ? saved : candidate
+        }
+        mailStart={false}
+        unread={replies.data?.find((r) => r.candidate === id)?.count ?? 0}
+        onManageStatuses={() => setManage(true)}
+        onClose={close}
+        onSaved={(next) => {
+          if (next.id !== id) return;
+          setSaved((old) => (old && old.version > next.version ? old : next));
+          for (const key of [
+            "hr-candidates",
+            "hr-report",
+            "video-sessions",
+            "hr-vacancies",
+          ])
+            void client.invalidateQueries({ queryKey: [key] });
+        }}
+      />
+      <ModalPresence>
+        {manage && <HRStatusManager close={() => setManage(false)} />}
+      </ModalPresence>
+    </div>
+  );
+}
+
 function CandidateCard({
   workspace,
   rubric,

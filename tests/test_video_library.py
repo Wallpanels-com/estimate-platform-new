@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -155,6 +156,99 @@ class LibraryFlow(TestCase):
         app.dependency_overrides[api.get_current_user] = lambda: profile
         self.api = self.enterContext(TestClient(app))
 
+    def test_owner_candidate_and_revocable_viewer_are_isolated(self):
+        client = self.api
+        invite = client.post(self.staff, json={
+            "action": "invite", "revision": 0, "questions": ["Name a project"],
+        }).json()
+        headers = {"X-Interview": invite["invite"]}
+        card = f"{LIB}/sessions/{self.person}/candidate"
+        params = {"invited_at": invite["invited_at"]}
+        opened = client.get(card, params=params)
+        self.assertEqual(opened.status_code, 200, opened.text)
+        self.assertEqual(opened.json()["candidate"]["id"], str(self.person))
+        self.assertEqual(opened.json()["vacancy"], "QA")
+        self.assertIn("no-store", opened.headers["cache-control"])
+        self.assertEqual(client.get(card, params={"invited_at": "2023-01-01T00:00:00Z"}).status_code, 404)
+        self.assertEqual(client.get(f"{LIB}/sessions/{self.other}/candidate", params=params).status_code, 404)
+        self.assertEqual(client.get("/interviews", headers=headers).json()["recording_policy"], api.VIEW_POLICY)
+        self.assertEqual(client.post("/interviews/consent", headers={
+            **headers, "X-Interview-Consent": "video-v1"}).status_code, 422)
+        self.assertEqual(client.post("/interviews/consent", headers={
+            **headers, "X-Interview-Consent": api.VIEW_POLICY}).status_code, 204)
+        clip = synthetic_clip()
+        self.assertEqual(client.post("/interviews/0", headers={
+            **headers, "Content-Type": "video/webm"}, content=clip).status_code, 201)
+        self.assertIsNone(client.get(self.staff).json()["reviewed_at"])
+        def change(action):
+            revision = client.get(self.staff).json()["revision"]
+            result = client.post(self.staff, json={"action":action, "revision": revision})
+            self.assertEqual(result.status_code, 200, result.text)
+            return result.json()
+        shared = change("share")
+        self.assertTrue(shared["viewer_indefinite"])
+        self.assertFalse(shared["temporary_consent"])
+        self.assertIsNone(shared["viewer_until"])
+        self.assertNotIn(api.OWNER_VIEWER, str(shared))
+        viewer = {"X-Interview": shared["viewer"]}
+        self.assertEqual(client.get(self.staff).json()["viewer"], shared["viewer"])
+        self.assertEqual(client.get("/interviews/0", headers=viewer).content, clip)
+        self.assertEqual(client.post("/interviews/0/skip", headers=viewer).status_code, 404)
+        self.assertNotIn(api.OWNER_VIEWER, client.get("/interviews", headers=viewer).text)
+        self.profile.page_access = ["hr_workspace", "hr_preview_recruitment"]
+        with patch.object(self.profile, "id", uuid4()):
+            self.assertEqual(client.get(card, params=params).status_code, 403)
+            self.assertIsNone(client.get(self.staff).json()["viewer"])
+            temporary = change("share")
+            self.assertTrue(temporary["viewer_until"])
+            self.assertNotIn("viewer_indefinite", temporary)
+            staff_link = {"X-Interview": temporary["viewer"]}
+            self.assertNotEqual(viewer, staff_link)
+        self.assertEqual(client.get("/interviews/0", headers=staff_link).content, clip)
+        self.assertEqual(client.get("/interviews/0", headers=viewer).content, clip)
+        with patch.object(api, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.now(UTC) + timedelta(days=3650)
+            self.assertEqual(client.get("/interviews/0", headers=viewer).content, clip)
+            self.assertEqual(client.get("/interviews/0", headers=staff_link).status_code, 404)
+        revoked = change("revoke_viewer")
+        self.assertIsNone(revoked["viewer"])
+        self.assertIsNotNone(revoked["temporary_viewer_until"])
+        for suffix in ("", "/0"):
+            self.assertEqual(client.get("/interviews" + suffix, headers=viewer).status_code, 404)
+        self.assertEqual(client.get("/interviews/0", headers=staff_link).content, clip)
+        replacement = change("share")
+        self.assertNotEqual(replacement["viewer"], shared["viewer"])
+        self.assertEqual(client.get("/interviews/0", headers=viewer).status_code, 404)
+        self.assertEqual(change("revoke_temporary_viewer")["viewer"], replacement["viewer"])
+        self.assertEqual(client.get("/interviews", headers=staff_link).status_code, 404)
+        self.assertEqual(client.get("/interviews/0", headers={"X-Interview": replacement["viewer"]}).content, clip)
+
+    def test_team_invitation_retains_temporary_policy(self):
+        self.profile.page_access = ["hr_workspace", "hr_preview_recruitment"]
+        with patch.object(self.profile, "id", uuid4()):
+            invite = self.api.post(self.staff, json={
+                "action": "invite", "revision": 0, "questions": ["Project?"],
+            }).json()
+            headers = {"X-Interview": invite["invite"]}
+            self.assertNotIn("recording_policy", self.api.get("/interviews", headers=headers).json())
+            self.assertEqual(self.api.post("/interviews/consent", headers={
+                **headers, "X-Interview-Consent": "video-v1"}).status_code, 204)
+            self.assertEqual(self.api.post("/interviews/0", headers={
+                **headers, "Content-Type": "video/webm"}, content=synthetic_clip()).status_code, 201)
+            session = self.api.get(self.staff).json()
+            self.assertNotIn("temporary_consent", session)
+            self.assertEqual(self.api.post(self.staff, json={
+                "action": "revoke_temporary_viewer", "revision": session["revision"],
+            }).status_code, 403)
+        original = self.api.get(self.staff).json()
+        self.assertTrue(original["temporary_consent"])
+        self.assertIsNone(original["viewer"])
+        shared = self.api.post(self.staff, json={
+            "action": "share", "revision": original["revision"],
+        }).json()
+        self.assertTrue(shared["viewer_indefinite"])
+        self.assertTrue(shared["temporary_consent"])
+
     def test_practice_roundtrip(self):
         client = self.api
         url = LIB + "/practice"
@@ -168,6 +262,8 @@ class LibraryFlow(TestCase):
         headers = {"X-Interview": key}
         item, = client.get(LIB + "/sessions").json()["items"]
         self.assertEqual(item["name"], self.profile.name)
+        self.assertEqual(client.get(f"{LIB}/sessions/{item['id']}/candidate", params={
+            "invited_at": item["invited_at"]}).status_code, 404)
         self.assertEqual(item["vacancy"], "Пробное интервью")
         self.assertEqual(client.get("/interviews", headers=headers).json()["videos"], [True])
         video = client.get("/interviews/questions/0", headers=headers)
@@ -176,7 +272,7 @@ class LibraryFlow(TestCase):
         self.assertIn(b"ftyp", video.content[:16])
         self.assertEqual(client.get("/interviews/questions/0").status_code, 404)
         self.assertEqual(client.post("/interviews/consent", headers={
-            **headers, "X-Interview-Consent": "video-v1"}).status_code, 204)
+            **headers, "X-Interview-Consent": api.VIEW_POLICY}).status_code, 204)
         self.assertEqual(client.post("/interviews/0", headers={
             **headers, "Content-Type": "video/webm"}, content=synthetic_clip()).status_code, 201)
         with patch.object(self.profile, "id", uuid4()):
@@ -216,7 +312,7 @@ class LibraryFlow(TestCase):
         self.assertEqual(client.get(LIB + "/sessions").json()["items"], [])
         owner_key = client.post(practice).json()["invite"]
         headers = {"X-Interview": owner_key}
-        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": api.VIEW_POLICY})
         self.assertEqual(client.post("/interviews/0", headers={
             **headers, "Content-Type": "video/webm"}, content=synthetic_clip()).status_code, 201)
         with patch.object(self.profile, "id", uuid4()):
@@ -351,7 +447,7 @@ class LibraryFlow(TestCase):
         self.assertNotIn(saved["prompts"][0]["clip"], json.dumps(status))
         self.assertEqual(client.get("/interviews/questions/-1", headers=headers).content, clip)
         self.assertEqual(client.get("/interviews/questions/0", headers=headers).status_code, 404)
-        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": api.VIEW_POLICY})
         for i in range(2):
             result = client.post(f"/interviews/{i}", headers={**headers, "Content-Type": "video/webm"}, content=clip)
             self.assertEqual(result.status_code, 201)
@@ -393,7 +489,7 @@ class LibraryFlow(TestCase):
 
         self.assertEqual(skip(0).status_code, 403)
         self.assertEqual(client.post("/interviews/consent", headers={
-            **headers, "X-Interview-Consent": "video-v1"}).status_code, 204)
+            **headers, "X-Interview-Consent": api.VIEW_POLICY}).status_code, 204)
         clip = synthetic_clip()
         for index, mb in enumerate((32, 48, 64, 96)):
             oversized = client.post(f"/interviews/{index}", content=clip, headers={
@@ -426,7 +522,7 @@ class LibraryFlow(TestCase):
         invitation = client.post(self.staff, json=dict(action="invite", questions=["Example"],
                                                        answer_seconds=[480], revision=0)).json()
         headers = {"X-Interview": invitation["invite"]}
-        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": api.VIEW_POLICY})
         ready, finish = threading.Event(), threading.Event()
 
         async def pause(*args):
@@ -454,7 +550,7 @@ class LibraryFlow(TestCase):
         invitation = client.post(self.staff, json=dict(action="invite", questions=["Long", "Short"],
                                                        answer_seconds=[480, 180], revision=0)).json()
         headers = {"X-Interview": invitation["invite"], "Content-Type": "video/webm"}
-        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": api.VIEW_POLICY})
         clip = subprocess.run([
             "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=64x64:rate=1",
             "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "480",
@@ -527,7 +623,7 @@ class LibraryFlow(TestCase):
             "action": "invite", "template_id": template["id"], "template_revision": 1, "revision": 0,
         }).json()
         headers = {"X-Interview": info["invite"]}
-        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": "video-v1"})
+        client.post("/interviews/consent", headers={**headers, "X-Interview-Consent": api.VIEW_POLICY})
         answer = client.post("/interviews/0", headers={**headers, "Content-Type": "video/webm"}, content=clip)
         self.assertEqual(answer.status_code, 201)
         answer_id = client.get(self.staff).json()["clips"][0]
@@ -761,7 +857,7 @@ class LibraryFlow(TestCase):
         self.assertEqual(
             client.post(
                 "/interviews/consent",
-                headers={**headers, "X-Interview-Consent": "video-v1"},
+                headers={**headers, "X-Interview-Consent": api.VIEW_POLICY},
             ).status_code,
             204,
         )
