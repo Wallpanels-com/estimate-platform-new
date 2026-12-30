@@ -46,6 +46,9 @@ class HRImportTests(unittest.TestCase):
         self.assertEqual(p['answers'],{'програми?':'CAD'})
         self.assertTrue(row_keys(p)&row_keys({'email':'EXAMPLE@MAIL.COM','phone':''}))
         self.assertTrue(row_keys(p)&row_keys({'email':'','phone':'00380671112233'}))
+        self.assertTrue(row_keys(p) & row_keys({'phone':'067 111 22 33'}))
+        self.assertFalse(row_keys(p) & row_keys({'phone':'+1 067 111 22 33'}))
+        self.assertFalse(row_keys(p) & row_keys({'phone':'1112233'}))
         self.assertEqual(suggest_mapping(['ad_name','ім’я','номер_телефону','електронна_пошта'])['name'],'ім’я')
 
     def test_title_rows_blank_columns_and_numeric_phones(self):

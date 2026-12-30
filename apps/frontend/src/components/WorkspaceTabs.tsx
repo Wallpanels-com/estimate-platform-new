@@ -5,7 +5,7 @@ import { canAccess, HR_PREVIEW_PAGES, EMPLOYEE_GRANTS } from "../lib/access";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { TabLine, useRevealCurrent } from "./PortalDesign";
-import { request } from "../lib/api";
+import { request, retryHRRead } from "../lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { warmSection } from "../lib/hrQuery";
 import { useStudio } from "../components/studioContext";
@@ -31,7 +31,7 @@ function ActiveTabs() {
       canAccess(user, "hr_preview_recruitment"),
     refetchInterval: 60000,
     staleTime: 30000,
-    retry: false,
+    retry: retryHRRead,
   });
   const docs = useQuery({
     queryKey: ["corporate-badge", user?.id, hr],
@@ -45,7 +45,7 @@ function ActiveTabs() {
     refetchInterval: 20000,
     refetchOnWindowFocus: "always",
     staleTime: 10000,
-    retry: false,
+    retry: retryHRRead,
   });
   if (!hr && !pathname.startsWith("/employee-pilot/")) return null;
   type HRPage = (typeof HR_PREVIEW_PAGES)[number];

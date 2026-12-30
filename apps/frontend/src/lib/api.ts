@@ -22,10 +22,21 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public retryAfter?: number,
   ) {
     super(message);
   }
 }
+// Retry a transient read once after a deployment. Mutations are never replayed.
+export function retryHRRead(attempt: number, error: Error) {
+  return (
+    attempt === 0 &&
+    (error instanceof ApiError
+      ? error.status >= 500
+      : error instanceof TypeError || error.name === "TimeoutError")
+  );
+}
+
 export async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -77,7 +88,12 @@ export async function request<T>(
       window.dispatchEvent(new Event("wallpanels:unauthorized"));
     if (response.status === 403)
       window.dispatchEvent(new Event("wallpanels:access-changed"));
-    throw new ApiError(response.status, message);
+    const delay = Number(response.headers.get("Retry-After"));
+    throw new ApiError(
+      response.status,
+      message,
+      Number.isFinite(delay) && delay > 0 ? delay : undefined,
+    );
   }
   const savedId = response.headers.get("X-Estimate-ID");
   const savedRevision = response.headers.get("X-Estimate-Revision");

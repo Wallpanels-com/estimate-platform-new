@@ -4,6 +4,10 @@ from app.services.hr_ai import AIUnavailable
 async def check_hr_ai(call,client,tokens,vid,target):
     path=f"/hr/candidates/{target['id']}/ai"
     assert (await call('GET',path)).json()['review'] is None
+    with patch('app.services.hr_ai.generate_review', new=AsyncMock(side_effect=AIUnavailable('Busy', 429, 9))):
+        busy = await call('POST', path, 429, json={})
+        assert busy.headers['retry-after'] == '9'
+        assert (await call('GET', path)).json()['review'] is None
     fixture={'summary':'Професійний огляд','experience':'Досвід за анкетою','strengths':[],'gaps':[],'interview_questions':['Які проєкти ви координували?'],'message_uk':'Вітаю! Мене звати {{recruiter_name}}. Дякую за відгук на {{vacancy_name}}. Надішліть резюме.'}
     with patch('app.services.hr_ai.settings.GROQ_API_KEY','synthetic'),patch('app.services.hr_ai.generate_review',new=AsyncMock(return_value=fixture.copy())) as model:
         result=(await call('POST',path,json={})).json()['review'];assert result['content']['summary']==fixture['summary'] and not result['stale']

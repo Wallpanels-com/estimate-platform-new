@@ -69,7 +69,7 @@ import {
 } from "lucide-react";
 import {
   request,
-  ApiError,
+  retryHRRead,
   post,
   patch,
   errorMessage,
@@ -117,16 +117,6 @@ import {
 import CandidateAI from "../components/CandidateAI";
 import ImportDialog from "../components/CandidateImport";
 import { useHRLocalization } from "../lib/hrLocalization";
-
-// Retry a transient read once after a deployment. Mutations are never replayed.
-function retryRead(attempt: number, error: Error) {
-  return (
-    attempt === 0 &&
-    (error instanceof ApiError
-      ? error.status >= 500
-      : error instanceof TypeError || error.name === "TimeoutError")
-  );
-}
 
 type Vacancy = {
   intake_fields?: IntakeField[];
@@ -187,6 +177,7 @@ export type Candidate = {
   }[];
 };
 type Results = {
+  page_token?: string;
   limit?: number;
   items: Candidate[];
   page: number;
@@ -283,6 +274,7 @@ function Board({
       }>("/hr/recruitment/feed" + suffix, { signal });
     },
     enabled: workspace,
+    retry: retryHRRead,
     staleTime: 0,
     refetchOnWindowFocus: "always",
     refetchInterval: (query) =>
@@ -297,7 +289,7 @@ function Board({
     refetchInterval: workspace ? 30000 : false,
     queryKey: ["hr-vacancies", user?.id],
     queryFn: ({ signal }) => request<Vacancy[]>("/hr/vacancies", { signal }),
-    retry: retryRead,
+    retry: retryHRRead,
   });
   const vacancyText = useHRLocalization(
     { scope: "vacancies" },
@@ -480,10 +472,20 @@ function Board({
       hiddenView,
       sort,
       filters,
+      user?.id,
     ],
     enabled: !!ident,
-    queryFn: ({ signal }) => request<Results>(resultURL, { signal }),
-    retry: retryRead,
+    queryFn: async ({ signal, queryKey }) => {
+      // Never reuse placeholder rows from another search, vacancy or account.
+      const previous = client.getQueryData<Results>(queryKey);
+      if (!previous?.page_token) return request<Results>(resultURL, { signal });
+      const data = await request<Results | { unchanged: true }>(
+        resultURL + "&known_page=" + encodeURIComponent(previous.page_token),
+        { signal },
+      );
+      return "unchanged" in data ? previous : data;
+    },
+    retry: retryHRRead,
     placeholderData: (prev, old) =>
       studio && old?.queryKey[1] === ident ? prev : undefined,
     staleTime: workspace ? 10000 : 0,
@@ -1468,7 +1470,11 @@ function Board({
                                 <time className="rc-date">
                                   {new Date(c.created_at).toLocaleString(
                                     ru ? "ru-RU" : "en-US",
-                                    { dateStyle: "medium", timeStyle: "short" },
+                                    {
+                                      dateStyle: "medium",
+                                      timeStyle: "short",
+                                      timeZone: "Europe/Kyiv",
+                                    },
                                   )}
                                 </time>
                               )}

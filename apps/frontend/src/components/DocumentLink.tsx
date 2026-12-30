@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { canAccess } from "../lib/access";
 import { useQuery } from "@tanstack/react-query";
-import { request } from "../lib/api";
+import { request, retryHRRead } from "../lib/api";
 import "./corporate.css";
 
 export function DocumentLink({
@@ -30,7 +30,7 @@ export function DocumentLink({
       ),
     enabled: enabled && email === undefined,
     staleTime: 30000,
-    retry: false,
+    retry: retryHRRead,
   }).data;
   const count = badge?.count || 0;
   const read = badge?.reading || 0;

@@ -22,7 +22,7 @@ from app.api.v1.hr_tools import ManualCandidate
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.hr import Candidate, CandidateAttachment, ImportBatch, Vacancy, PRACTICE_VACANCY
-from app.services.hr_import import row_keys
+from app.services.hr_import import row_keys as contact_keys
 from app.services.hr_intake import CustomAnswers, fields_for, update_custom
 from app.services.hr_match import match_candidate
 from app.services.hr_resume import source
@@ -123,14 +123,6 @@ def unpack(raw):
                 raise ValueError
             files[row.sha256] = content
         return batch, files
-
-
-def contact_keys(data):
-    keys = row_keys(data)
-    for key in list(keys):
-        if re.fullmatch(r"phone:0[0-9]{9}", key):
-            keys.add("phone:38" + key[6:])
-    return keys
 
 
 async def plan(db, job, batch):

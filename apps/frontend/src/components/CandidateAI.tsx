@@ -203,6 +203,12 @@ export default function CandidateAI({
         <p className="hr-muted">
           {t("HR AI is not configured. Contact Dmitry.")}
         </p>
+      ) : !review && query.data.ready === false ? (
+        <p className="hr-muted">
+          {ru
+            ? "Для разбора добавьте резюме или укажите опыт и навыки кандидата."
+            : "Add a résumé or enter the candidate’s experience and skills to prepare a review."}
+        </p>
       ) : null}
       {busy && !query.isPending && (
         <p role="status" className="hr-muted">

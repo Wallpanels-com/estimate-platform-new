@@ -77,7 +77,7 @@ import {
   X,
 } from "lucide-react";
 import { hrQuery } from "../lib/hrQuery";
-import { request } from "../lib/api";
+import { request, retryHRRead } from "../lib/api";
 import {
   filterPreviewRows,
   isHRPreviewSection,
@@ -292,7 +292,7 @@ function PreviewWorkspace({
     queryFn: () => request<{ count: number }>("/corporate/hr/badge"),
     enabled: hasLibrary && !studio,
     refetchInterval: 20000,
-    retry: false,
+    retry: retryHRRead,
   });
   const [editor, setEditor] = useState<PreviewRow | null>(null);
   const query = useQuery<HRPreviewData>({

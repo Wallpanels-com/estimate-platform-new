@@ -21,37 +21,64 @@ export type Review = {
 export type ReviewResult = {
   profile?: Candidate;
   enabled: boolean;
+  ready?: boolean;
   review: Review | null;
 };
+function pause(ms: number, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+function needsReview(data: ReviewResult) {
+  return data.enabled && data.ready !== false && (!data.review || data.review.stale);
+}
+
 export async function loadCandidateReview(
   id: string,
   signal?: AbortSignal,
 ): Promise<ReviewResult> {
   const path = `/hr/candidates/${id}/ai`;
-  const saved = await request<ReviewResult>(path, { signal });
-  if (!saved.enabled || (saved.review && !saved.review.stale)) return saved;
-  signal?.throwIfAborted();
-  try {
-    // The backend reuses an unchanged saved review and serializes concurrent requests.
-    return await request<ReviewResult>(
-      path,
-      { method: "POST", body: JSON.stringify({ refresh: false }) },
-      45000,
-    );
-  } catch (error) {
-    if (
-      !(error instanceof ApiError) ||
-      error.status !== 409 ||
-      !error.message.includes("already being prepared")
-    )
+  for (let attempt = 0; ; attempt++) {
+    // Re-read before retrying. A background job may already have finished.
+    const saved = await request<ReviewResult>(path, { signal });
+    if (!needsReview(saved)) return saved;
+    signal?.throwIfAborted();
+    try {
+      return await request<ReviewResult>(
+        path,
+        { method: "POST", body: JSON.stringify({ refresh: false }) },
+        45000,
+      );
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (
+        error.status === 429 &&
+        attempt === 0 &&
+        error.retryAfter &&
+        error.retryAfter <= 15
+      ) {
+        await pause(error.retryAfter * 1000, signal);
+        continue;
+      }
+      if (error.status !== 409 || !error.message.includes("already being prepared"))
+        throw error;
+      // Another user started this review. Only check for their result.
+      for (let i = 0; i < 26; i++) {
+        await pause(1000, signal);
+        const result = await request<ReviewResult>(path, { signal });
+        if (!needsReview(result)) return result;
+      }
       throw error;
-    // Another tab/user already started this candidate. Wait for their result;
-    // never issue another generation request while that work is running.
-    for (let i = 0; i < 26; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      const result = await request<ReviewResult>(path, { signal });
-      if (result.review && !result.review.stale) return result;
     }
-    throw error;
   }
 }

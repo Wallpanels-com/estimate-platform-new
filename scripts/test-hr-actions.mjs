@@ -126,6 +126,7 @@ try {
     const requests = [];
     let statuses = [{key:'new',name_en:'New candidate',name_ru:'Новый кандидат',version:1,count:0}, {key:'interview',name_en:'Interview',name_ru:'Собеседование',version:1,count:1}];
     let fail = false;
+    let checkUnchanged = false, reused = 0;
     globalThis.fetch = async (path, options = {}) => {
       const url = new URL(path, "http://localhost");
       requests.push({url, options});
@@ -156,7 +157,11 @@ try {
       else if (url.pathname.endsWith("/candidates")) {
         const visible =
           row.hidden === (url.searchParams.get("hidden") === "true");
-        result = {
+        if (checkUnchanged && url.searchParams.get("known_page") === "initial") {
+          reused++;
+          result = { unchanged: true };
+        } else result = {
+          page_token: "initial",
           items: visible ? [row] : [],
           total: visible ? 1 : 0,
           page: 1,
@@ -316,6 +321,11 @@ try {
             "Restore candidate",
             "Visible candidates",
           ];
+    checkUnchanged = true;
+    await act(async () => { await client.invalidateQueries({queryKey:["hr-candidates"]}); });
+    await settle();
+    assert.equal(reused, 1, "An unchanged response reuses the current page");
+    checkUnchanged = false;
     assert.equal(document.querySelectorAll(".hr-row-actions button").length, 3);
     assert.ok(
       [...document.querySelectorAll(".hr-row-actions button")].every(

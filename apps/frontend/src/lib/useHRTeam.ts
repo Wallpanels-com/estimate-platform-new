@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "./auth";
-import { request, errorMessage } from "./api";
+import { request, errorMessage, retryHRRead } from "./api";
 import {
   needsReview,
   type EmployeeRequest,
@@ -52,7 +52,7 @@ export function useHRTeam(watch = false, badgeOnly = false) {
     staleTime: 10_000,
     refetchInterval: watch ? 20_000 : false,
     refetchOnWindowFocus: watch ? "always" : false,
-    retry: false,
+    retry: retryHRRead,
   });
   const enabled = allowed && !query.isError;
   const state = enabled ? query.data : undefined;

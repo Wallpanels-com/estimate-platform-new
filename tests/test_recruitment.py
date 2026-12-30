@@ -113,6 +113,66 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
         await self.admin.dispose()
 
 
+    async def test_candidate_calendar_search_export_and_unchanged_pages(self):
+        from datetime import datetime, timezone
+        from io import BytesIO
+        from openpyxl import load_workbook
+        from app.api.v1 import hr_ai
+        from app.services.hr_match import DEFAULT
+        async with self.db.begin() as db:
+            actor = SimpleNamespace(name='QA')
+            job = Vacancy(name='SMM')
+            db.add(job)
+            await db.flush()
+            # This Kyiv calendar day is only 23 hours long.
+            stamps = ('2025-03-29T21:59:59', '2025-03-29T22:00:00',
+                      '2025-03-30T20:59:59', '2025-03-30T21:00:00')
+            people = [Candidate(vacancy_id=job.id, name='Person '+str(i), fingerprint=str(i),
+                                created_at=datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc),
+                                answers={}, channel='work') for i, stamp in enumerate(stamps)]
+            person = people[1]
+            person.phone = '+380 (50) 111-22-33'
+            db.add_all(people)
+            await db.flush()
+            day = datetime(2025, 3, 30, tzinfo=timezone.utc)
+            params = dict(channel=None, status=None, q='', contact='', sort='oldest', created_from=day,
+                          created_to=day, score_min=None, score_max=None, page=1, page_size=20,
+                          db=db, user=actor)
+
+            async def page(**kwargs):
+                return await hr.candidates(job.id, **(params | kwargs))
+
+            original = await page()
+            self.assertEqual([r['id'] for r in original['items']], [person.id, people[2].id])
+            self.assertEqual(original['items'], [hr.candidate_out(c,job) for c in people[1:3]])
+            result = await page(export='all', ids=None)
+            sheet = load_workbook(BytesIO(result.body)).active
+            self.assertEqual([r[0].value for r in list(sheet.rows)[1:]], [person.name, people[2].name])
+            found = await page(q='050-111-22-33')
+            self.assertEqual([r['id'] for r in found['items']], [person.id])
+            with self.assertRaises(HTTPException) as caught:
+                await page(created_from=day.replace(day=31))
+            self.assertEqual(caught.exception.status_code, 422)
+
+            token = original['page_token']
+            with patch.object(hr, 'match_candidate', side_effect=AssertionError('Unnecessary rescore')):
+                self.assertEqual(await page(known_page=token), {'unchanged': True})
+            self.assertFalse((await hr_ai.get_review(person.id, db, actor))['ready'])
+            for obj, key, value in [
+                (person, 'notes', 'Interview'),
+                (person, 'cv_facts', {'fields': {'English level': 'B2'}}),
+                (person, 'answers', {'English level': 'B2'}),
+                (person, 'score_overrides', {'english': 'C1'}),
+                (job, 'rubric', {**DEFAULT, 'level': 'B2'}),
+            ]:
+                setattr(obj, key, value)
+                await db.flush()
+                changed = await page(known_page=token)
+                self.assertNotEqual(changed['page_token'], token)
+                self.assertEqual(changed['items'][0], hr.candidate_out(person,job))
+                token = changed['page_token']
+            self.assertTrue((await hr_ai.get_review(person.id, db, actor))['ready'])
+
     async def test_manual_contacts_and_partial_edits(self):
         from app.api.v1 import hr_tools
         from app.services import hr_pm
@@ -137,7 +197,7 @@ class RecruitmentPostgres(unittest.IsolatedAsyncioTestCase):
             async with db.begin():
                 self.assertEqual(await db.scalar(select(func.count()).select_from(Candidate)), 1)
         self.assertEqual(feed.health['revision'], revision)
-        for other in [dict(phone='00380501112233'), dict(telegram_username='t.me/FIRST_USER')]:
+        for other in [dict(phone='00380501112233'), dict(phone='050 111 22 33'), dict(telegram_username='t.me/FIRST_USER')]:
             with self.assertRaises(HTTPException) as caught:
                 async with self.db.begin() as db:
                     await hr_tools.add_candidate(role, hr_tools.ManualCandidate(

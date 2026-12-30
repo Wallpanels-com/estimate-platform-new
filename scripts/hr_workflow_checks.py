@@ -26,7 +26,11 @@ async def check_hr(call, client, tokens):
     result=(await call('POST',f'/hr/imports/{bid}/confirm',json=body)).json()
     assert result['added']==2
     assert (await call('POST',f'/hr/imports/{bid}/confirm',json=body)).json()==result
-    rows=(await call('GET',f'/hr/vacancies/{vid}/candidates')).json()['items']
+    path = f'/hr/vacancies/{vid}/candidates'
+    first_page = (await call('GET', path)).json()
+    poll = path + '?known_page=' + first_page['page_token']
+    assert (await call('GET', poll)).json() == {'unchanged': True}
+    rows = first_page['items']
     # Default rubric awards 25 each for experience and English. The import
     # provides no US market or drawing evidence for the other 50 points.
     assert [(r['name'], r['score']) for r in rows] == [('First', 50), ('Second', 0)]
@@ -35,7 +39,7 @@ async def check_hr(call, client, tokens):
     update.update(priority=True,notes='Reviewed on professional criteria',location='Confirmed location',location_verified=True,status='interview')
     saved=(await call('PATCH',f"/hr/candidates/{low['id']}",json=update)).json();assert saved['version']==2
     await call('PATCH',f"/hr/candidates/{low['id']}",409,json=update)
-    rows=(await call('GET',f'/hr/vacancies/{vid}/candidates')).json()['items'];assert rows[0]['id']==low['id'] and rows[0]['notes']==update['notes']
+    rows=(await call('GET',poll)).json()['items'];assert rows[0]['id']==low['id'] and rows[0]['notes']==update['notes']
     hist=(await call('GET',f"/hr/candidates/{low['id']}/history")).json();assert any('notes' in h['fields'] for h in hist)
     assert (await call('GET',f'/hr/vacancies/{vid}/candidates?q=First')).json()['total']==1
     batch2=await stage();result=(await call('POST',f"/hr/imports/{batch2['id']}/confirm",json=body)).json();assert result['added']==0 and result['duplicates']==3
@@ -95,6 +99,7 @@ async def check_hr(call, client, tokens):
     await check_hr_ai(call,client,tokens,vid,cleared)
     client.headers['Authorization']='Bearer '+tokens[1]
     await call('GET',f'/hr/vacancies/{vid}/candidates',403)
+    await call('GET',poll,403)
     await call('PATCH',f"/hr/candidates/{low['id']}",403,json={**update,'version':2})
     await call('PATCH',quick,403,json={'version':restored['version'],'hidden':True})
     client.headers['Authorization']='Bearer '+tokens[0]

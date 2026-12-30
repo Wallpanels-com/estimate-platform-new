@@ -1,6 +1,11 @@
 """Authenticated HR workspace with staged, idempotent Excel imports."""
 import uuid
-from datetime import datetime, timezone, timedelta
+import hashlib
+import json
+import re
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+from datetime import date, datetime, time, timezone, timedelta
 from typing import Literal
 from fastapi import Response, APIRouter, Depends, HTTPException, UploadFile, File, Query
 from pydantic import BaseModel, Field, ConfigDict, field_validator
@@ -15,7 +20,7 @@ from app.models.governance import AuditEvent
 from app.models.recruitment import MailTemplate
 from app.services.recruitment import notify_after_commit
 from app.services.hr_messages import save_shared, vacancy_letter
-from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows, contact_flags, suggested_questions, technical_column, row_keys, MAX_BYTES
+from app.services.hr_import import parse_workbook, suggest_mapping, prepare_rows, contact_flags, suggested_questions, technical_column, row_keys, phone_keys, MAX_BYTES
 
 from app.services.hr_intake import CustomAnswers, fields_for, update_custom, IntakeUpdate
 from app.services.smm_evidence import is_smm
@@ -25,6 +30,7 @@ from app.services.hr_statuses import validate_status, validate_extra
 router=APIRouter(prefix='/hr', tags=['HR'])
 router.include_router(vacancy_folders.router)
 Status=str
+KYIV = ZoneInfo('Europe/Kyiv')
 
 class Worksheet(BaseModel):
     url: str = Field(max_length=1024)
@@ -143,9 +149,40 @@ async def attach_sheet(db,v,body):
     v.sheet_mapping=body.sheet.mapping
 
 
-def candidate_out(c,job):
-    confirmed = getattr(c, 'score_overrides', None) or {}
-    return {k:getattr(c,k) for k in ('id','vacancy_id','name','email','phone','telegram_username','answers','source','status','channel','extra_statuses','priority','hidden','location','location_verified','notes','updated_by','version','created_at','updated_at')} | {'score_overrides':confirmed,'intake_fields':fields_for(job,c),'contact_flags':contact_flags(c.phone,c.email), **match_candidate(c,job,include_columns=True)}
+CANDIDATE_FIELDS = (
+    'id', 'vacancy_id', 'name', 'email', 'phone', 'telegram_username', 'answers', 'source',
+    'status', 'channel', 'extra_statuses', 'priority', 'hidden', 'location', 'location_verified',
+    'notes', 'updated_by', 'version', 'created_at', 'updated_at',
+)
+
+
+def candidate_out(c, job):
+    return {k: getattr(c, k) for k in CANDIDATE_FIELDS} | {
+        'score_overrides': getattr(c, 'score_overrides', None) or {},
+        'intake_fields': fields_for(job, c),
+        'contact_flags': contact_flags(c.phone, c.email),
+        **match_candidate(c, job, include_columns=True),
+    }
+
+
+def candidate_page(records, vacancy_data, summary, known_page):
+    # Include every input to candidate_out, even CV indexing and rubric changes
+    # which do not increment the candidate's optimistic edit version.
+    digest = hashlib.sha256()
+    for value in (summary, vacancy_data, *records):
+        digest.update(json.dumps(value, default=str, ensure_ascii=False).encode())
+    token = digest.hexdigest()
+    if known_page == token:
+        return {'unchanged': True}
+    job = SimpleNamespace(**vacancy_data)
+    return {**summary, 'page_token': token,
+            'items': [candidate_out(SimpleNamespace(**row), job) for row in records]}
+
+
+def stored_phone_digits():
+    digits = func.regexp_replace(Candidate.phone, r'\D', '', 'g')
+    return func.regexp_replace(digits, '^00', '')
+
 
 @router.patch('/vacancies/{ident}/intake-fields')
 async def change_intake(ident:uuid.UUID, body:IntakeUpdate, db=Depends(get_db), user=Depends(get_current_user)):
@@ -284,7 +321,7 @@ async def recruiting_sources(response:Response, db:AsyncSession=Depends(get_db),
 
 
 @router.get('/vacancies/{ident}/candidates')
-async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_length=6),q:str=Query('',max_length=200),status:list[str]|None=Query(None,max_length=100),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,columns:str|None=None,options:bool=False,ids:list[uuid.UUID]|None=Query(None,max_length=100),db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
+async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_length=6),q:str=Query('',max_length=200),status:list[str]|None=Query(None,max_length=100),priority:bool=False,hidden:bool=False,sort:Literal['match','latest','oldest','name']='match',contact:str=Query('',pattern='^(|email|phone|telegram)$'),notes:bool=False,score_min:int|None=Query(None,ge=0,le=100),score_max:int|None=Query(None,ge=0,le=100),created_from:datetime|None=None,created_to:datetime|None=None,page:int=Query(1,ge=1),page_size:int=Query(50,ge=20,le=100),export:Literal['all','selected']|None=None,columns:str|None=None,options:bool=False,ids:list[uuid.UUID]|None=Query(None,max_length=100),known_page:str|None=None,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     if page_size not in (20,50,100):raise HTTPException(422,'Choose 20, 50 or 100 candidates per page.')
     job=await vacancy(db,ident)
     where=[Candidate.vacancy_id==ident, Candidate.hidden.is_(hidden)]
@@ -301,14 +338,22 @@ async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_l
     if score_min is not None:where.append(Candidate.score>=score_min)
     if score_max is not None:where.append(Candidate.score<=score_max)
     if score_min is not None and score_max is not None and score_min>score_max:raise HTTPException(422,'Minimum score must not exceed maximum score.')
-    if created_from:where.append(Candidate.created_at>=created_from)
-    if created_to:where.append(Candidate.created_at<created_to+timedelta(days=1))
+    # The UI selects calendar days. Older tabs send the same dates as midnight UTC.
+    if created_from and created_to and created_from.date() > created_to.date():
+        raise HTTPException(422, 'Дата начала не может быть позже даты окончания.')
+    if created_from:
+        where.append(Candidate.created_at >= datetime.combine(created_from.date(), time.min, KYIV))
+    if created_to and created_to.date() < date.max:
+        where.append(Candidate.created_at < datetime.combine(created_to.date(), time.min, KYIV) + timedelta(days=1))
     if q.strip():
         term='%'+q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
         # A Telegram username may be the only contact on a manual profile.
         username = '%' + term[2:] if term.startswith('%@') and len(term) > 3 else term
-        where.append(or_(Candidate.name.ilike(term), Candidate.email.ilike(term),
-                         Candidate.phone.ilike(term), Candidate.telegram_username.ilike(username)))
+        matches = [Candidate.name.ilike(term), Candidate.email.ilike(term),
+                   Candidate.phone.ilike(term), Candidate.telegram_username.ilike(username)]
+        if re.fullmatch(r'[+0-9() .-]+', q.strip()) and (numbers := phone_keys(q)):
+            matches.append(stored_phone_digits().in_(numbers))
+        where.append(or_(*matches))
     order = {'match':(Candidate.priority.desc(),Candidate.score.desc().nulls_last(),Candidate.created_at.desc()),
              'latest':(Candidate.created_at.desc(),),'oldest':(Candidate.created_at.asc(),),'name':(func.lower(Candidate.name),)}
     if options:
@@ -335,7 +380,12 @@ async def candidates(ident:uuid.UUID,channel:list[Channel]|None=Query(None,max_l
     page=min(page,max(1,(total+page_size-1)//page_size))
     rows=(await db.execute(select(Candidate).where(*where).order_by(*order[sort],Candidate.id).offset((page-1)*page_size).limit(page_size))).scalars().all()
     counts=(await db.execute(select(Candidate.status,func.count()).where(Candidate.vacancy_id==ident).group_by(Candidate.status))).all()
-    return {'items':[candidate_out(c,job) for c in rows],'total':total,'counts':dict(counts),'page':page,'page_size':page_size}
+    # Snapshot loaded columns on the session thread. Keep CV parsing off the event loop.
+    records = [{key: getattr(c, key) for key in (*CANDIDATE_FIELDS, 'intake_fields', 'cv_facts', 'score_overrides')}
+               for c in rows]
+    vacancy_data = dict(name=job.name, rubric=job.rubric, intake_fields=job.intake_fields)
+    summary = dict(total=total, counts=dict(sorted(counts)), page=page, page_size=page_size)
+    return await run_in_threadpool(candidate_page, records, vacancy_data, summary, known_page)
 
 async def check_candidate_contacts(db, vacancy_id, *, email, phone, telegram, current=None):
     # The caller holds the vacancy lock, as do Excel and Sheets imports.
@@ -347,15 +397,15 @@ async def check_candidate_contacts(db, vacancy_id, *, email, phone, telegram, cu
                                   telegram_username=current.telegram_username))
     # Test existence in PostgreSQL without transferring everyone's contacts.
     matches = []
+    numbers = {key[6:] for key in contacts if key.startswith('phone:')}
+    if numbers:
+        matches.append(stored_phone_digits().in_(numbers))
     for key in contacts:
         field, value = key.split(':', 1)
         if field == 'email':
             matches.append(func.lower(func.trim(Candidate.email)) == value)
         elif field == 'telegram':
             matches.append(func.lower(Candidate.telegram_username) == value)
-        elif field == 'phone':
-            digits = func.regexp_replace(Candidate.phone, r'\D', '', 'g')
-            matches.append(func.regexp_replace(digits, '^00', '') == value)
     if phone and not (email or telegram) and (not current or phone != current.phone) and not row_keys({'phone':phone}):
         # Legacy phone-only profiles may have a short local number.
         matches.append(Candidate.phone == phone)

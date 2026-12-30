@@ -10,6 +10,7 @@ const dom = new JSDOM('<div id="root"></div>', { url: "http://localhost" });
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
+  HTMLElement: dom.window.HTMLElement,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
 Object.defineProperty(globalThis, "navigator", {

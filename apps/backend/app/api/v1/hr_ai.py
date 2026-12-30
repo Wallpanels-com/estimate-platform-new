@@ -41,14 +41,19 @@ def refresh_after_commit(db, ident, author):
 async def _refresh(ident, author):
     # A concurrent foreground review may still be evaluating the previous source.
     # Always re-read committed facts and reuse the regular lock and cache.
+    retry_after = 0
     for delay in (0, 2, 6, 12, 15):
-        await asyncio.sleep(delay)
+        await asyncio.sleep(max(delay, retry_after))
+        retry_after = 0
         try:
             async with AsyncSessionLocal.begin() as db:
                 await generate(ident, GenerateInput(), db, SimpleNamespace(name=author, email=author))
             return
         except HTTPException as exc:
             if exc.status_code not in (409, 429, 503):
+                break
+            retry_after = int((exc.headers or {}).get('Retry-After', 0))
+            if retry_after > 60:
                 break
         except Exception as exc:
             _log.warning('HR review refresh failed (%s)', type(exc).__name__)
@@ -90,7 +95,10 @@ async def records(db, ident):
 async def get_review(ident:uuid.UUID,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
     c,v=await records(db,ident)
     review=await db.get(CandidateAIReview,ident)
-    return {'enabled':bool(settings.GROQ_API_KEY),'review':output(review,await hr_resume.source(db,c,v),c,v)}
+    source = await hr_resume.source(db,c,v)
+    # A messenger contact may have neither a CV nor professional answers yet.
+    ready = bool(source.get('resume_id') or source.get('confirmed') or hr_ai.compact_answers(source['answers']))
+    return {'enabled':bool(settings.GROQ_API_KEY), 'ready':ready, 'review':output(review,source,c,v)}
 
 @router.post('/candidates/{ident}/ai')
 async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(get_db),user=Depends(get_current_user)):
@@ -115,7 +123,9 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
         raise HTTPException(429,'Please wait 30 seconds before generating a new review.')
     try:
         await asyncio.wait_for(_capacity.acquire(),timeout=0.1)
-    except TimeoutError:raise HTTPException(429,'AI is processing other applications. Try again shortly.') from None
+    except TimeoutError:
+        raise HTTPException(429, 'AI is processing other applications. Try again shortly.',
+                            headers={'Retry-After': '3'}) from None
     try:
         if 'resume_id' in source:
             enriched = await hr_resume.source(db,c,v,read=True,selected=selected,extracted=extracted,facts=facts)
@@ -125,7 +135,9 @@ async def generate(ident:uuid.UUID,body:GenerateInput,db:AsyncSession=Depends(ge
             content=await hr_ai.generate_review(enriched)
         else:
             content=await hr_ai.generate_review(source)
-    except hr_ai.AIUnavailable as e:raise HTTPException(e.status,e.message) from None
+    except hr_ai.AIUnavailable as e:
+        headers = {'Retry-After': str(e.retry_after)} if e.retry_after else None
+        raise HTTPException(e.status, e.message, headers=headers) from None
     finally:_capacity.release()
     # Refuse a stale result if another user edited the application/job during generation.
     await db.refresh(c,with_for_update=True);await db.refresh(v)

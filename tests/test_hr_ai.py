@@ -100,6 +100,17 @@ class HRAITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(UserCreate(**base).page_access,[])
         for pages in (['not-a-page'],['hr','hr']):
             with self.assertRaises(ValidationError):UserCreate(**base,page_access=pages)
+    async def test_provider_retry_interval(self):
+        source = {'vacancy':'PM','requirements':'English','answers':{'Skills':'Excel and Word'}}
+        for header, expected in [('7', 7), ('0', 1), ('', None), ('secret internal details', None)]:
+            fake = SimpleNamespace(status_code=429, headers={'retry-after': header})
+            with patch('app.services.hr_ai.settings.GROQ_API_KEY', 'example'), patch(
+                    'httpx.AsyncClient.post', new=AsyncMock(return_value=fake)):
+                with self.assertRaises(AIUnavailable) as caught:
+                    await generate_review(source)
+                self.assertEqual(caught.exception.status, 429)
+                self.assertEqual(caught.exception.retry_after, expected)
+
     async def test_bad_evidence_and_provider_errors_are_safe(self):
         source={'vacancy':'PM','requirements':'English','answers':{'English level':'B2','Skills':'Excel'}}
         response={'summary':'Summary','experience':'Experience','strengths':[{'text':'Invented claim','question':'English level','answer':'C2'}],'gaps':[],'interview_questions':[],'message_uk':'Message'}

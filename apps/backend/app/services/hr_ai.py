@@ -22,8 +22,9 @@ class Review(BaseModel):
     message_uk: str = Field(max_length=4500)
 
 class AIUnavailable(Exception):
-    def __init__(self, message, status=503):
+    def __init__(self, message, status=503, retry_after=None):
         self.message, self.status = message, status
+        self.retry_after = retry_after
 
 PRIVATE = re.compile(r'email|e.mail|phone|телефон|номер|почт|пошт|имя|ім.?я|full.?name|first.?name|last.?name|location|citizen|national|gender|age$|возраст|вік$|прожива|громадян|страна|країна|country|пол$|стать',re.I)
 PROFESSIONAL = re.compile(r'experience|опыт|досвід|англій|англий|english|market|маркет|черт|креслен|drawing|portfolio|портфол|skill|навич|навык|управл|керув|manager|менедж|sales|продаж|crm|project|проект|проєкт|результ|result|інструмент|инструмент|tools|команд|team|освіт|образован|education|сертиф|certif|досяг|achiev|обов.?яз|обязан|responsib|software|програм|cad|furnitur|мебл|дюйм|inch|формат роботи|формат работы|графику с|work schedule',re.I)
@@ -384,7 +385,11 @@ Never infer a limitation from an unselected tool or reveal recruiter names or no
             })
     except httpx.HTTPError:
         raise AIUnavailable('AI service did not respond in time. Your candidate data is saved. Try again.') from None
-    if r.status_code==429:raise AIUnavailable('AI request limit reached. Please try again later.',429)
+    if r.status_code == 429:
+        delay = r.headers.get('retry-after', '')
+        # Never forward provider diagnostics. Only signal a numeric retry interval.
+        seconds = max(1, int(delay)) if re.fullmatch(r'[0-9]{1,8}', delay) else None
+        raise AIUnavailable('AI request limit reached. Please try again later.', 429, seconds)
     if r.status_code in (401,403):raise AIUnavailable('AI service access is unavailable. Contact Dmitry.')
     if not r.is_success:raise AIUnavailable('AI service is temporarily unavailable. Try again later.')
     try:

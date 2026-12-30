@@ -1,7 +1,7 @@
 import { createContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Mail } from "lucide-react";
-import { request, errorMessage } from "../lib/api";
+import { request, errorMessage, retryHRRead } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useNotice } from "./ui";
 import Select from "./Select";
@@ -20,6 +20,7 @@ export function useReplyCounts(owner?: string, poll = false) {
     queryFn: ({ signal }) =>
       request<Counts>("/hr/recruitment/reply-counts", { signal }),
     enabled: !!owner,
+    retry: retryHRRead,
     refetchInterval: poll ? 30000 : false,
     staleTime: 15000,
     gcTime: 0,

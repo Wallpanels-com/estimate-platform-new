@@ -158,13 +158,25 @@ def contact_flags(phone, email):
     return flags
 
 
+def phone_keys(phone):
+    """Compare local Ukrainian numbers with their international forms, never by suffix."""
+    digits = re.sub(r'\D', '', phone or '')
+    if digits.startswith('00'):
+        digits = digits[2:]
+    if len(digits) < 7:
+        return set()
+    if re.fullmatch(r'0[1-9][0-9]{8}', digits):
+        return {digits, '38' + digits}
+    if re.fullmatch(r'380[1-9][0-9]{8}', digits):
+        return {digits, digits[2:]}
+    return {digits}
+
+
 def row_keys(row):
     keys = {row['fingerprint']} if row.get('fingerprint') else set()
     if row.get('email'):
         keys.add('email:' + row['email'].strip().casefold())
-    digits = re.sub(r'\D', '', row.get('phone') or '')
-    if len(digits) >= 7:
-        keys.add('phone:' + (digits[2:] if digits.startswith('00') else digits))
+    keys.update('phone:' + digits for digits in phone_keys(row.get('phone')))
     if row.get('telegram_username'):
         keys.add('telegram:' + row['telegram_username'].casefold())
     return keys

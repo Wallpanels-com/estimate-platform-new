@@ -96,5 +96,35 @@ try {
   gets++;return new Response(JSON.stringify(gets===1?{enabled:true,review:null}:complete));
  };
  assert.deepEqual(await loadCandidateReview('concurrent'),complete);assert.equal(posts,1);assert.equal(gets,2);
+ const empty={enabled:true,ready:false,review:null};
+ globalThis.fetch=async(_path,options={})=>{
+   assert.notEqual(options.method,'POST','Contacts alone should not trigger a review');
+   return Response.json(empty);
+ };
+ assert.deepEqual(await loadCandidateReview('only-contacts'),empty);
+ const pending={enabled:true,ready:true,review:null};
+ for (const [delay,finished,expected] of [['0.01',true,1],['0.01',false,2],['90',false,1],['',false,1]]) {
+   let writes=0;
+   globalThis.fetch=async(_path,options={})=>{
+     if(options.method==='POST'){
+       writes++;
+       return Response.json({detail:'Busy'},{status:429,headers:{'Retry-After':delay}});
+     }
+     return Response.json(writes && finished ? complete : pending);
+   };
+   if (finished) assert.deepEqual(await loadCandidateReview('busy'),complete);
+   else await assert.rejects(loadCandidateReview('busy'),e=>e.status===429);
+   assert.equal(writes,expected);
+ }
+ const controller=new AbortController();
+ let requests=0;
+ globalThis.fetch=async(_path,options={})=>{
+   requests++;
+   if (options.method!=='POST') return Response.json(pending);
+   setTimeout(()=>controller.abort(),5);
+   return Response.json({detail:'Busy'},{status:429,headers:{'Retry-After':'3'}});
+ };
+ await assert.rejects(loadCandidateReview('closed',controller.signal),e=>e.name==='AbortError');
+ assert.equal(requests,2,'Closing the card cancels scheduled review requests');
  console.log('HR AI UI passed: automatic generation, saved reuse after reopen, bold preview/rich clipboard, fallback, concurrent request reuse, EN/RU and edit-conflict preservation.');
 } finally {await rm(dir,{recursive:true,force:true});}
