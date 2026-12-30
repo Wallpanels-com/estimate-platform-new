@@ -14,10 +14,10 @@ from app.models.sales import SalesRecord as R
 
 from .report_archive import archive, events, space_available
 from .report_engine import ZONE, Ledger
-from .report_rules import CHANNELS, FORMS, STEPS
+from .report_rules import CHANNELS, FORMS, STEPS, card_items
 from .store import loc, now, stamp
 
-DEALS = """select external_id as id, contact_id as cid,occurred_at as created,
+DEALS = """select external_id as id, changed_at, contact_id as cid,occurred_at as created,
  payload->>'createdAt' as created_at, payload->>'name' as name,
  payload#>>'{contact,name}' as contact_name,
  payload->>'assignedTo' as owner,payload->>'pipelineId' as pipeline_id,
@@ -25,6 +25,39 @@ DEALS = """select external_id as id, contact_id as cid,occurred_at as created,
  payload->>'lastStageChangeAt' as stage_at,payload->>'lastStatusChangeAt' as status_at,
  payload->>'status' as status,payload->>'lostReasonId' as reason,payload->'customFields' as fields
  from sales_records where location_id=:loc and active and kind='opportunities'"""
+
+# Reuse only normalized inputs, never an earlier filter or permission decision.
+# store.save updates changed_at when the payload changes, not on every sync.
+# An unchanged payload can still have a different contact or event timestamp.
+DEAL_VERSIONS = """select external_id, changed_at, contact_id, occurred_at
+ from sales_records where location_id=:loc and active and kind='opportunities'"""
+MAX_REUSED_DEALS = 20_000
+MAX_REUSED_FIELDS = 200_000
+
+
+async def deal_rows(db, previous):
+    args = {"loc": loc()}
+    if not previous:
+        return (await db.execute(text(DEALS), args)).mappings().all()
+    versions = (await db.execute(text(DEAL_VERSIONS), args)).all()
+    rows, changed = {}, []
+    for ident, version, cid, created in versions:
+        old = previous.get(ident)
+        if old and old["changed_at"] == version:
+            rows[ident] = dict(old, cid=cid, created=created)
+        else:
+            rows[ident] = None
+            changed.append(ident)
+    if changed:
+        fresh = await db.execute(
+            text(DEALS + " and external_id = any(cast(:ids as varchar[]))"),
+            {**args, "ids": changed},
+        )
+        for row in fresh.mappings():
+            rows[row["id"]] = row
+    # A deal deactivated between reads will be absent from the second result.
+    return [row for row in rows.values() if row is not None]
+
 
 # The live mirror fills the gap between export polls. Its date index bounds this
 # query even when the owner opens an all-time report.
@@ -98,7 +131,7 @@ def merge_digests(book, threads):
         ), digest=True)
 
 
-async def load(db, start, end, pipeline, source, *, preview=False, recruitment=False):
+async def load(db, start, end, pipeline, source, *, preview=False, recruitment=False, previous=None):
     book = Ledger(start, end, pipeline, source, preview=preview, recruitment=recruitment)
     await db.execute(text("SET LOCAL statement_timeout = '8s'"))
     args = {"loc": loc(), "start": max(start, now() - timedelta(days=2)), "end": end}
@@ -120,7 +153,7 @@ async def load(db, start, end, pipeline, source, *, preview=False, recruitment=F
             )
         ).all()
     )
-    deals = (await db.execute(text(DEALS), args)).mappings().all()
+    deals = await deal_rows(db, previous)
     owners = (
         await db.execute(
             text("""
@@ -270,11 +303,11 @@ def assemble(book, lookups, deals, changes, live, threads=()):
                 book.people[key] = row.get("name") or "—"
             if kind == "pipelines":
                 book.pipes[key] = row.get("name")
-                book.stage_options[key] = [s["name"] for s in row.get("stages", [])]
-                book.stage_pipes.update({s["id"]: key for s in row.get("stages", [])})
-                book.stage_names.update(
-                    {s["id"]: s["name"] for s in row.get("stages", [])}
-                )
+                stages = [s for s in row.get("stages") or ()
+                          if isinstance(s, dict) and s.get("id") and s.get("name")]
+                book.stage_options[key] = [s["name"] for s in stages]
+                book.stage_pipes.update({s["id"]: key for s in stages})
+                book.stage_names.update({s["id"]: s["name"] for s in stages})
             if kind == "deal_fields":
                 field = (row.get("fieldKey") or "").removeprefix("opportunity.")
                 book.fields[key] = field
@@ -290,8 +323,17 @@ def assemble(book, lookups, deals, changes, live, threads=()):
         book.meta["forms"] = all(
             k in book.fields.values() for group in FORMS for k in group
         )
+        book.deal_inputs = {}
+        remaining_fields = MAX_REUSED_FIELDS
         for r in deals:
-            book.deal(dict(r))
+            row = dict(r)
+            if not isinstance(row["fields"], tuple):
+                row["fields"] = tuple(card_items(row["fields"]))
+            book.deal(row.copy())
+            if (row["id"] in book.deals and len(book.deal_inputs) < MAX_REUSED_DEALS
+                    and len(row["fields"]) <= remaining_fields):
+                book.deal_inputs[row["id"]] = row
+                remaining_fields -= len(row["fields"])
         deals.clear()
         merge_threads(book, threads)
         for when, r in changes:
@@ -464,6 +506,9 @@ async def snapshot(
                 if now_mono >= _snapshot[4]:
                     _snapshot = (*_snapshot[:4], now_mono + 4, _snapshot[5])
                 return _snapshot[2]
+        previous = None
+        if _snapshot and _snapshot[0][0] == key[0] and _snapshot[0][-2:] == key[-2:]:
+            previous = getattr(_snapshot[2], "deal_inputs", None)
         if _expiry:
             _expiry.cancel()
         _snapshot = None
@@ -472,7 +517,8 @@ async def snapshot(
             datetime.combine(last + timedelta(days=1), datetime.min.time(), ZONE), now()
         )
         revision = _revision
-        book = await load(db, start, end, pipeline, source, preview=preview, recruitment=recruitment)
+        book = await load(db, start, end, pipeline, source, preview=preview,
+                          recruitment=recruitment, previous=previous)
         completed = time.monotonic()
         _snapshot = (
             key,

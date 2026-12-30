@@ -92,6 +92,15 @@ class Reports(TestCase):
         self.b.stage_names = {"start": "NEW LEAD", "qual": "QUALIFIED LEAD"}
         self.deal()
 
+    def test_inbox_matches_visible_deal_names_once_without_guessing_a_deal(self):
+        self.b.preview = True
+        self.deal(id="another", name="Second showroom")
+        self.deal(id="third", name="Third showroom")
+        self.msg(1, "SMS", "inbound", text="Example")
+        self.b.finish()
+        self.assertEqual(page_of(self.b, "dialogs", [], 1, "showroom")["total"], 1)
+        self.assertEqual(page_of(self.b, "dialogs", [], 1, "not on this contact")["total"], 0)
+
     def test_card_sparklines_use_filtered_hits_and_new_york_dates(self):
         ledger = Ledger(START, START + timedelta(days=2), preview=True)
         keys = (
@@ -689,6 +698,40 @@ class Reports(TestCase):
         self.b.finish()
         self.assertEqual(len(self.b.hits("design")),1)
         self.assertEqual(len(self.b.hits("cards")),3)
+
+    def test_meeting_outcomes_do_not_require_a_creation_date(self):
+        self.deal(id="second", cid="c")
+        for index, status in enumerate([" Showed ", "NO-SHOW", "no_show", "No Show"]):
+            self.b.bookings[str(index)] = dict(
+                id=str(index), contactId="c", opportunityId="second", title="Zoom consultation",
+                startTime=START.isoformat(), assignedUserId="host", appointmentStatus=status,
+            )
+        self.b.finish()
+        self.assertEqual(len(self.b.hits("scheduled", "host")), 4)
+        self.assertEqual(len(self.b.hits("noshow", "host")), 3)
+        self.assertEqual([h.oid for h in self.b.hits("attended", "host")], ["second"])
+        self.assertFalse(self.b.hits("booked"))
+        self.assertFalse(self.b.hits("signals"))
+        rows = {v["id"]: v for v in marketing(self.b)["rows"]}
+        self.assertEqual((rows["second"]["held"], rows["second"]["booked"]), (1, 0))
+
+    def test_calendar_accepts_dated_updates_and_preserves_creation(self):
+        import json
+        import sqlite3
+        from contextlib import closing
+        from app.services.sales.report_sync import calendar_batch
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("create table info(kind, id, body, primary key(kind,id))")
+            event = dict(id="meeting", contactId="c", dateAdded=START.isoformat(),
+                         createdBy={"userId": "original"}, appointmentStatus="confirmed")
+            calendar_batch(db, [], [event])
+            update = dict(id="meeting", contactId="c", dateUpdated=END.isoformat(),
+                          createdBy={"userId": "editor"}, appointmentStatus="attended")
+            calendar_batch(db, [], [update, dict(event, dateUpdated=START.isoformat())])
+            row = json.loads(db.execute("select body from info").fetchone()[0])
+            self.assertEqual(row["appointmentStatus"], "attended")
+            self.assertEqual(row["creator"]["userId"], "original")
+            self.assertEqual(row["dateAdded"], event["dateAdded"])
 
     def test_booking_does_not_hide_stop(self):
         self.b.preview=True

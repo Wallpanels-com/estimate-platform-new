@@ -166,14 +166,16 @@ def page_of(b, metric, person, page, q, bucket=""):
         # Use the same New York calendar boundaries as Ledger.summary.
         period = {7: "%Y-%m", 10: "%Y-%m-%d", 13: "%Y-%m-%dT%H"}[len(bucket)]
         rows = [h for h in rows if h.at.astimezone(ZONE).strftime(period) == bucket]
-    if q:
-        term = q.strip().casefold()
-        rows = [
-            h
-            for h in rows
-            if term in (b.contacts.get(h.cid, "") + " " + h.text + " " + h.kind).casefold()
-            or (h.oid and term in b.deals[h.oid]["name"].casefold())
-        ]
+    if term := q.strip().casefold():
+        # Search precisely the visible links returned by detail(), even when a
+        # contact has multiple deals and the conversation has no single owner.
+        def matches(h):
+            if term in (b.contacts.get(h.cid, "") + " " + h.text + " " + h.kind).casefold():
+                return True
+            ids = (h.oid,) if h.oid else b.by_contact.get(h.cid, ())
+            return any(term in b.deals[ident]["name"].casefold() for ident in ids)
+
+        rows = [h for h in rows if matches(h)]
     inbox = metric == "dialogs"
     rows = sorted(rows, key=lambda h: (h.at, h.thread if inbox else ""), reverse=True)
     return dict(

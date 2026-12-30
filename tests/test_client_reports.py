@@ -25,6 +25,13 @@ def selected(r, **kw):return filter_report(r,'2026-01-01','2026-11-30',**kw)
 
 
 class ClientReports(TestCase):
+    def test_default_end_tracks_the_current_new_york_date(self):
+        from datetime import datetime, timezone
+        from app.api.v1.client_reports import selection
+        with patch('app.api.v1.client_reports.utc_now', return_value=datetime(2027, 1, 1, 3, tzinfo=timezone.utc)):
+            self.assertEqual(selection()['to_date'], '2026-12-31')
+            self.assertEqual(selection(to_date=date(2026, 11, 30))['to_date'], '2026-11-30')
+
     def test_receipts_not_contracts_and_first_payment_uses_full_history(self):
         d=report([['2025-12-10',12,'Jane Smith',5000,'deposit','Ann'],['2026-01-01',12,'Jane Smith',1000,'design','Ann'],
                   ['2026-11-30',12,'Jane Smith',500,'design','Bob'],['2026-12-01',12,'Jane Smith',10000,'final payment','Bob']])
@@ -119,6 +126,8 @@ class Access(IsolatedAsyncioTestCase):
             stamp=datetime.now(timezone.utc)
             session.add(SalesRecord(location_id=LOCATION,kind='opportunities',external_id='opp',active=True,
                 payload=opp(),seen_at=stamp,changed_at=stamp))
+            session.add(SalesRecord(location_id=LOCATION,kind='users',external_id='user',active=True,
+                payload={'_id':'user', 'name':'Test User'},seen_at=stamp,changed_at=stamp))
             session.commit()
             class Adapter:
                 async def scalars(self, stmt):return session.scalars(stmt)
@@ -135,4 +144,13 @@ class Access(IsolatedAsyncioTestCase):
                 self.assertFalse(result['can_import'])
                 wb=load_workbook(io.BytesIO(export_report(result)))
                 self.assertEqual(wb['Клиенты']['F6'].value,1000)
+                from app.api.v1.client_reports import export
+                filters = dict(from_date='2026-01-01', to_date='2026-11-30')
+                ident = uuid.UUID(result['snapshot_id'])
+                current = await export(filters, Adapter(), actor, ident)
+                self.assertEqual(load_workbook(io.BytesIO(current.body))['Клиенты']['F6'].value, 1000)
+                await save_snapshot(body, Adapter(), actor)
+                with self.assertRaises(HTTPException) as stale:
+                    await export(filters, Adapter(), actor, ident)
+                self.assertEqual(stale.exception.status_code, 409)
         engine.dispose()

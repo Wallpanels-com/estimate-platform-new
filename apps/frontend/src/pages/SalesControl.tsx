@@ -64,7 +64,8 @@ function SalesWorkspace() {
   const s = useSalesText();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") || "activity";
-  const page = Math.max(1, Number(params.get("page")) || 1);
+  const requested = Number(params.get("page"));
+  const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
   const [contact, setContact] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -79,12 +80,12 @@ function SalesWorkspace() {
     });
   const lookup = useQuery({
     queryKey: ["sales", "lookups"],
-    queryFn: () => request<Lookups>("/sales/lookups"),
-    refetchInterval: 5000,
+    queryFn: ({ signal }) => request<Lookups>("/sales/lookups", { signal }),
+    refetchInterval: 60000,
   });
   const health = useQuery({
     queryKey: ["sales", "status"],
-    queryFn: () => request<SalesStatus>("/sales/status"),
+    queryFn: ({ signal }) => request<SalesStatus>("/sales/status", { signal }),
     refetchInterval: 5000,
   });
   const filter = new URLSearchParams();
@@ -151,7 +152,7 @@ function SalesWorkspace() {
   });
   const reports = useQuery({
     queryKey: ["sales", "crmreports", f],
-    queryFn: () => request<Report>(`/sales/reports?${f}`),
+    queryFn: ({ signal }) => request<Report>(`/sales/reports?${f}`, { signal }),
     enabled: tab === "crmreports",
     refetchInterval: 30000,
   });
@@ -503,6 +504,7 @@ function SalesWorkspace() {
               <input
                 aria-label={s("Поиск клиента", "Search clients")}
                 placeholder={s("Клиент или сделка…", "Client or opportunity…")}
+                maxLength={200}
                 value={params.get("q") || ""}
                 onChange={(e) => update("q", e.target.value)}
               />

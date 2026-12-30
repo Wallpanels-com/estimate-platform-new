@@ -172,6 +172,10 @@ function Workspace({ userId }: { userId: string }) {
   for (const person of [...people].sort()) params.append("person", person);
   for (const source of [...sources].sort()) params.append("source", source);
   const query = params.toString();
+  // Marketing filters managers locally. Keep the same result when only
+  // the manager selection changes, including on the data quality tab.
+  const marketParams = new URLSearchParams(params);
+  marketParams.delete("person");
   const refresh = useRef(false);
   const res = useQuery({
     ...reportQuery(userId, query, preview, refresh),
@@ -195,7 +199,7 @@ function Workspace({ userId }: { userId: string }) {
   const market = useQuery({
     ...marketingQuery(
       userId,
-      tab === 3 ? query : marketingPeriod(first, last),
+      tab === 3 ? marketParams.toString() : marketingPeriod(first, last),
       reloadMarketing,
     ),
     enabled: valid && (tab === 5 || tab === 3),

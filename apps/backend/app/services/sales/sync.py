@@ -38,7 +38,9 @@ async def save_opportunity(db,item):
         await save(db,'stage_events',event)
     for note in item.get('notes') or []:
         if isinstance(note,dict):await save(db,'notes',{**note,'contactId':item.get('contactId')})
-    await save(db,'opportunities',item)
+    # Sales filters and CRM cohorts both use the deal creation date.
+    created = item.get('createdAt')
+    await save(db, 'opportunities', item, occurred=created if stamp(created) else None)
 
 async def sync_resource(db,c,resource):
     row=await state_for(db,resource)

@@ -1,12 +1,13 @@
 import {StudioInput} from "../StudioDate";
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Download, Upload, ExternalLink, RefreshCw } from 'lucide-react';
-import { request, download, errorMessage } from '../../lib/api';
+import { ApiError, request, download, errorMessage } from '../../lib/api';
 import { Button, ErrorNotice, Loading } from '../ui';
 import Select from '../Select';
 import { useSalesText } from './shared';
+import { today } from '../crm/model';
 
 type Receipt = { date: string; amount: number | null; purpose: string; kind: string; url: string };
 type Link = { name?: string; url: string; id?: string; pipeline?: string; stage?: string; status?: string };
@@ -22,6 +23,8 @@ const day = (v?: string | null) => v ? v.slice(0,10).split('-').reverse().join('
 
 export default function ClientReports() {
   const s = useSalesText();
+  const cache = useQueryClient();
+  const reloadReports = () => cache.invalidateQueries({ queryKey: ['sales', 'client-reports'] });
   const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -29,27 +32,37 @@ export default function ClientReports() {
   const change = (k: string, v: string) => setParams(old => {
     const next = new URLSearchParams(old); v ? next.set(`report_${k}`, v) : next.delete(`report_${k}`); return next;
   });
-  const from = value('from_date', '2026-01-01'); const to = value('to_date', '2026-11-30');
+  const from = value('from_date', '2026-01-01'); const to = value('to_date', today());
   const filters = new URLSearchParams({ from_date: from, to_date: to });
   for (const k of ['q', 'person', 'kind', 'review', 'brand']) if(value(k)) filters.set(k, value(k));
   const query = filters.toString();
   const data = useQuery({ queryKey: ['sales','client-reports',query], queryFn: ({signal}) => request<Data>(`/sales/client-reports?${query}`, {signal}), enabled: !!from && !!to && from <= to });
   const d = data.data;
   async function exportFile() {
+    if (!d?.snapshot_id) return;
     setBusy(true); setError('');
-    try { await download(`/sales/client-reports/export?${query}`, `WallPanels ${from} – ${to}.xlsx`); }
-    catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    try {
+      const selection = new URLSearchParams(query);
+      selection.set('snapshot_id', d.snapshot_id);
+      await download(`/sales/client-reports/export?${selection}`, `WallPanels ${from} – ${to}.xlsx`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        await reloadReports();
+        setError(s('Источник изменился. Проверьте данные и скачайте Excel ещё раз.',
+                   'The source changed. Check the report and download Excel again.'));
+      } else setError(errorMessage(e));
+    } finally { setBusy(false); }
   }
   async function upload(file?: File) {
     if (!file) return;
     setBusy(true); setError('');
     const body = new FormData(); body.append('file',file);
-    try { await request('/sales/client-reports/workbook',{method:'POST',body},120000); await data.refetch(); }
+    try { await request('/sales/client-reports/workbook',{method:'POST',body},120000); await reloadReports(); }
     catch(e) {setError(errorMessage(e));} finally {setBusy(false);}
   }
   async function refresh() {
     setBusy(true);setError('');
-    try {await request('/sales/client-reports/refresh',{method:'POST'},120000);await data.refetch();}
+    try {await request('/sales/client-reports/refresh',{method:'POST'},120000);await reloadReports();}
     catch(e){setError(errorMessage(e));}finally{setBusy(false);}
   }
   const role = (r: string) => ({sales_first:s('Sales 1 (Payments)','Sales 1 (Payments)'),sales_second:'Sales 2',partner:s('Партнёр (Payments)','Partner (Payments)'),project_lead:'Lead (Sales)',crm_owner:s('Ответственный (CRM)','Owner (CRM)'),communicated:s('Общался (CRM)','Communicated (CRM)')}[r] || r);
@@ -67,7 +80,7 @@ export default function ClientReports() {
     <div className="client-report-filters">
       <label>{s('С','From')}<StudioInput type="date" value={from} onChange={e=>change('from_date',e.target.value)} /></label>
       <label>{s('По','Through')}<StudioInput type="date" value={to} onChange={e=>change('to_date',e.target.value)} /></label>
-      <label>{s('Клиент / ID','Client / ID')}<input type="search" value={value('q')} onChange={e=>change('q',e.target.value)} placeholder={s('Найти клиента','Find a client')}/></label>
+      <label>{s('Клиент / ID','Client / ID')}<input type="search" maxLength={200} value={value('q')} onChange={e=>change('q',e.target.value)} placeholder={s('Найти клиента','Find a client')}/></label>
       <div className="client-report-filter"><label htmlFor="report-person">{s('Участник','Team member')}</label><Select id="report-person" aria-label={s('Участник','Team member')} value={value('person')} onChange={e=>change('person',e.target.value)}><option value="">{s('Все участники','All team members')}</option>{d?.people.map(n=><option key={n}>{n}</option>)}</Select></div>
       <div className="client-report-filter"><label htmlFor="report-kind">{s('Покупка','Purchase')}</label><Select id="report-kind" aria-label={s('Покупка','Purchase')} value={value('kind')} onChange={e=>change('kind',e.target.value)}><option value="">{s('Дизайн и проекты','Design & projects')}</option><option value="design">{s('Дизайн','Design')}</option><option value="project">{s('Проект','Project')}</option></Select></div>
       <div className="client-report-filter"><label htmlFor="report-brand">{s('Бренд','Brand')}</label><Select id="report-brand" aria-label={s('Бренд','Brand')} value={value('brand','wallpanels')} onChange={e=>change('brand',e.target.value)}><option value="wallpanels">WallPanels</option><option value="unconfirmed">{s('Нужно уточнить бренд','Brand needs review')}</option><option value="all">{s('Оба списка без Verona','Both lists, excludes Verona')}</option></Select></div>

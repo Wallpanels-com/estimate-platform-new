@@ -20,6 +20,7 @@ from .report_rules import (
     QUALIFIED,
     SERVICE,
     STEPS,
+    booking_status,
     booking_type,
     card_values,
     missing,
@@ -574,10 +575,27 @@ class Ledger:
             cid = a.get("contactId")
             scope = self.identity(cid)
             at = stamp(a.get("dateAdded"))
-            if not cid or not scope or not at:
+            if not cid or not scope:
+                continue
+            start = stamp(a.get("startTime"))
+            booked = at is not None and self.start <= at < self.end
+            scheduled = start is not None and self.start <= start < self.end
+            if not (booked or scheduled):
                 continue
             oid, owner = scope
+            linked = a.get("opportunityId")
+            if linked:
+                # An explicit link must never be assigned to a different deal.
+                if linked not in self.by_contact.get(cid, ()):
+                    if self.source or self.pipeline:
+                        continue
+                    oid = ""
+                else:
+                    oid = linked
+                owner = self.current_owner(cid, oid)
             creator = a.get("creator") or {}
+            if not isinstance(creator, dict):
+                creator = {}
             system = creator.get("source") in (
                 "booking_widget",
                 "workflow",
@@ -585,15 +603,10 @@ class Ledger:
                 "google_calendar",
             )
             actor = None if system else creator.get("userId")
-            start = stamp(a.get("startTime"))
-            status = (
-                "deleted"
-                if a.get("deleted")
-                else a.get("appointmentStatus") or "unknown"
-            )
+            status = booking_status(a)
             typ = booking_type(a.get("title"), self.calendars.get(a.get("calendarId")))
             hit = Hit(
-                at,
+                at if booked else start,
                 cid,
                 actor or UNKNOWN,
                 oid,
@@ -602,20 +615,19 @@ class Ledger:
                 basis="creator" if actor else "system" if system else "unknown",
                 ref=a["id"],
             )
-            if self.start <= at < self.end:
+            if booked:
                 self.add("booked", hit)
                 self.add(typ, hit)
-            if start and self.start <= start < self.end:
-                scheduled = hit._replace(
+            if scheduled:
+                scheduled_hit = hit._replace(
                     at=start, owner=a.get("assignedUserId") or UNKNOWN, basis="host"
                 )
-                self.add("scheduled", scheduled)
+                self.add("scheduled", scheduled_hit)
                 if status in (
                     "showed",
                     "completed",
                     "attended",
                     "noshow",
-                    "no_show",
                     "cancelled",
                     "canceled",
                     "deleted",
@@ -626,15 +638,15 @@ class Ledger:
                             if status in ("showed", "completed", "attended")
                             else (
                                 "noshow"
-                                if status in ("noshow", "no_show")
+                                if status == "noshow"
                                 else "cancelled"
                             )
                         ),
-                        scheduled,
+                        scheduled_hit,
                     )
             if (
                 status not in ("deleted", "cancelled", "canceled")
-                and (not self.preview or status not in ("no_show", "noshow"))
+                and (not self.preview or status != "noshow")
                 and typ == "meeting"
             ):
                 if (
@@ -642,7 +654,7 @@ class Ledger:
                     and self.deals[oid]["status"] == "open"
                     and self.deals[oid]["stage"].upper()
                     in EARLY | {"CONTACTED LEAD", "CONCTACTED LEAD", QUALIFIED}
-                    and self.start <= at < self.end
+                    and booked
                     and (
                         not self.preview
                         or oid not in self.hints
@@ -676,6 +688,7 @@ class Ledger:
             self.add("callback", h)
         for h in self.hints.values():
             self.add("signals", h)
+        forms_ready = all(k in self.fields.values() for group in FORMS for k in group)
         for oid, at in list(self.touched.items()):
             d = self.deals[oid]
             h = Hit(
@@ -697,7 +710,7 @@ class Ledger:
             issues = []
             if standard and (stage == QUALIFIED or marked or observed):
                 self.add("checked", h)
-                if all(k in self.fields.values() for group in FORMS for k in group):
+                if forms_ready:
                     absent = missing(values)
                     if self.preview:
                         # Hold only a shared form reference. Materialize field

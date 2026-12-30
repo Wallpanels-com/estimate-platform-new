@@ -79,7 +79,7 @@ def build_report(sheets, opportunities, users, evidence, location, source_url=''
         aliases[full.casefold()].add(full)
         if full.split(): aliases[full.split()[0].casefold()].add(full)
     pipeline_names = {p['id']: p.get('name') or p['id'] for p in pipelines or []}
-    stages = {s['id']: s.get('name') or s['id'] for p in pipelines or [] for s in p.get('stages', [])}
+    stages = {s['id']: s.get('name') or s['id'] for p in pipelines or [] for s in (p.get('stages') or []) if isinstance(s, dict) and s.get('id')}
     projects = {}
     def get_project(pid, client):
         key = project_key(pid) or 'name:' + name_key(client)

@@ -85,21 +85,22 @@ FORMS = [
 ]
 
 
-def card_values(raw, fields):
-    result = {}
-    for f in raw or []:
-        key = fields.get(f.get("id"))
-        if not key:
+def card_items(raw):
+    """Keep IDs until the current field catalogue is applied to a report."""
+    for f in raw if isinstance(raw, list) else ():
+        if not isinstance(f, dict) or not isinstance(f.get("id"), str):
             continue
         for k, v in f.items():
-            if (
-                k.startswith("fieldValue")
-                and v not in (None, [], {})
-                and str(v).strip().lower()
-                not in ("", "-", "—", "n/a", "tbd", "unknown", "null")
-            ):
-                result[key] = str(v).strip()
-    return result
+            if not k.startswith("fieldValue") or v is None or v == [] or v == {}:
+                continue
+            value = str(v).strip()
+            if value.lower() not in ("", "-", "—", "n/a", "tbd", "unknown", "null"):
+                yield f["id"], value
+
+
+def card_values(raw, fields):
+    items = raw if isinstance(raw, tuple) else card_items(raw)
+    return {fields[k]: value for k, value in items if fields.get(k)}
 
 
 def missing(values):
@@ -110,6 +111,13 @@ def missing(values):
 
 def plain(s):
     return " ".join(unescape(re.sub("<[^>]*>", " ", str(s or ""))).split())[:220]
+
+
+def booking_status(item):
+    if item.get("deleted"):
+        return "deleted"
+    value = str(item.get("appointmentStatus") or "unknown")
+    return re.sub(r"[\s_-]", "", value.casefold())
 
 
 def booking_type(title, calendar):

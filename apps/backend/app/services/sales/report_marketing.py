@@ -5,7 +5,7 @@ from collections import defaultdict
 from decimal import Decimal
 from datetime import timedelta
 
-from .report_rules import ADVANCED, QUALIFIED, STANDARD_PIPELINES, booking_type
+from .report_rules import ADVANCED, QUALIFIED, STANDARD_PIPELINES, booking_status, booking_type
 from .store import now, stamp
 
 
@@ -27,11 +27,11 @@ def meetings(book):
     ambiguous = 0
     current = now()
     for item in book.bookings.values():
-        if item.get("deleted") or booking_type(
+        if booking_type(
             item.get("title"), book.calendars.get(item.get("calendarId"))
         ) != "meeting":
             continue
-        status = re.sub(r"[\s_-]", "", str(item.get("appointmentStatus") or "").lower())
+        status = booking_status(item)
         if status == "deleted":
             continue
         created = stamp(item.get("dateAdded"))

@@ -69,9 +69,9 @@ def calendar_batch(db, calendars, events):
             "SELECT body FROM info WHERE kind='appointments' AND id=?", (item["id"],)
         ).fetchone()
         prev = json.loads(r[0]) if r else None
-        if prev and (stamp(prev.get("dateUpdated")) or now()) > (
-            stamp(item.get("dateUpdated")) or now()
-        ):
+        previous = stamp(prev.get("dateUpdated")) if prev else None
+        incoming = stamp(item.get("dateUpdated"))
+        if previous and incoming and previous > incoming:
             continue
         row = {
             k: item.get(k)
@@ -90,10 +90,12 @@ def calendar_batch(db, calendars, events):
                 "deleted",
             )
         }
-        row["creator"] = (
-            prev.get("creator")
-            if prev
-            else ({} if item.get("rescheduledAt") else item.get("createdBy"))
+        # A reschedule can omit creation metadata or name a different editor.
+        if prev:
+            row["dateAdded"] = prev.get("dateAdded") or row["dateAdded"]
+            row["dateUpdated"] = row["dateUpdated"] or prev.get("dateUpdated")
+        row["creator"] = (prev or {}).get("creator") or (
+            {} if item.get("rescheduledAt") else item.get("createdBy")
         )
         if row != prev:
             db.execute(

@@ -28,14 +28,24 @@ def date_conditions(from_date=None,to_date=None,time_zone='UTC'):
     except (ZoneInfoNotFoundError,ValueError):raise HTTPException(422,'Unknown time zone.') from None
     result=[]
     if from_date:result.append(R.occurred_at>=datetime.combine(from_date,datetime.min.time(),tzinfo=tz).astimezone(timezone.utc))
-    if to_date:result.append(R.occurred_at<datetime.combine(to_date+timedelta(days=1),datetime.min.time(),tzinfo=tz).astimezone(timezone.utc))
+    if to_date and to_date < date.max:result.append(R.occurred_at<datetime.combine(to_date+timedelta(days=1),datetime.min.time(),tzinfo=tz).astimezone(timezone.utc))
     return result
+
+def search_term(q):
+    return '%'+q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+
+
+def opportunity_match(q):
+    term = search_term(q)
+    p = R.payload
+    return or_(p['name'].astext.ilike(term), p['contact']['name'].astext.ilike(term),
+               p['contact']['email'].astext.ilike(term), p['contact']['phone'].astext.ilike(term))
+
 
 def conditions(q='',pipeline='',stage='',owner='',status='',source='',from_date=None,to_date=None,time_zone='UTC'):
     result=[];p=R.payload
-    if q:
-        term='%'+q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-        result.append(or_(p['name'].astext.ilike(term),p['contact']['name'].astext.ilike(term),p['contact']['email'].astext.ilike(term),p['contact']['phone'].astext.ilike(term)))
+    if q.strip():
+        result.append(opportunity_match(q.strip()))
     for key,value in [('pipelineId',pipeline),('pipelineStageId',stage),('assignedTo',owner),('source',source)]:
         if value: result.append(p[key].astext==value)
     if status=='review':result.append(p['status'].astext.in_(['lost','abandoned']))
@@ -87,7 +97,16 @@ async def opportunities(f:dict=Depends(filters),page:int=Query(1,ge=1),limit:int
 @router.get('/activity')
 async def activity(q:str=Query('',max_length=200),owner:str='',from_date:date|None=None,to_date:date|None=None,time_zone:str='UTC',page:int=Query(1,ge=1),db:AsyncSession=Depends(get_db)):
     query=base('conversations').where(*date_conditions(from_date,to_date,time_zone))
-    if q:query=query.where(or_(R.payload['contactName'].astext.ilike('%'+q+'%'),R.payload['fullName'].astext.ilike('%'+q+'%')))
+    if q.strip():
+        term = search_term(q.strip())
+        # Filter by the linked contact without duplicating a conversation for
+        # every matching opportunity. Both sides use this location's active mirror.
+        linked = select(R.contact_id).where(
+            R.location_id == loc(), R.active.is_(True), R.kind == 'opportunities',
+            R.contact_id.is_not(None), opportunity_match(q.strip()),
+        )
+        query = query.where(or_(R.payload['contactName'].astext.ilike(term),
+                                R.payload['fullName'].astext.ilike(term), R.contact_id.in_(linked)))
     if owner:query=query.where(R.payload['assignedTo'].astext==owner)
     total=await db.scalar(select(func.count()).select_from(query.subquery()))
     rows=(await db.scalars(query.order_by(R.occurred_at.desc().nullslast(),R.external_id).offset((page-1)*24).limit(24))).all()
@@ -102,7 +121,7 @@ async def numbers(db:AsyncSession=Depends(get_db)):
 async def calls(page:int=Query(1,ge=1),db:AsyncSession=Depends(get_db)):
     query=base('calls').where(R.payload['trialCall'].astext.is_distinct_from('true'))
     count=await db.scalar(select(func.count()).select_from(query.subquery()))
-    rows=(await db.scalars(query.order_by(R.occurred_at.desc().nullslast()).offset((page-1)*30).limit(30))).all()
+    rows=(await db.scalars(query.order_by(R.occurred_at.desc().nullslast(),R.external_id).offset((page-1)*30).limit(30))).all()
     return {'items':[serial(r) for r in rows],'total':count,'page':page,'limit':30}
 
 @router.get('/analyses')
@@ -110,7 +129,7 @@ async def analyses(page:int=Query(1,ge=1),concerns:bool=False,db:AsyncSession=De
     query=select(SalesAnalysis).where(SalesAnalysis.location_id==loc())
     if concerns:query=query.where(SalesAnalysis.payload['outcome'].astext=='review_needed')
     count=await db.scalar(select(func.count()).select_from(query.subquery()))
-    rows=(await db.scalars(query.order_by(SalesAnalysis.created_at.desc()).offset((page-1)*20).limit(20))).all()
+    rows=(await db.scalars(query.order_by(SalesAnalysis.created_at.desc(),SalesAnalysis.source_id).offset((page-1)*20).limit(20))).all()
     ids=[r.contact_id for r in rows if r.contact_id]
     contacts=(await db.scalars(base('contacts').where(R.external_id.in_(ids)))).all()
     names={r.external_id:r.payload.get('name') or ' '.join(filter(None,[r.payload.get('firstName'),r.payload.get('lastName')])) for r in contacts}
@@ -129,15 +148,22 @@ async def contact(contact_id:str,db:AsyncSession=Depends(get_db)):
     conversations=(await db.scalars(base('conversations').where(R.contact_id==contact_id))).all()
     if not conversations:
         await enqueue(db,'discover',contact_id,priority=50)
+    resources = ['messages:' + row.external_id for row in conversations]
+    states = {s.resource: s for s in (await db.scalars(select(SalesSync).where(
+        SalesSync.location_id == loc(), SalesSync.resource.in_(resources)
+    ))).all()} if resources else {}
     for row in conversations:
-        s=await db.get(SalesSync,(loc(),'messages:'+row.external_id))
+        s = states.get('messages:' + row.external_id)
         if not s or not s.last_success or now()-s.last_success>timedelta(seconds=5):
             await enqueue(db,'messages',row.external_id,{'id':row.external_id,'contactId':contact_id},priority=50)
-    grouped={}
-    for kind in ('opportunities','notes','tasks','calls','transcripts'):
-        grouped[kind]=[serial(r) for r in (await db.scalars(base(kind).where(R.contact_id==contact_id).order_by(R.occurred_at.desc().nullslast()))).all()]
-    messages=(await db.scalars(base('messages').where(R.contact_id==contact_id).order_by(R.occurred_at.desc().nullslast()).limit(500))).all()
-    reviews=(await db.scalars(select(SalesAnalysis).where(SalesAnalysis.location_id==loc(),SalesAnalysis.contact_id==contact_id).order_by(SalesAnalysis.created_at.desc()).limit(30))).all()
+    grouped = {kind: [] for kind in ('opportunities', 'notes', 'tasks', 'calls', 'transcripts')}
+    linked = select(R).where(
+        R.location_id == loc(), R.active.is_(True), R.contact_id == contact_id, R.kind.in_(tuple(grouped))
+    ).order_by(R.occurred_at.desc().nullslast(), R.external_id)
+    for row in (await db.scalars(linked)).all():
+        grouped[row.kind].append(serial(row))
+    messages=(await db.scalars(base('messages').where(R.contact_id==contact_id).order_by(R.occurred_at.desc().nullslast(),R.external_id).limit(500))).all()
+    reviews=(await db.scalars(select(SalesAnalysis).where(SalesAnalysis.location_id==loc(),SalesAnalysis.contact_id==contact_id).order_by(SalesAnalysis.created_at.desc(),SalesAnalysis.source_id).limit(30))).all()
     pending=await db.scalar(select(func.count()).select_from(SalesJob).where(SalesJob.location_id==loc(),SalesJob.kind.notin_(['analysis','asr']),or_(SalesJob.payload['contactId'].astext==contact_id,SalesJob.key=='contact:'+contact_id,SalesJob.key=='discover:'+contact_id)))
     return {'location_id':loc(),'contact':serial(contact_row) if contact_row else None,'conversations':[serial(r) for r in conversations],**grouped,'messages':[serial(r) for r in messages],
         'analyses':[{'id':r.source_id,'created_at':r.created_at,**r.payload} for r in reviews],
@@ -145,12 +171,26 @@ async def contact(contact_id:str,db:AsyncSession=Depends(get_db)):
 
 @router.get('/reports')
 async def reports(f:dict=Depends(filters),db:AsyncSession=Depends(get_db)):
-    items=(await db.scalars(base('opportunities').where(*conditions(**f)))).all()
-    groups={};statuses={};total_value=Decimal(0)
-    for row in items:
-        p=row.payload;key=(p.get('pipelineId') or '',p.get('pipelineStageId') or '',p.get('assignedTo') or '',p.get('status') or '')
-        try:value=Decimal(str(p.get('monetaryValue') or 0))
-        except InvalidOperation:value=Decimal(0)
+    # Avoid loading notes, custom fields and contact details for aggregate counts.
+    keys = ('pipelineId', 'pipelineStageId', 'assignedTo', 'status', 'monetaryValue')
+    query = select(*(R.payload[k].astext for k in keys)).where(
+        R.location_id == loc(), R.active.is_(True), R.kind == 'opportunities', *conditions(**f)
+    )
+    return await run_in_threadpool(summarize_deals, (await db.execute(query)).all())
+
+
+def summarize_deals(items):
+    groups = {}
+    statuses = {}
+    total_value = Decimal(0)
+    for pipeline, stage, owner, status, amount in items:
+        key = (pipeline or '', stage or '', owner or '', status or '')
+        try:
+            value = Decimal(amount or '0')
+        except InvalidOperation:
+            value = Decimal(0)
+        if not value.is_finite():
+            value = Decimal(0)
         total_value+=value;statuses[key[3]]=statuses.get(key[3],0)+1
         g=groups.setdefault(key,{'pipeline_id':key[0],'stage_id':key[1],'owner_id':key[2],'status':key[3],'count':0,'value':Decimal(0)})
         g['count']+=1;g['value']+=value
@@ -159,13 +199,13 @@ async def reports(f:dict=Depends(filters),db:AsyncSession=Depends(get_db)):
 
 @router.get('/export')
 async def export(f:dict=Depends(filters),format:str=Query('csv',pattern='^(csv|xlsx)$'),db:AsyncSession=Depends(get_db)):
-    rows=(await db.scalars(base('opportunities').where(*conditions(**f)).order_by(R.occurred_at.desc()))).all()
+    rows=(await db.scalars(base('opportunities').where(*conditions(**f)).order_by(R.occurred_at.desc().nullslast(), R.external_id))).all()
     users={r.external_id:r.payload.get('name') for r in await records(db,'users')}
     pipelines={r.external_id:r.payload for r in await records(db,'pipelines')}
     header=['Opportunity ID','Contact ID','Opportunity','Client','Pipeline','Stage','Status','Owner','Source','Value (GHL)','Created','Updated','Synced at']
     data=[header]
     for r in rows:
-        p=r.payload;pipe=pipelines.get(p.get('pipelineId'),{});stage=next((s.get('name') for s in pipe.get('stages',[]) if s.get('id')==p.get('pipelineStageId')),p.get('pipelineStageId'))
+        p=r.payload;pipe=pipelines.get(p.get('pipelineId'),{});stage=next((s.get('name') for s in (pipe.get('stages') or []) if isinstance(s,dict) and s.get('id')==p.get('pipelineStageId')),p.get('pipelineStageId'))
         data.append([r.external_id,r.contact_id,p.get('name'),(p.get('contact') or {}).get('name'),pipe.get('name'),stage,p.get('status'),users.get(p.get('assignedTo'),p.get('assignedTo')),p.get('source'),p.get('monetaryValue'),p.get('createdAt'),p.get('updatedAt'),r.seen_at.isoformat()])
     # Formula injection protection applies to BOTH export formats.
     def safe(v):
